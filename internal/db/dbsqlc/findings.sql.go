@@ -458,7 +458,7 @@ func (q *Queries) SetFindingObservation(ctx context.Context, arg SetFindingObser
 	return result.RowsAffected(), nil
 }
 
-const unsetFindingObservation = `-- name: UnsetFindingObservation :exec
+const unsetFindingObservation = `-- name: UnsetFindingObservation :execrows
 WITH mirror AS (
   UPDATE findings SET observation_id = NULL
   WHERE agent_request_id = $1 AND observation_id = $2 AND kept_at IS NULL
@@ -473,7 +473,10 @@ type UnsetFindingObservationParams struct {
 	ObservationID  pgtype.UUID
 }
 
-func (q *Queries) UnsetFindingObservation(ctx context.Context, arg UnsetFindingObservationParams) error {
-	_, err := q.db.Exec(ctx, unsetFindingObservation, arg.AgentRequestID, arg.ObservationID)
-	return err
+func (q *Queries) UnsetFindingObservation(ctx context.Context, arg UnsetFindingObservationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, unsetFindingObservation, arg.AgentRequestID, arg.ObservationID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

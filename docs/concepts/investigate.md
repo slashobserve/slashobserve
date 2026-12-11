@@ -4,8 +4,8 @@ description: Ask the agent a question about your data and get back an answer in 
 ---
 
 An investigation asks the agent a question, such as why the checkout error rate is up, instead of asking it for a dashboard.
-The agent reads your datasources with its read tools and ends the run by saving one finding, an answer written into an [observation](../use/observations.md).
-The finding is the answer: the agent's final text is discarded, as it is in every run.
+The agent reads your datasources with its read tools and ends the run by saving one answer, which is written into an [observation](../use/observations.md).
+The saved answer is the result: the agent's final text is discarded, as it is in every run.
 
 For example, you ask "why did checkout errors rise after 10:00?" about the Checkout dashboard.
 The agent queries the error and latency series, then saves a short conclusion with up to eight panels as evidence.
@@ -23,11 +23,11 @@ The following command asks why checkout errors rose:
 observe investigate why did checkout errors rise after 10:00
 ```
 
-The command follows the run while the agent reads your datasources, then prints the finding with its title, its answer, and its address.
+The command follows the run while the agent reads your datasources, then prints the answer with its title, its text, and its address.
 [Start one from a terminal](../use/investigate.md#start-one-from-a-terminal) shows the same, and [`observe investigate` flags](#observe-investigate-flags) lists every flag.
 `--dashboard`, `--panel`, `--from`, and `--to` narrow the question.
-`--observation OBSERVATION_ID` writes the finding into an observation you already have.
-Without `--observation`, the investigation is private: its finding stays on the run until you save it with `observe save-answer REQUEST_ID`.
+`--observation OBSERVATION_ID` writes the answer into an observation you already have.
+Without `--observation`, the investigation is private: its answer stays on the run until you save it with `observe save-answer REQUEST_ID`.
 
 From the HTTP API, send `POST /api/v1/observe` with `kind` set to `investigate`.
 The following example asks the same question about one dashboard and window:
@@ -41,10 +41,10 @@ curl -fsS -X POST -H "Authorization: Bearer $OBSERVE_TOKEN" \
 
 In the example, `OBSERVE_TOKEN` is your API token, `OBSERVE_SERVER` is the address of the server, and `DASHBOARD_ID` is the ID of the dashboard.
 The answer is `202` with the request, and its `Location` header is `/api/v1/observe/{id}`.
-`GET /api/v1/observe/{id}` returns the finding once the run succeeds, and the request lists with `kind` `investigate`.
+`GET /api/v1/observe/{id}` returns the answer once the run succeeds, and the request lists with `kind` `investigate`.
 The request carries the ID of the observation it writes into as `observation_id`, or null for a private investigation, which is one sent with no `observation_id`.
 A private investigation keeps `investigation` true and opens no observation.
-Its finding stays on the run, and only the requester and Admins can read it, until the requester saves it with `POST /api/v1/observe/{id}/observation`.
+Its answer stays on the run, and only the requester and Admins can read it, until the requester saves it with `POST /api/v1/observe/{id}/observation`.
 
 An MCP client investigates with its own model.
 The client reads data with the read tools, saves the answer into an observation with `create_observation` and `add_block`, and reads earlier observations with `list_observations` and `get_observation`.
@@ -136,7 +136,7 @@ The agent decides the type once, when the run's session starts, and keeps it wit
 The agent doesn't sort a new-dashboard request, a revision, or a suggestion.
 
 A sorted run offers only its type's tools, and only the built-in agent sorts its runs, so a connected agent's run is never narrowed.
-Every type gets `list_services`, `list_metrics`, `list_labels`, `list_label_values`, `save_answer`, `note_hypotheses` when the setting turns it on, the three MCP source tools, and `list_more_tools`, plus `get_panels` when a dashboard is the subject and `get_observation` when an observation is the subject.
+Every type gets `list_services`, `list_metrics`, `list_labels`, `list_label_values`, `save_answer`, `note_hypotheses` when the setting turns it on, the three MCP source tools, `react` and `unreact`, and `list_more_tools`, plus `get_panels` when a dashboard is the subject and `get_observation` when an observation is the subject.
 The following table lists the tools each type adds:
 
 | Task type | Its own tools |
@@ -193,7 +193,7 @@ The block is at most 6 KiB.
 When the block is longer, the server cuts lines in this order: the skipped steps, the background, the log patterns, the per-service rates, the service lists, the evidence lines, the signal lines, the skipped rate reads, and last the latest candidates.
 
 The block is a starting point, not evidence.
-The agent tests each candidate with its own reads, and every figure in the finding still comes from a read of the run.
+The agent tests each candidate with its own reads, and every figure in the answer still comes from a read of the run.
 
 The sweep runs once per run.
 The run session keeps the block and its duration, so a shortened conversation, a restart, or another server reuses them.
@@ -219,7 +219,7 @@ The following table lists the closings:
 
 | Closing | Status | Means |
 | --- | --- | --- |
-| `cause` | `supported` | The hypothesis is one of the finding's causes. |
+| `cause` | `supported` | The hypothesis is one of the answer's causes. |
 | `knock_on` | `ruled_out` | The hypothesis follows from another hypothesis, named in `knock_on_of`. |
 | `background` | `ruled_out` | The hypothesis was at a similar level before the window, and the evidence line says so. |
 | `transient` | `ruled_out` | The hypothesis was gone on a later read, so it needs two evidence lines: the read that showed it and the later read. |
@@ -255,16 +255,16 @@ The server sends the `save_answer` call back once, with a line per candidate tha
 - A candidate is still open, missing from the ledger, or supported or ruled out with no closing.
   The line names the read that would close it.
 - A candidate is closed as `transient`, but the run made no data read after its first one, so nothing showed that the candidate was gone.
-- A candidate closed as `cause` isn't named by the finding's `causes`.
-- A cause in the finding names the service of a candidate closed as `background`, `transient`, or `unrelated`.
+- A candidate closed as `cause` isn't named by the answer's `causes`.
+- A cause in the answer names the service of a candidate closed as `background`, `transient`, or `unrelated`.
 - `no_incident` is set while a candidate is open or closed as `cause` or `knock_on`.
-  A finding of no incident needs every candidate closed as `background`, `transient`, or `unrelated`, or no candidate at all.
+  An answer of no incident needs every candidate closed as `background`, `transient`, or `unrelated`, or no candidate at all.
 
 The rule never traps a run.
 The server doesn't send the save back at the call limit, it accepts the second save, and the send-back can read past the limit.
 
-The agent might still have candidates open when the server accepts the finding.
-The server stores each of them in the finding's `unverified` list as a `candidate` item with its ID and service, such as `c2 ad`, rather than as a cause, because nothing the run read says that it was one.
+The agent might still have candidates open when the server accepts the answer.
+The server stores each of them in the answer's `unverified` list as a `candidate` item with its ID and service, such as `c2 ad`, rather than as a cause, because nothing the run read says that it was one.
 The observation shows them in a line such as `1 triage candidate was left open when the investigation ended: c2 ad`.
 
 The rule applies only with the setting on.
@@ -302,15 +302,15 @@ The stages work as follows:
   The step is built only from numbers, never from the model's text.
   The step's `budget` holds the old and new limit, the ceiling, and the IDs of the hypotheses that moved.
   The IDs show only to the requester and Admins.
-- A run that keeps reading once its limit has reached the ceiling, without saving a finding, ends as `call_ceiling`.
+- A run that keeps reading once its limit has reached the ceiling, without saving an answer, ends as `call_ceiling`.
   The code reads apart from `no_progress`, which marks a run that stopped making progress.
-- When the stage becomes `conclude` because a hypothesis is supported and none is open, the agent is told at once to save the finding instead of waiting for the limit.
+- When the stage becomes `conclude` because a hypothesis is supported and none is open, the agent is told at once to save the answer instead of waiting for the limit.
 - After a ledger exists, two turns in a row with reads and no ledger change get one reminder to update the ledger or save.
   The reminder is a message, never a refusal.
   A later change followed by two more quiet turns earns another reminder.
   Send the ledger in the same call as reads, because a turn with only ledger calls still counts as stalled.
-- Repeated reads, stalled turns, rejected findings, the cost limit, and the run timeout are unchanged, and they end a run in any stage.
-- The finished run's `usage.call_limit` is the limit when the run ended, and `usage.stage_at_save` is the stage when the run saved its finding.
+- Repeated reads, stalled turns, rejected answers, the cost limit, and the run timeout are unchanged, and they end a run in any stage.
+- The finished run's `usage.call_limit` is the limit when the run ended, and `usage.stage_at_save` is the stage when the run saved its answer.
 - While the run is running, its `usage` is live.
   After each report of the agent, it shows the cost so far, the model and tool calls, `call_limit`, `call_ceiling`, `calls_used`, and `stage`.
   For the requester and Admins only, it also shows the ledger and `focus`, the ID of the open hypothesis that the agent is testing now, which is the open one with the most evidence lines.
@@ -327,7 +327,7 @@ The agent learns about the request from its next report, within about 5 seconds,
 The built-in agent then refuses every further read and moves its stage to `conclude`.
 
 It also tells the model once to call `save_answer` with the evidence it already read and to say what it didn't check, and records the step `Asked to conclude: saving the finding now`.
-The run then ends like any other run: with the finding, or, if the model keeps reading instead, after two refused turns.
+The run then ends like any other run: with the answer, or, if the model keeps reading instead, after two refused turns.
 Unlike a cancel, a conclude keeps the run going to its answer.
 
 Only the requester can ask, only while the run is `running`, and asking again changes nothing.
@@ -335,9 +335,9 @@ A connected agent decides for itself what to do with the flag.
 
 ### The grounding check
 
-With `SLASHOBSERVE_AGENT_FINDING_GROUNDING` set to `enforce`, the default, the built-in agent checks each finding against what the run read before it saves the finding.
-The check doesn't cover a connected agent's findings.
-The check looks at these parts of the finding:
+With `SLASHOBSERVE_AGENT_FINDING_GROUNDING` set to `enforce`, the default, the built-in agent checks each answer against what the run read before it saves the answer.
+The check doesn't cover a connected agent's answers.
+The check looks at these parts of the answer:
 
 - The cited facts and `answers`; see [Facts](#facts).
 - The figures and trace IDs in the Markdown and the impact.
@@ -473,16 +473,16 @@ Two counts are sampled facts:
 
 A Loki index label's `log_facets` count is in bytes, as the tool says with `unit: bytes`, and renders with `bytes` after it.
 
-The finding cites a fact with a placeholder in place of the figure, `{{f3}}`.
-The finding can use placeholders in its Markdown, title, impact, root cause summary, ruled-out items, next steps, and claims.
-The server writes the value into the text before it stores the finding, so the saved and shown finding holds the number, and nobody downstream sees a placeholder.
+The answer cites a fact with a placeholder in place of the figure, `{{f3}}`.
+The answer can use placeholders in its Markdown, title, impact, root cause summary, ruled-out items, next steps, and claims.
+The server writes the value into the text before it stores the answer, so the saved and shown answer holds the number, and nobody downstream sees a placeholder.
 A placeholder takes options after colons, in any order.
 The following table lists the options:
 
 | Option | What it does |
 | --- | --- |
 | none | The value exactly as the read returned it, with its unit: `{{f3}}` is `1312.75 ms`. |
-| `ms`, `s`, `us`, `min` | A duration in another unit: `{{f3:s}}` is `1.31275 s`. A number with no unit is converted only when its metric or field names the unit, such as `_seconds` or `duration_ms`; otherwise the finding is sent back, and the agent cites the number plain and writes its unit. |
+| `ms`, `s`, `us`, `min` | A duration in another unit: `{{f3:s}}` is `1.31275 s`. A number with no unit is converted only when its metric or field names the unit, such as `_seconds` or `duration_ms`; otherwise the answer is sent back, and the agent cites the number plain and writes its unit. |
 | `%` | A ratio as a percent: `{{f4:%}}` of 0.4167 is `41.67%`. |
 | `1` to `9` | That many significant figures, refused when the shown value would be more than 1% from the fact: `{{f3:s:3}}` is `1.31 s`. |
 | `bare` | No unit after the number. |
@@ -493,20 +493,20 @@ A sampled fact always renders after `at least`, because the lines that a sample 
 For example, `{{f6}}` of 37 sampled error lines is `at least 37`, with every option, `bare` included.
 The server refuses significant figures that would round a sampled count up, such as `{{f6:3}}` of 1249, because `at least 1250` would claim more than the sample counted.
 
-These cases are problems with the finding:
+These cases are problems with the answer:
 
 - A placeholder names a fact that the run doesn't hold.
 - An option doesn't fit the fact.
 - An option would move the value by more than 1%.
 
-With `enforce`, the server sends the finding back once and names the ID.
-When the server saves the finding anyway, it writes an unknown fact as `[figure not read]`, ignores a broken option, and stores the item with the finding.
+With `enforce`, the server sends the answer back once and names the ID.
+When the server saves the answer anyway, it writes an unknown fact as `[figure not read]`, ignores a broken option, and stores the item with the answer.
 
 ### One value per quantity
 
 `save_answer` takes `answers`: for each quantity the question asks for, a few words naming it and the one fact that answers it, such as `{"quantity":"peak p99 of checkout","fact":"f12"}`.
-The server checks the list and then drops it, and the finding stores the rendered text, not the list.
-The server handles these problems with the finding like any other item of the check:
+The server checks the list and then drops it, and the answer stores the rendered text, not the list.
+The server handles these problems with the answer like any other item of the check:
 
 - An entry names a fact the run does not hold.
 - Two entries name the same quantity (compared without case or punctuation) with facts whose values are more than 1% apart, or with two different trace ids.
@@ -517,16 +517,16 @@ The server handles these problems with the finding like any other item of the ch
 
 `save_answer` also takes `claims`.
 The claims are the answer again, as up to 8 sentences, each with the evidence panels that show it.
-`evidence-1` is the first panel that the finding sends.
+`evidence-1` is the first panel that the answer sends.
 The server checks each claim's text like the Markdown.
-These cases are problems with the finding:
+These cases are problems with the answer:
 
 - A cited fact that the run doesn't hold.
 - A typed figure that no read gave.
 - A cut trace ID.
 - Two facts of one quantity with different values.
 
-With `enforce`, the server sends the finding back once and stores the items as `unverified` after that.
+With `enforce`, the server sends the answer back once and stores the items as `unverified` after that.
 
 The server writes each placeholder of a claim out as its value.
 It stores the cited facts as the claim's `figures`, each with the text it shows, its value in the unit shown, and that unit.
@@ -534,9 +534,9 @@ A reader can then set the number apart and compare it with the same claim of ano
 The server drops a figure that the built-in agent sends itself, so every figure of the agent's claims is a fact that a read returned.
 A connected agent fills `figures` itself, and the server only checks that each figure's text is in its sentence.
 
-With `enforce`, a `measure`, `logs`, or `traces` question whose finding states a figure, cited or typed, but has no `answers` entry gets the finding sent back once, to list the entries; see [Task types](#task-types).
+With `enforce`, a `measure`, `logs`, or `traces` question whose answer states a figure, cited or typed, but has no `answers` entry gets the answer sent back once, to list the entries; see [Task types](#task-types).
 The item is only in the send-back and is never stored, and the server accepts the second save.
-The check runs on a finding saved in any of the built-in agent's runs that can save one.
+The check runs on an answer saved in any of the built-in agent's runs that can save one.
 A question asked on Home or in a revision's chat is checked like an investigation, and a suggestion has no check.
 
 With `enforce`, the investigate system text drops its two rules on giving one value per quantity at the precision that the tool returned, and on settling two different figures with one more read, because the check now enforces them.
@@ -557,16 +557,16 @@ The agent can read past its call limit to fix the items, and the send-back doesn
 The server accepts the second save and stores the items that still didn't pass with it.
 The check never fails a run, and with `off` the server records nothing.
 
-The API returns the stored items as `unverified` on the finding and on each entry of the observation's `findings`.
+The API returns the stored items as `unverified` on the answer and on each entry of the observation's `findings`.
 The observation shows one line under its header, such as `2 figures were not found in what the agent read: 9.3 s, 2,950`.
 `observe investigate` prints the same items with the summary lines before the answer.
 
 ### Causes and confidence
 
-An investigation's finding lists every cause the evidence supports, up to 6, most confident first, in `causes`; see [Structured fields](../use/investigate.md#structured-fields) for each cause's fields.
+An investigation's answer lists every cause the evidence supports, up to 6, most confident first, in `causes`; see [Structured fields](../use/investigate.md#structured-fields) for each cause's fields.
 A cause that only follows another, such as a second service failing on its calls to the first, is listed as a knock-on of that cause, never as a root cause of its own.
 
-With `SLASHOBSERVE_AGENT_FINDING_GROUNDING` set to `enforce`, the default, the built-in agent scores each cause from 0 to 1 before it saves the finding, from what the run read, and the server stores that score as `confidence`.
+With `SLASHOBSERVE_AGENT_FINDING_GROUNDING` set to `enforce`, the default, the built-in agent scores each cause from 0 to 1 before it saves the answer, from what the run read, and the server stores that score as `confidence`.
 The model can give its own `estimate`, but the stored `confidence` is the score.
 The score adds up these signals:
 
@@ -606,22 +606,22 @@ The program follows these rules:
   The model sees at most 8 KiB of what the program prints, with a note when the output was cut.
 - A program can call the data reads and the discovery reads named `list_*` or `get_*`, but only those that the run already offers, so a task type narrows them as it narrows the direct tools.
 - A program can never call `call_mcp_tool`, because an Admin can approve an outside tool that isn't marked read-only, so it stays a direct call.
-- A program can never call saves and writes, so `save_answer` and every write stay direct calls, and the finding's checks are unchanged.
+- A program can never call saves and writes, so `save_answer` and every write stay direct calls, and the answer's checks are unchanged.
 - Every call a program makes passes the same guards as a direct call, records a step on the server, runs under the same query limits, and adds what it read to the grounding record.
 - Each call after the first in one model call counts as one model call toward the investigation's call limit, so a program can't read past the limit that a direct read would hit.
 - A number that the program computes, such as a sum or a ratio, isn't a fact.
-  The agent prints the fact IDs of the values it read and cites those, and the grounding check of the finding is unchanged.
+  The agent prints the fact IDs of the values it read and cites those, and the grounding check of the answer is unchanged.
 
 The server never logs the program, its inputs, its results, or what it prints.
 A connected agent never gets `run_code`, and the server's tool list and counts don't change, because the tool is the built-in agent's own.
 
 ## Where the answer goes
 
-The answer lives in an observation: a text block that starts with `## TITLE`, and one panel block for each evidence panel.
-The server writes the blocks and the finding in one transaction, so a failure leaves neither.
+The answer lives in an observation, where the run's block shows it: its title as `## TITLE`, its text, and one panel for each evidence panel.
+The server writes the answer and adds that run block in one transaction, so a failure leaves neither.
 Each answer has the address of its observation in the app, `/o/OBSERVATION_ID`, where its evidence panels run against the stored queries.
-The `url` of a finding is that address.
-In these examples, `TITLE` is the finding's title, and `OBSERVATION_ID` is the ID of the observation.
+The `url` of an answer is that address.
+In these examples, `TITLE` is the answer's title, and `OBSERVATION_ID` is the ID of the observation.
 
 The observation follows the access of the folder it is in, so someone who can't read it gets `404`, never `403`.
 These rules decide the folder:
@@ -632,17 +632,17 @@ These rules decide the folder:
 
 [Observations](../use/observations.md#investigations-write-into-an-observation) describes the blocks and the rules in full.
 
-## Pin a finding or turn it into a dashboard
+## Pin an answer or turn it into a dashboard
 
-You pin a saved finding through its observation.
-`POST /api/v1/observations/{id}/pin` pins the finding to the dashboard its run was about as an [annotation](../use/annotations.md), and [Observations](../use/observations.md#pin-it-to-a-dashboard-or-make-a-dashboard-from-it) describes the rules.
-A finding pinned before this release keeps its annotation, and its card still reads "Pinned to the dashboard".
+You pin a saved answer through its observation.
+`POST /api/v1/observations/{id}/pin` pins the answer to the dashboard its run was about as an [annotation](../use/annotations.md), and [Observations](../use/observations.md#pin-it-to-a-dashboard-or-make-a-dashboard-from-it) describes the rules.
+An answer pinned before this release keeps its annotation, and its card still reads "Pinned to the dashboard".
 The route `POST /api/v1/observe/{id}/answer/dashboard` saves the evidence panels as a new dashboard in the caller's My Dashboards, after running their queries again.
 
 ## When an investigation fails
 
-A run that ends without saving a finding fails with the failure code `no_finding`.
-The server reminds the agent once to save a finding before the run fails.
+A run that ends without saving an answer fails with the failure code `no_finding`.
+The server reminds the agent once to save an answer before the run fails.
 Retry the run with `POST /api/v1/observe/{id}/retry` or `observe retry`.
 A retry starts over: a new run with a fresh ledger that reads everything again.
 
@@ -720,19 +720,19 @@ The following rules say who can start an investigation and which limits apply:
   Use `POST /api/v1/observe/{id}/observation`, `observe save-answer`, or `save_run_answer`.
 - A `panel_id` that isn't a panel of the dashboard's latest version answers `422` `unknown_panel`.
 
-### The finding
+### The answer
 
-A finding has these parts and limits:
+An answer has these parts and limits:
 
 | Part | Limit |
 | --- | --- |
 | Markdown | At most 400 words and 4,000 characters, as plain Markdown with no HTML. |
-| Evidence | Up to 8 data panels, with ids `evidence-1` to `evidence-8` in the order the agent sent them, each in the finding's window or its own. |
-| Window | The window the finding was made for. |
+| Evidence | Up to 8 data panels, with ids `evidence-1` to `evidence-8` in the order the agent sent them, each in the answer's window or its own. |
+| Window | The window the answer was made for. |
 
 The evidence follows these rules:
 
-- The server runs every evidence query when the agent saves the finding.
+- The server runs every evidence query when the agent saves the answer.
 - The server refuses a panel whose query fails or returns no data, and the agent repairs or drops the panel.
 - When a datasource didn't answer in time, the agent drops those panels and says in the text that it didn't read their data.
 
@@ -741,7 +741,7 @@ The Markdown follows these rules:
 - The server appends a note when it refused reads after the run reached its limit of model calls (the task type's limit by default, set for every investigation by `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS`), or when a datasource didn't answer.
 - That note counts toward the 400 words and the 4,000 characters.
 
-A finding has the ID of its observation when the save creates the observation, and its own ID when the run already had an observation.
+An answer has the ID of its observation when the save creates the observation, and its own ID when the run already had an observation.
 Its `observation_id` names the observation either way.
 
 ### The finding API is gone
@@ -765,7 +765,7 @@ The command takes these flags:
 | `--private` | Answer privately about `--dashboard` or `--observation`. |
 | `--no-wait` | Print the request ID and exit. |
 | `--timeout` | Stop waiting after this long. The run keeps going. |
-| `--open` | Open the finding in the browser once it is saved. |
+| `--open` | Open the answer in the browser once it is saved. |
 
 ### Tools of the built-in agent
 
@@ -776,9 +776,9 @@ There the answer stays on the request, where its asker and Admins can read it, u
 
 How-to guides:
 
-- [Investigate](../use/investigate.md) to ask from the web app and read a finding.
+- [Investigate](../use/investigate.md) to ask from the web app and read an answer.
 - [Chat and follow-ups](../use/chat.md) to continue an investigation in a chat.
-- [Observations](../use/observations.md) for the page a finding is written into.
+- [Observations](../use/observations.md) for the page an answer is written into.
 - [CLI](../use/cli.md) and [MCP](../use/mcp.md) to start one from a terminal or an agent of your own.
 
 Concepts:

@@ -1,19 +1,19 @@
 ---
 title: Investigate
-description: Ask the agent a question about your data and get a finding, a short written conclusion with up to eight evidence panels, that files into an observation you can pin to a dashboard or turn into one, or from a chat stays private until you save it.
+description: Ask the agent a question about your data and get an answer, a short written conclusion with up to eight evidence panels, that files into an observation you can pin to a dashboard or turn into one, or from a chat stays private until you save it.
 ---
 
 An investigation asks the agent a question instead of asking it for a dashboard, such as "why did checkout errors rise after 10:00?".
-The agent reads your datasources, and then it saves its answer, which is called a finding.
-A finding from a chat stays private to you until you save it as an [observation](observations.md).
-A finding from an investigation about an observation is written into that observation.
+The agent reads your datasources, and then it saves its answer.
+An answer from a chat stays private to you until you save it as an [observation](observations.md).
+An answer from an investigation about an observation is written into that observation.
 Investigations need a model, as [LLM providers](../connect/llm-providers.md) describes.
 
 If you send a plain question without the command, such as "how many pods are up?", the agent answers in the chat without building a dashboard.
 No observation exists until you select **Create observation** on the answer or run `observe save-answer REQUEST_ID`.
 For more information, see [Chat and follow-ups](chat.md).
 
-Use this page to ask the agent to investigate a question about your data, and then to read, comment on, pin, or share the finding.
+Use this page to ask the agent to investigate a question about your data, and then to read, comment on, pin, or share the answer.
 
 ## Before you start
 
@@ -38,13 +38,13 @@ In a chat about a dashboard, the investigation is about that dashboard, and the 
 Without a dashboard, sending the message opens a new chat page.
 
 An investigation from a chat opens no observation, so it is private.
-The finding stays on the run, which only you and Admins can read, and appears in your chat.
+The answer stays on the run, which only you and Admins can read, and appears in your chat.
 The run still follows the investigation loop and the limits on this page.
-To save the finding as an observation, select **Create observation** on the answer, or run `observe save-answer REQUEST_ID`.
+To save the answer as an observation, select **Create observation** on the answer, or run `observe save-answer REQUEST_ID`.
 The observation goes in the folder of the dashboard that the question was about, or else in your default folder.
 
 If you send an investigation with `observation_id`, as in a chat about an observation, the investigation writes into that observation.
-The observation shows the run while it works and receives the finding's conclusion and evidence when the agent saves it.
+The observation shows the run while it works and receives the answer's conclusion and evidence when the agent saves it.
 [Investigations write into an observation](observations.md#investigations-write-into-an-observation) describes how.
 
 ### Ask about a panel
@@ -68,7 +68,7 @@ Run the `observe investigate` command with your question:
 observe investigate why did checkout errors rise after 10:00
 ```
 
-The command asks the same question and prints the finding with its title, its answer, and its address.
+The command asks the same question and prints the answer with its title, its text, and its address.
 The `--dashboard`, `--panel`, `--from`, and `--to` flags set what the question is about.
 For more information, see the [CLI](cli.md) page and [CLI flags for investigate](#cli-flags-for-investigate).
 
@@ -78,17 +78,17 @@ An agent in your own editor can investigate through [MCP](mcp.md).
 The agent investigates with its own model and the discovery and query tools, and it reads deploy markers with `list_annotations`.
 It saves the answer into an observation with `create_observation` and `add_block`, and it reads earlier observations with `list_observations` and `get_observation`.
 
-## Read the finding
+## Read the answer
 
 In the chat, the turn of an investigation shows its steps as a build does, with the status "Investigating" while it runs.
 When the investigation ends, the turn shows the answer: the conclusion, the evidence panels, and when and over which window the agent found it.
 
 On a dashboard, your running investigations appear in the activity pane as running entries.
-Each finding about the dashboard appears there as "Agent found", with the same card and an **Open observation** link.
+Each answer about the dashboard appears there as "Agent found", with the same card and an **Open observation** link.
 
-The finding's page is the observation at `/o/OBSERVATION_ID`.
-It shows the conclusion and the evidence panels as blocks, the discussion, and who wrote what, as [Observations](observations.md#open-an-observation) describes.
-The evidence panels always show the finding's own window, not the dashboard's current range.
+The answer's page is the observation at `/o/OBSERVATION_ID`.
+It shows the conclusion and the evidence panels in the run's block, the discussion, and who wrote what, as [Observations](observations.md#open-an-observation) describes.
+The evidence panels always show the answer's own window, not the dashboard's current range.
 
 Each evidence panel has an **Open in Explore** link.
 The link opens the panel's query on its datasource, over that window, in Metrics, Logs, or Traces.
@@ -100,7 +100,7 @@ A tool call whose input the server refused reads "The TOOL call was sent back fo
 The step adds a plain reason when the refusal is a known kind, such as an option that the tool doesn't take.
 The agent, MCP, and the CLI still get the full message and its code.
 
-In an evidence table, a trace id in a `TraceId` cell opens that trace over the finding's window.
+In an evidence table, a trace id in a `TraceId` cell opens that trace over the answer's window.
 A Tempo, Jaeger, or ClickHouse `Duration` column shows its time unit.
 
 ### Queue the next question
@@ -119,7 +119,7 @@ Once the question is starting, you can't change it.
 Only you can queue in your chats.
 A connected agent or the CLI sends the next turn with the chat's id instead, and it runs after the turn before it.
 
-## Comment on a finding
+## Comment on an answer
 
 The comments on an answer are the observation's discussion, which is one thread for the whole page.
 You write in it as [Observations](observations.md#who-can-do-what) describes.
@@ -131,15 +131,15 @@ You write in it as [Observations](observations.md#who-can-do-what) describes.
   You need Comment on its folder.
   Anyone else who can read the observation sees the discussion but no box and no buttons.
 
-When the server upgraded, it merged the threads that people had opened on a finding before the discussion existed into the discussion.
+When the server upgraded, it merged the threads that people had opened on an answer before the discussion existed into the discussion.
 The comment API takes only the observation as a target, and it refuses a `finding:ID` target as an invalid target.
 
-## Pin a finding to the dashboard
+## Pin an answer to the dashboard
 
-1. Open the finding's card on the dashboard or in the chat.
+1. Open the answer's card on the dashboard or in the chat.
 2. Select **Pin to dashboard**.
 
-The card pins the finding's observation, so the annotation sits at the end of the observation's range and has the tag `finding`.
+The card pins the answer's observation, so the annotation sits at the end of the observation's range and has the tag `finding`.
 The annotation's text is the observation's title and a link to it.
 Charts on the dashboard then show it as a marker, as [Annotations](annotations.md) describes.
 
@@ -147,12 +147,12 @@ The card then reads "Pinned to the dashboard" with an **Open dashboard** link.
 Pinning again changes nothing, whether you pin from the card or from the observation's page.
 
 Pinning needs Edit on the dashboard, so a Commenter or Viewer doesn't see the button.
-They see "Pinned to the dashboard" once someone else has pinned the finding.
+They see "Pinned to the dashboard" once someone else has pinned the answer.
 Over the API, a `POST /api/v1/observations/{id}/pin` request without Edit answers `403` `forbidden_role` with `needed_access` `edit`.
 
-## Share a finding
+## Share an answer
 
-To share a finding, move its observation to another folder.
+To share an answer, move its observation to another folder.
 Select **More actions**, and then select **Move to folder**, as [Observations](observations.md#rename-resolve-reopen-and-move) describes.
 Everyone who can view that folder can then read the answer.
 My Dashboards takes no moves.
@@ -160,13 +160,13 @@ My Dashboards takes no moves.
 The tool, command, and route that moved a finding are gone.
 Only earlier `finding.moved` events remain in the activity log.
 
-## Make a dashboard from a finding
+## Make a dashboard from an answer
 
-Select **Make a dashboard** on the finding.
+Select **Make a dashboard** on the answer.
 The server runs every evidence query again, saves the evidence panels as a new dashboard in your My Dashboards, and opens it.
 
-Anyone who can read the finding can make a dashboard from it.
-A finding without evidence panels has no such button.
+Anyone who can read the answer can make a dashboard from it.
+An answer without evidence panels has no such button.
 
 ### What happens to the chat
 
@@ -179,9 +179,9 @@ The server attaches the chat to the new dashboard when it makes the dashboard, w
 - A build that is still running in the same chat keeps the chat on whichever dashboard attached it first.
   To put the chat on the built dashboard, make the dashboard after the build finishes.
 
-## When there is no finding
+## When there is no answer
 
-When the agent ends without saving a finding, the turn says in one sentence where the run stopped.
+When the agent ends without saving an answer, the turn says in one sentence where the run stopped.
 The turn also offers one action, such as **Try again**, which asks the same question again.
 The **Details** button opens what the server recorded about the failure, such as its failure code.
 A narrower question that names the service and the time range usually helps.
@@ -190,7 +190,7 @@ Other failures read the same way as they do for a build, as [Read a turn](chat.m
 
 An investigation that stopped at its limit of model calls or its cost limit can still conclude with what it has.
 Concluding starts a new request that keeps everything the stopped run read and files into the same observation.
-The new request gets 5 more model calls, only to save its finding, and it reads nothing more.
+The new request gets 5 more model calls, only to save its answer, and it reads nothing more.
 
 From a terminal, `observe conclude REQUEST_ID` does the same.
 To give the investigation more calls to keep investigating instead, run `observe continue REQUEST_ID`.
@@ -198,7 +198,7 @@ Only the person who started the investigation can conclude or continue it, and a
 
 ## Investigate a past incident
 
-An Admin can run an investigation as of a past time, to replay an incident that is over or to check a finding against what was known then.
+An Admin can run an investigation as of a past time, to replay an incident that is over or to check an answer against what was known then.
 The following example investigates as of November 20, 2026, at 10:30 UTC:
 
 ```sh
@@ -210,7 +210,7 @@ The value is an RFC 3339 time such as `2026-11-20T10:30:00Z`, or epoch milliseco
 Every relative time in the run resolves to that time.
 In the example, `--from now-1h --to now` is the hour before that time, and so is every `now` in a query that the agent runs.
 
-The agent is told the time, and the request and its finding carry it as `as_of`.
+The agent is told the time, and the request and its answer carry it as `as_of`.
 A retry or continue keeps `as_of` for an Admin, so an Editor who retries the run gets `403` `forbidden_role`.
 A chat keeps `as_of` in its [scope](chat.md#the-scope-of-a-chat), so its later turns replay the same moment until the scope changes.
 
@@ -244,26 +244,26 @@ A Viewer doesn't see them.
 
 ## Reference
 
-### What a finding is
+### What an answer is
 
-A finding is the agent's answer, written as Markdown of at most 400 words.
+An answer is the agent's answer, written as Markdown of at most 400 words.
 An image in it shows as a link to its address, and the server never fetches the image.
-The finding carries up to eight evidence panels.
-Each is a panel whose query the server ran and checked before it saved the finding.
-The finding covers one window of time, which appears under the answer with when the agent found it.
+The answer carries up to eight evidence panels.
+Each is a panel whose query the server ran and checked before it saved the answer.
+The answer covers one window of time, which appears under the answer with when the agent found it.
 
 An evidence panel can have its own window, such as a baseline before the incident.
-For that, the agent sends `from` and `to` on that panel, the server checks the panel's query in that window, and the finding's `evidence_windows` lists the window of every panel.
+For that, the agent sends `from` and `to` on that panel, the server checks the panel's query in that window, and the answer's `evidence_windows` lists the window of every panel.
 
-A finding starts with one plain sentence, names the window it used, and says what it didn't check.
-A finding can also carry its answer as [claims](#claims), one sentence each, with the evidence that shows it.
+An answer starts with one plain sentence, names the window it used, and says what it didn't check.
+An answer can also carry its conclusions as [claims](#claims), one sentence each, with the evidence that shows it.
 When your request names a length or a form, such as two sentences or a list, the text is exactly that, with no extra evidence prose and no link to the page that you asked on.
 A read that was refused, failed, or empty still gets one short clause, so a short answer stays correct.
 The evidence panels aren't part of that limit, and they still come with an answer that gives counts.
 When two pods or services tie, the answer leads with the one that has the most errors.
 
-The server saves the answer into an observation as a text block with the conclusion and one panel block for each evidence panel.
-The finding's address is the observation's address, `/o/OBSERVATION_ID`, which you can share with anyone who can read the observation.
+The server saves the answer into an observation, where its run block shows the conclusion and the evidence panels.
+The answer's address is the observation's address, `/o/OBSERVATION_ID`, which you can share with anyone who can read the observation.
 The observation is in a folder and follows that folder's access, as [Observations](observations.md#who-can-do-what) describes.
 
 An investigation about a dashboard files its observation in that dashboard's folder when you can edit the dashboard.
@@ -280,17 +280,17 @@ Each claim has the following fields:
 - `figures`: up to 6 numbers that the sentence states.
   Each figure has the `text` that it shows (always a part of the sentence), its `value`, its `unit`, and, from a connected agent, the `quantity` that it measures.
   For how the built-in agent's figures are checked, see [Claims](../concepts/investigate.md#claims).
-- `evidence`: the ids of the finding's evidence panels that show the claim, such as `evidence-2`, which a reader numbers E2.
+- `evidence`: the ids of the answer's evidence panels that show the claim, such as `evidence-2`, which a reader numbers E2.
 - `inferred`: true when the claim cites no evidence panel, so the agent reasoned the claim instead of showing it.
 
-The server refuses a claim that names a panel the finding doesn't have, a figure that isn't in its sentence, or more than 8 claims.
+The server refuses a claim that names a panel the answer doesn't have, a figure that isn't in its sentence, or more than 8 claims.
 The refusal includes the reason, and the agent fixes the claim and saves again.
 Claims are a field of the run's `finding` in `GET /observe/{id}`, `get_run`, `get_chat`, and `observe status --json`, and of `GET /observe/{id}/answer`.
-A finding saved before claims existed has none.
+An answer saved before claims existed has none.
 
 ### Checked and not checked
 
-A finding says what it rests on and what it left out, in three fields next to the Markdown caveats:
+An answer says what it rests on and what it left out, in three fields next to the Markdown caveats:
 
 - `checked`: the uids of the datasources that the agent read the answer from.
   For the built-in agent, these are the datasources whose reads returned during the run, whatever the model wrote.
@@ -301,14 +301,14 @@ A finding says what it rests on and what it left out, in three fields next to th
   The server adds each datasource whose read didn't finish, unless that datasource is in `checked`.
 - `reads_refused`: how many reads the server refused after the run reached its limit of model calls, so the counts might be partial.
 
-When you read a finding, `checked_datasources` pairs each uid in `checked` with its `name`.
+When you read an answer, `checked_datasources` pairs each uid in `checked` with its `name`.
 Each `not_checked` item with a `datasource` also gets a `datasource_name`.
 The server gives a name only for a datasource that you can read, and the name is null for one that you can't read or that was removed.
 The web app then shows a name such as "prom, ch" where it can, and shows the uid otherwise.
 
 The server refuses an unknown reason, a name on more than one line, or more than 8 items.
-The refusal includes the reason, and the agent fixes the finding and saves again.
-A finding saved before these fields existed has none, and its Markdown still carries the caveats.
+The refusal includes the reason, and the agent fixes the answer and saves again.
+An answer saved before these fields existed has none, and its Markdown still carries the caveats.
 
 ### What the agent reads
 
@@ -329,7 +329,7 @@ In an investigation or a question, the agent can list the sources that you can u
 - A call counts toward the run's call limit, stops after 20 seconds, and appears as a step.
 - What comes back is text from a server outside SlashObserve.
   The agent treats the text as information and not as an instruction, and the text never appears as an evidence panel.
-  The finding can quote the text and say where it came from.
+  The answer can quote the text and say where it came from.
 - A source that is down gives the agent a refusal, and the investigation goes on without the source.
 
 ### Time zones
@@ -337,9 +337,9 @@ In an investigation or a question, the agent can list the sources that you can u
 The web app sends the time zone that you read times in.
 On a dashboard, that is the dashboard's zone or the one in its time zone box.
 Elsewhere, it is your browser's zone.
-The agent writes every time in the finding in that zone with its label, such as 19:52 IST.
+The agent writes every time in the answer in that zone with its label, such as 19:52 IST.
 The agent is also told the current time, in that zone or in UTC when none is known, and it states the window that it queried.
-If a finding labels its times UTC instead, the server sends it back to the agent to convert.
+If an answer labels its times UTC instead, the server sends it back to the agent to convert.
 
 Over the CLI and MCP, no zone is known, so the agent writes times in UTC with the word UTC.
 An API caller can name a zone with `time_zone`.
@@ -388,7 +388,7 @@ The agent fills them when it saves an investigation, and they must agree with th
   In an incident investigation whose preflight brief listed candidates, the server accepts it only when every candidate was closed as background, transient, or unrelated, as [Closing every candidate](../concepts/investigate.md#closing-every-candidate) describes.
 
 A component is at most 120 characters, a sentence is at most 300, and a list line is at most 200, each on one line.
-The server refuses a cause or hypothesis that names an evidence panel the finding doesn't have, as it does for a claim.
+The server refuses a cause or hypothesis that names an evidence panel the answer doesn't have, as it does for a claim.
 A save that breaks a rule is refused with the reason, and the agent fixes it and saves again.
 
 The agent is offered these fields only in an investigation.
@@ -409,19 +409,19 @@ Each entry of `causes` has the following fields:
 - `affected`: up to 8 components that the cause affects, in the same form as `component`.
 - `relation` and `knock_on_of`: `knock_on` with the index of the listed cause that it follows, or `independent`.
   A knock-on must follow an independent cause, never itself.
-- `evidence`: the `panels` of the finding that show the cause (`evidence-1` is the first), the `facts` (up to 12 fact ids of the run) and `trace_ids` (up to 4) that the agent cited, and the `queries` that those facts came from.
-- `reads`: how many distinct reads back the cause, counted when the server saves the finding.
+- `evidence`: the `panels` of the answer that show the cause (`evidence-1` is the first), the `facts` (up to 12 fact ids of the run) and `trace_ids` (up to 4) that the agent cited, and the `queries` that those facts came from.
+- `reads`: how many distinct reads back the cause, counted when the server saves the answer.
   The count includes each query its facts came from (each fact when the run kept no queries), each query of its panels not already counted, and each trace that it cites.
-  The value is null on a finding saved before reads were counted.
+  The value is null on an answer saved before reads were counted.
 - `estimate`: the agent's own `high`, `medium`, or `low`.
-- `confidence`, `band`, and `stated`: the server's score from 0 to 1, its band, and whether the finding states the cause, as [Causes and confidence](../concepts/investigate.md#causes-and-confidence) describes.
+- `confidence`, `band`, and `stated`: the server's score from 0 to 1, its band, and whether the answer states the cause, as [Causes and confidence](../concepts/investigate.md#causes-and-confidence) describes.
 
 The observation's answer block ends with a Causes section.
 The section lists each stated cause with its band, mechanism, trigger, and onset, and lists the unconfirmed causes under their own heading.
 The summary above the answer lists the causes the same way when there is more than one or any is scored.
 
 The `observe investigate` command prints the root cause line, then each other stated cause and each unconfirmed cause on a line of its own.
-A finding saved before causes existed reads its `root_cause` as its only cause, stated and unscored.
+An answer saved before causes existed reads its `root_cause` as its only cause, stated and unscored.
 
 `GET /observations/{id}` and `get_observation` return the causes as `findings`, one entry per saved answer with its `run_id`, and only for answers that the caller can see.
 The `observe investigate` and `observe observations show` commands print them as lines before the answer.
@@ -435,7 +435,7 @@ The following table lists the flags of `observe investigate`.
 | --- | --- |
 | `--dashboard DASHBOARD_ID` | The dashboard that the question is about. |
 | `--panel PANEL_ID` | One panel of `--dashboard`. |
-| `--observation OBSERVATION_ID` | The observation to write into. Without it, the finding stays private to you until you run `observe save-answer`. |
+| `--observation OBSERVATION_ID` | The observation to write into. Without it, the answer stays private to you until you run `observe save-answer`. |
 | `--at ANCHOR` | The spot that the question is about. Needs `--dashboard` or `--observation`. |
 | `--block BLOCK_ID` | A block of `--observation` that the question is about. |
 | `--from TIME` and `--to TIME` | The window to look at, such as `now-6h` and `now`. The two flags go together. |
@@ -443,7 +443,7 @@ The following table lists the flags of `observe investigate`.
 | `--private` | Answer privately about `--dashboard` or `--observation`. Needs exactly one of them. |
 | `--no-wait` | Print the request id and exit without waiting. |
 | `--timeout DURATION` | Stop waiting after this long. The investigation keeps running on the server. |
-| `--open` | Open the finding in the browser once the agent saves it. |
+| `--open` | Open the answer in the browser once the agent saves it. |
 
 The following notes explain how to use some flags:
 
@@ -463,6 +463,6 @@ The finding tools and commands are gone.
 ## See also
 
 - [Chat and follow-ups](chat.md) covers the chat that an investigation starts from.
-- [Observations](observations.md) keeps a finding on a page.
+- [Observations](observations.md) keeps an answer on a page.
 - [Investigate concept](../concepts/investigate.md) explains how the agent investigates.
 - [CLI](cli.md#investigate-a-question) lists `observe investigate`.

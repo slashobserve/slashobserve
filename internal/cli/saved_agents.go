@@ -111,7 +111,7 @@ func (a *app) agentsCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agents",
 		Short: "List, save, change, pause, resume, run and delete saved agents",
-		Long:  "agents manages the saved agents of the Agent Studio: standing instructions that the Observer follows when someone runs them.\nA saved agent has one observation, where its findings land, and runs only when you run it.",
+		Long:  "agents manages the saved agents of the Agent Studio: standing instructions that the Observer follows when someone runs them.\nA saved agent has one observation, where its answers land, and runs only when you run it.",
 		Args:  groupArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
@@ -273,7 +273,7 @@ func listOrAll(list []string) string {
 
 func listOrNone(list []string) string {
 	if len(list) == 0 {
-		return "none besides save_answer, note_hypotheses, list_more_tools and whats_changed"
+		return "none besides save_answer, note_hypotheses, list_more_tools, react, unreact and whats_changed"
 	}
 	return text(strings.Join(list, ", "))
 }
@@ -289,9 +289,9 @@ func addAgentFlags(cmd *cobra.Command, f *savedAgentFlags, replacing bool) {
 	flags.StringVar(&f.instrFile, "instructions-file", "", "read the instructions from this file, or - for standard input")
 	flags.StringSliceVar(&f.datasources, "datasource", nil, verb+" datasource uids a run may read, comma separated or repeated; none for all the owner can read")
 	flags.StringSliceVar(&f.folders, "folder", nil, verb+" folder ids a run may read, comma separated or repeated")
-	flags.StringSliceVar(&f.tools, "tool", nil, verb+" tools a run may call besides save_answer, note_hypotheses, list_more_tools and whats_changed")
-	flags.StringSliceVar(&f.tellUsers, "tell-user", nil, verb+" people ids the findings are for")
-	flags.StringSliceVar(&f.tellTeams, "tell-team", nil, verb+" team ids the findings are for")
+	flags.StringSliceVar(&f.tools, "tool", nil, verb+" tools a run may call besides save_answer, note_hypotheses, list_more_tools, react, unreact and whats_changed")
+	flags.StringSliceVar(&f.tellUsers, "tell-user", nil, verb+" people ids the answers are for")
+	flags.StringSliceVar(&f.tellTeams, "tell-team", nil, verb+" team ids the answers are for")
 	flags.StringVar(&f.model, "model", "", "the model its runs use (observe models lists them); empty clears it on update")
 	flags.StringVar(&f.effort, "effort", "", "the effort its runs use; empty clears it on update")
 	flags.Float64Var(&f.budget, "budget", 0, "the most one run may cost in US dollars; default 1")
@@ -378,7 +378,7 @@ func (a *app) agentsCreateCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "create --name <name> (--instructions <text> | --instructions-file <path>) [flags]",
 		Short: "Save an agent that you run by hand",
-		Long:  "create saves an agent owned by whoever signs in, which is the service account behind the key.\nIt makes the agent's one observation, named after the agent, where its findings land.\nWith no --datasource or --folder a run may read everything the owner can read, and a run may call only the tools given with --tool besides save_answer, note_hypotheses, list_more_tools and whats_changed.\nIt needs the Editor role.",
+		Long:  "create saves an agent owned by whoever signs in, which is the service account behind the key.\nIt makes the agent's one observation, named after the agent, where its answers land.\nWith no --datasource or --folder a run may read everything the owner can read, and a run may call only the tools given with --tool besides save_answer, note_hypotheses, list_more_tools, react, unreact and whats_changed.\nIt needs the Editor role.",
 		Example: "  observe agents create --name \"Checkout watcher\" --instructions \"Watch checkout for error spikes and report what changed\" --datasource loki --tool query_range --tool search_logs --budget 2\n" +
 			"  observe agents create --name Nightly --instructions-file instructions.md --model anthropic/claude-sonnet-5-5 --effort high\n" +
 			"  observe agents create --name Checkout --instructions-file instructions.md --triggers-file triggers.json",
@@ -544,7 +544,7 @@ func (a *app) agentsRunCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "run <saved-agent-id>",
 		Short: "Run a saved agent now",
-		Long:  "run starts an investigation as the agent's owner with its instructions, scope, tool list, model and effort, and prints the run's id.\nFollow it with observe status <run-id>; its finding lands in the agent's observation.\nIt needs the owner or an Admin, and the agent active.",
+		Long:  "run starts an investigation as the agent's owner with its instructions, scope, tool list, model and effort, and prints the run's id.\nFollow it with observe status <run-id>; its answer lands in the agent's observation.\nIt needs the owner or an Admin, and the agent active.",
 		Args:  exactArgs(1, "one saved agent id"),
 		RunE:  a.runAgentsRun,
 	}
@@ -575,7 +575,7 @@ func (a *app) agentsDeleteCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "delete <saved-agent-id>",
 		Short: "Delete a saved agent",
-		Long:  "delete removes the saved agent and keeps its observation and findings.\nIt needs the owner or an Admin.",
+		Long:  "delete removes the saved agent and keeps its observation and answers.\nIt needs the owner or an Admin.",
 		Args:  exactArgs(1, "one saved agent id"),
 		RunE:  a.runAgentsDelete,
 	}

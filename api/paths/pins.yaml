@@ -8,6 +8,13 @@ chats-id-pins:
         format: uuid
   get:
     operationId: listChatPins
+    parameters:
+      - name: thread_id
+        in: query
+        description: Only the pins of answers in this thread of the chat, the thread's own first turn included.
+        schema:
+          type: string
+          format: uuid
     x-audit: { none: "list read of where a chat's evidence went; the chat view is recorded by GET /chats/{ id }", target: { kind: chat, id: path.id } }
     summary: List the evidence of a chat that a person pinned to a dashboard or an observation, oldest first.
     description: >-
@@ -58,6 +65,10 @@ chats-id-pins:
               request_id:
                 type: string
                 format: uuid
+              thread_id:
+                type: string
+                format: uuid
+                description: The thread of the chat the answer is in; a `request_id` that is not a turn of that thread answers 404 `not_found`.
               evidence_id:
                 type: string
                 minLength: 1

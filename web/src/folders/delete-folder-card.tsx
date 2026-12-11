@@ -48,7 +48,7 @@ export function DeleteFolderCard({ folder }: { folder: Folder }) {
           problemText(error, {
             codes: {
               folder_not_empty:
-                "This folder still holds dashboards, findings or saved searches. Move or delete them first.",
+                "This folder still holds dashboards, answers or saved searches. Move or delete them first.",
             },
             notFound: "This folder no longer exists.",
           })

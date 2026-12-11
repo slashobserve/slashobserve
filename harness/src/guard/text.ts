@@ -49,7 +49,7 @@ export function stepContinued(extra: number, from: number, to: number): string {
 }
 export const messageConcludeAsked =
   "The person who asked wants the answer now. Stop reading and call save_answer with the evidence you already read; say what you did not check."
-export const stepConcludeAsked = "Asked to conclude: saving the finding now"
+export const stepConcludeAsked = "Asked to conclude: saving the answer now"
 export const messageReminder =
   "You read for two turns without changing your hypotheses. Send the updated ledger with your next reads, or call save_answer."
 
@@ -147,9 +147,9 @@ export function ruleOf(
       }
     case "finding_now":
       return {
-        message: `${calls} model calls without a finding; only save_answer can run now. Save what you found and the evidence you checked, and say in it what you did not read.`,
-        refused: `${calls} model calls passed without a finding`,
-        stopped: `Stopped: the model kept reading after ${calls} calls without a finding`,
+        message: `${calls} model calls without an answer; only save_answer can run now. Save what you found and the evidence you checked, and say in it what you did not read.`,
+        refused: `${calls} model calls passed without an answer`,
+        stopped: `Stopped: the model kept reading after ${calls} calls without an answer`,
       }
     case "save_now": {
       const choice = answering
@@ -178,7 +178,7 @@ export function rejectedThing(mode: Mode): string {
     case "suggest":
       return "proposals"
     case "investigate":
-      return "findings"
+      return "answers"
   }
   return "saves"
 }

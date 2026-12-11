@@ -150,6 +150,7 @@ type Result struct {
 	Evidence   []revisions.EvidenceQuery
 	Source     string
 	Existing   *ExistingCheck
+	Reacted    bool
 }
 
 type ExistingCheck struct {

@@ -16,29 +16,30 @@ UPDATE messages m
 SET due_at = coalesce(m.due_at, clock_timestamp()),
   starting_until = clock_timestamp() + make_interval(secs => $1::float8),
   start_attempts = m.start_attempts + 1
-WHERE m.conversation_id = $2 AND m.state = 'queued' AND m.thread_id IS NULL
-  AND (m.due_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = m.conversation_id AND r.state IN ('queued', 'running', 'canceling')))
+WHERE m.conversation_id = $2 AND m.state = 'queued' AND m.thread_id IS NOT DISTINCT FROM $3::uuid
+  AND (m.due_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = m.conversation_id AND (m.thread_id IS NULL OR r.thread_id = m.thread_id OR r.id = m.thread_id) AND r.state IN ('queued', 'running', 'canceling')))
   AND (m.starting_until IS NULL OR m.starting_until < clock_timestamp())
-RETURNING m.conversation_id
+RETURNING m.id
 `
 
 type ClaimChatQueuedTurnParams struct {
 	LeaseSeconds float64
 	ChatID       pgtype.UUID
+	ThreadID     pgtype.UUID
 }
 
 func (q *Queries) ClaimChatQueuedTurn(ctx context.Context, arg ClaimChatQueuedTurnParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, claimChatQueuedTurn, arg.LeaseSeconds, arg.ChatID)
-	var conversation_id pgtype.UUID
-	err := row.Scan(&conversation_id)
-	return conversation_id, err
+	row := q.db.QueryRow(ctx, claimChatQueuedTurn, arg.LeaseSeconds, arg.ChatID, arg.ThreadID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const claimDueChatQueuedTurns = `-- name: ClaimDueChatQueuedTurns :many
 WITH due AS (
   SELECT d.id FROM messages d
-  WHERE d.state = 'queued' AND d.thread_id IS NULL
-    AND (d.due_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = d.conversation_id AND r.state IN ('queued', 'running', 'canceling')))
+  WHERE d.state = 'queued'
+    AND (d.due_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = d.conversation_id AND (d.thread_id IS NULL OR r.thread_id = d.thread_id OR r.id = d.thread_id) AND r.state IN ('queued', 'running', 'canceling')))
     AND (d.starting_until IS NULL OR d.starting_until < clock_timestamp())
   ORDER BY d.created_at, d.conversation_id
   LIMIT $2
@@ -50,7 +51,7 @@ SET due_at = coalesce(m.due_at, clock_timestamp()),
   start_attempts = m.start_attempts + 1
 FROM due
 WHERE m.id = due.id
-RETURNING m.conversation_id
+RETURNING m.id
 `
 
 type ClaimDueChatQueuedTurnsParams struct {
@@ -66,11 +67,11 @@ func (q *Queries) ClaimDueChatQueuedTurns(ctx context.Context, arg ClaimDueChatQ
 	defer rows.Close()
 	var items []pgtype.UUID
 	for rows.Next() {
-		var conversation_id pgtype.UUID
-		if err := rows.Scan(&conversation_id); err != nil {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		items = append(items, conversation_id)
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -79,7 +80,7 @@ func (q *Queries) ClaimDueChatQueuedTurns(ctx context.Context, arg ClaimDueChatQ
 }
 
 const deleteStartedChatQueuedTurn = `-- name: DeleteStartedChatQueuedTurn :execrows
-DELETE FROM messages WHERE conversation_id = $1 AND state = 'queued' AND thread_id IS NULL AND client_id = $2::text
+DELETE FROM messages WHERE conversation_id = $1 AND state = 'queued' AND client_id = $2::text
 `
 
 type DeleteStartedChatQueuedTurnParams struct {
@@ -124,12 +125,13 @@ func (q *Queries) GetChatOfQueuedTurn(ctx context.Context, id pgtype.UUID) (GetC
 
 const getOwnChatForQueue = `-- name: GetOwnChatForQueue :one
 SELECT c.id, c.dashboard_id, c.observation_id,
-  EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = c.id AND r.state IN ('queued', 'running', 'canceling')) AS active
+  EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = c.id AND ($1::uuid IS NULL OR r.thread_id = $1::uuid OR r.id = $1::uuid) AND r.state IN ('queued', 'running', 'canceling')) AS active
 FROM chat_rows c
-WHERE c.id = $1 AND c.owner_kind = $2 AND c.owner_id = $3 AND c.archived_at IS NULL
+WHERE c.id = $2 AND c.owner_kind = $3 AND c.owner_id = $4 AND c.archived_at IS NULL
 `
 
 type GetOwnChatForQueueParams struct {
+	ThreadID  pgtype.UUID
 	ID        pgtype.UUID
 	OwnerKind string
 	OwnerID   pgtype.UUID
@@ -143,7 +145,12 @@ type GetOwnChatForQueueRow struct {
 }
 
 func (q *Queries) GetOwnChatForQueue(ctx context.Context, arg GetOwnChatForQueueParams) (GetOwnChatForQueueRow, error) {
-	row := q.db.QueryRow(ctx, getOwnChatForQueue, arg.ID, arg.OwnerKind, arg.OwnerID)
+	row := q.db.QueryRow(ctx, getOwnChatForQueue,
+		arg.ThreadID,
+		arg.ID,
+		arg.OwnerKind,
+		arg.OwnerID,
+	)
 	var i GetOwnChatForQueueRow
 	err := row.Scan(
 		&i.ID,
@@ -155,7 +162,7 @@ func (q *Queries) GetOwnChatForQueue(ctx context.Context, arg GetOwnChatForQueue
 }
 
 const hasQueuedChatTurn = `-- name: HasQueuedChatTurn :one
-SELECT EXISTS (SELECT 1 FROM messages WHERE conversation_id = $1 AND state = 'queued' AND thread_id IS NULL AND client_id = $2::text FOR UPDATE)::boolean AS queued
+SELECT EXISTS (SELECT 1 FROM messages WHERE conversation_id = $1 AND state = 'queued' AND client_id = $2::text FOR UPDATE)::boolean AS queued
 `
 
 type HasQueuedChatTurnParams struct {
@@ -177,13 +184,13 @@ WITH turn AS (
   ON CONFLICT ON CONSTRAINT messages_client_key DO UPDATE SET state = 'sent', body = EXCLUDED.body, origin = EXCLUDED.origin, created_at = clock_timestamp(),
     refs = messages.refs - 'run_kind' - 'objects', edited_at = NULL, due_at = NULL, starting_until = NULL, start_attempts = 0, model = NULL, effort = NULL
   WHERE messages.state = 'queued'
-  RETURNING id
+  RETURNING id, thread_id
 )
 INSERT INTO runs (
-  id, conversation_id, message_id, kind, intent, agent_id, requested_by_kind, requested_by_id, requested_by_name, origin,
+  id, conversation_id, message_id, thread_id, kind, intent, agent_id, requested_by_kind, requested_by_id, requested_by_name, origin,
   dashboard_id, input, state, failure_code, error, finished_at
 )
-SELECT turn.id, $1, turn.id, $2::text, $3::text, (SELECT a.id FROM agents a WHERE a.builtin AND a.owner_id IS NULL),
+SELECT turn.id, $1, turn.id, turn.thread_id, $2::text, $3::text, (SELECT a.id FROM agents a WHERE a.builtin AND a.owner_id IS NULL),
   $4::text, $5::uuid, $6::text, 'person',
   $7::uuid, $8::jsonb, 'failed', $9::text, $10::text, clock_timestamp()
 FROM turn
@@ -229,12 +236,17 @@ func (q *Queries) InsertRefusedChatTurn(ctx context.Context, arg InsertRefusedCh
 
 const markChatQueuedTurnDue = `-- name: MarkChatQueuedTurnDue :execrows
 UPDATE messages m SET due_at = clock_timestamp()
-WHERE m.conversation_id = $1 AND m.state = 'queued' AND m.thread_id IS NULL AND m.due_at IS NULL
-  AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = m.conversation_id AND r.state IN ('queued', 'running', 'canceling'))
+WHERE m.conversation_id = $1 AND m.state = 'queued' AND m.thread_id IS NOT DISTINCT FROM $2::uuid AND m.due_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = m.conversation_id AND (m.thread_id IS NULL OR r.thread_id = m.thread_id OR r.id = m.thread_id) AND r.state IN ('queued', 'running', 'canceling'))
 `
 
-func (q *Queries) MarkChatQueuedTurnDue(ctx context.Context, chatID pgtype.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, markChatQueuedTurnDue, chatID)
+type MarkChatQueuedTurnDueParams struct {
+	ChatID   pgtype.UUID
+	ThreadID pgtype.UUID
+}
+
+func (q *Queries) MarkChatQueuedTurnDue(ctx context.Context, arg MarkChatQueuedTurnDueParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markChatQueuedTurnDue, arg.ChatID, arg.ThreadID)
 	if err != nil {
 		return 0, err
 	}
@@ -242,15 +254,25 @@ func (q *Queries) MarkChatQueuedTurnDue(ctx context.Context, chatID pgtype.UUID)
 }
 
 const readChatQueuedTurns = `-- name: ReadChatQueuedTurns :many
-SELECT m.conversation_id AS chat_id, m.body AS prompt, COALESCE(m.refs ->> 'run_kind', '')::text AS kind, m.author_name AS requested_by_name, m.origin,
+SELECT m.id AS message_id, m.conversation_id AS chat_id, m.thread_id, m.body AS prompt, COALESCE(m.refs ->> 'run_kind', '')::text AS kind, m.author_name AS requested_by_name, m.origin,
   m.model, m.effort, (m.refs -> 'objects')::jsonb AS context, m.due_at, m.start_attempts, m.starting_until, m.client_id::uuid AS client_id,
   m.created_at, COALESCE(m.edited_at, m.created_at)::timestamptz AS updated_at
 FROM messages m
-WHERE m.conversation_id = ANY($1::uuid[]) AND m.state = 'queued' AND m.thread_id IS NULL
+WHERE m.state = 'queued'
+  AND ((m.conversation_id = ANY($1::uuid[]) AND m.thread_id IS NULL) OR m.thread_id = ANY($2::uuid[]) OR m.id = ANY($3::uuid[]))
+ORDER BY m.created_at, m.id
 `
 
+type ReadChatQueuedTurnsParams struct {
+	ChatIds    []pgtype.UUID
+	ThreadIds  []pgtype.UUID
+	MessageIds []pgtype.UUID
+}
+
 type ReadChatQueuedTurnsRow struct {
+	MessageID       pgtype.UUID
 	ChatID          pgtype.UUID
+	ThreadID        pgtype.UUID
 	Prompt          string
 	Kind            string
 	RequestedByName string
@@ -266,8 +288,8 @@ type ReadChatQueuedTurnsRow struct {
 	UpdatedAt       pgtype.Timestamptz
 }
 
-func (q *Queries) ReadChatQueuedTurns(ctx context.Context, chatIds []pgtype.UUID) ([]ReadChatQueuedTurnsRow, error) {
-	rows, err := q.db.Query(ctx, readChatQueuedTurns, chatIds)
+func (q *Queries) ReadChatQueuedTurns(ctx context.Context, arg ReadChatQueuedTurnsParams) ([]ReadChatQueuedTurnsRow, error) {
+	rows, err := q.db.Query(ctx, readChatQueuedTurns, arg.ChatIds, arg.ThreadIds, arg.MessageIds)
 	if err != nil {
 		return nil, err
 	}
@@ -276,7 +298,9 @@ func (q *Queries) ReadChatQueuedTurns(ctx context.Context, chatIds []pgtype.UUID
 	for rows.Next() {
 		var i ReadChatQueuedTurnsRow
 		if err := rows.Scan(
+			&i.MessageID,
 			&i.ChatID,
+			&i.ThreadID,
 			&i.Prompt,
 			&i.Kind,
 			&i.RequestedByName,
@@ -303,19 +327,27 @@ func (q *Queries) ReadChatQueuedTurns(ctx context.Context, chatIds []pgtype.UUID
 
 const removeChatQueuedTurn = `-- name: RemoveChatQueuedTurn :one
 DELETE FROM messages
-WHERE conversation_id = $1 AND state = 'queued' AND thread_id IS NULL AND due_at IS NULL AND starting_until IS NULL
+WHERE conversation_id = $1 AND state = 'queued' AND thread_id IS NOT DISTINCT FROM $2::uuid AND due_at IS NULL AND starting_until IS NULL
 RETURNING conversation_id
 `
 
-func (q *Queries) RemoveChatQueuedTurn(ctx context.Context, chatID pgtype.UUID) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, removeChatQueuedTurn, chatID)
+type RemoveChatQueuedTurnParams struct {
+	ChatID   pgtype.UUID
+	ThreadID pgtype.UUID
+}
+
+func (q *Queries) RemoveChatQueuedTurn(ctx context.Context, arg RemoveChatQueuedTurnParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, removeChatQueuedTurn, arg.ChatID, arg.ThreadID)
 	var conversation_id pgtype.UUID
 	err := row.Scan(&conversation_id)
 	return conversation_id, err
 }
 
 const touchQueuedChat = `-- name: TouchQueuedChat :exec
-UPDATE chats SET last_turn_at = clock_timestamp() WHERE id = $1
+WITH conversation AS (
+  UPDATE conversations SET last_message_at = clock_timestamp() WHERE conversations.id = $1
+)
+UPDATE chats SET last_turn_at = clock_timestamp() WHERE chats.id = $1
 `
 
 func (q *Queries) TouchQueuedChat(ctx context.Context, id pgtype.UUID) error {
@@ -324,11 +356,11 @@ func (q *Queries) TouchQueuedChat(ctx context.Context, id pgtype.UUID) error {
 }
 
 const upsertChatQueuedTurn = `-- name: UpsertChatQueuedTurn :one
-INSERT INTO messages (conversation_id, kind, state, author_kind, author_id, author_name, origin, body, refs, model, effort, client_id)
-SELECT c.id, 'message', 'queued', c.owner_kind, c.owner_id, $1::text, $2::text, $3::text,
-  jsonb_build_object('run_kind', $4::text) || CASE WHEN $5::jsonb IS NOT NULL THEN jsonb_build_object('objects', $5::jsonb) ELSE '{}'::jsonb END,
-  $6::text, $7::text, gen_random_uuid()::text
-FROM chats c WHERE c.id = $8
+INSERT INTO messages (conversation_id, thread_id, kind, state, author_kind, author_id, author_name, origin, body, refs, model, effort, client_id)
+SELECT c.id, $1::uuid, 'message', 'queued', c.owner_kind, c.owner_id, $2::text, $3::text, $4::text,
+  jsonb_build_object('run_kind', $5::text) || CASE WHEN $6::jsonb IS NOT NULL THEN jsonb_build_object('objects', $6::jsonb) ELSE '{}'::jsonb END,
+  $7::text, $8::text, gen_random_uuid()::text
+FROM chat_rows c WHERE c.id = $9
 ON CONFLICT (conversation_id, (COALESCE(thread_id, conversation_id))) WHERE state = 'queued' DO UPDATE
 SET body = EXCLUDED.body, refs = EXCLUDED.refs, author_name = EXCLUDED.author_name, origin = EXCLUDED.origin, model = EXCLUDED.model, effort = EXCLUDED.effort, edited_at = clock_timestamp()
 WHERE messages.due_at IS NULL AND messages.starting_until IS NULL
@@ -336,6 +368,7 @@ RETURNING id
 `
 
 type UpsertChatQueuedTurnParams struct {
+	ThreadID        pgtype.UUID
 	RequestedByName string
 	Origin          pgtype.Text
 	Prompt          string
@@ -348,6 +381,7 @@ type UpsertChatQueuedTurnParams struct {
 
 func (q *Queries) UpsertChatQueuedTurn(ctx context.Context, arg UpsertChatQueuedTurnParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, upsertChatQueuedTurn,
+		arg.ThreadID,
 		arg.RequestedByName,
 		arg.Origin,
 		arg.Prompt,

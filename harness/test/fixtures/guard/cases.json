@@ -2,7 +2,9 @@
  "write_tools": [
   "add_block",
   "update_observation",
-  "update_block"
+  "update_block",
+  "react",
+  "unreact"
  ],
  "keys": [
   {

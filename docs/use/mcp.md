@@ -457,7 +457,7 @@ Its prompt list is empty, because the `observe` prompt is read on the first conn
 
 The token stops working when the run is claimed again, when the run is canceled or ends, when the lease lapses, or when the run passes its time limit.
 A report that arrives after the time limit ends the run as failed.
-A run that saved a dashboard version, a [proposal](../concepts/proposals.md) or a finding ends as succeeded whatever `finish_run` says, and one that saved nothing ends as failed.
+A run that saved a dashboard version, a [proposal](../concepts/proposals.md) or an answer ends as succeeded whatever `finish_run` says, and one that saved nothing ends as failed.
 A run that no outside agent took within 10 minutes fails as `agent_unavailable`.
 
 ### The run session keeps the lifecycle
@@ -467,7 +467,7 @@ The guards, the grounding check, the preflight sweep and the routing of an inves
 
 - The hypothesis ledger: with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, an investigate run has `note_hypotheses`, which a connected agent gets only in an investigate run with a run token, never outside a run; the run stores the ledger it was last given.
 - Whole series: an investigate run with a run token also has `read_series`, never outside a run, which gives every point of a range query as `[unix seconds, value]` per series, with NaN and infinite points apart in `non_finite` as `[unix seconds, "NaN"]`, `"+Inf"` or `"-Inf"`, at most 50 series and about `max_data_points` (10 to 150, default 120) points each, with `truncated` when it cut; the built-in agent sweeps with it before its first model call, and `query_range` stays the read for checking a query.
-- The finding: in a run of SlashObserve's own agent, `save_answer` also takes the agent's own `unverified`, `reads_refused` and `unchecked` and, for each cause (or a legacy `root_cause`), `signals`, `score`, `band` and `queries`, which the agent works out from what the run read; a connected agent's values for these are ignored, and its causes are stored without a score.
+- The answer: in a run of SlashObserve's own agent, `save_answer` also takes the agent's own `unverified`, `reads_refused` and `unchecked` and, for each cause (or a legacy `root_cause`), `signals`, `score`, `band` and `queries`, which the agent works out from what the run read; a connected agent's values for these are ignored, and its causes are stored without a score.
   In a run that builds a new dashboard or creates an observation, `save_answer` also takes `existing`, up to 5 `{kind, id}` items that the run's `find_existing` listed; an item it did not list is refused with `invalid_request`, and the answer returns each one as it is now to readers who can view it.
   Both kinds of agent can send `claims`; a connected agent fills each claim's `figures` itself, and the built-in agent's are taken from the facts its claims cite.
   Both can send `not_checked`, and a connected agent sends `checked` itself, while the built-in agent's `checked` is the datasources its data reads returned from; see [Checked and not checked](investigate.md#checked-and-not-checked).
@@ -501,7 +501,7 @@ A result of a call that ran also carries `call`, what the call did that its cont
 - `discovered`: `{"datasource", "of", "names"}` for a read that listed names, such as metrics or labels, or `null`.
 - `ranges`: each time range the call resolved and read, as `{"from", "to"}` in RFC 3339 UTC, in the order it read them; empty when it read none.
 `get_run` and `GET /api/v1/observe/{id}` return the same `settled` value for a running run (never `restarted`, which describes one call), so a reader can tell a run that already has its result from one still working.
-From the moment a run's version, proposal or finding is written, they also return what it succeeds with while its `state` is still `running`: `result_kind`, `result_version`, `dashboard_id` (also of a new dashboard) and a `build_state` of `committed` or `proposed`.
+From the moment a run's version, proposal or answer is written, they also return what it succeeds with while its `state` is still `running`: `result_kind`, `result_version`, `dashboard_id` (also of a new dashboard) and a `build_state` of `committed` or `proposed`.
 They also return `check_failures` and `check_failures_max`: a run going back to the queue with that count rising is waiting on a server check, and it fails with `check_failed` at the limit.
 Some results also carry a note after the content, which an agent reads like any other tool text.
 
@@ -545,12 +545,12 @@ A request on the run's token after the run ended is answered with HTTP 409 and `
 - `task`: SlashObserve's own agent only, in an investigate run: `measure`, `logs`, `traces`, `incident`, `inventory` or `explain`, kept from the first report that sends one (above); any other claimer's `task` is ignored.
 
 Its answer has, next to `state`, `stop` and `lease_until`, the run's `build` progress and `server_time`, the server's clock when it renewed the lease.
-`conclude: true` means the requester asked the investigation to conclude: stop reading and save the finding with the evidence already read; the run is not canceled, and the flag stays on every later answer.
+`conclude: true` means the requester asked the investigation to conclude: stop reading and save the answer with the evidence already read; the run is not canceled, and the flag stays on every later answer.
 `lease_until` minus `server_time` is how long the lease has left, so an agent can time it on its own clock from the moment it sent the report, whatever the difference between its clock and the server's.
 
 `finish_run` also takes `failure_code`, one of `call_timeout`, `rate_limited`, `provider_auth`, `provider_error`, `output_limit`, `no_tool_call`, `no_finding`, `refused`, `no_fixture`, `internal` and `model_call_limit`, with `outcome` `failed`.
 The server stores its own text for the code, so no `message` is needed.
-An agent that keeps guards of its own can also end a run with `validation_exhausted`, `no_progress`, `restricted_answer` or `call_ceiling` (an investigation that used its whole grown call budget without a finding); the run then shows its `message`, or the server's text for the code when it sends none.
+An agent that keeps guards of its own can also end a run with `validation_exhausted`, `no_progress`, `restricted_answer` or `call_ceiling` (an investigation that used its whole grown call budget without an answer); the run then shows its `message`, or the server's text for the code when it sends none.
 `commit: true`, with `outcome` `succeeded`, saves the finished build as a version first.
 `usage` takes the fields above, and the run shows it as the agent reports it.
 The answer has `restarted`, true when the commit found a newer version and the run restarted from it: the run stays claimed, so call `get_run_brief` and go on.
@@ -613,7 +613,7 @@ This section has every rule that applies to all tools, then one entry for each t
 - A list tool that pages answers `next_cursor`, and `total_count` when its store counts the rows: the number of matches, whatever the page.
 - For a key, `initialize` returns an `Mcp-Session-Id` that only carries the client's self-reported name and holds no state.
   For an OAuth client, the name it registered under is used and `clientInfo` is ignored.
-- Each version, agent request, finding and annotation records its origin (`web`, `cli`, `mcp` or `api`) and, for `mcp`, that client name.
+- Each version, agent request, answer and annotation records its origin (`web`, `cli`, `mcp` or `api`) and, for `mcp`, that client name.
   The web app, the CLI and the API show the author as `<name>`, and the actor's `agent` names the client.
 
 ### Roles by tool
@@ -721,11 +721,14 @@ The server uses the role of the key's service account, or of the person for an O
 | `pin_dashboard` | Viewer |
 | `pin_observation` | Viewer |
 | `pin_run` | Viewer |
+| `post_message` | Viewer |
 | `preview_share_answer` | Viewer |
 | `publish_rca` | Viewer |
 | `query_instant` | Viewer |
 | `query_range` | Viewer |
+| `react` | Viewer |
 | `read_chat` | Viewer |
+| `read_thread` | Viewer |
 | `recheck_datasource` | Viewer |
 | `release_run` | Viewer |
 | `rename_folder` | Viewer |
@@ -759,6 +762,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `trace_stats` | Viewer |
 | `unpin_dashboard` | Viewer |
 | `unpin_run` | Viewer |
+| `unreact` | Viewer |
 | `update_agent_trigger` | Viewer |
 | `update_annotation` | Viewer |
 | `update_block` | Viewer |
@@ -1393,7 +1397,7 @@ The built-in agent has the same tool.
 - The answer says `source` (`loki`, `elasticsearch` or `server`), `lines_sampled` and `lines_matched`.
 - Each pattern has `count`, `sample` cut to 200 bytes, `first`, `last`, `level` and `trend`.
   `trend` holds the counts of 30 equal buckets over the range, whose width in milliseconds is `trend_step_ms`.
-- With the grounding check on, each pattern's `count` and the answer's `lines_matched` carry fact ids in `facts`; with `source: server` they are sampled facts, which a finding shows as `at least` the count ([Facts](../concepts/investigate.md#facts)).
+- With the grounding check on, each pattern's `count` and the answer's `lines_matched` carry fact ids in `facts`; with `source: server` they are sampled facts, which an answer shows as `at least` the count ([Facts](../concepts/investigate.md#facts)).
 
 #### `log_facets`
 
@@ -1402,7 +1406,7 @@ Counts are exact where the datasource can give them, and come from the newest sa
 The built-in agent has the same tool.
 
 - With the grounding check on, each value's `count` and the answer's `lines_sampled` carry fact ids in `facts`.
-  A count of a field that does not say `exact: true` is a sampled fact, which a finding shows as `at least` the count, and a count with `unit: bytes` shows `bytes` after it ([Facts](../concepts/investigate.md#facts)).
+  A count of a field that does not say `exact: true` is a sampled fact, which an answer shows as `at least` the count, and a count with `unit: bytes` shows `bytes` after it ([Facts](../concepts/investigate.md#facts)).
 
 #### `logs_for_trace`
 
@@ -1595,6 +1599,14 @@ Open threads are listed by default.
 - Optional arguments are `status` (`open`, the default, `resolved` or `all`), `panel_id`, `limit` (1 to 100, 50 by default) and `cursor` from `next_cursor`.
 - Comments carry the fields in [Comment rules](#comment-rules).
 
+#### `read_thread`
+
+Reads one thread's comments, oldest first, as `GET /api/v1/threads/{thread_id}/messages` does.
+
+- `thread_id` is the thread's id, the id of any of its comments from `list_threads`, or the id of its root message from `read_chat`.
+- Optional arguments are `limit` (1 to 100, 50 by default) and `cursor` from `next_cursor`; a page past the last comment holds none.
+- Comments carry the fields in [Comment rules](#comment-rules), and the same people read them as with `list_threads`.
+
 #### `open_thread`
 
 Opens a thread on a `target`.
@@ -1637,6 +1649,19 @@ Reopens a resolved thread.
 
 Changes the text of a comment the same key wrote.
 Only the author can edit a message (`not_author`).
+
+#### `react` and `unreact`
+
+`react` adds one emoji to a message as your own agent, never as the person who connected you, and `unreact` takes your reaction back.
+Each takes `message_id`, a comment id from `list_threads` or a chat turn, and `emoji`, and returns the message's reactions with your own marked `mine`.
+A reaction is a quick acknowledgement, such as 👀 when you start on what a message asks or ✅ when a fix is confirmed, and never replaces an answer: it starts no run, puts nothing in an inbox and is not audited.
+
+- It works on any message you can read, and only over OAuth or a service-account key, which give the agent its own name; any other connection answers `agent_only`.
+- Reacting twice with the same emoji, or taking back one you never added, changes nothing.
+- A message holds at most 20 different emoji (`too_many_reactions`), and anything but one emoji answers `invalid_emoji`.
+- Inside a run, the agent reacts only to messages of the run's own conversation (`outside_run`) and at most 10 times (`reaction_limit`); without `message_id` it reacts to the message that asked.
+  Only a reaction that adds an emoji counts toward the 10, across the run's retries.
+- A message of a saved agent's chat can be reacted to by whoever can view the agent: its owner, an Admin and whoever can view its observation.
 
 #### `list_mentionable_people`
 
@@ -1862,7 +1887,7 @@ Follow it with `get_run`.
 - `kind: investigate` is refused, because an investigation is a person's decision.
 - An Admin can pass `as_of`, an RFC 3339 time or epoch milliseconds in the past, to run as of that time.
   It works for an `ask` about a dashboard or an observation and not for `revise`.
-  Every relative time in the run, such as `now-1h`, resolves to it, and `get_run` and the finding give it back as `as_of`.
+  Every relative time in the run, such as `now-1h`, resolves to it, and `get_run` and the answer give it back as `as_of`.
   See [Investigate a past incident](investigate.md#investigate-a-past-incident).
 - With `kind: revise`, `applies_finding_id` in place of `prompt` makes the change an answer about that dashboard suggests.
   The answer is named by the id of its run; the id a finding had before v0.1.8 is accepted until v0.1.9.
@@ -1902,10 +1927,10 @@ When the run ended with an answer to a question, the object carries it as `findi
 The `finding` has an `observation_id` and `url`, which are null until the answer is saved as an observation.
 Only the person who asked and an Admin can read such an answer.
 When a request made on Home asked to change one existing dashboard, the `finding` carries `ask_on`, the `dashboard_id` and `title` of that dashboard.
-No `ask_on` means the finding names none or several.
+No `ask_on` means the answer names none or several.
 To make that change, use `update_panels` on that dashboard yourself, or ask the built-in agent with one of these:
 
-- `start_run` with `kind` `revise`, the finding's `ask_on.dashboard_id` as `dashboard_id` and the run's prompt.
+- `start_run` with `kind` `revise`, the answer's `ask_on.dashboard_id` as `dashboard_id` and the run's prompt.
 - `observe --revise --dashboard DASHBOARD_ID`, with the dashboard's id.
 - `POST /api/v1/observe` with `kind` `revise` and `dashboard_id`.
 
@@ -1955,7 +1980,7 @@ Continues a stopped dashboard run you started in a new run that takes over the p
 
 #### `conclude_run`
 
-Asks a running investigation you started to stop exploring and save its finding now, with the evidence it already read.
+Asks a running investigation you started to stop exploring and save its answer now, with the evidence it already read.
 
 - It takes the run's `id` and answers the run, which keeps running and ends as any run does, usually within seconds.
 - Nothing is canceled and nothing the run read is lost; a connected agent that ignores the request runs on until its own end.
@@ -1995,6 +2020,19 @@ Reads one chat as its messages, newest first, as `GET /api/v1/chats/{id}/message
 - A thread's replies are left out; a message's `thread` gives how many replies it has, when the last came, whether it was resolved and its digest.
 - `run` is the run that wrote the message, else the latest run the message started, with its `kind` and `state`.
 - Each message has its `context`, the objects it was sent with.
+
+#### `post_message`
+
+Posts a message in a chat, at its top level or in one of its threads, as `POST /api/v1/chats/{id}/messages` does.
+
+- It takes `body` and `chat_id`, `thread_id` or both, and optionally `kind`, `to`, `client_id`, `block_id` and `reply_to_id`.
+- `thread_id` is the root message of one of the chat's threads, from `read_chat`; with it, `chat_id` may be left out.
+- In one of your private chats the message is a new turn for the chat's responder, and `kind` picks `ask`, the default, or `investigate`.
+- In a dashboard's, observation's or proposal's shared chat the message starts a thread, or replies in the one `thread_id` names, and `to`, mentions, `block_id` and `reply_to_id` work as in `open_thread` and `reply_to_comment`.
+- `kind` is refused in a shared chat and `block_id` and `reply_to_id` in a private one with `field_not_allowed`.
+- In a saved agent's chat a message at the top level is a question that Observer answers inline as you, with that agent's instructions and scope; `thread_id`, `kind` and `to` everyone are refused there.
+- The answer has `chat_id`, `message_id`, `thread_id`, `to`, and the `run` the message started or the `run_refusal` that says why none did.
+- `client_id` works as in `open_thread`.
 
 #### `set_chat_scope`
 
@@ -2066,7 +2104,7 @@ Shows what `share_answer` with the same `thread_id` or `observation_id` would ma
 #### `share_answer`
 
 Shows the answer of a private question (`start_run` with `kind` `ask`) to the people who can read the dashboard or observation it was about.
-A private investigation, started in a chat with no observation, shares its finding the same way; the thread never gets the rest of the chat or the hypothesis ledger.
+A private investigation, started in a chat with no observation, shares its answer the same way; the thread never gets the rest of the chat or the hypothesis ledger.
 
 - It takes `run_id`.
   It opens a comment thread there, at the same panel or block, with the question as your message and the agent's answer as its reply.
@@ -2088,13 +2126,14 @@ A private investigation, started in a chat with no observation, shares its findi
 
 #### `describe`
 
-Reads the card of one object by its `kind` and `id`: a `dashboard`, `panel`, `observation`, `block`, `proposal`, `answer`, `saved_search`, `datasource`, `service` or `saved_agent`.
+Reads the card of one object by its `kind` and `id`: a `dashboard`, `panel`, `observation`, `block`, `proposal`, `answer`, `saved_search`, `datasource`, `service`, `saved_agent`, `chat` or `thread`.
 A datasource's id is its uid and a service's id is its name.
 A panel also takes its `dashboard_id` and a block its `observation_id`.
 A service may take the `datasource_uid` it is seen through, and is then found only if that datasource lists it in the last hour; without one, any sound service name has a card.
 
 - A card has the object's `title`, a short `text`, `links` to related objects to describe next, and its `state` with the `allowed_actions` the key may take.
 - The card is read with the same access as the object's own page, so an object the key cannot read answers `not_found`, the same as an unknown id.
+- A `chat` is a conversation's id and a `thread` is its root message's id; both are read as their chat is: a private chat only by its owner, and by Admins read only, a shared chat by anyone who can read its subject.
 - In a run limited to some datasources, a datasource outside them, or a service on one, answers `out_of_scope_datasource`.
 - Reading an answer that is not saved records the read, as opening it in the app does.
 - `budget` (200 to 16000, default 2000) caps the bytes of title, text and links; the title is kept first, then the text, and the links fill what is left, at most 20 of each kind.

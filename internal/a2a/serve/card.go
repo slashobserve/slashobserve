@@ -20,6 +20,7 @@ type CardConfig struct {
 	PublicURL string
 	Workspace string
 	Version   string
+	Push      bool
 }
 
 func (c CardConfig) base() string {
@@ -53,7 +54,7 @@ func buildCard(c CardConfig) *wire.AgentCard {
 			wire.NewAgentInterface(base+JSONRPCPath, wire.TransportProtocolJSONRPC),
 			wire.NewAgentInterface(base+RESTPath, wire.TransportProtocolHTTPJSON),
 		},
-		Capabilities:       wire.AgentCapabilities{Streaming: true, PushNotifications: true},
+		Capabilities:       wire.AgentCapabilities{Streaming: true, PushNotifications: c.Push},
 		DefaultInputModes:  []string{textMode, jsonMode},
 		DefaultOutputModes: []string{textMode, jsonMode},
 		Skills:             skills(),
@@ -93,7 +94,7 @@ func skills() []wire.AgentSkill {
 		{
 			ID:          "investigate",
 			Name:        "Investigate",
-			Description: "Investigates an alert or an anomaly and reports a finding with its evidence.",
+			Description: "Investigates an alert or an anomaly and reports an answer with its evidence.",
 			Tags:        []string{"observability", "incident", "root-cause"},
 			Examples:    []string{"Why did the error rate of payments spike at 14:05?"},
 		},

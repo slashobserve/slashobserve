@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/a2a/inbound"
 	"github.com/slashobserve/slashobserve/internal/accessrequests"
 	"github.com/slashobserve/slashobserve/internal/actions"
 	"github.com/slashobserve/slashobserve/internal/activity"
@@ -555,7 +556,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	if err != nil {
 		return described("findings_setup_failed", err)
 	}
-	observationsService.ReadAnswersWith(findingsService.ForRequest)
+	observationsService.ReadAnswersWith(findingsService.OfRun)
 	publicLinks := public.New(database, folderAccess, dashboardsService, registry, linkBase, logger, public.WithRCAs(observationsService), public.WithVariableOptions(proxyHandler))
 	publicLinksHandler := public.NewHandler(publicLinks, folderAccess, served, logger)
 	const healthJob = "dashboard_health"
@@ -630,8 +631,9 @@ func Run(ctx context.Context, set extension.Set) error {
 	workspaceSettings.WhenBuiltInAgentTurnedOff(revisionsService.RefuseQueuedBuiltIn)
 	objectKinds := objects.New(slices.Concat(
 		dashboardsService.Objects(), observationsService.Objects(), proposalsService.Objects(), findingsService.Objects(),
-		savedSearchesService.Objects(), registry.Objects(), signalsService.Objects(), savedAgentsService.Objects(),
+		savedSearchesService.Objects(), registry.Objects(), signalsService.Objects(), savedAgentsService.Objects(), threadsService.Objects(),
 	)...)
+	threadsService.ReadAgentChatsWith(agentChatPlace(savedAgentsService, observationsService))
 	revisionsService.ObjectsWith(objectKinds)
 	findingsService.RecordAnswerReadsWith(revisionsService.RecordAnswerRead)
 	threadsService.ReadChatsWith(revisionsService)
@@ -741,6 +743,8 @@ func Run(ctx context.Context, set extension.Set) error {
 	jobs.Register("agent_requests_sweep", time.Minute, scheduler.PerWorkspace(served, revisionsService.Sweep))
 	jobs.Register("saved_agent_budgets", time.Minute, scheduler.PerWorkspace(served, savedAgentsService.EnforceBudgets))
 	module.registerTriggerJob(jobs, served, savedAgentsService.EvaluateTriggers)
+	a2aTasks := a2aRuns{runs: revisionsService, findings: findingsService, base: linkBase, broker: broker, key: keyring, logger: logger}
+	module.registerA2APushJob(jobs, served, inbound.Deliver(a2aTasks, a2aPoster{client: egressClient}, time.Now, logger))
 	jobs.Register("query_terms_backfill", time.Minute, scheduler.PerWorkspace(served, func(ctx context.Context) error {
 		return errors.Join(dashboardsService.BackfillTerms(ctx), observationsService.BackfillTerms(ctx))
 	}))
@@ -844,6 +848,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			workspacesettings.NewHandler(workspaceSettings, logger),
 			repairs.NewHandler(repairs.New(repairs.Deps{DB: database, Access: folderAccess, Revisions: revisionsService, Links: linkBase, Logger: logger})),
 			stream.NewHandler(broker, dashboardsService, authService, folderAccess, folderAccess.RequireDashboard(folders.NeedView), logger),
+			stream.NewChatHandler(broker, authService, revisionsService, logger),
 			activity.NewHandler(activityStore, logger),
 			trail.NewHandler(auditReader, authService, logger),
 			agentsHandler,
@@ -898,7 +903,9 @@ func Run(ctx context.Context, set extension.Set) error {
 			Handler: mcp.NewHandler(toolRegistry, mcpCredentials{keys: authService, runs: claimsService, oauth: oauthServer, supervisor: supervisor}, mcp.Options{
 				PublicURL: cfg.PublicURL, ResourceMetadataURL: oauthServer.ResourceMetadataURL, Version: Version, Logger: logger, Runs: runSessions, PanelApp: mcp.BuiltPanel(),
 			}),
-		}}, oauthMounts(oauthServer), metricsMounts(cfg.Metrics, serverMetrics)),
+		}}, oauthMounts(oauthServer), metricsMounts(cfg.Metrics, serverMetrics), a2aMounts(cfg.PublicURL.String(), module,
+			a2aTasks,
+			a2aCallers{keys: authService, oauth: oauthServer}, logger)),
 		Redirects:     server.Redirects{GrafanaDashboard: grafanaService.DashboardRedirect(authService.RequestPrincipal)},
 		Metrics:       serverMetrics.HTTP(),
 		Audit:         recorder,
@@ -1558,4 +1565,25 @@ func shutdown(srv *http.Server, cutRequests context.CancelFunc, drain, cutAfter,
 	defer cut.Stop()
 	time.Sleep(drain)
 	return srv.Shutdown(ctx)
+}
+
+func agentChatPlace(agents *studio.Service, places *observations.Service) conversations.AgentChatReader {
+	return func(ctx context.Context, by auth.Principal, agent pgtype.UUID) (conversations.Place, error) {
+		found, err := agents.Get(ctx, by, agent)
+		if errors.Is(err, studio.ErrNotFound) {
+			return conversations.Place{}, conversations.ErrNotFound
+		}
+		if err != nil {
+			return conversations.Place{}, err
+		}
+		observation, err := db.ParseUUID(found.ObservationID)
+		if err != nil {
+			return conversations.Place{}, nil
+		}
+		placement, err := places.Access(ctx, by, observation)
+		if err != nil {
+			return conversations.Place{}, nil
+		}
+		return conversations.Place{Folder: placement.Folder.String(), AdminsOnly: placement.AdminsOnly}, nil
+	}
 }
