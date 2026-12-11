@@ -11,6 +11,25 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countThreadPeopleNotAdmins = `-- name: CountThreadPeopleNotAdmins :one
+SELECT count(*)::int FROM users u
+LEFT JOIN workspace_members wm ON wm.user_id = u.id AND wm.state = 'active' AND wm.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+WHERE coalesce(wm.role, '') <> 'admin' AND u.deactivated_at IS NULL AND u.id IN (
+  SELECT m.author_id FROM messages m WHERE message_thread_id(m.id, m.conversation_id, m.thread_id) = $1 AND m.kind IN ('message', 'run') AND m.state = 'sent' AND m.author_kind = 'user'
+  UNION
+  SELECT (e.mention ->> 'id')::uuid FROM messages m
+  CROSS JOIN LATERAL jsonb_array_elements(COALESCE(m.refs -> 'mentions', '[]'::jsonb)) AS e(mention)
+  WHERE message_thread_id(m.id, m.conversation_id, m.thread_id) = $1 AND m.kind IN ('message', 'run') AND m.state = 'sent' AND e.mention ->> 'kind' = 'user'
+)
+`
+
+func (q *Queries) CountThreadPeopleNotAdmins(ctx context.Context, threadID pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countThreadPeopleNotAdmins, threadID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteMessagesByID = `-- name: DeleteMessagesByID :exec
 DELETE FROM messages WHERE id = ANY($1::uuid[])
 `
@@ -256,6 +275,220 @@ func (q *Queries) InsertThreadMessage(ctx context.Context, arg InsertThreadMessa
 	return created_at, err
 }
 
+const listMentions = `-- name: ListMentions :many
+SELECT m.id AS message_id,
+  (CASE WHEN e.mention ->> 'kind' = 'user' THEN (e.mention ->> 'id')::uuid END)::uuid AS user_id,
+  (CASE WHEN e.mention ->> 'kind' = 'agent' AND a.grant_id IS NULL AND a.service_account_id IS NULL THEN 'observe' ELSE '' END)::text AS agent,
+  (e.mention ->> 'name')::text AS name,
+  a.grant_id AS agent_grant_id,
+  a.service_account_id AS agent_service_account_id
+FROM messages m
+CROSS JOIN LATERAL jsonb_array_elements(COALESCE(m.refs -> 'mentions', '[]'::jsonb)) AS e(mention)
+LEFT JOIN agents a ON e.mention ->> 'kind' = 'agent' AND a.id = (e.mention ->> 'id')::uuid
+WHERE m.id = ANY($1::uuid[])
+ORDER BY m.id, e.mention ->> 'kind', e.mention ->> 'name', e.mention ->> 'id'
+`
+
+type ListMentionsRow struct {
+	MessageID             pgtype.UUID
+	UserID                pgtype.UUID
+	Agent                 string
+	Name                  string
+	AgentGrantID          pgtype.UUID
+	AgentServiceAccountID pgtype.UUID
+}
+
+func (q *Queries) ListMentions(ctx context.Context, messageIds []pgtype.UUID) ([]ListMentionsRow, error) {
+	rows, err := q.db.Query(ctx, listMentions, messageIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMentionsRow
+	for rows.Next() {
+		var i ListMentionsRow
+		if err := rows.Scan(
+			&i.MessageID,
+			&i.UserID,
+			&i.Agent,
+			&i.Name,
+			&i.AgentGrantID,
+			&i.AgentServiceAccountID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReplyQuotes = `-- name: ListReplyQuotes :many
+SELECT m.id AS message_id, q.id AS quoted_id, q.author_kind, q.author_id, q.author_name, q.origin, q.origin_client,
+  q.run_id,
+  CASE WHEN q.run_id IS NULL THEN '' WHEN a.grant_id IS NOT NULL THEN 'grant' WHEN a.service_account_id IS NOT NULL THEN 'service_account' ELSE 'builtin' END::text AS run_assigned_kind,
+  left(q.body, 200)::text AS excerpt
+FROM messages m
+JOIN messages q ON q.id = m.reply_to_id
+LEFT JOIN runs r ON r.id = q.run_id
+LEFT JOIN agents a ON a.id = r.agent_id
+WHERE m.id = ANY($1::uuid[])
+`
+
+type ListReplyQuotesRow struct {
+	MessageID       pgtype.UUID
+	QuotedID        pgtype.UUID
+	AuthorKind      string
+	AuthorID        pgtype.UUID
+	AuthorName      string
+	Origin          pgtype.Text
+	OriginClient    pgtype.Text
+	RunID           pgtype.UUID
+	RunAssignedKind string
+	Excerpt         string
+}
+
+func (q *Queries) ListReplyQuotes(ctx context.Context, messageIds []pgtype.UUID) ([]ListReplyQuotesRow, error) {
+	rows, err := q.db.Query(ctx, listReplyQuotes, messageIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReplyQuotesRow
+	for rows.Next() {
+		var i ListReplyQuotesRow
+		if err := rows.Scan(
+			&i.MessageID,
+			&i.QuotedID,
+			&i.AuthorKind,
+			&i.AuthorID,
+			&i.AuthorName,
+			&i.Origin,
+			&i.OriginClient,
+			&i.RunID,
+			&i.RunAssignedKind,
+			&i.Excerpt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listThreadMessageIDs = `-- name: ListThreadMessageIDs :many
+SELECT t.id, t.dashboard_id, t.dashboard_version, t.panel_id, t.finding_id, t.annotation_id, t.status, t.resolved_at, t.resolved_by_kind, t.resolved_by_id, t.resolved_by_name, t.resolved_origin, t.resolved_origin_client, t.resolved_run_id, t.resolved_by_version, t.created_at, t.updated_at, t.observation_id, t.proposal_id, t.agent_kind, t.agent_id, t.agent_off, t.anchor, t.block_id, t.workspace_id, m.id AS message_id, m.created_at AS message_created_at
+FROM threads t
+JOIN messages m ON message_thread_id(m.id, m.conversation_id, m.thread_id) = t.id AND m.kind IN ('message', 'run') AND m.state = 'sent'
+WHERE (t.dashboard_id = $1::uuid
+    OR t.annotation_id = $2::uuid
+    OR t.observation_id = $3::uuid
+    OR t.proposal_id = $4::uuid)
+  AND ($5::text IS NULL OR t.status = $5::text)
+  AND ($6::text IS NULL OR t.panel_id = $6::text)
+  AND ($7::timestamptz IS NULL
+    OR (m.created_at, m.id) > ($7::timestamptz, $8::uuid))
+ORDER BY m.created_at, m.id
+LIMIT $9
+`
+
+type ListThreadMessageIDsParams struct {
+	DashboardID     pgtype.UUID
+	AnnotationID    pgtype.UUID
+	ObservationID   pgtype.UUID
+	ProposalID      pgtype.UUID
+	Status          pgtype.Text
+	PanelID         pgtype.Text
+	CursorCreatedAt pgtype.Timestamptz
+	CursorID        pgtype.UUID
+	RowLimit        int32
+}
+
+type ListThreadMessageIDsRow struct {
+	Thread           Thread
+	MessageID        pgtype.UUID
+	MessageCreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) ListThreadMessageIDs(ctx context.Context, arg ListThreadMessageIDsParams) ([]ListThreadMessageIDsRow, error) {
+	rows, err := q.db.Query(ctx, listThreadMessageIDs,
+		arg.DashboardID,
+		arg.AnnotationID,
+		arg.ObservationID,
+		arg.ProposalID,
+		arg.Status,
+		arg.PanelID,
+		arg.CursorCreatedAt,
+		arg.CursorID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListThreadMessageIDsRow
+	for rows.Next() {
+		var i ListThreadMessageIDsRow
+		if err := rows.Scan(
+			&i.Thread.ID,
+			&i.Thread.DashboardID,
+			&i.Thread.DashboardVersion,
+			&i.Thread.PanelID,
+			&i.Thread.FindingID,
+			&i.Thread.AnnotationID,
+			&i.Thread.Status,
+			&i.Thread.ResolvedAt,
+			&i.Thread.ResolvedByKind,
+			&i.Thread.ResolvedByID,
+			&i.Thread.ResolvedByName,
+			&i.Thread.ResolvedOrigin,
+			&i.Thread.ResolvedOriginClient,
+			&i.Thread.ResolvedRunID,
+			&i.Thread.ResolvedByVersion,
+			&i.Thread.CreatedAt,
+			&i.Thread.UpdatedAt,
+			&i.Thread.ObservationID,
+			&i.Thread.ProposalID,
+			&i.Thread.AgentKind,
+			&i.Thread.AgentID,
+			&i.Thread.AgentOff,
+			&i.Thread.Anchor,
+			&i.Thread.BlockID,
+			&i.Thread.WorkspaceID,
+			&i.MessageID,
+			&i.MessageCreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockMessageInThread = `-- name: LockMessageInThread :one
+SELECT id FROM messages WHERE id = $1 AND message_thread_id(messages.id, messages.conversation_id, messages.thread_id) = $2 FOR KEY SHARE
+`
+
+type LockMessageInThreadParams struct {
+	ID       pgtype.UUID
+	ThreadID pgtype.UUID
+}
+
+func (q *Queries) LockMessageInThread(ctx context.Context, arg LockMessageInThreadParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockMessageInThread, arg.ID, arg.ThreadID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const newMessageStamp = `-- name: NewMessageStamp :one
 SELECT gen_random_uuid()::uuid AS id, clock_timestamp()::timestamptz AS at
 `
@@ -270,6 +503,86 @@ func (q *Queries) NewMessageStamp(ctx context.Context) (NewMessageStampRow, erro
 	var i NewMessageStampRow
 	err := row.Scan(&i.ID, &i.At)
 	return i, err
+}
+
+const readThreadMessages = `-- name: ReadThreadMessages :many
+SELECT m.id,
+  message_thread_id(m.id, m.conversation_id, m.thread_id)::uuid AS thread_id,
+  m.body, m.author_kind, m.author_id, m.author_name, m.author_email, m.origin, m.origin_client,
+  m.created_at, COALESCE(m.edited_at, m.created_at)::timestamptz AS updated_at, m.edited_at,
+  m.run_id,
+  CASE WHEN m.run_id IS NULL THEN '' WHEN a.grant_id IS NOT NULL THEN 'grant' WHEN a.service_account_id IS NOT NULL THEN 'service_account' ELSE 'builtin' END::text AS run_assigned_kind,
+  m.reply_to_id,
+  (m.refs #>> '{anchor,block_id}')::uuid AS observation_block_id,
+  m.client_id::uuid AS client_id,
+  COALESCE(m.refs #>> '{run_refusal,code}', '')::text AS run_refusal_code,
+  COALESCE(m.refs #>> '{run_refusal,message}', '')::text AS run_refusal_message
+FROM messages m
+LEFT JOIN runs r ON r.id = m.run_id
+LEFT JOIN agents a ON a.id = r.agent_id
+WHERE m.id = ANY($1::uuid[]) AND m.kind IN ('message', 'run') AND m.state = 'sent' AND message_thread_id(m.id, m.conversation_id, m.thread_id) IS NOT NULL
+`
+
+type ReadThreadMessagesRow struct {
+	ID                 pgtype.UUID
+	ThreadID           pgtype.UUID
+	Body               string
+	AuthorKind         string
+	AuthorID           pgtype.UUID
+	AuthorName         string
+	AuthorEmail        pgtype.Text
+	Origin             pgtype.Text
+	OriginClient       pgtype.Text
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+	EditedAt           pgtype.Timestamptz
+	RunID              pgtype.UUID
+	RunAssignedKind    string
+	ReplyToID          pgtype.UUID
+	ObservationBlockID pgtype.UUID
+	ClientID           pgtype.UUID
+	RunRefusalCode     string
+	RunRefusalMessage  string
+}
+
+func (q *Queries) ReadThreadMessages(ctx context.Context, ids []pgtype.UUID) ([]ReadThreadMessagesRow, error) {
+	rows, err := q.db.Query(ctx, readThreadMessages, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReadThreadMessagesRow
+	for rows.Next() {
+		var i ReadThreadMessagesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ThreadID,
+			&i.Body,
+			&i.AuthorKind,
+			&i.AuthorID,
+			&i.AuthorName,
+			&i.AuthorEmail,
+			&i.Origin,
+			&i.OriginClient,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.EditedAt,
+			&i.RunID,
+			&i.RunAssignedKind,
+			&i.ReplyToID,
+			&i.ObservationBlockID,
+			&i.ClientID,
+			&i.RunRefusalCode,
+			&i.RunRefusalMessage,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setMessageRefusalRef = `-- name: SetMessageRefusalRef :exec
@@ -320,6 +633,55 @@ func (q *Queries) SyncThreadRoot(ctx context.Context, threadID pgtype.UUID) erro
 	return err
 }
 
+const threadMessageIDByClient = `-- name: ThreadMessageIDByClient :one
+SELECT id FROM messages WHERE author_kind = $1 AND author_id = $2 AND client_id = $3::text AND message_thread_id(messages.id, messages.conversation_id, messages.thread_id) IS NOT NULL
+`
+
+type ThreadMessageIDByClientParams struct {
+	AuthorKind string
+	AuthorID   pgtype.UUID
+	ClientID   string
+}
+
+func (q *Queries) ThreadMessageIDByClient(ctx context.Context, arg ThreadMessageIDByClientParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, threadMessageIDByClient, arg.AuthorKind, arg.AuthorID, arg.ClientID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const threadsWithOtherAuthors = `-- name: ThreadsWithOtherAuthors :many
+SELECT DISTINCT message_thread_id(m.id, m.conversation_id, m.thread_id)::uuid AS thread_id FROM messages m
+WHERE message_thread_id(m.id, m.conversation_id, m.thread_id) = ANY($1::uuid[]) AND m.kind IN ('message', 'run') AND m.state = 'sent'
+  AND NOT (author_kind = $2::text AND author_id = $3::uuid)
+`
+
+type ThreadsWithOtherAuthorsParams struct {
+	ThreadIds  []pgtype.UUID
+	AuthorKind string
+	AuthorID   pgtype.UUID
+}
+
+func (q *Queries) ThreadsWithOtherAuthors(ctx context.Context, arg ThreadsWithOtherAuthorsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, threadsWithOtherAuthors, arg.ThreadIds, arg.AuthorKind, arg.AuthorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var thread_id pgtype.UUID
+		if err := rows.Scan(&thread_id); err != nil {
+			return nil, err
+		}
+		items = append(items, thread_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const touchThread = `-- name: TouchThread :exec
 WITH touched AS (
   UPDATE conversations SET last_message_at = $1::timestamptz WHERE id = $3::uuid
@@ -336,4 +698,39 @@ type TouchThreadParams struct {
 func (q *Queries) TouchThread(ctx context.Context, arg TouchThreadParams) error {
 	_, err := q.db.Exec(ctx, touchThread, arg.At, arg.RootID, arg.ConversationID)
 	return err
+}
+
+const transcriptMessageIDs = `-- name: TranscriptMessageIDs :many
+SELECT m.id FROM messages m
+WHERE message_thread_id(m.id, m.conversation_id, m.thread_id) = $1 AND m.kind IN ('message', 'run') AND m.state = 'sent'
+  AND ($2::uuid IS NULL
+    OR (m.created_at, m.id) < (SELECT b.created_at, b.id FROM messages b WHERE b.id = $2::uuid))
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT $3
+`
+
+type TranscriptMessageIDsParams struct {
+	ThreadID pgtype.UUID
+	BeforeID pgtype.UUID
+	RowLimit int32
+}
+
+func (q *Queries) TranscriptMessageIDs(ctx context.Context, arg TranscriptMessageIDsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, transcriptMessageIDs, arg.ThreadID, arg.BeforeID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

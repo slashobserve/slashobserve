@@ -91,3 +91,89 @@ DELETE FROM messages WHERE id IN (SELECT tm.id FROM thread_messages tm WHERE tm.
 
 -- name: DeleteMessagesByID :exec
 DELETE FROM messages WHERE id = ANY(@ids::uuid[]);
+
+-- name: ReadThreadMessages :many
+SELECT m.id,
+  message_thread_id(m.id, m.conversation_id, m.thread_id)::uuid AS thread_id,
+  m.body, m.author_kind, m.author_id, m.author_name, m.author_email, m.origin, m.origin_client,
+  m.created_at, COALESCE(m.edited_at, m.created_at)::timestamptz AS updated_at, m.edited_at,
+  m.run_id,
+  CASE WHEN m.run_id IS NULL THEN '' WHEN a.grant_id IS NOT NULL THEN 'grant' WHEN a.service_account_id IS NOT NULL THEN 'service_account' ELSE 'builtin' END::text AS run_assigned_kind,
+  m.reply_to_id,
+  (m.refs #>> '{anchor,block_id}')::uuid AS observation_block_id,
+  m.client_id::uuid AS client_id,
+  COALESCE(m.refs #>> '{run_refusal,code}', '')::text AS run_refusal_code,
+  COALESCE(m.refs #>> '{run_refusal,message}', '')::text AS run_refusal_message
+FROM messages m
+LEFT JOIN runs r ON r.id = m.run_id
+LEFT JOIN agents a ON a.id = r.agent_id
+WHERE m.id = ANY(@ids::uuid[]) AND m.kind IN ('message', 'run') AND m.state = 'sent' AND message_thread_id(m.id, m.conversation_id, m.thread_id) IS NOT NULL;
+
+-- name: ThreadMessageIDByClient :one
+SELECT id FROM messages WHERE author_kind = @author_kind AND author_id = @author_id AND client_id = @client_id::text AND message_thread_id(messages.id, messages.conversation_id, messages.thread_id) IS NOT NULL;
+
+-- name: TranscriptMessageIDs :many
+SELECT m.id FROM messages m
+WHERE message_thread_id(m.id, m.conversation_id, m.thread_id) = @thread_id AND m.kind IN ('message', 'run') AND m.state = 'sent'
+  AND (sqlc.narg('before_id')::uuid IS NULL
+    OR (m.created_at, m.id) < (SELECT b.created_at, b.id FROM messages b WHERE b.id = sqlc.narg('before_id')::uuid))
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT @row_limit;
+
+-- name: ListThreadMessageIDs :many
+SELECT sqlc.embed(t), m.id AS message_id, m.created_at AS message_created_at
+FROM threads t
+JOIN messages m ON message_thread_id(m.id, m.conversation_id, m.thread_id) = t.id AND m.kind IN ('message', 'run') AND m.state = 'sent'
+WHERE (t.dashboard_id = sqlc.narg('dashboard_id')::uuid
+    OR t.annotation_id = sqlc.narg('annotation_id')::uuid
+    OR t.observation_id = sqlc.narg('observation_id')::uuid
+    OR t.proposal_id = sqlc.narg('proposal_id')::uuid)
+  AND (sqlc.narg('status')::text IS NULL OR t.status = sqlc.narg('status')::text)
+  AND (sqlc.narg('panel_id')::text IS NULL OR t.panel_id = sqlc.narg('panel_id')::text)
+  AND (sqlc.narg('cursor_created_at')::timestamptz IS NULL
+    OR (m.created_at, m.id) > (sqlc.narg('cursor_created_at')::timestamptz, sqlc.narg('cursor_id')::uuid))
+ORDER BY m.created_at, m.id
+LIMIT @row_limit;
+
+-- name: LockMessageInThread :one
+SELECT id FROM messages WHERE id = @id AND message_thread_id(messages.id, messages.conversation_id, messages.thread_id) = @thread_id FOR KEY SHARE;
+
+-- name: ListReplyQuotes :many
+SELECT m.id AS message_id, q.id AS quoted_id, q.author_kind, q.author_id, q.author_name, q.origin, q.origin_client,
+  q.run_id,
+  CASE WHEN q.run_id IS NULL THEN '' WHEN a.grant_id IS NOT NULL THEN 'grant' WHEN a.service_account_id IS NOT NULL THEN 'service_account' ELSE 'builtin' END::text AS run_assigned_kind,
+  left(q.body, 200)::text AS excerpt
+FROM messages m
+JOIN messages q ON q.id = m.reply_to_id
+LEFT JOIN runs r ON r.id = q.run_id
+LEFT JOIN agents a ON a.id = r.agent_id
+WHERE m.id = ANY(@message_ids::uuid[]);
+
+-- name: ListMentions :many
+SELECT m.id AS message_id,
+  (CASE WHEN e.mention ->> 'kind' = 'user' THEN (e.mention ->> 'id')::uuid END)::uuid AS user_id,
+  (CASE WHEN e.mention ->> 'kind' = 'agent' AND a.grant_id IS NULL AND a.service_account_id IS NULL THEN 'observe' ELSE '' END)::text AS agent,
+  (e.mention ->> 'name')::text AS name,
+  a.grant_id AS agent_grant_id,
+  a.service_account_id AS agent_service_account_id
+FROM messages m
+CROSS JOIN LATERAL jsonb_array_elements(COALESCE(m.refs -> 'mentions', '[]'::jsonb)) AS e(mention)
+LEFT JOIN agents a ON e.mention ->> 'kind' = 'agent' AND a.id = (e.mention ->> 'id')::uuid
+WHERE m.id = ANY(@message_ids::uuid[])
+ORDER BY m.id, e.mention ->> 'kind', e.mention ->> 'name', e.mention ->> 'id';
+
+-- name: ThreadsWithOtherAuthors :many
+SELECT DISTINCT message_thread_id(m.id, m.conversation_id, m.thread_id)::uuid AS thread_id FROM messages m
+WHERE message_thread_id(m.id, m.conversation_id, m.thread_id) = ANY(@thread_ids::uuid[]) AND m.kind IN ('message', 'run') AND m.state = 'sent'
+  AND NOT (author_kind = @author_kind::text AND author_id = @author_id::uuid);
+
+-- name: CountThreadPeopleNotAdmins :one
+SELECT count(*)::int FROM users u
+LEFT JOIN workspace_members wm ON wm.user_id = u.id AND wm.state = 'active' AND wm.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+WHERE coalesce(wm.role, '') <> 'admin' AND u.deactivated_at IS NULL AND u.id IN (
+  SELECT m.author_id FROM messages m WHERE message_thread_id(m.id, m.conversation_id, m.thread_id) = @thread_id AND m.kind IN ('message', 'run') AND m.state = 'sent' AND m.author_kind = 'user'
+  UNION
+  SELECT (e.mention ->> 'id')::uuid FROM messages m
+  CROSS JOIN LATERAL jsonb_array_elements(COALESCE(m.refs -> 'mentions', '[]'::jsonb)) AS e(mention)
+  WHERE message_thread_id(m.id, m.conversation_id, m.thread_id) = @thread_id AND m.kind IN ('message', 'run') AND m.state = 'sent' AND e.mention ->> 'kind' = 'user'
+);

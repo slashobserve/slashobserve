@@ -1,10 +1,12 @@
 package conversations
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -96,50 +98,50 @@ type openedThread struct {
 	home threadHome
 }
 
-func writeMessage(ctx context.Context, q *dbsqlc.Queries, author actor.Actor, email string, m newMessage) (dbsqlc.ThreadMessage, error) {
+func writeMessage(ctx context.Context, q *dbsqlc.Queries, author actor.Actor, email string, m newMessage) (threadMessage, error) {
 	cols, err := author.Columns()
 	if err != nil {
-		return dbsqlc.ThreadMessage{}, err
+		return threadMessage{}, err
 	}
 	home, err := m.home(ctx, q)
 	if err != nil {
-		return dbsqlc.ThreadMessage{}, err
+		return threadMessage{}, err
 	}
 	if m, err = m.stamped(ctx, q); err != nil {
-		return dbsqlc.ThreadMessage{}, err
+		return threadMessage{}, err
 	}
 	in, err := m.insertParams(cols, email, home)
 	if err != nil {
-		return dbsqlc.ThreadMessage{}, err
+		return threadMessage{}, err
 	}
 	if _, err = q.InsertThreadMessage(ctx, in); errors.Is(err, pgx.ErrNoRows) {
-		return dbsqlc.ThreadMessage{}, errReplayed
+		return threadMessage{}, errReplayed
 	} else if err != nil {
-		return dbsqlc.ThreadMessage{}, fmt.Errorf("create message: %w", err)
+		return threadMessage{}, fmt.Errorf("create message: %w", err)
 	}
 	if m.opening == nil {
 		if err := q.TouchThread(ctx, dbsqlc.TouchThreadParams{At: m.createdAt, RootID: home.root, ConversationID: home.conversation}); err != nil {
-			return dbsqlc.ThreadMessage{}, fmt.Errorf("touch conversation: %w", err)
+			return threadMessage{}, fmt.Errorf("touch conversation: %w", err)
 		}
 	}
-	row, err := mirrorCreateMessage(ctx, q, dbsqlc.CreateMessageParams{
+	err = mirrorCreateMessage(ctx, q, dbsqlc.CreateMessageParams{
 		ID: m.id, ThreadID: m.threadID, Body: m.body, AuthorKind: cols.Kind, AuthorID: cols.ID, AuthorName: cols.Name,
 		AuthorEmail: in.AuthorEmail, Origin: cols.Origin, OriginClient: cols.Client, CreatedAt: m.createdAt,
 		ReplyToID: m.refs.replyTo, ObservationBlockID: m.refs.block, ClientID: m.clientID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return dbsqlc.ThreadMessage{}, errReplayed
+		return threadMessage{}, errReplayed
 	}
 	if err != nil {
-		return dbsqlc.ThreadMessage{}, fmt.Errorf("create message: %w", err)
+		return threadMessage{}, fmt.Errorf("create message: %w", err)
 	}
 	if m.opening != nil {
 		err = q.InsertThreadHome(ctx, dbsqlc.InsertThreadHomeParams{ThreadID: m.threadID, ConversationID: home.conversation, MessageID: home.root})
 		if err != nil {
-			return dbsqlc.ThreadMessage{}, fmt.Errorf("map thread: %w", err)
+			return threadMessage{}, fmt.Errorf("map thread: %w", err)
 		}
 	}
-	return row, nil
+	return readMessage(ctx, q, m.id)
 }
 
 func (m newMessage) stamped(ctx context.Context, q *dbsqlc.Queries) (newMessage, error) {
@@ -225,40 +227,47 @@ type runReply struct {
 	failed       bool
 }
 
-func writeRunReply(ctx context.Context, q *dbsqlc.Queries, r runReply) (dbsqlc.ThreadMessage, error) {
+func writeRunReply(ctx context.Context, q *dbsqlc.Queries, r runReply) (threadMessage, error) {
 	cols, err := r.author.Columns()
 	if err != nil {
-		return dbsqlc.ThreadMessage{}, err
+		return threadMessage{}, err
 	}
 	home, err := homeOf(ctx, q, r.thread.ID)
 	if err != nil {
-		return dbsqlc.ThreadMessage{}, err
+		return threadMessage{}, err
 	}
 	stamp, err := q.NewMessageStamp(ctx)
 	if err != nil {
-		return dbsqlc.ThreadMessage{}, fmt.Errorf("stamp message: %w", err)
+		return threadMessage{}, fmt.Errorf("stamp message: %w", err)
 	}
 	at, err := q.InsertRunReplyMessage(ctx, dbsqlc.InsertRunReplyMessageParams{
 		ID: stamp.ID, ConversationID: home.conversation, ThreadID: home.root, RunID: r.run,
 		AuthorKind: cols.Kind, AuthorID: cols.ID, AuthorName: cols.Name, Origin: cols.Origin, OriginClient: cols.Client, Body: r.body,
 	})
 	if err != nil {
-		return dbsqlc.ThreadMessage{}, err
+		return threadMessage{}, err
 	}
 	if err := q.TouchThread(ctx, dbsqlc.TouchThreadParams{At: at, RootID: home.root, ConversationID: home.conversation}); err != nil {
-		return dbsqlc.ThreadMessage{}, fmt.Errorf("touch conversation: %w", err)
+		return threadMessage{}, fmt.Errorf("touch conversation: %w", err)
 	}
-	return mirrorRunReply(ctx, q, dbsqlc.InsertRunReplyParams{
+	err = mirrorRunReply(ctx, q, dbsqlc.InsertRunReplyParams{
 		ID: stamp.ID, CreatedAt: at, ThreadID: r.thread.ID, Body: r.body, AuthorKind: cols.Kind, AuthorID: cols.ID, AuthorName: cols.Name,
 		Origin: cols.Origin, OriginClient: cols.Client, RunID: r.run, RunAssignedKind: r.assignedKind, RunFailed: r.failed,
 	})
+	if err != nil {
+		return threadMessage{}, err
+	}
+	return readMessage(ctx, q, stamp.ID)
 }
 
-func writeEdit(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, body string) (dbsqlc.ThreadMessage, error) {
+func writeEdit(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, body string) (threadMessage, error) {
 	if err := q.EditMessageBody(ctx, dbsqlc.EditMessageBodyParams{ID: id, Body: body}); err != nil {
-		return dbsqlc.ThreadMessage{}, fmt.Errorf("edit message: %w", err)
+		return threadMessage{}, fmt.Errorf("edit message: %w", err)
 	}
-	return mirrorEditMessage(ctx, q, dbsqlc.EditMessageParams{ID: id, Body: body})
+	if err := mirrorEditMessage(ctx, q, dbsqlc.EditMessageParams{ID: id, Body: body}); err != nil {
+		return threadMessage{}, fmt.Errorf("edit message: %w", err)
+	}
+	return readMessage(ctx, q, id)
 }
 
 func writeStatus(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.SetThreadStatusParams) (dbsqlc.Thread, error) {
@@ -310,4 +319,81 @@ func deleteSharedMessages(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.
 		return nil, err
 	}
 	return deleted, q.DeleteMessagesByID(ctx, deleted)
+}
+
+type threadMessage = dbsqlc.ReadThreadMessagesRow
+
+type listedMessage struct {
+	ThreadMessage threadMessage
+	Thread        dbsqlc.Thread
+}
+
+func readMessages(ctx context.Context, q *dbsqlc.Queries, ids []pgtype.UUID) ([]threadMessage, error) {
+	rows, err := q.ReadThreadMessages(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read messages: %w", err)
+	}
+	return rows, nil
+}
+
+func readMessage(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) (threadMessage, error) {
+	rows, err := q.ReadThreadMessages(ctx, []pgtype.UUID{id})
+	if err != nil {
+		return threadMessage{}, fmt.Errorf("read message: %w", err)
+	}
+	if len(rows) == 0 {
+		return threadMessage{}, pgx.ErrNoRows
+	}
+	return rows[0], nil
+}
+
+func readMessageByClient(ctx context.Context, q *dbsqlc.Queries, kind string, author pgtype.UUID, client pgtype.UUID) (threadMessage, error) {
+	id, err := q.ThreadMessageIDByClient(ctx, dbsqlc.ThreadMessageIDByClientParams{AuthorKind: kind, AuthorID: author, ClientID: client.String()})
+	if err != nil {
+		return threadMessage{}, err
+	}
+	return readMessage(ctx, q, id)
+}
+
+func readTranscript(ctx context.Context, q *dbsqlc.Queries, thread, before pgtype.UUID, limit int32) ([]threadMessage, error) {
+	ids, err := q.TranscriptMessageIDs(ctx, dbsqlc.TranscriptMessageIDsParams{ThreadID: thread, BeforeID: before, RowLimit: limit})
+	if err != nil {
+		return nil, err
+	}
+	rows, err := readMessages(ctx, q, ids)
+	if err != nil {
+		return nil, err
+	}
+	position := make(map[pgtype.UUID]int, len(ids))
+	for i, id := range ids {
+		position[id] = i
+	}
+	slices.SortFunc(rows, func(a, b threadMessage) int { return cmp.Compare(position[a.ID], position[b.ID]) })
+	return rows, nil
+}
+
+func readThreadMessages(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.ListThreadMessageIDsParams) ([]listedMessage, error) {
+	found, err := q.ListThreadMessageIDs(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]pgtype.UUID, len(found))
+	for i, f := range found {
+		ids[i] = f.MessageID
+	}
+	rows, err := readMessages(ctx, q, ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[pgtype.UUID]threadMessage, len(rows))
+	for _, r := range rows {
+		byID[r.ID] = r
+	}
+	out := make([]listedMessage, 0, len(found))
+	for _, f := range found {
+		if row, ok := byID[f.MessageID]; ok {
+			out = append(out, listedMessage{ThreadMessage: row, Thread: f.Thread})
+		}
+	}
+	return out, nil
 }
