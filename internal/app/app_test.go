@@ -596,7 +596,7 @@ func TestSavedAgentToolsListTheRegistrysAllowableToolsAndCheckNames(t *testing.T
 		t.Fatal("an editor may allow no tool at all")
 	}
 	for _, tool := range offered {
-		if tool.Name == "save_finding" || tool.Description == "" {
+		if tool.Name == "save_answer" || tool.Description == "" {
 			t.Errorf("offered %+v: want a described tool other than the always-allowed ones", tool)
 		}
 	}

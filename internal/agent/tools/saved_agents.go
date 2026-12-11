@@ -30,12 +30,14 @@ const (
 	nameRunSavedAgent     = "run_saved_agent"
 	nameListAgentVersions = "list_agent_versions"
 
+	codeA2AAgentAdminOnly = "a2a_agent_admin_only"
+
 	defaultListSavedAgents = 20
 	maxListSavedAgents     = 50
 
 	descListSavedAgents  = "List the saved agents this key can see, most recently changed first, optionally in one state. Each has its owner, instructions, scope, tool list, model, state and observation_id. Page with next_cursor; total_count is how many match, whatever the page."
 	descGetSavedAgent    = "Read one saved agent with its last runs (for its owner and Admins). Get the id from list_saved_agents."
-	descCreateSavedAgent = "Save an agent that watches part of your data and runs only when someone calls run_saved_agent or presses Run now. This key owns it. Saving makes its one observation, where its findings land. tools lists what its runs may call besides save_finding, note_hypotheses and list_more_tools: read tools such as query_range or search_logs, each of which you may call yourself. An empty datasource_uids and folder_ids leave a run free to read all you can read. Pass triggers to save its event, rule and schedule triggers in the same step, all or nothing. Returns the agent with its observation_id."
+	descCreateSavedAgent = "Save an agent that watches part of your data and runs only when someone calls run_saved_agent or presses Run now. This key owns it. Saving makes its one observation, where its findings land. tools lists what its runs may call besides save_answer, note_hypotheses and list_more_tools: read tools such as query_range or search_logs, each of which you may call yourself. An empty datasource_uids and folder_ids leave a run free to read all you can read. Pass triggers to save its event, rule and schedule triggers in the same step, all or nothing. Returns the agent with its observation_id."
 	descUpdateSavedAgent = "Change a saved agent: every field you send replaces the saved value whole (tools and the scope lists replace all their entries, so send every one to keep), and an empty model or effort clears it. Needs the agent's owner or an Admin. Returns the agent."
 	descPauseSavedAgent  = "Pause an active saved agent so Run now is refused and a run already waiting for it ends as failed. Needs the agent's owner or an Admin."
 	descResumeSavedAgent = "Resume a paused saved agent, or one stopped because its owner lost access once the owner can read its scope again. A paused_budget agent runs again when the month turns or its monthly_cap_usd is raised, and a paused_admin agent when an Admin resumes them all, so this is refused for both. Needs the agent's owner or an Admin."
@@ -49,7 +51,7 @@ const (
 		`"instructions":{"type":"string","minLength":1,"description":"What to watch and what is worth reporting. It is the prompt of every run."},` +
 		`"datasource_uids":{"type":"array","maxItems":20,"items":{"type":"string","minLength":1},"description":"Datasources a run may read, from list_datasources. Empty for all the owner can read."},` +
 		`"folder_ids":{"type":"array","maxItems":20,"items":{"type":"string","format":"uuid"},"description":"Folders whose dashboards and observations a run may read, from list_folders. Empty for all the owner can read."},` +
-		`"tools":{"type":"array","maxItems":60,"items":{"type":"string","minLength":1},"description":"Tools a run may call besides save_finding, note_hypotheses and list_more_tools."},` +
+		`"tools":{"type":"array","maxItems":60,"items":{"type":"string","minLength":1},"description":"Tools a run may call besides save_answer, note_hypotheses and list_more_tools."},` +
 		`"tell_user_ids":{"type":"array","maxItems":20,"items":{"type":"string","format":"uuid"},"description":"People the findings are for. Stored and shown; nothing is sent yet."},` +
 		`"tell_team_ids":{"type":"array","maxItems":20,"items":{"type":"string","format":"uuid"},"description":"Teams the findings are for. Stored and shown; nothing is sent yet."},` +
 		`"model":{"type":"string","description":"A model{from_list_models}. Empty on an update clears it."},` +
@@ -67,7 +69,7 @@ const (
 		`"limit":{"type":"integer","minimum":1,"maximum":50,"description":"Versions per page. Default 20."},` +
 		`"cursor":{"type":"string","description":"next_cursor from the previous page."}},"required":["id"],"additionalProperties":false}`
 	schemaListSavedAgents = `{"type":"object","properties":{` +
-		`"state":{"type":"string","enum":["active","paused","paused_budget","paused_admin","stopped_lost_access"],"description":"Only agents in this state."},` +
+		`"state":{"type":"string","enum":["active","paused","paused_budget","paused_admin","stopped_lost_access","unreachable"],"description":"Only agents in this state."},` +
 		`"limit":{"type":"integer","minimum":1,"maximum":50,"description":"Agents per page. Default 20."},` +
 		`"cursor":{"type":"string","description":"next_cursor from the previous page."}},"additionalProperties":false}`
 )
@@ -246,6 +248,9 @@ func (r *Registry) updateSavedAgent(ctx context.Context, input json.RawMessage) 
 		return res, nil
 	}
 	principal, _ := auth.FromContext(ctx)
+	if res, refused, err := r.refuseA2A(ctx, principal, id); refused {
+		return res, err
+	}
 	saved, err := r.deps.SavedAgents.Update(ctx, principal, id, p)
 	if errors.Is(err, studio.ErrNothingChanged) {
 		return invalid("give at least one field to change"), nil
@@ -307,11 +312,26 @@ func (r *Registry) moveSavedAgent(ctx context.Context, input json.RawMessage, do
 		return res, nil
 	}
 	principal, _ := auth.FromContext(ctx)
+	if res, refused, err := r.refuseA2A(ctx, principal, id); refused {
+		return res, err
+	}
 	saved, err := pick(r.deps.SavedAgents)(ctx, principal, id)
 	if err != nil {
 		return savedAgentFailure(ctx, err)
 	}
 	return success(done+" saved agent "+saved.ID, studio.JSONOf(saved)), nil
+}
+
+func (r *Registry) refuseA2A(ctx context.Context, principal auth.Principal, id pgtype.UUID) (Result, bool, error) {
+	saved, err := r.deps.SavedAgents.Get(ctx, principal, id)
+	if err != nil {
+		res, err := savedAgentFailure(ctx, err)
+		return res, true, err
+	}
+	if saved.Protocol != studio.ProtocolA2A {
+		return Result{}, false, nil
+	}
+	return toolError(codeA2AAgentAdminOnly, saved.Name+" is an A2A agent; only an Admin changes, pauses or resumes one or its triggers, signed in or with an Admin service-account key"), true, nil
 }
 
 func (r *Registry) runSavedAgent(ctx context.Context, input json.RawMessage) (Result, error) {

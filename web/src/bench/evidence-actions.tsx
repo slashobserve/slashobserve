@@ -29,7 +29,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { exploreTarget } from "@/dashboards/explore-link"
 import { datasourceTypeOf, useDatasources } from "@/datasources/queries"
-import type { Finding } from "@/findings/queries"
+import type { Answer } from "@/answers/queries"
 import { describeRange } from "@/lib/time"
 import { SidePanel } from "@/shell/side-panel"
 import { resolveDatasourceRef, type DataPanel } from "@/spec"
@@ -160,7 +160,7 @@ export function EvidenceActions({
 }: {
   panel: DataPanel
   item: EvidenceItem
-  finding: Finding
+  finding: Answer
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState<Open>(null)

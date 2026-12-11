@@ -654,7 +654,7 @@
         "fact": "f2"
       }
     ],
-    "send_back_want": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- cited fact \"answers: peak p99 = f1 or f2\": one quantity takes one fact: make the read that settles which value is right and list only that fact"
+    "send_back_want": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- cited fact \"answers: peak p99 = f1 or f2\": one quantity takes one fact: make the read that settles which value is right and list only that fact"
   },
   "missing_answers": {
     "question": "is checkout fine over the last 15 minutes",

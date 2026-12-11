@@ -202,3 +202,13 @@ func TestADatasourceIsSealedUnderThePurposeOfItsKind(t *testing.T) {
 		}
 	}
 }
+
+func TestEveryStoredSecretKindHasItsOwnPurpose(t *testing.T) {
+	seen := map[string]bool{}
+	for _, p := range []string{PurposeDatasourceSecrets, PurposeGrafanaToken, PurposeMCPSourceSecret, PurposeWebhookSecret, PurposeModelProviderKey, PurposeA2AAgentSecret, purposeWorkspaceDataKey} {
+		if seen[p] {
+			t.Errorf("purpose %q is used by two kinds of secret", p)
+		}
+		seen[p] = true
+	}
+}

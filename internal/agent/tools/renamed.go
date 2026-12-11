@@ -6,13 +6,17 @@ import (
 	"strings"
 )
 
-type renamed struct{ old, current string }
+type renamed struct {
+	old, current string
+	out          func(Result) Result
+}
 
 var renamedTools = []renamed{
-	{"create_comment", nameOpenThread},
-	{"list_comments", nameListThreads},
-	{"resolve_comment", nameResolveThread},
-	{"reopen_comment", nameReopenThread},
+	{old: "create_comment", current: nameOpenThread},
+	{old: "list_comments", current: nameListThreads},
+	{old: "resolve_comment", current: nameResolveThread},
+	{old: "reopen_comment", current: nameReopenThread},
+	{old: "save_finding", current: nameSaveAnswer, out: asSavedFinding},
 }
 
 func deprecationSentence(current string) string {
@@ -58,4 +62,26 @@ func currentNames(names []string) []string {
 		out[i] = currentName(name)
 	}
 	return out
+}
+
+func asSavedFinding(res Result) Result {
+	if a, ok := res.Content.(answerSavedOut); ok {
+		res.Content = findingSavedOut{FindingID: a.AnswerID, URL: a.URL, Replayed: a.Replayed, Evidence: a.Evidence, Note: a.Note, Causes: a.Causes}
+	}
+	return res
+}
+
+var renamedOf = func() map[string]renamed {
+	out := map[string]renamed{}
+	for _, row := range renamedTools {
+		out[row.old] = row
+	}
+	return out
+}()
+
+func asOldName(asked string, res Result) Result {
+	if old, aliased := renamedOf[asked]; aliased && old.out != nil {
+		return old.out(res)
+	}
+	return res
 }

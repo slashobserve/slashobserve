@@ -8,7 +8,7 @@ import {
   RunEvidenceContext,
 } from "@/bench/evidence-context"
 import { Toaster } from "@/components/ui/sonner"
-import type { Finding } from "@/findings/queries"
+import type { Answer } from "@/answers/queries"
 import showPanelResult from "@/mcp-panel/fixtures/show-panel-result.json"
 import type { ObserveRequest } from "@/observe/queries"
 import { fixture, type Partially } from "@/test/api-fixtures"
@@ -33,7 +33,7 @@ import { pageOf } from "@/test/paged"
 const panel = showPanelResult.structuredContent.panel
 const data = showPanelResult.structuredContent.data
 
-function finding(patch: Partially<Finding> = {}): Finding {
+function finding(patch: Partially<Answer> = {}): Answer {
   return fixture(componentSchemas.Finding, {
     id: "f1",
     agent_request_id: "r1",
@@ -70,8 +70,8 @@ const menu = {
 
 const evidenceRoutes = {
   "GET /datasources": pageOf("datasources", []),
-  "GET /findings/f1/panels/E1/data": data,
-  "GET /findings/f1/panels/E2/data": data,
+  "GET /observe/f1/answer/panels/E1/data": data,
+  "GET /observe/f1/answer/panels/E2/data": data,
 }
 
 function request(patch: Partially<ObserveRequest> = {}): ObserveRequest {
@@ -147,13 +147,17 @@ describe("AnswerCard", () => {
 
     expect(screen.getByText("Errors rose after the deploy.")).toBeVisible()
     await waitFor(() =>
-      expect(api.sent("GET", "/findings/f1/panels/E1/data")).toHaveLength(1)
+      expect(api.sent("GET", "/observe/f1/answer/panels/E1/data")).toHaveLength(
+        1
+      )
     )
     const toggle = screen.getByRole("button", { name: "2 evidence panels" })
     await user.click(toggle)
     expect(toggle).toHaveAttribute("aria-expanded", "true")
     await waitFor(() =>
-      expect(api.sent("GET", "/findings/f1/panels/E2/data")).toHaveLength(1)
+      expect(api.sent("GET", "/observe/f1/answer/panels/E2/data")).toHaveLength(
+        1
+      )
     )
 
     await openMenu(user)

@@ -140,7 +140,7 @@ func TestAChatAnswerIsPreviewedThenSharedOnceIntoItsDashboard(t *testing.T) {
 	req := w.chatRun(w.editor).run
 	w.exec(`UPDATE runs SET dashboard_id = $1 WHERE id = $2`, id, req)
 	run := tools.Run{Mode: tools.ModeInvestigate, RequestID: req, DashboardID: id}
-	w.okIn(w.editor, run, "save_finding", map[string]any{"title": "Why", "markdown": "Checkout ran out of memory.", "evidence": []any{rawJSON(`{"type":"timeseries","title":"Up","datasource":"prom","queries":[{"query":"vector(1)"}]}`)},
+	w.okIn(w.editor, run, "save_answer", map[string]any{"title": "Why", "markdown": "Checkout ran out of memory.", "evidence": []any{rawJSON(`{"type":"timeseries","title":"Up","datasource":"prom","queries":[{"query":"vector(1)"}]}`)},
 		"from": "2026-12-04T00:00:00Z", "to": "2026-12-04T01:00:00Z"})
 	wantCode(t, w.call(w.editor, "preview_share_answer", map[string]any{"run_id": req}), "no_answer")
 	wantCode(t, w.call(w.editor, "share_answer", map[string]any{"run_id": req}), "no_answer")

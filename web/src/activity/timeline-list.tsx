@@ -15,7 +15,7 @@ import { firstNewVersion, type TimelineEntry } from "./timeline-model"
 
 const stickThresholdPx = 48
 
-type OlderVersions = {
+type OlderActivity = {
   available: boolean
   fetching: boolean
   error: string | null
@@ -28,7 +28,7 @@ type Props = {
   error: boolean
   onRetry: () => void
   filtered: boolean
-  older: OlderVersions
+  older: OlderActivity
   renderEntry: (entry: TimelineEntry) => ReactNode
 }
 
@@ -181,7 +181,7 @@ export function TimelineList({
         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 px-4 pt-2">
           {older.error === null ? null : (
             <p role="alert" className="text-center text-xs text-destructive">
-              Could not load older versions: {older.error}
+              Could not load more activity: {older.error}
             </p>
           )}
           <Button
@@ -195,7 +195,7 @@ export function TimelineList({
             aria-busy={fetching}
             onClick={loadOlder}
           >
-            Load older versions
+            Show more
           </Button>
         </div>
       ) : null}

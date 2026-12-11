@@ -99,6 +99,35 @@ func (q *Queries) ListDatasourceSecretsToCheck(ctx context.Context) ([]ListDatas
 	return items, nil
 }
 
+const listSealedA2AAgentSecrets = `-- name: ListSealedA2AAgentSecrets :many
+SELECT id, secret FROM agents WHERE secret IS NOT NULL ORDER BY id FOR UPDATE
+`
+
+type ListSealedA2AAgentSecretsRow struct {
+	ID     pgtype.UUID
+	Secret []byte
+}
+
+func (q *Queries) ListSealedA2AAgentSecrets(ctx context.Context) ([]ListSealedA2AAgentSecretsRow, error) {
+	rows, err := q.db.Query(ctx, listSealedA2AAgentSecrets)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSealedA2AAgentSecretsRow
+	for rows.Next() {
+		var i ListSealedA2AAgentSecretsRow
+		if err := rows.Scan(&i.ID, &i.Secret); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSealedDatasourceSecrets = `-- name: ListSealedDatasourceSecrets :many
 SELECT id, secrets FROM datasources WHERE secrets IS NOT NULL AND kind = $1 ORDER BY id FOR UPDATE
 `
@@ -211,6 +240,20 @@ func (q *Queries) NextWorkspaceSecretKeyVersion(ctx context.Context) (int32, err
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const resealA2AAgentSecret = `-- name: ResealA2AAgentSecret :exec
+UPDATE agents SET secret = $1 WHERE id = $2
+`
+
+type ResealA2AAgentSecretParams struct {
+	Secret []byte
+	ID     pgtype.UUID
+}
+
+func (q *Queries) ResealA2AAgentSecret(ctx context.Context, arg ResealA2AAgentSecretParams) error {
+	_, err := q.db.Exec(ctx, resealA2AAgentSecret, arg.Secret, arg.ID)
+	return err
 }
 
 const resealDatasourceSecrets = `-- name: ResealDatasourceSecrets :exec

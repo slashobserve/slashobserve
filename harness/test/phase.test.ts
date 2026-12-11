@@ -7,7 +7,7 @@ describe("tool phases", () => {
     ["update_dashboard", true],
     ["update_panels", true],
     ["import_grafana_dashboard", true],
-    ["save_finding", true],
+    ["save_answer", true],
     ["create_observation", false],
     ["query_range", false],
   ])("treats %s as a save: %p", (tool, want) => {
@@ -21,7 +21,7 @@ describe("tool phases", () => {
     ["call_mcp_tool", true],
     ["list_metrics", false],
     ["read_series", false],
-    ["save_finding", false],
+    ["save_answer", false],
   ])("treats %s as reading data: %p", (tool, want) => {
     expect(readsData(tool)).toBe(want)
   })
@@ -38,7 +38,7 @@ describe("tool phases", () => {
       ...(readOnly === undefined ? {} : { readOnly }),
     })
     expect(offersWrite([spec("pin_observation", false)])).toBe(true)
-    expect(offersWrite([spec("save_finding", false)])).toBe(false)
+    expect(offersWrite([spec("save_answer", false)])).toBe(false)
     expect(offersWrite([spec("list_metrics"), spec("x", true)])).toBe(false)
   })
 })

@@ -27,7 +27,7 @@ import (
 )
 
 const (
-	nameSaveFinding = "save_finding"
+	nameSaveAnswer  = "save_answer"
 	stepSavedAnswer = "Saved the answer"
 
 	CodeFindingTooLong = "finding_too_long"
@@ -35,7 +35,7 @@ const (
 
 	defaultWindow = time.Hour
 
-	descFindingBase     = "Save your answer as a finding and end the run: markdown of at most 400 words answering with the names and numbers that show it, plus, with counts, 1 to 8 evidence panels whose queries return data. Call it once, after checking each evidence query. Open with a plain sentence, no query jargon. Write times in the context's time zone with its label, else in UTC; never mention another product. Give only counts you read; say what you did not check unless the request names a length or a form; before saying a signal is missing, list its metrics scoped to the service; a failed read is not empty. Reads are refused once the run's model-call limit passes without a save, so batch reads and name a refused read in the finding as not read. Cite an observation as a titled /o/<id> link."
+	descFindingBase     = "Save your answer and end the run: markdown of at most 400 words answering with the names and numbers that show it, plus, with counts, 1 to 8 evidence panels whose queries return data. Call it once, after checking each evidence query. Open with a plain sentence, no query jargon. Write times in the context's time zone with its label, else in UTC; never mention another product. Give only counts you read; say what you did not check unless the request names a length or a form; before saying a signal is missing, list its metrics scoped to the service; a failed read is not empty. Reads are refused once the run's model-call limit passes without a save, so batch reads and name a refused read in the finding as not read. Cite an observation as a titled /o/<id> link."
 	descFindingAskOn    = " A request on Home to change an existing dashboard is made from its own chat: find it with list_dashboards; when exactly one matches, say so and pass its id as ask_on_dashboard_id, else list the candidates by title."
 	descFindingExisting = " When find_existing listed a dashboard or observation that already covers the request, answer with it instead of building another: pass up to 5 of them as existing."
 	descFindingFields   = " For an investigation also fill causes, onset (absolute time), impact (with numbers), confidence, ruled_out and next_steps, each in one or two sentences, or set no_incident when nothing was wrong; they must agree with the markdown."
@@ -112,7 +112,7 @@ func findingForRun(t Tool, mode Mode, investigation bool) Tool {
 
 func (r *Registry) findingEntries() []entry {
 	return []entry{
-		{Tool{Name: nameSaveFinding, Description: descSaveFinding, InputSchema: json.RawMessage(schemaSaveFinding), AgentOnly: true, Answers: true, MinRole: auth.RoleEditor}, r.saveFinding},
+		{Tool{Name: nameSaveAnswer, Description: descSaveFinding, InputSchema: json.RawMessage(schemaSaveFinding), AgentOnly: true, Answers: true, MinRole: auth.RoleEditor}, r.saveFinding},
 	}
 }
 
@@ -134,6 +134,16 @@ type findingInput struct {
 
 	answers.StructuredInput
 	agentFinding
+}
+
+type answerSavedOut struct {
+	AnswerID string `json:"answer_id"`
+	URL      string `json:"url"`
+	Replayed bool   `json:"replayed"`
+	Evidence int    `json:"evidence"`
+	Note     string `json:"note,omitempty"`
+
+	Causes []causeOut `json:"causes,omitempty"`
 }
 
 type findingSavedOut struct {
@@ -233,7 +243,7 @@ func (r *Registry) saveFinding(ctx context.Context, input json.RawMessage) (Resu
 	if err != nil {
 		return Result{}, err
 	}
-	out := findingSavedOut{FindingID: f.ID, URL: r.findingURL(ctx, f), Replayed: replayed, Evidence: len(f.Evidence), Causes: causesOut(f.Structured.Causes)}
+	out := answerSavedOut{AnswerID: f.ID, URL: r.findingURL(ctx, f), Replayed: replayed, Evidence: len(f.Evidence), Causes: causesOut(f.Structured.Causes)}
 	if extras.droppedStructured {
 		out.Note = noteStructuredDropped
 	} else {

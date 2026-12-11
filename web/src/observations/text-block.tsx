@@ -3,7 +3,7 @@ import { ChevronDownIcon, ChevronRightIcon, PencilIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import { FindingMarkdown } from "@/findings/finding-markdown"
+import { AnswerMarkdown } from "@/answers/answer-markdown"
 import { isModEnter } from "@/lib/shortcuts"
 
 import { foldAnswer } from "./blocks/answer-fold"
@@ -138,7 +138,7 @@ function FoldedAnswer({
   const Chevron = open ? ChevronDownIcon : ChevronRightIcon
   return (
     <>
-      <FindingMarkdown markdown={opening} agent={agent} />
+      <AnswerMarkdown markdown={opening} agent={agent} />
       <Button
         variant="ghost"
         size="sm"
@@ -152,7 +152,7 @@ function FoldedAnswer({
       </Button>
       {open ? (
         <div id={restId} className="mt-1">
-          <FindingMarkdown markdown={rest} agent={agent} />
+          <AnswerMarkdown markdown={rest} agent={agent} />
         </div>
       ) : null}
     </>
@@ -163,8 +163,7 @@ function Answer({ block }: { block: Block }) {
   const markdown = markdownOf(block)
   const agent = block.agent_text
   const fold = block.run_id === null ? null : foldAnswer(markdown)
-  if (fold === null)
-    return <FindingMarkdown markdown={markdown} agent={agent} />
+  if (fold === null) return <AnswerMarkdown markdown={markdown} agent={agent} />
   return <FoldedAnswer opening={fold.opening} rest={fold.rest} agent={agent} />
 }
 

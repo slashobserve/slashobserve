@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { componentSchemas } from "@/api/schema.zod.gen"
 import type { Message, ThreadWithMessages } from "@/comments/thread-queries"
-import type { Finding } from "@/findings/queries"
+import type { Answer } from "@/answers/queries"
 import showPanelResult from "@/mcp-panel/fixtures/show-panel-result.json"
 import type { ObserveRequest } from "@/observe/queries"
 import { fixture, type Partially } from "@/test/api-fixtures"
@@ -56,7 +56,7 @@ function message(patch: Partially<Message> = {}): Message {
   })
 }
 
-function finding(patch: Partially<Finding> = {}): Finding {
+function finding(patch: Partially<Answer> = {}): Answer {
   return fixture(componentSchemas.Finding, {
     id: "f1",
     agent_request_id: "r1",
@@ -310,7 +310,8 @@ describe("ThreadView", () => {
         finished_at: "2026-11-25T14:00:04Z",
       }),
       "GET /datasources": pageOf("datasources", []),
-      "GET /findings/f1/panels/E1/data": showPanelResult.structuredContent.data,
+      "GET /observe/f1/answer/panels/E1/data":
+        showPanelResult.structuredContent.data,
     })
     const { user } = await view(
       entry([
@@ -360,7 +361,9 @@ describe("ThreadView", () => {
     await user.click(chip)
     expect(chip).toHaveAttribute("aria-pressed", "true")
     await waitFor(() =>
-      expect(api.sent("GET", "/findings/f1/panels/E1/data")).toHaveLength(1)
+      expect(api.sent("GET", "/observe/f1/answer/panels/E1/data")).toHaveLength(
+        1
+      )
     )
     await user.click(chip)
     expect(chip).toHaveAttribute("aria-pressed", "false")
