@@ -45,7 +45,7 @@ function ClaudeBurst({ className }: { className: string }) {
     <svg
       viewBox="0 0 24 24"
       fill="none"
-      stroke="#d97757"
+      stroke="var(--claude-mark)"
       strokeWidth="2.4"
       strokeLinecap="round"
       className={className}
@@ -57,17 +57,25 @@ function ClaudeBurst({ className }: { className: string }) {
   )
 }
 
-function Face({ mark, size }: { mark: AuthorMarkModel; size: 20 | 24 }) {
+function Face({
+  mark,
+  size,
+  className,
+}: {
+  mark: AuthorMarkModel
+  size: 20 | 24
+  className: string | undefined
+}) {
   const base = cn(
     "grid flex-none place-items-center leading-none",
     sizeClasses[size]
   )
+  const face = (...classes: string[]) => cn(base, ...classes, className)
   switch (mark.kind) {
     case "observe-agent":
       return (
         <span
-          className={cn(
-            base,
+          className={face(
             "rounded-full bg-primary text-xs font-bold text-primary-foreground"
           )}
         >
@@ -77,8 +85,7 @@ function Face({ mark, size }: { mark: AuthorMarkModel; size: 20 | 24 }) {
     case "saved-agent":
       return (
         <span
-          className={cn(
-            base,
+          className={face(
             "rounded-full bg-primary-container text-on-primary-container"
           )}
         >
@@ -87,7 +94,7 @@ function Face({ mark, size }: { mark: AuthorMarkModel; size: 20 | 24 }) {
       )
     case "claude-agent":
       return (
-        <span className={base}>
+        <span className={face()}>
           <ClaudeBurst
             className={size === 24 ? "size-[22px]" : "size-[18px]"}
           />
@@ -96,8 +103,7 @@ function Face({ mark, size }: { mark: AuthorMarkModel; size: 20 | 24 }) {
     case "client-agent":
       return (
         <span
-          className={cn(
-            base,
+          className={face(
             "rounded-full border-[1.5px] border-foreground bg-card text-[9px] font-semibold text-foreground"
           )}
         >
@@ -106,21 +112,20 @@ function Face({ mark, size }: { mark: AuthorMarkModel; size: 20 | 24 }) {
       )
     case "key-agent":
       return (
-        <span className={cn(base, "text-foreground")}>
+        <span className={face("text-foreground")}>
           <KeyRoundIcon className={iconSizes[size]} />
         </span>
       )
     case "a2a-agent":
       return (
-        <span className={cn(base, "text-foreground")}>
+        <span className={face("text-foreground")}>
           <NetworkIcon className={iconSizes[size]} />
         </span>
       )
     case "person":
       return (
         <span
-          className={cn(
-            base,
+          className={face(
             "rounded-full text-10 font-semibold",
             personClasses[mark.tint ?? 1]
           )}
@@ -135,9 +140,15 @@ type AuthorMarkProps = {
   mark: AuthorMarkModel
   size?: 20 | 24
   className?: string
+  faceClassName?: string
 }
 
-export function AuthorMark({ mark, size = 24, className }: AuthorMarkProps) {
+export function AuthorMark({
+  mark,
+  size = 24,
+  className,
+  faceClassName,
+}: AuthorMarkProps) {
   const dot =
     mark.tint !== null && mark.kind !== "person" ? dotClasses[mark.tint] : null
   return (
@@ -145,7 +156,7 @@ export function AuthorMark({ mark, size = 24, className }: AuthorMarkProps) {
       aria-hidden="true"
       className={cn("relative inline-flex flex-none", className)}
     >
-      <Face mark={mark} size={size} />
+      <Face mark={mark} size={size} className={faceClassName} />
       {dot ? (
         <span
           className={cn(

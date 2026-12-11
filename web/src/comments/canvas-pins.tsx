@@ -243,7 +243,8 @@ function Pin({
       >
         <AuthorMark
           mark={markOf(root.actor)}
-          className={cn(
+          className="size-full"
+          faceClassName={cn(
             "size-full border border-card",
             markerShape,
             resolved && "bg-muted text-muted-foreground"
@@ -389,7 +390,8 @@ function StackedPins({
                 >
                   <AuthorMark
                     mark={markOf(pin.root.actor)}
-                    className="size-5 shrink-0"
+                    size={20}
+                    className="shrink-0"
                   />
                   <span className="min-w-0 flex-1 truncate">
                     {pinLabel(pin)}
