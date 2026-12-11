@@ -37,6 +37,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/claims"
 	"github.com/slashobserve/slashobserve/internal/config"
+	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/datasource/auditsource"
@@ -95,7 +96,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/stars"
 	"github.com/slashobserve/slashobserve/internal/studio"
 	"github.com/slashobserve/slashobserve/internal/tailhttp"
-	"github.com/slashobserve/slashobserve/internal/threads"
 	"github.com/slashobserve/slashobserve/internal/users"
 	"github.com/slashobserve/slashobserve/internal/viewers"
 	"github.com/slashobserve/slashobserve/internal/webhooks"
@@ -558,7 +558,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	const healthJob = "dashboard_health"
 	viewersService := viewers.New(database)
 	healthService := health.New(health.Deps{DB: database, Runner: runner, Access: folderAccess, Links: linkBase, Logger: logger, Job: healthJob})
-	threadsService := threads.NewService(database, folderAccess, dashboardsService, annotationsService, observationsService, proposalsService)
+	threadsService := conversations.NewService(database, folderAccess, dashboardsService, annotationsService, observationsService, proposalsService)
 	proposalsService.OnClosed(threadsService)
 	threadsService.ShowAnswersWith(findingsService.ShowIn, findingsService.HideFrom)
 	findingsService.ReadThreadsWith(func(ctx context.Context, by auth.Principal, messageID pgtype.UUID) error {
@@ -590,7 +590,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		revisions.WithMentionables(contextMentionables{threadsService}),
 		revisions.WithPrincipals(authService),
 		revisions.WithAccess(folderAccess),
-		revisions.WithThreads(threads.NewRuns()),
+		revisions.WithThreads(conversations.NewRuns()),
 		revisions.WithMetrics(serverMetrics.AgentRequests()),
 		revisions.WithSettings(workspaceSettings),
 		revisions.WithDatasourceCheck(func(ctx context.Context, by auth.Principal, uid string) bool {
@@ -632,7 +632,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		_, err := threadsService.ReadMessage(ctx, by, messageID)
 		return err
 	})
-	asks := threads.NewAsks(threadsService, revisionsService, modelConfigured)
+	asks := conversations.NewAsks(threadsService, revisionsService, modelConfigured)
 	claimsConfig := claims.Config{
 		DB: database, Runs: revisionsService, Listen: database.Listen, Served: served, Links: linkBase, InternalURL: sidecar.internalURL(),
 		InstanceID: serverID, Model: sidecar.modelSettings(cfg), Providers: providers, Agent: sidecar.agentSettings(cfg), Settings: workspaceSettings, Logger: logger,
@@ -839,7 +839,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			search.NewHandler(searchService, logger),
 			stream.NewActivityHandler(broker, activityStore, authService, logger),
 			stream.NewAuditHandler(broker, auditReader, authService, logger),
-			threads.NewThreads(threadsService, asks),
+			conversations.NewThreads(threadsService, asks),
 			revisionsService,
 			module.modelListRoute(revisions.NewObserveHandler(revisionsService, observeOpts)),
 			proxyHandler,
@@ -940,18 +940,18 @@ type threadAnswers struct {
 	url      func(ctx context.Context, f answers.Answer) string
 }
 
-func (a threadAnswers) RunAnswer(ctx context.Context, by auth.Principal, run pgtype.UUID) (threads.Answer, bool, error) {
+func (a threadAnswers) RunAnswer(ctx context.Context, by auth.Principal, run pgtype.UUID) (conversations.Answer, bool, error) {
 	f, found, err := a.findings.ForRequest(ctx, by, run)
 	if err != nil || !found {
-		return threads.Answer{}, false, err
+		return conversations.Answer{}, false, err
 	}
 	answer, err := answerOf(run, f, by, a.url(ctx, f))
 	if err != nil {
-		return threads.Answer{}, false, err
+		return conversations.Answer{}, false, err
 	}
 	summary, found, err := a.runs.RunSummary(ctx, run, by)
 	if err != nil {
-		return threads.Answer{}, false, err
+		return conversations.Answer{}, false, err
 	}
 	if found {
 		answer.Run = &summary
@@ -959,12 +959,12 @@ func (a threadAnswers) RunAnswer(ctx context.Context, by auth.Principal, run pgt
 	return answer, true, nil
 }
 
-func answerOf(run pgtype.UUID, f answers.Answer, by auth.Principal, url string) (threads.Answer, error) {
+func answerOf(run pgtype.UUID, f answers.Answer, by auth.Principal, url string) (conversations.Answer, error) {
 	raw, err := json.Marshal(answers.JSONOf(f, url))
 	if err != nil {
-		return threads.Answer{}, err
+		return conversations.Answer{}, err
 	}
-	return threads.Answer{
+	return conversations.Answer{
 		RunID:           run.String(),
 		FindingID:       f.ID,
 		Title:           f.Title,
@@ -997,9 +997,9 @@ func saveAnswerError(err error) error {
 	return err
 }
 
-func shareAnswerOf(service *threads.Service) revisions.AnswerSharer {
+func shareAnswerOf(service *conversations.Service) revisions.AnswerSharer {
 	return func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target revisions.ShareTarget, note string) (revisions.SharedAnswer, error) {
-		shared, err := service.ShareRun(ctx, by, threads.ShareInput{RunID: requestID, ThreadID: target.ThreadID, ObservationID: target.ObservationID, Note: note})
+		shared, err := service.ShareRun(ctx, by, conversations.ShareInput{RunID: requestID, ThreadID: target.ThreadID, ObservationID: target.ObservationID, Note: note})
 		if err != nil {
 			return revisions.SharedAnswer{}, shareAnswerError(err)
 		}
@@ -1007,9 +1007,9 @@ func shareAnswerOf(service *threads.Service) revisions.AnswerSharer {
 	}
 }
 
-func previewShareOf(service *threads.Service, source *answers.Service) revisions.SharePreviewer {
+func previewShareOf(service *conversations.Service, source *answers.Service) revisions.SharePreviewer {
 	return func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target revisions.ShareTarget) (json.RawMessage, error) {
-		preview, err := service.PreviewShare(ctx, by, threads.ShareInput{RunID: requestID, ThreadID: target.ThreadID, ObservationID: target.ObservationID})
+		preview, err := service.PreviewShare(ctx, by, conversations.ShareInput{RunID: requestID, ThreadID: target.ThreadID, ObservationID: target.ObservationID})
 		if err != nil {
 			return nil, shareAnswerError(err)
 		}
@@ -1037,7 +1037,7 @@ func previewShareOf(service *threads.Service, source *answers.Service) revisions
 	}
 }
 
-func shareTargetJSON(p threads.SharePreview) answers.ShareTargetJSON {
+func shareTargetJSON(p conversations.SharePreview) answers.ShareTargetJSON {
 	out := answers.ShareTargetJSON{Kind: string(p.Target.Kind), ID: p.Target.ID.String(), NewThread: !p.ThreadID.Valid, OnThePage: p.OnThePage}
 	if p.ThreadID.Valid {
 		id := p.ThreadID.String()
@@ -1047,23 +1047,23 @@ func shareTargetJSON(p threads.SharePreview) answers.ShareTargetJSON {
 }
 
 func shareAnswerError(err error) error {
-	var invalid *threads.InvalidInputError
+	var invalid *conversations.InvalidInputError
 	switch {
-	case errors.Is(err, threads.ErrAlreadyShared):
+	case errors.Is(err, conversations.ErrAlreadyShared):
 		return revisions.ErrAlreadyShared
-	case errors.As(err, &invalid) && invalid.Code == threads.CodeWrongThread && !errors.Is(err, threads.ErrNotFound):
+	case errors.As(err, &invalid) && invalid.Code == conversations.CodeWrongThread && !errors.Is(err, conversations.ErrNotFound):
 		return &revisions.ShareTargetError{Message: invalid.Message}
-	case errors.Is(err, threads.ErrRunNotFound):
+	case errors.Is(err, conversations.ErrRunNotFound):
 		return revisions.ErrRequestNotFound
-	case errors.Is(err, threads.ErrNoteTooLong):
+	case errors.Is(err, conversations.ErrNoteTooLong):
 		return revisions.ErrShareNoteLong
-	case errors.Is(err, threads.ErrNoAnswer):
+	case errors.Is(err, conversations.ErrNoAnswer):
 		return revisions.ErrNoAnswerToShare
-	case errors.Is(err, threads.ErrNotShareable):
+	case errors.Is(err, conversations.ErrNotShareable):
 		return revisions.ErrNotShareable
-	case errors.Is(err, threads.ErrNotFound), errors.As(err, &invalid) && invalid.Code == threads.CodeWrongThread:
+	case errors.Is(err, conversations.ErrNotFound), errors.As(err, &invalid) && invalid.Code == conversations.CodeWrongThread:
 		return revisions.ErrShareThread
-	case errors.Is(err, threads.ErrTargetNotFound):
+	case errors.Is(err, conversations.ErrTargetNotFound):
 		return revisions.ErrRequestNotFound
 	}
 	return err
@@ -1121,7 +1121,7 @@ func (t *savedAgentTools) Allowable(ctx context.Context, owner auth.Principal) [
 }
 
 type contextMentionables struct {
-	service *threads.Service
+	service *conversations.Service
 }
 
 func (m contextMentionables) Person(ctx context.Context, by auth.Principal, user pgtype.UUID, on revisions.ContextSubject) (string, bool, error) {

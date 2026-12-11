@@ -29,6 +29,7 @@ internal/claims	88.3
 internal/cli	98.7
 internal/clientgone	100
 internal/config	99.7
+internal/conversations	86.4
 internal/conversations/digest	100
 internal/conversations/place	100
 internal/dashboards	86.3
@@ -119,7 +120,6 @@ internal/tailhttp	94.7
 internal/taste	100
 internal/tctest	100
 internal/termsindex	90.0
-internal/threads	86.4
 internal/tracecompare	100
 internal/transcript	98.0
 internal/ttlcache	100

@@ -44,8 +44,8 @@ Packages with their own guide are left out below, and so are those whose name sa
 
 `TestPackagesKeepTheirImportBoundaries` (in `internal/surface`, which has tests only) holds these:
 
-- `revisions` never imports `dashboards`, `answers`, `observations` or `threads`; it takes them through interfaces and `ObserveOptions` funcs adapted in `internal/app/app.go`.
-- `threads` and `search` never import `answers`; `auth` never imports `mcpauth`; `public` never imports `queryproxy/proxyhttp`.
+- `revisions` never imports `dashboards`, `answers`, `observations` or `conversations`; it takes them through interfaces and `ObserveOptions` funcs adapted in `internal/app/app.go`.
+- `conversations` and `search` never import `answers`; `auth` never imports `mcpauth`; `public` never imports `queryproxy/proxyhttp`.
 - `a2aproject/a2a-go` is imported only under `internal/a2a`, which never imports `runs`, `conversations` or `revisions`.
 - `mark3labs/mcp-go` is a server only in `internal/server/mcp`, `internal/mcpauth` (the protected-resource metadata) and `tools/codeserver`, and a client only in `internal/inboundmcp`.
 
