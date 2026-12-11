@@ -81,7 +81,7 @@ func TestAnAdminAddsAnA2AAgentFromItsCardWithItsSecretSealed(t *testing.T) {
 	if len(got.A2A.Skills) != 1 || got.A2A.Skills[0].ID != "investigate" || got.A2A.CardFetchedAt.IsZero() {
 		t.Errorf("skills %+v fetched %v", got.A2A.Skills, got.A2A.CardFetchedAt)
 	}
-	if want := []Action{ActionUpdate, ActionPause, ActionDelete}; fmt.Sprint(got.AllowedActions) != fmt.Sprint(want) {
+	if want := []Action{ActionUpdate, ActionPause, ActionRun, ActionDelete}; fmt.Sprint(got.AllowedActions) != fmt.Sprint(want) {
 		t.Errorf("an Admin may %v, want %v", got.AllowedActions, want)
 	}
 
@@ -313,21 +313,31 @@ func TestAnA2AAgentMovesToAndFromUnreachable(t *testing.T) {
 	}
 }
 
-func TestAnA2AAgentsRunIsRefusedUntilRunsAreHandedToIt(t *testing.T) {
+func TestAnA2AAgentRunsWithoutAPriceOrABudget(t *testing.T) {
 	e := newEnv(t)
 	fake := e.withA2A(a2atest.Script{})
 	agent := e.create("Ada", a2aInput(fake, "", ""))
 	id := e.id(agent)
-	if contains(agent.AllowedActions, ActionRun) {
-		t.Errorf("an Admin is offered Run now on an A2A agent: %v", agent.AllowedActions)
+	if !contains(agent.AllowedActions, ActionRun) {
+		t.Errorf("an Admin is not offered Run now on an A2A agent: %v", agent.AllowedActions)
 	}
-	_, err := e.service.RunNow(t.Context(), e.people["Ada"], id)
-	wantInvalid(t, err, CodeA2ANotDispatched)
-	if reason, ok := preparationRefusal(err); !ok || reason != ReasonNotDispatched || ReasonText(reason) == "" {
-		t.Errorf("a wake would record %q, %v", reason, ok)
+	e.unpriced = true
+	e.d.Exec(t, `UPDATE agents SET monthly_cap_usd = 0.01 WHERE id = $1`, id)
+	if _, err := e.service.RunNow(t.Context(), e.people["Ada"], id); err != nil {
+		t.Fatalf("run now: %v", err)
 	}
-	if len(e.runs.started) != 0 {
-		t.Errorf("runs started: %v", e.runs.started)
+	if len(e.runs.started) != 1 || !e.runs.scopes[0].A2A || e.runs.started[0].Model != nil || *e.runs.started[0].Prompt != "Run now" {
+		t.Errorf("started %v with scope %+v", e.runs.started, e.runs.scopes)
+	}
+	if err := e.service.Admit(t.Context(), agent.ID); err != nil {
+		t.Errorf("admit: %v", err)
+	}
+	if err := e.service.SetReachable(t.Context(), id, false); err != nil {
+		t.Fatal(err)
+	}
+	var refused *revisions.SavedAgentRefusal
+	if err := e.service.Admit(t.Context(), agent.ID); !errors.As(err, &refused) {
+		t.Errorf("admit of an unreachable agent: %v, want a refusal", err)
 	}
 }
 
@@ -531,16 +541,6 @@ func TestRotatingOnlyTheOAuthSecretKeepsTheClientID(t *testing.T) {
 	}
 	if opened, err := e.service.A2AAuth(t.Context(), row); err != nil || opened != (a2a.Auth{Kind: a2a.AuthOAuth2ClientCredentials, Secret: "rotated", ClientID: "client"}) {
 		t.Errorf("A2AAuth = %+v, %v", opened, err)
-	}
-}
-
-func TestAdmitRefusesARunOfAnA2AAgent(t *testing.T) {
-	e := newEnv(t)
-	fake := e.withA2A(a2atest.Script{})
-	got := e.create("Ada", a2aInput(fake, "", ""))
-	var refusal *revisions.SavedAgentRefusal
-	if err := e.service.Admit(t.Context(), got.ID); !errors.As(err, &refusal) || !strings.Contains(refusal.Message, "A2A") {
-		t.Errorf("Admit = %v, want a refusal naming A2A", err)
 	}
 }
 

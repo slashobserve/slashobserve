@@ -45,7 +45,7 @@ var refusalTexts = map[string]string{
 	string(StatePausedAdmin):       "an Admin paused every saved agent",
 	string(StateStoppedLostAccess): "the agent's owner lost access to part of its scope",
 	string(StateUnreachable):       "the agent did not answer at its endpoint",
-	ReasonNotDispatched:            "this server does not hand runs to A2A agents yet",
+	ReasonNotDispatched:            "this server did not hand runs to A2A agents yet",
 	ReasonHopLimit:                 "the chain of agents waking agents reached its limit of 3",
 	ReasonCooldown:                 "the trigger is cooling down after its last wake",
 	ReasonDuplicate:                "the same cause already woke the agent a moment ago",
@@ -88,6 +88,13 @@ type Cause struct {
 	Episode bool
 }
 
+func wakePrompt(c Cause) string {
+	if summary := strings.TrimSpace(shorten(c.Summary, maxSummaryRunes)); summary != "" {
+		return "Woken: " + summary
+	}
+	return "Woken by a trigger"
+}
+
 func shorten(text string, runes int) string {
 	if utf8.RuneCountInString(text) <= runes {
 		return text
@@ -111,7 +118,7 @@ func (s *Service) Wake(ctx context.Context, c Cause) (dbsqlc.AgentTriggerFiring,
 	}
 	var run revisions.Started
 	if reason == "" {
-		run, err = s.queueRun(ctx, owner, row, runVia{triggerID: c.Trigger.ID.String(), hop: hop, still: stillWakeable})
+		run, err = s.queueRun(ctx, owner, row, runVia{triggerID: c.Trigger.ID.String(), hop: hop, cause: wakePrompt(c), still: stillWakeable})
 		if err != nil {
 			reason = s.queueRefusal(ctx, row, c.Trigger, err)
 		}
@@ -205,8 +212,6 @@ func preparationRefusal(err error) (string, bool) {
 		return ReasonBudgetSpent, true
 	case CodeModelUnpriced:
 		return ReasonModelUnpriced, true
-	case CodeA2ANotDispatched:
-		return ReasonNotDispatched, true
 	}
 	return "", false
 }

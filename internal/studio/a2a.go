@@ -42,7 +42,6 @@ const (
 	CodeA2ACardInvalid     = "a2a_card_invalid"
 	CodeA2ANoBinding       = "a2a_no_supported_binding"
 	CodeA2AAuthNotOffered  = "a2a_auth_not_offered"
-	CodeA2ANotDispatched   = "a2a_runs_not_dispatched"
 	CodeA2ASecretNeeded    = "a2a_secret_needed"
 )
 

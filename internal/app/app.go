@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/a2adispatch"
 	"github.com/slashobserve/slashobserve/internal/accessrequests"
 	"github.com/slashobserve/slashobserve/internal/actions"
 	"github.com/slashobserve/slashobserve/internal/activity"
@@ -734,6 +735,10 @@ func Run(ctx context.Context, set extension.Set) error {
 	jobs.Register("agent_workers_prune", time.Hour, claims.PruneWorkersJob(database))
 	jobs.Register("agent_requests_sweep", time.Minute, scheduler.PerWorkspace(served, revisionsService.Sweep))
 	jobs.Register("saved_agent_budgets", time.Minute, scheduler.PerWorkspace(served, savedAgentsService.EnforceBudgets))
+	dispatcher := a2adispatch.New(a2adispatch.Config{
+		DB: database, Claims: claimsService, Runs: revisionsService, Agents: savedAgentsService, Finisher: runSessions, Egress: egressClient, Logger: logger,
+	})
+	jobs.Register(a2adispatch.Job, a2adispatch.Every, scheduler.PerWorkspace(served, dispatcher.Pass))
 	module.registerTriggerJob(jobs, served, savedAgentsService.EvaluateTriggers)
 	jobs.Register("query_terms_backfill", time.Minute, scheduler.PerWorkspace(served, func(ctx context.Context) error {
 		return errors.Join(dashboardsService.BackfillTerms(ctx), observationsService.BackfillTerms(ctx))

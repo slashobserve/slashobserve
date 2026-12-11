@@ -44,4 +44,5 @@ const (
 	FailureDailySpendUnread    FailureCode = "daily_spend_unread"
 	FailureDailyRunLimit       FailureCode = "daily_run_limit"
 	FailureTooManyRequests     FailureCode = "too_many_requests"
+	FailureA2AAuthRequired     FailureCode = "a2a_auth_required"
 )

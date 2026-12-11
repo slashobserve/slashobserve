@@ -7,6 +7,10 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 
 ## [Unreleased]
 
+### Added
+
+- The server hands an A2A agent's runs to it: **Run now** and a trigger's wake send the run's input and a run token over A2A, the server follows the agent's task every 15 seconds and ends the run when the task ends, at most 10 runs at once per agent; an agent the server can't reach moves to `unreachable` until its card answers again, and a task that asks for credentials fails its run with `a2a_auth_required`.
+
 ### Changed
 
 - The `observe` list commands with numbered pages take `--page N` and print "Page N of M (T total)", and the chats, dashboard versions, saved agents and saved searches MCP tools return `total_count`.

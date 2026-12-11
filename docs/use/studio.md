@@ -283,7 +283,27 @@ When the server can't use a card, the add answers 422 with one of these codes: `
 A change to `card_url`, `allow_private` or the credential, or `refresh_card`, fetches the card again.
 When the new card sends a stored credential to another host (its endpoint, or its token URL for OAuth), the change answers 422 `a2a_secret_needed` unless it carries the secret again or clears `auth_kind`.
 To rotate an OAuth secret, send only `secret`; the stored `client_id` is kept.
-This server doesn't hand runs to A2A agents yet, so an A2A agent's `allowed_actions` leave out `run`, and **Run now** and a trigger's wake are refused with `a2a_runs_not_dispatched`.
+
+### Runs of an A2A agent
+
+**Run now** and a trigger's wake start an A2A agent's run like any saved agent's, as its owner and in its observation, with no model price or budget to check.
+A Run now asks with the prompt `Run now`, and a wake with what woke the agent.
+
+Within about 15 seconds the server hands the run to the agent in one A2A message.
+The message's `contextId` is the run's thread, its text is the prompt, and its data parts are the run's input (`run_input.v1`) and an MCP session (`mcp_session.v1`).
+The session is the server's `/mcp` address and a run token that acts as the person who asked, reaches only that run and ends with it.
+The agent works the run through the server's MCP tools and saves its finding, proposal or version there; nothing it writes in its own task reaches the product.
+
+The server asks the agent how its task stands every 15 seconds, and keeps the run going while the task is submitted, working or waiting for input.
+When the task completes, the run ends as `finish_run` ends it: it succeeds only if the agent saved a finding, a proposal or a version.
+A task that fails, is rejected or is canceled by the agent fails the run with `agent_failed` and the agent's message, and a task that asks for credentials fails it with `a2a_auth_required`.
+
+When a person cancels the run, the server cancels the task and the run ends `canceled`.
+An A2A agent holds at most 10 runs at once, and the next run waits until one of them ends.
+When the server can't reach the agent, it moves the agent to `unreachable` and the run waits for it.
+The server reads the card of an unreachable agent about once a minute and moves the agent back to `active` once the card answers.
+A run that no agent takes within 10 minutes fails with `agent_unavailable`.
+While the built-in agent is off for the workspace, an A2A agent's runs are refused like every saved agent's.
 
 ## Agent versions
 
