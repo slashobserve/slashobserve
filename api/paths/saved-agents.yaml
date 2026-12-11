@@ -450,3 +450,45 @@ saved-agents-id-run:
               $ref: "../openapi.yaml#/components/schemas/Error"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
+saved-agents-id-versions:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  get:
+    operationId: listSavedAgentVersions
+    x-audit: { none: "list read; lists are not recorded" }
+    x-surfaces:
+      mcp: [list_agent_versions]
+      cli: [observe agents versions]
+    summary: List the changes made to a saved agent's definition, newest first.
+    description: >-
+      Open to anyone who can see the agent; an agent the caller cannot see answers 404.
+      Every change to the agent's name, instructions, scope, tools, who it tells, model, effort, budget, or a trigger added or removed raises the agent's `version` by one and is one entry here, read from its `saved_agent.update` audit event.
+      Pausing, resuming, running and switching a trigger on or off are not versions.
+      `before` and `after` hold the agent's whole definition around the change, with its triggers (without their state).
+      An entry made before versions were kept has a null `version`, `before` and `after`; its `changed` still lists the fields.
+      `limit` is 20 by default, and `total_count` is how many versions there are.
+      An entry is an audit event, so it is gone when the audit retention removes it.
+    parameters:
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
+    responses:
+      "200":
+        description: One page of versions.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgentVersionList"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"

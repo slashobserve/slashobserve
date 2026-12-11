@@ -182,12 +182,32 @@ type change struct {
 	changed []string
 }
 
-func (s *store) update(ctx context.Context, id pgtype.UUID, c change, verify verifyFunc) (dbsqlc.Agent, error) {
-	var row dbsqlc.Agent
+type planFunc func(current dbsqlc.Agent) (change, error)
+
+type updated struct {
+	before, after dbsqlc.Agent
+	changed       []string
+}
+
+func (s *store) update(ctx context.Context, id pgtype.UUID, plan planFunc, verify verifyFunc) (updated, error) {
+	var out updated
+	var wanted string
 	err := s.locked(ctx, id, verify, func(q *dbsqlc.Queries, current dbsqlc.Agent) error {
+		c, err := plan(current)
+		if err != nil {
+			return err
+		}
+		out = updated{before: current, after: current, changed: c.changed}
+		if len(c.changed) == 0 {
+			return nil
+		}
 		in := c.in
-		var err error
-		row, err = q.UpdateSavedAgent(ctx, dbsqlc.UpdateSavedAgentParams{
+		wanted = in.name
+		before, err := snapshotOf(ctx, q, current)
+		if err != nil {
+			return err
+		}
+		out.after, err = q.UpdateSavedAgent(ctx, dbsqlc.UpdateSavedAgentParams{
 			ID: id, Name: in.name, Instructions: pgtype.Text{String: in.instructions, Valid: true}, DatasourceUids: in.datasources, FolderIds: in.folders,
 			Tools: in.tools, TellUserIds: in.tellUsers, TellTeamIds: in.tellTeams, Model: text(in.model), Effort: text(in.effort),
 			CostCapUsd: in.costCap, MonthlyCapUsd: in.monthlyCap,
@@ -195,12 +215,12 @@ func (s *store) update(ctx context.Context, id pgtype.UUID, c change, verify ver
 		if err != nil {
 			return err
 		}
-		return record(ctx, q, auditUpdate, row, map[string]any{"changed": c.changed, "from_name": current.Name})
+		return recordVersion(ctx, q, before, snapshot{agent: out.after, triggers: before.triggers}, c.changed)
 	})
 	if db.ViolatedUnique(err) == nameKey {
-		return dbsqlc.Agent{}, errNameTaken(c.in.name)
+		return updated{}, errNameTaken(wanted)
 	}
-	return row, err
+	return out, err
 }
 
 func (s *store) setState(ctx context.Context, id pgtype.UUID, to State, action audit.Action, data map[string]any, verify verifyFunc) (dbsqlc.Agent, error) {

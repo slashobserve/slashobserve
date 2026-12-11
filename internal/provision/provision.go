@@ -43,7 +43,7 @@ var (
 
 var Principal = auth.Principal{
 	Kind: auth.KindServiceAccount,
-	ID:   "6f1e0c52-7072-4f76-8973-696f6e696e67",
+	ID:   folders.ProvisioningPrincipalID,
 	Name: "Provisioning",
 	Role: auth.RoleAdmin,
 }

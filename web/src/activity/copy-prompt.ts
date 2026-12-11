@@ -1,3 +1,4 @@
+// observe before v0.1.8 reads `threads` as a prompt and starts a billed build; keep the old name until v0.1.9
 export function commentsListCommand(dashboardId: string): string {
   return `observe comments list ${dashboardId}`
 }

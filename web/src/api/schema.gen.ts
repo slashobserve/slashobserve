@@ -75,7 +75,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Return the authenticated caller. */
+        /**
+         * Return the authenticated caller and what this server offers.
+         * @description `builtin_agent` and `studio` are false when the server runs with `SLASHOBSERVE_BUILTIN_AGENT=off`.
+         */
         get: operations["getMe"];
         put?: never;
         post?: never;
@@ -4110,6 +4113,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/saved-agents/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List the changes made to a saved agent's definition, newest first.
+         * @description Open to anyone who can see the agent; an agent the caller cannot see answers 404. Every change to the agent's name, instructions, scope, tools, who it tells, model, effort, budget, or a trigger added or removed raises the agent's `version` by one and is one entry here, read from its `saved_agent.update` audit event. Pausing, resuming, running and switching a trigger on or off are not versions. `before` and `after` hold the agent's whole definition around the change, with its triggers (without their state). An entry made before versions were kept has a null `version`, `before` and `after`; its `changed` still lists the fields. `limit` is 20 by default, and `total_count` is how many versions there are. An entry is an audit event, so it is gone when the audit retention removes it.
+         */
+        get: operations["listSavedAgentVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/saved-agents/{id}/triggers": {
         parameters: {
             query?: never;
@@ -5882,6 +5907,21 @@ export interface components {
             role: components["schemas"]["Role"];
             /** @description Present and true when the caller may manage the whole install - its workspaces, people and limits - in multi-workspace mode, or is a workspace Admin in single mode. */
             install_admin?: boolean;
+        };
+        Me: {
+            /** @enum {string} */
+            kind: "user" | "service_account";
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email?: string;
+            role: components["schemas"]["Role"];
+            /** @description Present and true when the caller may manage the whole install - its workspaces, people and limits - in multi-workspace mode, or is a workspace Admin in single mode. */
+            install_admin?: boolean;
+            /** @description False when the server runs with `SLASHOBSERVE_BUILTIN_AGENT=off`; the built-in agent, its models and its providers are then not available, and clients hide them. */
+            builtin_agent: boolean;
+            /** @description False when Agent Studio is not available on this server; clients hide it. Today it follows `builtin_agent`. */
+            studio: boolean;
         };
         MemberWorkspaces: {
             workspaces: components["schemas"]["MemberWorkspace"][];
@@ -10017,6 +10057,8 @@ export interface components {
              * @description The agent's observation, where its findings land; null after it was deleted until the next Run now.
              */
             observation_id: string | null;
+            /** @description Starts at 1 and rises by one for each change to the definition; see `GET /saved-agents/{id}/versions`. Pausing, resuming and switching a trigger do not change it. */
+            version: number;
             /** @description What the caller may do with the agent in its state. */
             allowed_actions: ("update" | "pause" | "resume" | "run" | "delete")[];
             /** @description The last runs, newest first, when the caller is the owner or an Admin and the agent was read singly; null otherwise. */
@@ -10072,6 +10114,60 @@ export interface components {
         } | null;
         SavedAgentList: {
             saved_agents: components["schemas"]["SavedAgent"][];
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
+        };
+        SavedAgentDefinition: {
+            name: string;
+            instructions: string;
+            datasource_uids: string[];
+            folder_ids: string[];
+            tools: string[];
+            tell_user_ids: string[];
+            tell_team_ids: string[];
+            model: string | null;
+            effort: string | null;
+            cost_cap_usd: number;
+            monthly_cap_usd: number;
+            triggers: {
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                kind: "event" | "rule" | "schedule";
+                /** @description The trigger's event, rule or schedule filter as stored. */
+                filter: {
+                    [key: string]: unknown;
+                };
+                cooldown_seconds: number;
+            }[];
+        };
+        SavedAgentVersion: {
+            /**
+             * Format: uuid
+             * @description The id of the audit event that recorded the change.
+             */
+            id: string;
+            /** @description The agent's version after the change; null for a change made before versions were kept. */
+            version: number | null;
+            /** Format: date-time */
+            at: string;
+            actor: {
+                /** @enum {string} */
+                kind: "user" | "service_account" | "anonymous" | "system";
+                /** Format: uuid */
+                id: string | null;
+                /** @description The name the actor had when they made the change. */
+                name: string | null;
+            };
+            /** @description The fields that changed, or `triggers` for a trigger added or removed. */
+            changed: string[];
+            /** @description The whole definition before the change; null for a change made before versions were kept. */
+            before: components["schemas"]["SavedAgentDefinition"] | null;
+            /** @description The whole definition after the change; null for a change made before versions were kept. */
+            after: components["schemas"]["SavedAgentDefinition"] | null;
+        };
+        SavedAgentVersionList: {
+            versions: components["schemas"]["SavedAgentVersion"][];
             next_cursor: components["schemas"]["NextCursor"];
             total_count: components["schemas"]["TotalCount"];
         };
@@ -12106,6 +12202,134 @@ export interface components {
             /** @description For a parse error, the byte offset in `q` where the problem ends. */
             end?: number;
         };
+        /** @description What a run receives, built on the server in eight layers and sent to the harness, to connected agents (`claim_run`, `get_run_brief`) and to A2A agents. Each layer has a budget in characters and the run records what each layer left out; the tools `read_thread`, `read_chat` and `describe` fetch more. */
+        RunInputV1: {
+            /** @enum {string} */
+            version: "run_input.v1";
+            run: components["schemas"]["RunInputRun"];
+            layers: components["schemas"]["RunInputLayers"];
+            left_out: components["schemas"]["RunInputLeftOut"];
+            finish: components["schemas"]["RunInputFinish"];
+        };
+        RunInputRun: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            intent: string;
+            /** @description Where the run answers; `thread_id` is null for an answer inline in the chat. */
+            place: {
+                /** Format: uuid */
+                chat_id: string;
+                /** Format: uuid */
+                thread_id: string | null;
+                /** Format: uuid */
+                message_id: string;
+            };
+        };
+        /** @description The result the run must save and the tool that ends it. Nothing written in an agent's own client reaches the product. */
+        RunInputFinish: {
+            /** @enum {string} */
+            result: "save_answer" | "proposal" | "version";
+            /** @enum {string} */
+            tool: "finish_run";
+        };
+        /** @description For each layer, how many fields or entries it holds fewer of than the server found. */
+        RunInputLeftOut: {
+            definition: number;
+            subject: number;
+            cause: number;
+            thread: number;
+            chat: number;
+            siblings: number;
+            references: number;
+            changes: number;
+        };
+        RunInputLayers: {
+            definition: components["schemas"]["RunInputDefinition"];
+            /** @description The subject's card; null in Home. */
+            subject: components["schemas"]["RunInputCard"] | null;
+            cause: components["schemas"]["RunInputCause"];
+            /** @description The thread's messages, oldest first. */
+            thread: components["schemas"]["RunInputMessage"][];
+            chat: components["schemas"]["RunInputChat"];
+            siblings: components["schemas"]["RunInputDigest"][];
+            references: components["schemas"]["RunInputCard"][];
+            /** @description One line per group of changes since the bookmark. */
+            changes: string[];
+        };
+        RunInputDefinition: {
+            /** @enum {string} */
+            kind: "observer" | "saved_agent" | "connected_agent" | "service_account" | "a2a";
+            name: string;
+            instructions: string;
+            scope: string;
+        };
+        RunInputRef: {
+            kind: string;
+            id?: string;
+            parent_id?: string;
+            name?: string;
+            from?: string;
+            to?: string;
+        };
+        RunInputCard: {
+            kind: string;
+            id: string;
+            parent?: string;
+            title: string;
+            text: string;
+            links: components["schemas"]["RunInputRef"][];
+        };
+        RunInputMessage: {
+            id: string;
+            author: string;
+            /** @enum {string} */
+            kind: "message" | "wake" | "run" | "system";
+            /** Format: date-time */
+            created_at: string;
+            body: string;
+            /** @description One line of reaction counts, such as "👍 3, 👀 1"; empty when there are none. */
+            reactions: string;
+            /** @description True when `body` is the message's digest because the thread was over its budget. */
+            digested: boolean;
+        };
+        RunInputDigest: {
+            thread_id: string;
+            text: string;
+            state: string;
+            result_kind: string;
+            title: string;
+        };
+        /** @description For a run in a thread: its root message and the chat's last digests. For an inline answer: the last messages. */
+        RunInputChat: {
+            root: components["schemas"]["RunInputMessage"] | null;
+            digests: components["schemas"]["RunInputDigest"][];
+            messages: components["schemas"]["RunInputMessage"][];
+        };
+        RunInputCause: {
+            /** @enum {string} */
+            kind: "message" | "wake" | "system";
+            message: components["schemas"]["RunInputMessage"];
+            refs: components["schemas"]["RunInputRef"][];
+            pointer: {
+                anchor: {
+                    [key: string]: unknown;
+                } | null;
+                block_id: string | null;
+                observation_id: string | null;
+                thread_ask: boolean;
+            };
+            /** @description Why a saved agent woke; null for a run a person asked for. */
+            wake: {
+                trigger: string;
+                rule: string;
+                value: string;
+                /** Format: date-time */
+                at: string;
+                hop: number;
+            } | null;
+            continue_note: string;
+        };
     };
     responses: {
         /** @description The request is well formed but refused, with `issues` (empty unless a Spec panel is at fault, with its paths under `/panel`): `invalid_title`, `invalid_summary`, `invalid_range` (both or neither, from before to, at most 400 days), `invalid_block` (a body that is not the block kind's shape, a text body of 0 or over 8000 characters, a `from_block_id` that is not a panel block of the observation, a width that is not `third`, `half`, `two_thirds` or `full`, a height outside 120 to 960, or a layout that names a block twice), `invalid_panel` (the panel fails the Spec or is not a data panel; a text panel says to use a text block), `variable_missing` (the panel's queries or datasource use a variable that `variables` or `variable_values` does not define, and the message names it), `kind_not_addable` (a run block), `body_not_editable` (a snapshot or run block's body), `too_many_blocks` (100), `too_many_panels` (24 panel and snapshot blocks together) or `snapshot_too_large` (the frozen data is over 2 MiB). */
@@ -12445,7 +12669,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Principal"];
+                    "application/json": components["schemas"]["Me"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -22812,6 +23036,39 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    listSavedAgentVersions: {
+        parameters: {
+            query?: {
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgentVersionList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
         };
     };
     listSavedAgentTriggers: {

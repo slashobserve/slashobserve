@@ -11,12 +11,75 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const bumpSavedAgentVersion = `-- name: BumpSavedAgentVersion :one
+UPDATE agents SET version = version + 1, updated_at = clock_timestamp() WHERE id = $1 AND owner_id IS NOT NULL RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret
+`
+
+func (q *Queries) BumpSavedAgentVersion(ctx context.Context, id pgtype.UUID) (Agent, error) {
+	row := q.db.QueryRow(ctx, bumpSavedAgentVersion, id)
+	var i Agent
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.OwnerKind,
+		&i.OwnerID,
+		&i.Instructions,
+		&i.DatasourceUids,
+		&i.FolderIds,
+		&i.Tools,
+		&i.TellUserIds,
+		&i.TellTeamIds,
+		&i.Model,
+		&i.Effort,
+		&i.Activation,
+		&i.CostCapUsd,
+		&i.State,
+		&i.ObservationID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.MonthlyCapUsd,
+		&i.StateChangedAt,
+		&i.Version,
+		&i.SeenXid,
+		&i.SeenSeq,
+		&i.Protocol,
+		&i.Builtin,
+		&i.GrantID,
+		&i.ServiceAccountID,
+		&i.Role,
+		&i.WriteMode,
+		&i.AllowPrivate,
+		&i.CardUrl,
+		&i.Card,
+		&i.CardFetchedAt,
+		&i.Skills,
+		&i.Binding,
+		&i.EndpointUrl,
+		&i.AuthKind,
+		&i.Secret,
+	)
+	return i, err
+}
+
 const countA2AAgents = `-- name: CountA2AAgents :one
 SELECT count(*)::integer FROM agents WHERE protocol = 'a2a'
 `
 
 func (q *Queries) CountA2AAgents(ctx context.Context) (int32, error) {
 	row := q.db.QueryRow(ctx, countA2AAgents)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countSavedAgentVersions = `-- name: CountSavedAgentVersions :one
+SELECT count(*)::integer FROM audit_events e
+WHERE e.target_kind = 'saved_agent' AND e.target_id = $1::text AND e.action = 'saved_agent.update' AND e.outcome = 'success'
+`
+
+func (q *Queries) CountSavedAgentVersions(ctx context.Context, agentID string) (int32, error) {
+	row := q.db.QueryRow(ctx, countSavedAgentVersions, agentID)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -305,6 +368,56 @@ func (q *Queries) InsertSavedAgent(ctx context.Context, arg InsertSavedAgentPara
 		&i.Secret,
 	)
 	return i, err
+}
+
+const listSavedAgentVersions = `-- name: ListSavedAgentVersions :many
+SELECT e.id, e.occurred_at, e.actor_kind, e.actor_id, e.actor_name, e.data
+FROM audit_events e
+WHERE e.target_kind = 'saved_agent' AND e.target_id = $1::text AND e.action = 'saved_agent.update' AND e.outcome = 'success'
+ORDER BY (e.data->>'version')::int DESC NULLS LAST, e.occurred_at DESC, e.id DESC
+LIMIT $3::int OFFSET $2::int
+`
+
+type ListSavedAgentVersionsParams struct {
+	AgentID   string
+	RowOffset int32
+	Lim       pgtype.Int4
+}
+
+type ListSavedAgentVersionsRow struct {
+	ID         pgtype.UUID
+	OccurredAt pgtype.Timestamptz
+	ActorKind  string
+	ActorID    pgtype.UUID
+	ActorName  pgtype.Text
+	Data       []byte
+}
+
+func (q *Queries) ListSavedAgentVersions(ctx context.Context, arg ListSavedAgentVersionsParams) ([]ListSavedAgentVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listSavedAgentVersions, arg.AgentID, arg.RowOffset, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSavedAgentVersionsRow
+	for rows.Next() {
+		var i ListSavedAgentVersionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OccurredAt,
+			&i.ActorKind,
+			&i.ActorID,
+			&i.ActorName,
+			&i.Data,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listSavedAgents = `-- name: ListSavedAgents :many
@@ -973,7 +1086,7 @@ UPDATE agents
 SET name = $1, instructions = $2, datasource_uids = $3::text[], folder_ids = $4::uuid[],
     tools = $5::text[], tell_user_ids = $6::uuid[], tell_team_ids = $7::uuid[],
     model = $8::text, effort = $9::text, cost_cap_usd = $10, monthly_cap_usd = $11,
-    updated_at = clock_timestamp()
+    version = version + 1, updated_at = clock_timestamp()
 WHERE id = $12 AND owner_id IS NOT NULL
 RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret
 `

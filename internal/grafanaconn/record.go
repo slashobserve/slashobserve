@@ -31,7 +31,7 @@ type recordedUpdate struct {
 
 type recorder func(ctx context.Context, q *dbsqlc.Queries) error
 
-type updateRecorder func(ctx context.Context, q *dbsqlc.Queries, before dbsqlc.GrafanaConnection) error
+type updateRecorder func(ctx context.Context, q *dbsqlc.Queries, before dbsqlc.Datasource) error
 
 const (
 	actionTest           audit.Action = "grafana_connection.test"
@@ -83,12 +83,12 @@ func recordDeleted(by auth.Principal, id pgtype.UUID, name, address string) reco
 }
 
 func recordUpdated(by auth.Principal, id pgtype.UUID, after dbsqlc.UpdateGrafanaConnectionParams, tokenChanged bool) updateRecorder {
-	return func(ctx context.Context, q *dbsqlc.Queries, before dbsqlc.GrafanaConnection) error {
+	return func(ctx context.Context, q *dbsqlc.Queries, before dbsqlc.Datasource) error {
 		update := recordedUpdate{
 			Name: after.Name, Host: hostOf(after.Url), TokenChanged: tokenChanged,
 			Changes: recordedChanges{
 				Name: activity.Changed(before.Name, after.Name),
-				Host: activity.Changed(hostOf(before.Url), hostOf(after.Url)),
+				Host: activity.Changed(hostOf(connectionURL(before)), hostOf(after.Url)),
 			},
 		}
 		if update.Changes == (recordedChanges{}) && !update.TokenChanged {

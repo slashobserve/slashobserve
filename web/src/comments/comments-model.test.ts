@@ -644,9 +644,13 @@ describe("canvas boxes", () => {
         JSON.stringify({
           comment: { width: 300, height: 400 },
           ask: { width: -1, height: 2 },
+          thread: { width: 360, height: 500 },
         })
       )
-    ).toEqual({ comment: { width: 300, height: 400 } })
+    ).toEqual({
+      comment: { width: 300, height: 400 },
+      thread: { width: 360, height: 500 },
+    })
     expect(parseStoredBoxSizes("{")).toEqual({})
   })
 

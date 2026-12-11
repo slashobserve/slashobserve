@@ -88,6 +88,7 @@ type Agent struct {
 	State          State
 	StateChangedAt time.Time
 	ObservationID  string
+	Version        int
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	AllowedActions []Action

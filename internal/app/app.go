@@ -414,6 +414,7 @@ func newAuthService(ctx context.Context, cfg config.Config, queries *dbsqlc.Quer
 		Version:             Version,
 		Multi:               cfg.Workspaces == config.WorkspacesMulti,
 		Served:              served,
+		BuiltinAgent:        newAgentModule(cfg).on,
 	}, queries, logger)
 	if err != nil {
 		return nil, withheld("auth_setup_failed", err)
@@ -747,7 +748,9 @@ func Run(ctx context.Context, set extension.Set) error {
 		healthHandler.Wait()
 	}()
 
-	stopAuditFolder := startInBackground(ctx, auditfolder.New(database, dashboardsService, folderAccess, dashprovision.Principal, logger).Start)
+	auditSeeder := auditfolder.New(database, dashboardsService, folderAccess, served, dashprovision.Principal, logger)
+	workspacesService.OnCreated(auditSeeder.Seed)
+	stopAuditFolder := startInBackground(ctx, auditSeeder.Start)
 	defer stopAuditFolder()
 
 	provisioner := dashprovision.NewSet(logger, dashboardsService, folderAccess, database, files.targets, otherFolders(cfg.Workspaces, sets))

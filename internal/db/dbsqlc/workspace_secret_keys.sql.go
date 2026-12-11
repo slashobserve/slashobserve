@@ -157,64 +157,6 @@ func (q *Queries) ListSealedDatasourceSecrets(ctx context.Context, kind string) 
 	return items, nil
 }
 
-const listSealedGrafanaConnectionTokens = `-- name: ListSealedGrafanaConnectionTokens :many
-SELECT id, token_ciphertext FROM grafana_connections ORDER BY id FOR UPDATE
-`
-
-type ListSealedGrafanaConnectionTokensRow struct {
-	ID              pgtype.UUID
-	TokenCiphertext []byte
-}
-
-func (q *Queries) ListSealedGrafanaConnectionTokens(ctx context.Context) ([]ListSealedGrafanaConnectionTokensRow, error) {
-	rows, err := q.db.Query(ctx, listSealedGrafanaConnectionTokens)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListSealedGrafanaConnectionTokensRow
-	for rows.Next() {
-		var i ListSealedGrafanaConnectionTokensRow
-		if err := rows.Scan(&i.ID, &i.TokenCiphertext); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listSealedMCPSourceSecrets = `-- name: ListSealedMCPSourceSecrets :many
-SELECT id, secret FROM mcp_sources WHERE secret IS NOT NULL ORDER BY id FOR UPDATE
-`
-
-type ListSealedMCPSourceSecretsRow struct {
-	ID     pgtype.UUID
-	Secret []byte
-}
-
-func (q *Queries) ListSealedMCPSourceSecrets(ctx context.Context) ([]ListSealedMCPSourceSecretsRow, error) {
-	rows, err := q.db.Query(ctx, listSealedMCPSourceSecrets)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListSealedMCPSourceSecretsRow
-	for rows.Next() {
-		var i ListSealedMCPSourceSecretsRow
-		if err := rows.Scan(&i.ID, &i.Secret); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listSealedWebhookSecrets = `-- name: ListSealedWebhookSecrets :many
 SELECT id, secret_ciphertext FROM webhooks ORDER BY id FOR UPDATE
 `
@@ -325,34 +267,6 @@ type ResealDatasourceSecretsParams struct {
 
 func (q *Queries) ResealDatasourceSecrets(ctx context.Context, arg ResealDatasourceSecretsParams) error {
 	_, err := q.db.Exec(ctx, resealDatasourceSecrets, arg.Secrets, arg.ID)
-	return err
-}
-
-const resealGrafanaConnectionToken = `-- name: ResealGrafanaConnectionToken :exec
-UPDATE grafana_connections SET token_ciphertext = $1 WHERE id = $2
-`
-
-type ResealGrafanaConnectionTokenParams struct {
-	TokenCiphertext []byte
-	ID              pgtype.UUID
-}
-
-func (q *Queries) ResealGrafanaConnectionToken(ctx context.Context, arg ResealGrafanaConnectionTokenParams) error {
-	_, err := q.db.Exec(ctx, resealGrafanaConnectionToken, arg.TokenCiphertext, arg.ID)
-	return err
-}
-
-const resealMCPSourceSecret = `-- name: ResealMCPSourceSecret :exec
-UPDATE mcp_sources SET secret = $1 WHERE id = $2
-`
-
-type ResealMCPSourceSecretParams struct {
-	Secret []byte
-	ID     pgtype.UUID
-}
-
-func (q *Queries) ResealMCPSourceSecret(ctx context.Context, arg ResealMCPSourceSecretParams) error {
-	_, err := q.db.Exec(ctx, resealMCPSourceSecret, arg.Secret, arg.ID)
 	return err
 }
 

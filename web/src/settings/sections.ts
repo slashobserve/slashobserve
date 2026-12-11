@@ -83,9 +83,25 @@ export function isMovedPreference(hash: string): boolean {
   return preferenceHashes.has(hash)
 }
 
-export function settingsGroups(role: Role): readonly SettingsGroup[] {
+function groupsOf(role: Role): readonly SettingsGroup[] {
   if (roleAtLeast(role, "admin")) return adminGroups
   return roleAtLeast(role, "editor") ? editorGroups : memberGroups
+}
+
+export function settingsGroups(
+  role: Role,
+  builtinAgent: boolean
+): readonly SettingsGroup[] {
+  const groups = groupsOf(role)
+  if (builtinAgent) return groups
+  return groups.map((group) => ({
+    ...group,
+    sections: group.sections.map((section) =>
+      section.id === "agents-and-models"
+        ? { ...section, label: "Agents" }
+        : section
+    ),
+  }))
 }
 
 const renamedSections: Record<string, SettingsSectionId> = {

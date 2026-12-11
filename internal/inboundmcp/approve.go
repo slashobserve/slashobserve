@@ -22,20 +22,20 @@ func approverOf(by auth.Principal) string {
 	return ""
 }
 
-func (s *Service) lockedTool(ctx context.Context, q *dbsqlc.Queries, uid, name string) (dbsqlc.McpSource, Tool, error) {
-	source, err := q.LockMCPSource(ctx, uid)
+func (s *Service) lockedTool(ctx context.Context, q *dbsqlc.Queries, uid, name string) (sourceRow, Tool, error) {
+	source, err := lockSource(ctx, q, uid)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return dbsqlc.McpSource{}, Tool{}, ErrNotFound
+		return sourceRow{}, Tool{}, ErrNotFound
 	}
 	if err != nil {
-		return dbsqlc.McpSource{}, Tool{}, err
+		return sourceRow{}, Tool{}, err
 	}
-	row, err := q.GetMCPSourceTool(ctx, dbsqlc.GetMCPSourceToolParams{SourceID: source.ID, Name: name})
+	row, err := q.GetMCPSourceTool(ctx, dbsqlc.GetMCPSourceToolParams{DatasourceID: source.ID, Name: name})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return dbsqlc.McpSource{}, Tool{}, ErrToolNotFound
+		return sourceRow{}, Tool{}, ErrToolNotFound
 	}
 	if err != nil {
-		return dbsqlc.McpSource{}, Tool{}, err
+		return sourceRow{}, Tool{}, err
 	}
 	return source, toolOf(row), nil
 }
@@ -95,7 +95,7 @@ func (s *Service) Approve(ctx context.Context, by auth.Principal, uid, name, has
 func (s *Service) ApproveReadOnly(ctx context.Context, by auth.Principal, uid string) ([]Tool, error) {
 	var out []Tool
 	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		source, err := q.LockMCPSource(ctx, uid)
+		source, err := lockSource(ctx, q, uid)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}

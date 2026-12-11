@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/sealed"
 )
@@ -37,10 +38,10 @@ type column struct {
 	write   func(context.Context, *dbsqlc.Queries, pgtype.UUID, []byte) error
 }
 
-func datasourceColumn(kind string) column {
+func datasourceColumn(kind string, count func(*Resealed) *int) column {
 	return column{
 		purpose: sealed.DatasourcePurpose(kind),
-		count:   func(r *Resealed) *int { return &r.Datasources },
+		count:   count,
 		list: func(ctx context.Context, q *dbsqlc.Queries) ([]stored, error) {
 			rows, err := q.ListSealedDatasourceSecrets(ctx, kind)
 			out := make([]stored, len(rows))
@@ -56,39 +57,9 @@ func datasourceColumn(kind string) column {
 }
 
 var columns = []column{
-	datasourceColumn("query"),
-	datasourceColumn("import"),
-	datasourceColumn("tools"),
-	{
-		purpose: sealed.PurposeMCPSourceSecret,
-		count:   func(r *Resealed) *int { return &r.MCPSources },
-		list: func(ctx context.Context, q *dbsqlc.Queries) ([]stored, error) {
-			rows, err := q.ListSealedMCPSourceSecrets(ctx)
-			out := make([]stored, len(rows))
-			for i, r := range rows {
-				out[i] = stored{r.ID, r.Secret}
-			}
-			return out, err
-		},
-		write: func(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, value []byte) error {
-			return q.ResealMCPSourceSecret(ctx, dbsqlc.ResealMCPSourceSecretParams{ID: id, Secret: value})
-		},
-	},
-	{
-		purpose: sealed.PurposeGrafanaToken,
-		count:   func(r *Resealed) *int { return &r.GrafanaConnections },
-		list: func(ctx context.Context, q *dbsqlc.Queries) ([]stored, error) {
-			rows, err := q.ListSealedGrafanaConnectionTokens(ctx)
-			out := make([]stored, len(rows))
-			for i, r := range rows {
-				out[i] = stored{r.ID, r.TokenCiphertext}
-			}
-			return out, err
-		},
-		write: func(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, value []byte) error {
-			return q.ResealGrafanaConnectionToken(ctx, dbsqlc.ResealGrafanaConnectionTokenParams{ID: id, TokenCiphertext: value})
-		},
-	},
+	datasourceColumn(datasource.KindQuery, func(r *Resealed) *int { return &r.Datasources }),
+	datasourceColumn(datasource.KindImport, func(r *Resealed) *int { return &r.GrafanaConnections }),
+	datasourceColumn(datasource.KindTools, func(r *Resealed) *int { return &r.MCPSources }),
 	{
 		purpose: sealed.PurposeWebhookSecret,
 		count:   func(r *Resealed) *int { return &r.Webhooks },

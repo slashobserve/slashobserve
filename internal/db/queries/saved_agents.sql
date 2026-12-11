@@ -42,9 +42,12 @@ UPDATE agents
 SET name = @name, instructions = @instructions, datasource_uids = @datasource_uids::text[], folder_ids = @folder_ids::uuid[],
     tools = @tools::text[], tell_user_ids = @tell_user_ids::uuid[], tell_team_ids = @tell_team_ids::uuid[],
     model = sqlc.narg('model')::text, effort = sqlc.narg('effort')::text, cost_cap_usd = @cost_cap_usd, monthly_cap_usd = @monthly_cap_usd,
-    updated_at = clock_timestamp()
+    version = version + 1, updated_at = clock_timestamp()
 WHERE id = @id AND owner_id IS NOT NULL
 RETURNING *;
+
+-- name: BumpSavedAgentVersion :one
+UPDATE agents SET version = version + 1, updated_at = clock_timestamp() WHERE id = @id AND owner_id IS NOT NULL RETURNING *;
 
 -- name: SetSavedAgentState :one
 UPDATE agents SET state = @state, state_changed_at = clock_timestamp(), updated_at = clock_timestamp() WHERE id = @id AND owner_id IS NOT NULL RETURNING *;
@@ -121,3 +124,14 @@ SELECT count(*)::integer FROM agents WHERE protocol = 'a2a';
 
 -- name: LockA2AAgents :exec
 SELECT pg_advisory_xact_lock(hashtextextended('a2a_agents:' || current_setting('slashobserve.workspace_id'), 0));
+
+-- name: ListSavedAgentVersions :many
+SELECT e.id, e.occurred_at, e.actor_kind, e.actor_id, e.actor_name, e.data
+FROM audit_events e
+WHERE e.target_kind = 'saved_agent' AND e.target_id = @agent_id::text AND e.action = 'saved_agent.update' AND e.outcome = 'success'
+ORDER BY (e.data->>'version')::int DESC NULLS LAST, e.occurred_at DESC, e.id DESC
+LIMIT sqlc.narg('lim')::int OFFSET @row_offset::int;
+
+-- name: CountSavedAgentVersions :one
+SELECT count(*)::integer FROM audit_events e
+WHERE e.target_kind = 'saved_agent' AND e.target_id = @agent_id::text AND e.action = 'saved_agent.update' AND e.outcome = 'success';
