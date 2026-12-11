@@ -278,7 +278,7 @@ describe("a requester's conclude request", () => {
       "Refused list_metrics: the requester asked the run to conclude"
     )
     const first = guard.endTurn()
-    expect(first.stageStep).toBe("Asked to conclude: saving the finding now")
+    expect(first.stageStep).toBe("Asked to conclude: saving the answer now")
     expect(first.nudge).toContain("wants the answer now")
     guard.beginTurn({ saves: 1 })
     expect(

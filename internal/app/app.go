@@ -98,6 +98,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/stars"
 	"github.com/slashobserve/slashobserve/internal/studio"
 	"github.com/slashobserve/slashobserve/internal/tailhttp"
+	"github.com/slashobserve/slashobserve/internal/transcript"
 	"github.com/slashobserve/slashobserve/internal/users"
 	"github.com/slashobserve/slashobserve/internal/viewers"
 	"github.com/slashobserve/slashobserve/internal/webhooks"
@@ -632,8 +633,9 @@ func Run(ctx context.Context, set extension.Set) error {
 	workspaceSettings.WhenBuiltInAgentTurnedOff(revisionsService.RefuseQueuedBuiltIn)
 	objectKinds := objects.New(slices.Concat(
 		dashboardsService.Objects(), observationsService.Objects(), proposalsService.Objects(), findingsService.Objects(),
-		savedSearchesService.Objects(), registry.Objects(), signalsService.Objects(), savedAgentsService.Objects(),
+		savedSearchesService.Objects(), registry.Objects(), signalsService.Objects(), savedAgentsService.Objects(), threadsService.Objects(),
 	)...)
+	threadsService.ReadAgentChatsWith(agentChatPlace(savedAgentsService, observationsService))
 	revisionsService.ObjectsWith(objectKinds)
 	findingsService.RecordAnswerReadsWith(revisionsService.RecordAnswerRead)
 	threadsService.ReadChatsWith(revisionsService)
@@ -652,6 +654,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		DB: database, Runs: revisionsService, Claims: claimsService, Builds: dashboardsService, Dashboards: dashboardsService,
 		Imports: importsService, Statuses: registry, Datasources: registry, Steps: claimsService,
 		Prices: cfg.LLM.Prices, Settings: workspaceSettings, Logger: logger,
+		Input: &transcript.Builder{Cards: objectKinds, Log: activityStore, Access: folderAccess, Now: time.Now},
 	})
 	mcpSourcesService := inboundmcp.New(inboundmcp.Deps{
 		DB: database, Key: keyring, Domains: outbound,
@@ -1567,4 +1570,25 @@ func shutdown(srv *http.Server, cutRequests context.CancelFunc, drain, cutAfter,
 	defer cut.Stop()
 	time.Sleep(drain)
 	return srv.Shutdown(ctx)
+}
+
+func agentChatPlace(agents *studio.Service, places *observations.Service) conversations.AgentChatReader {
+	return func(ctx context.Context, by auth.Principal, agent pgtype.UUID) (conversations.Place, error) {
+		found, err := agents.Get(ctx, by, agent)
+		if errors.Is(err, studio.ErrNotFound) {
+			return conversations.Place{}, conversations.ErrNotFound
+		}
+		if err != nil {
+			return conversations.Place{}, err
+		}
+		observation, err := db.ParseUUID(found.ObservationID)
+		if err != nil {
+			return conversations.Place{}, nil
+		}
+		placement, err := places.Access(ctx, by, observation)
+		if err != nil {
+			return conversations.Place{}, nil
+		}
+		return conversations.Place{Folder: placement.Folder.String(), AdminsOnly: placement.AdminsOnly}, nil
+	}
 }

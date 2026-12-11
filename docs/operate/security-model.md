@@ -193,7 +193,7 @@ The server keeps these guarantees for the agent:
   `GET /api/v1/observe/{id}` lets an Admin open any request with `read_only: true` and no allowed actions.
   `GET /api/v1/observe/{id}/build` and the build data routes let an Admin read another person's build the same way.
   Cancel, continue, retry, rename, pin, archive, and build save stay with the requester.
-  An investigation's finding in someone's personal folder stays hidden, as does a build on a dashboard in someone's personal folder.
+  An investigation's answer in someone's personal folder stays hidden, as does a build on a dashboard in someone's personal folder.
 - **Only the requester cancels or continues a request.**
   `POST /api/v1/observe/{id}/cancel` and `POST /api/v1/observe/{id}/continue` return 403 to anyone else, or 404 for a new-dashboard request that they can't see.
   No role or folder level overrides that.

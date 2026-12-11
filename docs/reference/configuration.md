@@ -420,7 +420,7 @@ These variables set the provider, its limits and the agent's budgets:
 | `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` | `true` | Gives investigations of the built-in agent a hypothesis ledger, stages, and a call limit that grows with progress. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX` | `40`, or `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` when that is higher | The most model calls a growing investigation limit can reach, from `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` (or `6`) to `60`. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF` | `on` | Sweeps the datasources before an investigation's first model call and gives the agent the result as a starting point: `on` or `off`. |
-| `SLASHOBSERVE_AGENT_FINDING_GROUNDING` | `enforce` | Numbers what reads return as facts and has the built-in agent check its finding against what the run read: `off` or `enforce`; any other value stops the server at startup. |
+| `SLASHOBSERVE_AGENT_FINDING_GROUNDING` | `enforce` | Numbers what reads return as facts and has the built-in agent check its answer against what the run read: `off` or `enforce`; any other value stops the server at startup. |
 | `SLASHOBSERVE_AGENT_SESSION_RENEW_KIB` | `256` | Session size that triggers shortening, `32` to `4096` KiB. |
 | `SLASHOBSERVE_AGENT_CODE_MODE` | `false` | Gives the built-in agent's investigations and chat questions `run_code`, which runs a short TypeScript program over the run's read tools: `true` or `false`. |
 | `SLASHOBSERVE_LLM_PRICES_FILE` | the built-in table | YAML file of model prices. |
@@ -544,7 +544,7 @@ The value is how many model calls an investigation makes before only `save_answe
 Unset, each [task type](../concepts/investigate.md#task-types) has its own: `measure` 16, `logs` 20, `traces` 20, `incident` 30, `inventory` 12, `explain` 12, and 30 for a question no rule sorts; a message in a chat with no dashboard or observation gets 12 until its first panel is saved.
 A set value applies to every investigation and to that chat message alike.
 
-The call before the limit gets a note to save the finding next, and reads in the same call as the finding still run.
+The call before the limit gets a note to save the answer next, and reads in the same call as the answer still run.
 It covers every agent that runs an investigation, the built-in one and connected ones.
 Suggest runs keep 12 and dashboard runs keep 6.
 A run keeps the limit it started with, so a changed setting reaches new runs only.
@@ -557,7 +557,7 @@ With `true`, the built-in agent gets the tool `note_hypotheses` in investigation
 A plain question gets the tool but not the section, and no ledger is written back into its brief.
 The server keeps the latest ledger with the run, and the built-in agent writes it back into its brief as a `<hypotheses>` block whenever the conversation is shortened.
 The finished run returns the last ledger as `usage.hypotheses` to its requester and to Admins.
-The built-in agent sends back once an investigation's save of a finding with `root_cause` or `ruled_out` while every hypothesis in its ledger is still open, or it has none, with the request to update the ledger first; the second save is accepted as it is, and the run counts the first as a nudge.
+The built-in agent sends back once an investigation's save of an answer with `root_cause` or `ruled_out` while every hypothesis in its ledger is still open, or it has none, with the request to update the ledger first; the second save is accepted as it is, and the run counts the first as a nudge.
 It is on by default.
 With `false`, the tool is not offered, the prompt has no section and the brief has no block, so a run is the same as it was before the setting existed.
 A connected agent in an investigate run, started with a run token, gets the tool as well, but not the prompt section, and none of its saves is sent back; a connected agent outside a run never gets the tool.
@@ -572,7 +572,7 @@ The value is the ceiling the call limit of an investigation can grow to when `SL
 It must be at least `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` when that is set, else at least `6`, and at most `60`, and the server refuses to start with a value outside that range.
 Unset, it is `40`, or `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` when that is higher; a starting limit above the ceiling never grows.
 Without the loop setting it has no effect.
-An investigation that keeps reading at the ceiling without saving a finding fails as `call_ceiling`.
+An investigation that keeps reading at the ceiling without saving an answer fails as `call_ceiling`.
 The cost cap `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` and the run timeout still end an investigation at any limit.
 
 ### Details of `SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF`
@@ -593,9 +593,9 @@ See [Code Mode](../concepts/investigate.md#code-mode).
 
 ### Details of `SLASHOBSERVE_AGENT_FINDING_GROUNDING`
 
-With `enforce`, the built-in agent keeps a bounded record of what an investigation read, and checks the finding against it before it saves.
+With `enforce`, the built-in agent keeps a bounded record of what an investigation read, and checks the answer against it before it saves.
 The record holds up to 2,000 numbers, rounded to 3 significant figures and kept per read, the names the run saw, the time ranges it queried and the times its results showed.
-The check compares each figure in the finding with the record:
+The check compares each figure in the answer with the record:
 
 - A cited fact always passes.
 - A typed figure within 1% of a fact passes.
@@ -610,19 +610,19 @@ Times, dates, whole numbers of 10 or less with no unit, code spans and links are
 `root_cause.component` passes when it matches a name the run discovered or saw as a label value or a trace's service, as a whole or by whole words, and `onset` passes when it falls inside a time range the run queried or next to a time a result showed, give or take a minute.
 Each entry of `causes` is checked the same way: its component name, its trigger key, its onset, each fact id of its evidence, which must be one the run's results gave, and each trace id, which must be one it read.
 
-With `enforce`, the built-in agent also scores each cause from 0 to 1 from what it can check, and that score decides whether the finding states the cause; see [Investigate](../concepts/investigate.md#causes-and-confidence).
+With `enforce`, the built-in agent also scores each cause from 0 to 1 from what it can check, and that score decides whether the answer states the cause; see [Investigate](../concepts/investigate.md#causes-and-confidence).
 With `off`, causes are not scored and every cause is stated.
 
 The measurement and trace reads also number their values as facts (`"facts":{"value":"f3"}` beside the value), and the run keeps the newest 400 facts with their full-precision values, labels, windows and queries; see [Investigate](../concepts/investigate.md#facts).
 
 - `off` records nothing and checks nothing, so a run is the same as it was before the setting existed.
 - `enforce` is the default.
-- `enforce` sends the finding back once, listing each item with how to fix it, such as "read it, correct it, or remove it"; the second save is accepted, and the items that still did not pass are stored with it.
+- `enforce` sends the answer back once, listing each item with how to fix it, such as "read it, correct it, or remove it"; the second save is accepted, and the items that still did not pass are stored with it.
 
 A send-back is not a rejected save: it does not count toward the 3 rejected saves in a row, and the call that answers it can read past the call limit.
 The check never fails a run.
-It covers every built-in agent run that can save a finding, an investigation, a question asked on Home and a revision, and a run keeps the mode it started with across a restart; a connected agent's findings are not checked; `save_answer` also takes `answers`, one fact per quantity the question asks for, and two facts for one quantity are an item of the check.
-The items are returned as `unverified` on the finding and on the observation's `findings`, and the observation shows one line under its header.
+It covers every built-in agent run that can save an answer, an investigation, a question asked on Home and a revision, and a run keeps the mode it started with across a restart; a connected agent's answers are not checked; `save_answer` also takes `answers`, one fact per quantity the question asks for, and two facts for one quantity are an item of the check.
+The items are returned as `unverified` on the answer and on the observation's `findings`, and the observation shows one line under its header.
 Changing the setting needs a server restart.
 
 ### Details of `SLASHOBSERVE_AGENT_SESSION_RENEW_KIB`

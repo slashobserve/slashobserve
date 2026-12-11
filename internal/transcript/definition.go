@@ -16,7 +16,7 @@ const (
 	KindObserver       = "observer"
 	KindConnectedAgent = "connected_agent"
 	KindServiceAccount = "service_account"
-	KindExternalAgent  = "external_agent"
+	KindExternalAgent  = "a2a"
 )
 
 type FolderName struct {

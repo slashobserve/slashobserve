@@ -125,7 +125,7 @@ The agent builds nothing.
 
 An answer stays in the chat, and no [observation](observations.md) is created, until you choose **Create observation** on it.
 An `/investigate` request in a chat about an observation writes into that observation.
-Anywhere else it is private: it opens no observation, and its finding stays in the chat, read only by you and Admins, until you choose **Create observation** on it.
+Anywhere else it is private: it opens no observation, and its answer stays in the chat, read only by you and Admins, until you choose **Create observation** on it.
 When the observation it names is full, the run's first step reads "No observation to write into; the answer stays on this run", and the answer stays in the chat like any other.
 
 An answer, the observation saved from it and a dashboard saved from it take a short title the agent writes, three to eight words.
@@ -155,7 +155,7 @@ Every answer then ends with one line on what it rests on, such as "✓ Checked p
   When reads were refused at the call limit, a line says the counts might be partial.
 - **Strength**, on an investigation, says how many reads back its cause, such as "Confirmed by 3 reads".
 
-An investigation's finding reads as a table instead:
+An investigation's answer reads as a table instead:
 
 - **Cause**: the root cause and how it happened, with its evidence.
 - **Strength**: how many reads back the cause, and what confirmed it.
@@ -164,8 +164,8 @@ An investigation's finding reads as a table instead:
 - **Next step**: what to do about it.
 
 The lead chart follows the table.
-An investigation from a chat that names no observation stays "Only you": its finding offers **Create observation**, which says what the observation starts with, such as "The observation starts with the cause, E6 and the ledger.", and **Share into a thread**, and nobody else sees it until you choose one.
-**Share into a thread** opens the same **Share this answer** panel as an answer's share (see [Share an answer](#share-an-answer)): the thread gets your question and the finding with its evidence, and the rest of the chat and the hypothesis ledger stay with you and Admins.
+An investigation from a chat that names no observation stays "Only you": its answer offers **Create observation**, which says what the observation starts with, such as "The observation starts with the cause, E6 and the ledger.", and **Share into a thread**, and nobody else sees it until you choose one.
+**Share into a thread** opens the same **Share this answer** panel as an answer's share (see [Share an answer](#share-an-answer)): the thread gets your question and the answer with its evidence, and the rest of the chat and the hypothesis ledger stay with you and Admins.
 
 ### What an answer offers
 
@@ -200,7 +200,7 @@ While a run works you see its live text, but the answer is written in one piece 
 **Create observation** files the answer in the folder of the dashboard the chat was about, or in your My Dashboards, and the chat then links to the observation.
 Saving twice files it once.
 The answer keeps its card afterwards: the chip still unfolds the evidence, and the link under it reads **Open the observation**, or sits in the row when there is no evidence.
-An investigation's answer shows as the observation's finding instead, with its evidence open.
+An investigation's answer shows as the observation's answer instead, with its evidence open.
 
 ## Change a dashboard from an answer
 
@@ -328,7 +328,7 @@ A follow-up there with **Ask** picked, and **Ask again**, are questions about th
 In a chat about an observation, a follow-up and **Ask again** ask about that observation the same way.
 
 Before that, when the agent answered a question instead of building, the box reads "Ask a follow-up about the same scope" in a chat with a scope, and "Ask a follow-up, or describe a dashboard to build" without one.
-After an investigation's finding it reads "Ask about this finding", and while an Admin replays a past moment, "Investigate inside the replay window" with **Investigate** picked.
+After an investigation's answer it reads "Ask about this answer", and while an Admin replays a past moment, "Investigate inside the replay window" with **Investigate** picked.
 The follow-up continues the same chat, below the earlier turns.
 In the box's bottom row, the **Run kind** chip shows the kind of the next run, **Ask**, **Investigate** or **Revise**, and lets you pick another; [Run kind](#run-kind) has the details.
 
@@ -363,6 +363,10 @@ The queued follow-up shows under the running turn as a row with its kind, "Queue
 
 A queued follow-up that cannot start, because you lost access, reached a request cap or no model is connected, shows as a failed turn of the chat with the reason, never silently.
 
+Through the API, a chat's threads hold a queued follow-up of their own.
+`PUT /api/v1/chats/{id}/queued-turn` with a `thread_id` queues the question in that thread, where it waits only for the thread's turns and starts as the thread's next turn; the chat's own queued follow-up is not replaced.
+`DELETE /api/v1/chats/{id}/queued-turn?thread_id=` removes it, and `GET /api/v1/chats/{id}/pins?thread_id=` lists only the pins of answers in that thread.
+
 ## Watch the build
 
 A large dashboard is not written in one model call.
@@ -378,7 +382,7 @@ While the agent works, the message box queues a follow-up; see [Queue a follow-u
 
 While the agent works, the Working row shows what it is writing: one short sentence before a group of tool calls, saying what it is about to do and why.
 The running entry in a dashboard's activity pane shows the same text.
-That text is live only: the server keeps the last 2,000 characters in memory while the run works and drops them when the run ends, so only the saved dashboard or finding stays.
+That text is live only: the server keeps the last 2,000 characters in memory while the run works and drops them when the run ends, so only the saved dashboard or answer stays.
 Between two messages of the agent's live text there is a blank line.
 Outside the browser, `observe status` prints it as a `Live text` section and `get_run` over MCP returns it as `live_text`; see [CLI](cli.md#follow-ups-and-waiting) and [MCP](mcp.md).
 
@@ -425,7 +429,7 @@ The request ends as failed with the code `canceled` and keeps what was built, so
 If the agent had already saved the finished dashboard, the request counts as succeeded and the cancel changes nothing.
 
 A running investigation also shows **Conclude now** next to **Cancel run**, when the run offers it.
-**Conclude now** asks the agent to stop reading and save its finding from the evidence it already has, so you still get an answer; the button then reads "Concluding" until the run ends.
+**Conclude now** asks the agent to stop reading and save its answer from the evidence it already has, so you still get an answer; the button then reads "Concluding" until the run ends.
 See [Conclude now](../concepts/investigate.md#conclude-now).
 
 The chat shows a canceled run as "You stopped this run" with what to do next, not as a failure.
@@ -571,7 +575,7 @@ A run you stopped shows "You stopped this run." instead.
 | `canceled` | The run was canceled. | Save what was built, continue it, or try again. |
 | `requester_forbidden`, `requester_gone` | You no longer have access to this dashboard. | Ask an admin for Edit access. |
 | `crashed`, `lease_expired` | The server stopped while it ran this request. | Try again. |
-| `no_finding` | The agent ended without writing a finding. | Ask a narrower question, with the service and the time range. |
+| `no_finding` | The agent ended without writing an answer. | Ask a narrower question, with the service and the time range. |
 | `budget_exhausted` | The run reached the server's cost limit. | Save what was built or continue it, or ask an admin about the limit. |
 | `model_call_limit` | The run reached the server's limit of model calls. | Save what was built or continue it, or ask an admin about the limit. |
 | `call_ceiling` | Stopped at the 30-call ceiling in Test. H1 is still open; 4 pieces of evidence are kept. | Continue it with more calls, or ask a narrower question. |
@@ -590,7 +594,7 @@ For `daily_spend_limit`, an Admin reads the limit in the sentence, such as "($20
 A code not in the table shows the server's reason alone.
 
 An investigation stopped by `call_ceiling`, `model_call_limit` or `budget_exhausted` shows **Continue with 20 more calls** in place of **Try again**, with **Conclude with what it has** before it when the run offers `conclude`, and one stopped by `rate_limited`, `provider_error` or `call_timeout` shows **Resume** (`provider_auth` shows **Try again**, because a resume fails the same way until the key is replaced); both keep its evidence and ledger, as [Investigate](../concepts/investigate.md#continue-with-more-calls) describes.
-**Conclude with what it has** starts a new run in the same chat that reads nothing more and saves the finding from the evidence the stopped run kept, with 5 more model calls; the chat shows that run as it starts.
+**Conclude with what it has** starts a new run in the same chat that reads nothing more and saves the answer from the evidence the stopped run kept, with 5 more model calls; the chat shows that run as it starts.
 A question asked in a chat with no dashboard that left no build shows **Resume** after it read something and then stopped on the provider (`rate_limited`, `provider_error`, `call_timeout`) or at a limit (`model_call_limit`, `budget_exhausted`, `run_timeout`): the new run keeps the question, the scope, the window and what it read, and starts with fresh limits.
 A question that stopped before its first read, was refused, or whose requester lost access shows **Try again** instead.
 Each failure offers one action, and the buttons come only from the run's `allowed_actions`.
@@ -1305,7 +1309,7 @@ Only whoever asked and Admins read it, in the run.
 
 A `restricted` run, and a run whose answer is kept for what it is about, answers `404 not_found` to anyone who is neither its requester nor an Admin.
 That holds wherever a run is returned, and the revision history leaves it out for them, until nothing keeps it any more.
-Its finding says `restricted` for as long.
+Its answer says `restricted` for as long.
 
 Saving a restricted answer as an observation files it in the first folder only Admins can read among these:
 
@@ -1408,7 +1412,7 @@ Nothing else is written: the panel is the new dashboard version or observation b
 A save that becomes a proposal instead of a version is not pinned.
 
 - The panel's **Evidence actions** reads "Pinned to Checkout overview on 2 Dec" under its title, with the dashboard or observation linked.
-- While the rail is open, the answer's row offers **Pin evidence**, a list of its panels, or **Pin E6** when one panel stands out: the only one, or the first one a cause of the finding cites.
+- While the rail is open, the answer's row offers **Pin evidence**, a list of its panels, or **Pin E6** when one panel stands out: the only one, or the first one a cause of the answer cites.
 - After a pin the row says which, such as "E1 pinned to Checkout overview".
 - The rail's **Pinned** tab lists every pin of the chat, newest first; a pin's label opens its panel in the **Evidence** tab.
 
@@ -1428,7 +1432,7 @@ Pins are made in the web app only; over HTTP, `GET /api/v1/chats/{id}/pins` list
 These pages cover related tasks:
 
 - [Home](home.md) and [Ask and comment on a dashboard](ask-and-comment.md) start a chat from the app.
-- [Investigate](investigate.md) asks a question and keeps the finding.
+- [Investigate](investigate.md) asks a question and keeps the answer.
 - [Comments, agent requests and versions](review.md) shows what the agent did to a dashboard.
 - [Observations](observations.md) holds a saved answer.
 - [Your first dashboard](../get-started/first-dashboard.md) walks a first run.
