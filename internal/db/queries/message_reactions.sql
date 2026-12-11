@@ -2,9 +2,13 @@
 SELECT m.id, m.conversation_id, m.thread_id,
   EXISTS (SELECT 1 FROM thread_messages tm WHERE tm.id = m.id)::boolean AS in_thread,
   ch.owner_kind AS chat_owner_kind, ch.owner_id AS chat_owner_id,
-  (ch.id IS NOT NULL AND ch.archived_at IS NULL)::boolean AS open_chat
+  (ch.id IS NOT NULL AND ch.archived_at IS NULL)::boolean AS open_chat,
+  (ag.id IS NOT NULL)::boolean AS in_agent_chat,
+  ag.owner_kind AS agent_owner_kind, ag.owner_id AS agent_owner_id, ag.observation_id AS agent_observation_id
 FROM messages m
 LEFT JOIN chat_rows ch ON ch.id = m.conversation_id
+LEFT JOIN conversations c ON c.id = m.conversation_id AND c.subject_kind = 'agent'
+LEFT JOIN agents ag ON ag.id = c.agent_id
 WHERE m.id = @id AND m.state = 'sent';
 
 -- name: LockReactedMessage :one

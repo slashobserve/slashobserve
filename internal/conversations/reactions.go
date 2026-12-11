@@ -188,6 +188,9 @@ func (s *Service) reactionTarget(ctx context.Context, by auth.Principal, message
 	if err != nil {
 		return nil, fmt.Errorf("read the reacted message: %w", err)
 	}
+	if row.InAgentChat {
+		return nil, s.readsAgentChat(ctx, by, row)
+	}
 	if !row.InThread {
 		if !row.OpenChat || !by.Role.AtLeast(auth.RoleAdmin) && !ownsChat(by, row) {
 			return nil, ErrNotFound
@@ -216,6 +219,21 @@ func (s *Service) reactionTarget(ctx context.Context, by auth.Principal, message
 		live.ParentID = thread.ID.String()
 	}
 	return live, nil
+}
+
+func (s *Service) readsAgentChat(ctx context.Context, by auth.Principal, row dbsqlc.GetMessageForReactionRow) error {
+	if by.Role.AtLeast(auth.RoleAdmin) || row.AgentOwnerKind.String == string(by.Kind) && row.AgentOwnerID.String() == by.ID {
+		return nil
+	}
+	if !row.AgentObservationID.Valid {
+		return ErrNotFound
+	}
+	if _, err := s.scopeOf(ctx, by, Target{Kind: KindObservation, ID: row.AgentObservationID}); errors.Is(err, ErrTargetNotFound) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	return nil
 }
 
 func ownsChat(by auth.Principal, row dbsqlc.GetMessageForReactionRow) bool {

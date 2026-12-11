@@ -269,3 +269,37 @@ func isCode(err error, code string) bool {
 	var bad *conversations.InvalidInputError
 	return errors.As(err, &bad) && bad.Code == code
 }
+
+func TestASavedAgentsChatIsReactedToByWhoeverViewsTheAgent(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ada := w.user(t, "ada", auth.RoleEditor)
+	viewer := w.user(t, "vi", auth.RoleViewer)
+	outsider := w.user(t, "ou", auth.RoleViewer, "nobody")
+	ad := w.user(t, "ad", auth.RoleAdmin)
+	secret := w.restricted(t, "Secret", "ops")
+	open := w.observation(t, ada, w.general, "Watch")
+	hidden := w.observation(t, ad, secret, "Hidden watch")
+	post := func(observation pgtype.UUID) pgtype.UUID {
+		agent := w.uuid(t, `INSERT INTO agents (workspace_id, name, owner_kind, owner_id, cost_cap_usd, observation_id) VALUES ('00000000-0000-0000-0000-000000000001', 'watcher ' || $2::uuid::text, 'user', $1, 1, $2::uuid) RETURNING id`, ada.ID, observation)
+		chat := w.uuid(t, `INSERT INTO conversations (workspace_id, subject_kind, agent_id, visibility) VALUES ('00000000-0000-0000-0000-000000000001', 'agent', $1, 'shared') RETURNING id`, agent)
+		return w.uuid(t, `INSERT INTO messages (workspace_id, conversation_id, author_kind, author_id, author_name, body) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'agent', $2, 'watcher', 'Woke on a rule') RETURNING id`, chat, agent)
+	}
+	shown, kept := post(open), post(hidden)
+
+	for _, p := range []auth.Principal{ada, viewer, ad} {
+		if _, err := w.svc.React(ctxAs(t, p), p, conversations.Reactor{}, shown, "👀"); err != nil {
+			t.Errorf("%s on a visible agent's chat = %v", p.Name, err)
+		}
+	}
+	if got, err := w.svc.React(ctxAs(t, ada), ada, conversations.Reactor{}, kept, "👀"); err != nil || len(got.Reactions) != 1 {
+		t.Errorf("the owner on a hidden observation's agent = %+v %v", got, err)
+	}
+	if _, err := w.svc.React(ctxAs(t, outsider), outsider, conversations.Reactor{}, kept, "👀"); !errors.Is(err, conversations.ErrNotFound) {
+		t.Errorf("an outsider = %v", err)
+	}
+	w.exec(t, `UPDATE agents SET observation_id = NULL WHERE id = (SELECT agent_id FROM conversations WHERE id = (SELECT conversation_id FROM messages WHERE id = $1))`, shown)
+	if _, err := w.svc.React(ctxAs(t, viewer), viewer, conversations.Reactor{}, shown, "✅"); !errors.Is(err, conversations.ErrNotFound) {
+		t.Errorf("an agent with no observation = %v", err)
+	}
+}

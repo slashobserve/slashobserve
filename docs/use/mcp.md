@@ -1638,7 +1638,8 @@ A reaction is a quick acknowledgement, such as 👀 when you start on what a mes
 - Reacting twice with the same emoji, or taking back one you never added, changes nothing.
 - A message holds at most 20 different emoji (`too_many_reactions`), and anything but one emoji answers `invalid_emoji`.
 - Inside a run, the agent reacts only to messages of the run's own conversation (`outside_run`) and at most 10 times (`reaction_limit`); without `message_id` it reacts to the message that asked.
-  Only a reaction that adds an emoji counts toward the 10, across the run's retries; a saved agent's runs cannot react yet.
+  Only a reaction that adds an emoji counts toward the 10, across the run's retries.
+- A message of a saved agent's chat can be reacted to by its owner, an Admin and whoever can view the agent's observation.
 
 #### `list_mentionable_people`
 
