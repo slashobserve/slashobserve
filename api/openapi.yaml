@@ -391,6 +391,8 @@ paths:
     $ref: "./paths/saved-agent-triggers.yaml#/saved-agents-id-triggers-trigger-id"
   /saved-agents/{id}/wakes:
     $ref: "./paths/saved-agent-triggers.yaml#/saved-agents-id-wakes"
+  /saved-agents/{id}/threads:
+    $ref: "./paths/saved-agent-triggers.yaml#/saved-agents-id-threads"
   /saved-searches:
     $ref: "./paths/saved-searches.yaml#/saved-searches"
   /saved-searches/{id}:
@@ -9151,7 +9153,7 @@ components:
     SavedAgentStarted:
       type: object
       additionalProperties: false
-      required: [run_id, state]
+      required: [run_id, state, chat_id, thread_id]
       properties:
         run_id:
           type: string
@@ -9160,6 +9162,14 @@ components:
         state:
           type: string
           enum: [queued, running, canceling, succeeded, failed, canceled]
+        chat_id:
+          type: string
+          format: uuid
+          description: The agent's shared chat, where the run answers.
+        thread_id:
+          type: string
+          format: uuid
+          description: The thread the run answers in, rooted at the "Run now by" message.
     SavedAgentTool:
       type: object
       additionalProperties: false
@@ -9260,7 +9270,7 @@ components:
     SavedAgentWake:
       type: object
       additionalProperties: false
-      required: [id, trigger_id, trigger_kind, fired_at, resolved_at, outcome, reason, reason_text, summary, run_id, hop]
+      required: [id, trigger_id, trigger_kind, fired_at, resolved_at, outcome, reason, reason_text, summary, run_id, thread_id, hop]
       properties:
         id:
           type: string
@@ -9296,6 +9306,11 @@ components:
           type: string
           format: uuid
           nullable: true
+        thread_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The thread in the agent's shared chat, rooted at the wake message; null for a refused wake, which posts nothing, and for a wake from before chats that has no message.
         hop:
           type: integer
           minimum: 0
@@ -9309,6 +9324,92 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SavedAgentWake"
+        next_cursor:
+          type: string
+          nullable: true
+    SavedAgentRunThread:
+      type: object
+      additionalProperties: false
+      required: [kind, thread_id, firing_id, root_kind, at, text, by, trigger_id, trigger_kind, reason, reason_text, run, finding, replies]
+      properties:
+        kind:
+          type: string
+          enum: [thread, not_woken]
+          description: "`thread` is a wake or Run now with its run in a thread of the agent's chat; `not_woken` is a refused wake, which posts nothing in the chat."
+        thread_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The thread's root message. Null for `not_woken`.
+        firing_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The refused wake, as in the wake list. Null for `thread`.
+        root_kind:
+          type: string
+          enum: [wake, system]
+          description: "`wake` for a trigger, `system` for Run now."
+        at:
+          type: string
+          format: date-time
+        text:
+          type: string
+          description: The root message, such as the trigger's summary or "Run now by" and the person's name, or the refused wake's summary.
+        by:
+          type: string
+          nullable: true
+          description: Who posted the root message. Null for `not_woken`.
+        trigger_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The trigger that woke the agent. Null for Run now.
+        trigger_kind:
+          type: string
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+          description: Why a `not_woken` wake was refused, as in the wake list.
+        reason_text:
+          type: string
+          nullable: true
+        run:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [id, state]
+          description: The thread's latest run; a retry answers in the same thread.
+          properties:
+            id:
+              type: string
+              format: uuid
+            state:
+              type: string
+        finding:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [title, no_incident]
+          description: The run's finding. `no_incident` true means it found nothing wrong.
+          properties:
+            title:
+              type: string
+            no_incident:
+              type: boolean
+        replies:
+          type: integer
+          description: Messages in the thread under its root.
+    SavedAgentRunThreads:
+      type: object
+      additionalProperties: false
+      required: [threads, next_cursor]
+      properties:
+        threads:
+          type: array
+          items:
+            $ref: "#/components/schemas/SavedAgentRunThread"
         next_cursor:
           type: string
           nullable: true

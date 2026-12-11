@@ -63,7 +63,7 @@ It takes builds through its `Builds` interface (`buildStore` in `internal/app/ap
 
 ## Scope
 
-- A chat's `scope` is written only by `SetChatScope` and by the request that creates the chat (`takeChat`).
+- A chat's `scope` is written only by `SetChatScope` and by the request that creates the chat (`takeChat`, which opens it through `Conversations.OpenChat`).
 - `inheritChatScope` is the one place a request takes its chat's scope, part by part for what it does not send; a `revise` takes no window and no `as_of`.
 - A run stores what it ran with in `scope`; its `context_from`, `context_to`, `time_zone` and `as_of` columns stay what the run uses, and retry, continue and re-run copy all of them (`againScope`).
 - A run's `context` column holds the typed references the sender attached (`askcontext.go`); `WithRequestedContext` is the one check, before anything is written.

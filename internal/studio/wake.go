@@ -111,7 +111,7 @@ func (s *Service) Wake(ctx context.Context, c Cause) (dbsqlc.AgentTriggerFiring,
 	}
 	var run revisions.Started
 	if reason == "" {
-		run, err = s.queueRun(ctx, owner, row, runVia{triggerID: c.Trigger.ID.String(), hop: hop, still: stillWakeable})
+		run, err = s.queueRun(ctx, owner, row, runVia{triggerID: c.Trigger.ID.String(), triggerKind: c.Trigger.Kind, summary: c.Summary, hop: hop, still: stillWakeable})
 		if err != nil {
 			reason = s.queueRefusal(ctx, row, c.Trigger, err)
 		}
@@ -124,9 +124,9 @@ func (s *Service) Wake(ctx context.Context, c Cause) (dbsqlc.AgentTriggerFiring,
 		params.Outcome = OutcomeRefused
 	} else {
 		params.RunID = run.ID
-		s.addEpisode(ctx, owner, row, c, now, &params)
+		s.addEpisode(ctx, owner, row, c, run.ID.String(), now, &params)
 	}
-	return s.recordFiring(ctx, owner, row, c, params, now)
+	return s.recordFiring(ctx, owner, row, c, params, run.MessageID, now)
 }
 
 func (s *Service) admit(ctx context.Context, row dbsqlc.Agent, c Cause, hop int) (string, auth.Principal, error) {
@@ -219,11 +219,11 @@ func (s *Service) recentlyRefused(ctx context.Context, t dbsqlc.AgentTrigger, no
 	return err == nil && recent
 }
 
-func (s *Service) addEpisode(ctx context.Context, owner auth.Principal, row dbsqlc.Agent, c Cause, now time.Time, params *dbsqlc.InsertAgentTriggerFiringParams) {
+func (s *Service) addEpisode(ctx context.Context, owner auth.Principal, row dbsqlc.Agent, c Cause, runID string, now time.Time, params *dbsqlc.InsertAgentTriggerFiringParams) {
 	if !c.Episode || !row.ObservationID.Valid {
 		return
 	}
-	body, err := json.Marshal(map[string]string{"markdown": episodeText(row.Name, c.Summary, now, nil)})
+	body, err := json.Marshal(map[string]string{"markdown": episodeText(row.Name, c.Summary, runID, now, nil)})
 	if err != nil {
 		return
 	}
@@ -251,9 +251,19 @@ type episodeEnd struct {
 	cause string
 }
 
-func episodeText(agent, summary string, firedAt time.Time, end *episodeEnd) string {
+func runIDOf(id pgtype.UUID) string {
+	if !id.Valid {
+		return ""
+	}
+	return id.String()
+}
+
+func episodeText(agent, summary, runID string, firedAt time.Time, end *episodeEnd) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## %s: %s\n\nFired at %s.", agent, summary, firedAt.UTC().Format("2006-01-02 15:04 UTC"))
+	if runID != "" {
+		fmt.Fprintf(&b, " [Open the run](/c/%s)", runID)
+	}
 	if end == nil {
 		return b.String()
 	}
@@ -266,7 +276,7 @@ func episodeText(agent, summary string, firedAt time.Time, end *episodeEnd) stri
 	return b.String()
 }
 
-func (s *Service) recordFiring(ctx context.Context, owner auth.Principal, row dbsqlc.Agent, c Cause, params dbsqlc.InsertAgentTriggerFiringParams, now time.Time) (dbsqlc.AgentTriggerFiring, error) {
+func (s *Service) recordFiring(ctx context.Context, owner auth.Principal, row dbsqlc.Agent, c Cause, params dbsqlc.InsertAgentTriggerFiringParams, runMessage pgtype.UUID, now time.Time) (dbsqlc.AgentTriggerFiring, error) {
 	recipients, err := s.store.db.Queries().AgentTriggerRecipients(ctx, dbsqlc.AgentTriggerRecipientsParams{UserIds: row.TellUserIds, TeamIds: row.TellTeamIds})
 	if err != nil {
 		return dbsqlc.AgentTriggerFiring{}, fmt.Errorf("find who to tell about a wake: %w", err)
@@ -285,6 +295,11 @@ func (s *Service) recordFiring(ctx context.Context, owner auth.Principal, row db
 		var err error
 		if firing, err = q.InsertAgentTriggerFiring(ctx, params); err != nil {
 			return err
+		}
+		if params.Outcome == OutcomeWoke && runMessage.Valid {
+			if err := q.LinkFiringToItsMessage(ctx, dbsqlc.LinkFiringToItsMessageParams{FiringID: firing.ID, MessageID: runMessage}); err != nil {
+				return err
+			}
 		}
 		if params.Outcome == OutcomeWoke {
 			if err := q.SetAgentTriggerWoke(ctx, dbsqlc.SetAgentTriggerWokeParams{ID: c.Trigger.ID, WokeAt: pgtype.Timestamptz{Time: now, Valid: true}}); err != nil {
@@ -382,7 +397,7 @@ func (s *Service) closeEpisode(ctx context.Context, row dbsqlc.Agent, firing dbs
 	if err != nil {
 		return firing.BlockVersion
 	}
-	body, err := json.Marshal(map[string]string{"markdown": episodeText(row.Name, firing.Summary, firing.FiredAt.Time, &end)})
+	body, err := json.Marshal(map[string]string{"markdown": episodeText(row.Name, firing.Summary, runIDOf(firing.RunID), firing.FiredAt.Time, &end)})
 	if err != nil {
 		return firing.BlockVersion
 	}
