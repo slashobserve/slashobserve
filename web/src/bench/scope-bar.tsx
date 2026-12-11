@@ -613,8 +613,9 @@ export function ReplayBanner({
 
 export function ScopeBar({
   banner = true,
+  end,
   ...props
-}: Props & { banner?: boolean }) {
+}: Props & { banner?: boolean; end?: ReactNode }) {
   const narrow = useNarrow()
   const datasources = useDatasources()
   const empty = datasources.data !== undefined && datasources.data.length === 0
@@ -636,6 +637,9 @@ export function ScopeBar({
           {empty ? null : <ServicePill {...pills} />}
           {narrow ? null : <AsOfPill {...pills} />}
           <HealthAlert value={props.value} />
+          {end === undefined ? null : (
+            <div className="ml-auto flex-none">{end}</div>
+          )}
         </div>
         {banner ? <ReplayBanner {...props} /> : null}
       </section>

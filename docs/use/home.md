@@ -57,7 +57,7 @@ For more information, see [Start with no datasources](chat.md#start-with-no-data
 Home differs from the Ask page in three ways:
 
 - The top bar reads "Home" instead of "Chats / New chat", with no "Only you" mark, because no chat exists until you send.
-- The top bar has **New observation**.
+- The top bar has **New observation**, unless the built-in agent is off.
 - Home lists the sections in [See what needs you](#see-what-needs-you) below your recent chats.
 
 ## Start an observation

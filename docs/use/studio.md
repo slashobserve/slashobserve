@@ -65,6 +65,7 @@ In the web app:
   It keeps everyone's connected agents, the API keys and the run time limit, and it has no providers, models or spend limits.
 - The model picker next to a message box is gone, and `@observer` isn't offered when you mention an agent.
 - Where Home would offer a message box, it says "The built-in agent is off." with a **Connect an agent** link.
+  Home has no **New observation**, and its scope row ends with **All chats**.
   **Settings > Agents** shows the built-in agent as off.
   When the server's variable set it, the switch is read only and names the variable, and when an Admin turned it off for the workspace, an Admin can turn it back on.
 

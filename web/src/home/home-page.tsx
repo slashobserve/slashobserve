@@ -1,6 +1,7 @@
 import { useRef } from "react"
 import { NotebookTextIcon } from "lucide-react"
 
+import { useServerOffers } from "@/api/me"
 import { ChatHome } from "@/chat/chat-home"
 import { useHistoryPanel } from "@/chat/history-store"
 import { Button } from "@/components/ui/button"
@@ -22,24 +23,27 @@ export function HomePage({ creating, onCreatingChange }: Props) {
   const historyOpen = useHistoryPanel((state) => state.open)
   const setHistoryOpen = useHistoryPanel((state) => state.setOpen)
   const promptOpen = usePromptPanel((state) => state.target !== null)
+  const builtIn = useServerOffers().builtin_agent
 
   return (
     <>
-      <TopRowActions>
-        <Button
-          ref={trigger}
-          variant="outline"
-          className="order-last"
-          aria-expanded={creating && !historyOpen}
-          onClick={() => {
-            setHistoryOpen(false)
-            onCreatingChange(true)
-          }}
-        >
-          <NotebookTextIcon aria-hidden="true" />
-          New observation
-        </Button>
-      </TopRowActions>
+      {builtIn ? (
+        <TopRowActions>
+          <Button
+            ref={trigger}
+            variant="outline"
+            className="order-last"
+            aria-expanded={creating && !historyOpen}
+            onClick={() => {
+              setHistoryOpen(false)
+              onCreatingChange(true)
+            }}
+          >
+            <NotebookTextIcon aria-hidden="true" />
+            New observation
+          </Button>
+        </TopRowActions>
+      ) : null}
       <ChatHome
         notice={<HomeDashboardNotice />}
         railCovered={creating}
@@ -50,7 +54,7 @@ export function HomePage({ creating, onCreatingChange }: Props) {
         <PickUpList />
         <StartHere />
       </ChatHome>
-      {creating ? (
+      {creating && builtIn ? (
         <NewObservationPanel
           trigger={trigger}
           withNote

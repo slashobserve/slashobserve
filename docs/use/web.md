@@ -91,7 +91,7 @@ A suspended workspace you belong to shows **<name> is suspended** instead, with 
 If you belong to no workspace at all, the root address says "You are not a member of any workspace", names up to three install Admins who can invite you, and offers **Sign out**.
 [Call a workspace's API](../reference/api-behavior.md#call-a-workspaces-api) describes the same base for the API and MCP.
 
-A server with one workspace keeps every address at the root, as listed here, and shows its name at the top of the sidebar with nothing to switch to.
+A server with one workspace keeps every address at the root, as listed here, and shows its name at the top of the sidebar with a greyed switcher mark and nothing to switch to.
 
 ### Public links
 
