@@ -156,11 +156,11 @@ func (r *ask) sent(w written) Sent {
 	return out
 }
 
-func storedRefusal(row dbsqlc.ThreadMessage) *RunRefusal {
-	if !row.RunRefusalCode.Valid {
+func storedRefusal(row threadMessage) *RunRefusal {
+	if row.RunRefusalCode == "" {
 		return nil
 	}
-	return &RunRefusal{Code: row.RunRefusalCode.String, Message: row.RunRefusalMessage.String}
+	return &RunRefusal{Code: row.RunRefusalCode, Message: row.RunRefusalMessage}
 }
 
 func (r *ask) storeRefusal(q *dbsqlc.Queries, message Message) error {
@@ -408,7 +408,7 @@ func askedIn(ctx context.Context, q *dbsqlc.Queries, answers map[pgtype.UUID]Ans
 	if err != nil {
 		return askContext{}, fmt.Errorf("message id: %w", err)
 	}
-	earlier, err := q.ThreadTranscript(ctx, dbsqlc.ThreadTranscriptParams{ThreadID: threadID, BeforeID: messageID, RowLimit: transcriptMessages})
+	earlier, err := readTranscript(ctx, q, threadID, messageID, transcriptMessages)
 	if err != nil {
 		return askContext{}, fmt.Errorf("read the thread transcript: %w", err)
 	}
@@ -442,7 +442,7 @@ func pointOfMessage(thread Thread, message Message) (revisions.Point, error) {
 	return point, nil
 }
 
-func transcriptOf(newestFirst []dbsqlc.ThreadMessage, answers map[pgtype.UUID]Answer) string {
+func transcriptOf(newestFirst []threadMessage, answers map[pgtype.UUID]Answer) string {
 	if len(newestFirst) == 0 {
 		return ""
 	}

@@ -17,16 +17,19 @@ func mirrorCreateThread(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.Cr
 	return row, nil
 }
 
-func mirrorCreateMessage(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.CreateMessageParams) (dbsqlc.ThreadMessage, error) {
-	return q.CreateMessage(ctx, params)
+func mirrorCreateMessage(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.CreateMessageParams) error {
+	_, err := q.CreateMessage(ctx, params)
+	return err
 }
 
-func mirrorRunReply(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.InsertRunReplyParams) (dbsqlc.ThreadMessage, error) {
-	return q.InsertRunReply(ctx, params)
+func mirrorRunReply(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.InsertRunReplyParams) error {
+	_, err := q.InsertRunReply(ctx, params)
+	return err
 }
 
-func mirrorEditMessage(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.EditMessageParams) (dbsqlc.ThreadMessage, error) {
-	return q.EditMessage(ctx, params)
+func mirrorEditMessage(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.EditMessageParams) error {
+	_, err := q.EditMessage(ctx, params)
+	return err
 }
 
 func mirrorSetStatus(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.SetThreadStatusParams) (dbsqlc.Thread, error) {
