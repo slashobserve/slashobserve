@@ -167,7 +167,7 @@ To run such a server, follow these steps:
    - `MODEL`: the model that the built-in agent uses.
 
 4. Wait for `GET /readyz` to answer 200.
-5. Start runs with the key, for example `POST /api/v1/observe` with `kind` `investigate`, and read the finding from the run.
+5. Start runs with the key, for example `POST /api/v1/observe` with `kind` `investigate`, and read the answer from the run.
    For details, see [Investigate](../use/investigate.md).
 
 The server starts without contacting any identity provider and logs that browser sign-in is off.

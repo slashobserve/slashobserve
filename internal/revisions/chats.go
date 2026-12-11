@@ -248,7 +248,7 @@ func (s *Service) Chat(ctx context.Context, by auth.Principal, id pgtype.UUID) (
 	if err != nil {
 		return Chat{}, nil, fmt.Errorf("list chat turns: %w", err)
 	}
-	queued, err := s.queuedTurnFor(ctx, id)
+	queued, err := s.queuedTurnIn(ctx, id, pgtype.UUID{})
 	if err != nil {
 		return Chat{}, nil, err
 	}

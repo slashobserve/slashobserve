@@ -53,8 +53,8 @@ func (a *app) agentsAddCommand() *cobra.Command {
 	flags.BoolVar(&f.allowPrivate, "allow-private", false, "let the server reach the agent at a private address or over plain http")
 	flags.StringSliceVar(&f.datasources, "datasource", nil, "the datasource uids its runs may read, comma separated or repeated")
 	flags.StringSliceVar(&f.folders, "folder", nil, "the folder ids its runs may read, comma separated or repeated")
-	flags.StringSliceVar(&f.tellUsers, "tell-user", nil, "the people ids its findings are for")
-	flags.StringSliceVar(&f.tellTeams, "tell-team", nil, "the team ids its findings are for")
+	flags.StringSliceVar(&f.tellUsers, "tell-user", nil, "the people ids its answers are for")
+	flags.StringSliceVar(&f.tellTeams, "tell-team", nil, "the team ids its answers are for")
 	return cmd
 }
 

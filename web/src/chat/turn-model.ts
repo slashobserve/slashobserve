@@ -37,7 +37,7 @@ export function noFindingText(
     return "The answer is saved in an observation in a folder you cannot see."
   }
   return request.kind === "investigate"
-    ? "The run finished without a finding."
+    ? "The run finished without an answer."
     : "The request finished without a dashboard."
 }
 

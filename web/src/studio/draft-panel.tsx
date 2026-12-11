@@ -282,7 +282,7 @@ export function DraftPanel({
             {draft === null ? (
               <NotSet />
             ) : draft.tools.length === 0 ? (
-              <span className="leading-6">Only saving its finding</span>
+              <span className="leading-6">Only saving its answer</span>
             ) : (
               draft.tools.map((tool) => (
                 <Badge key={tool} className="font-mono">
