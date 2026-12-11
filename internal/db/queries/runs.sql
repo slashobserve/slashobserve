@@ -776,3 +776,6 @@ SELECT r.id, r.state, (r.cancel_requested_at IS NOT NULL)::boolean AS cancel_req
 WHERE r.agent_id = @agent_id AND r.state IN ('queued', 'running', 'canceling')
 ORDER BY r.id
 FOR NO KEY UPDATE OF r;
+
+-- name: PutChatTurnInThread :exec
+UPDATE messages SET thread_id = @thread_id::uuid WHERE id = @id::uuid AND thread_id IS NULL;

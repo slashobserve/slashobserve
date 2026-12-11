@@ -12,11 +12,11 @@ import (
 	"github.com/slashobserve/slashobserve/internal/folders"
 )
 
-func ownMessage(row dbsqlc.ThreadMessage, by auth.Principal) bool {
+func ownMessage(row threadMessage, by auth.Principal) bool {
 	return !row.RunID.Valid && row.AuthorKind == string(by.Kind) && row.AuthorID.String() == by.ID
 }
 
-func mayDelete(row dbsqlc.ThreadMessage, by auth.Principal, sc scope, othersWrote bool) bool {
+func mayDelete(row threadMessage, by auth.Principal, sc scope, othersWrote bool) bool {
 	switch {
 	case !sc.abilities.Comment:
 		return false
@@ -45,7 +45,7 @@ func (s *Service) threadsWithOtherAuthors(ctx context.Context, q *dbsqlc.Queries
 	return others, nil
 }
 
-func (s *Service) canDeleteOne(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.ThreadMessage, by auth.Principal, sc scope) (bool, error) {
+func (s *Service) canDeleteOne(ctx context.Context, q *dbsqlc.Queries, row threadMessage, by auth.Principal, sc scope) (bool, error) {
 	if !sc.abilities.Comment {
 		return false, nil
 	}
@@ -60,7 +60,7 @@ func (s *Service) canDeleteOne(ctx context.Context, q *dbsqlc.Queries, row dbsql
 }
 
 func (s *Service) Delete(ctx context.Context, by auth.Principal, messageID pgtype.UUID) error {
-	messageRow, err := s.db.Queries().GetMessage(ctx, messageID)
+	messageRow, err := readMessage(ctx, s.db.Queries(), messageID)
 	if err != nil {
 		return threadLookup(err)
 	}
@@ -73,10 +73,10 @@ func (s *Service) Delete(ctx context.Context, by auth.Principal, messageID pgtyp
 	}
 	root := messageRow.ID == row.ID
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		if err := lockTarget(ctx, q, sc, false); err != nil {
+		if _, err := lockTargetAndThread(ctx, q, sc, row.ID, false); err != nil {
 			return err
 		}
-		current, err := q.GetMessage(ctx, messageID)
+		current, err := readMessage(ctx, q, messageID)
 		if err != nil {
 			return threadLookup(err)
 		}
@@ -88,9 +88,9 @@ func (s *Service) Delete(ctx context.Context, by auth.Principal, messageID pgtyp
 			return ErrCannotDelete
 		}
 		if root {
-			err = q.DeleteThread(ctx, row.ID)
+			err = deleteThread(ctx, q, row.ID)
 		} else {
-			err = q.DeleteMessage(ctx, messageID)
+			err = deleteMessage(ctx, q, messageID)
 		}
 		if err != nil {
 			return fmt.Errorf("delete message: %w", err)
@@ -100,7 +100,7 @@ func (s *Service) Delete(ctx context.Context, by auth.Principal, messageID pgtyp
 	return threadGone(err)
 }
 
-func (s *Service) otherAuthorsOnPage(ctx context.Context, by auth.Principal, sc scope, rows []dbsqlc.ListThreadMessagesRow) (map[pgtype.UUID]bool, error) {
+func (s *Service) otherAuthorsOnPage(ctx context.Context, by auth.Principal, sc scope, rows []listedMessage) (map[pgtype.UUID]bool, error) {
 	if sc.abilities.Manage || !sc.abilities.Comment {
 		return nil, nil
 	}

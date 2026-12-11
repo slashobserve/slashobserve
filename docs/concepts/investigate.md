@@ -637,7 +637,7 @@ These rules decide the folder:
 You pin a saved finding through its observation.
 `POST /api/v1/observations/{id}/pin` pins the finding to the dashboard its run was about as an [annotation](../use/annotations.md), and [Observations](../use/observations.md#pin-it-to-a-dashboard-or-make-a-dashboard-from-it) describes the rules.
 A finding pinned before this release keeps its annotation, and its card still reads "Pinned to the dashboard".
-The deprecated route `POST /api/v1/findings/{id}/dashboard` saves the evidence panels as a new dashboard in the caller's My Dashboards, after running their queries again.
+The route `POST /api/v1/observe/{id}/answer/dashboard` saves the evidence panels as a new dashboard in the caller's My Dashboards, after running their queries again.
 
 ## When an investigation fails
 
@@ -744,13 +744,12 @@ The Markdown follows these rules:
 A finding has the ID of its observation when the save creates the observation, and its own ID when the run already had an observation.
 Its `observation_id` names the observation either way.
 
-### The finding API is deprecated
+### The finding API is gone
 
-The server no longer has the finding tools `create_finding`, `list_findings`, and `move_finding`, the command `observe findings`, the route `POST /api/v1/findings/{id}/move`, the comment target `finding:FINDING_ID`, or the search kind `finding`.
-The routes that list and read findings, make a dashboard from a finding, and read its evidence data remain under `/api/v1/findings` as adapters over observations that the web app still reads.
-Every finding route answers with a `Deprecation` header, and a finding carries its `observation_id`.
-For a saved finding, use `/api/v1/observations`, `create_observation` with `add_block`, `list_observations`, and `observe o` instead.
-A chat-only answer has no observation, so the finding routes stay for it.
+The server no longer has the finding tools `create_finding`, `list_findings`, and `move_finding`, the command `observe findings`, the routes under `/api/v1/findings`, the comment target `finding:FINDING_ID`, or the search kind `finding`.
+The routes that read an answer, make a dashboard from it and read its evidence data are `GET /api/v1/observe/{id}/answer`, `POST /api/v1/observe/{id}/answer/dashboard` and `GET /api/v1/observe/{id}/answer/panels/{panel_id}/data`.
+`{id}` is the id of the run that gave the answer, and an id from a v0.1.7 finding is still accepted there until v0.1.9.
+For a saved answer, use `/api/v1/observations`, `create_observation` with `add_block`, `list_observations`, and `observe o`.
 
 ### `observe investigate` flags
 

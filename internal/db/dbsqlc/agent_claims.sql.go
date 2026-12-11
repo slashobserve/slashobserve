@@ -378,20 +378,6 @@ func (q *Queries) ListHeldRuns(ctx context.Context, claimedBy string) ([]RunRow,
 	return items, nil
 }
 
-const pruneAgentWorkers = `-- name: PruneAgentWorkers :execrows
-DELETE FROM agent_workers w
-WHERE (w.principal_kind = 'grant' AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.id = w.principal_id AND oauth_grant_live(g)))
-   OR (w.principal_kind = 'service_account' AND NOT EXISTS (SELECT 1 FROM service_accounts s WHERE s.id = w.principal_id))
-`
-
-func (q *Queries) PruneAgentWorkers(ctx context.Context) (int64, error) {
-	result, err := q.db.Exec(ctx, pruneAgentWorkers)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const pruneRunTokens = `-- name: PruneRunTokens :execrows
 DELETE FROM run_tokens WHERE expires_at < clock_timestamp()
 `
@@ -422,29 +408,6 @@ func (q *Queries) RenewRunTokens(ctx context.Context, arg RenewRunTokensParams) 
 		arg.RunID,
 		arg.Attempt,
 		arg.ClaimEpoch,
-	)
-	return err
-}
-
-const touchAgentWorker = `-- name: TouchAgentWorker :exec
-INSERT INTO agent_workers (id, principal_kind, principal_id, client, seen_at)
-VALUES ($1, $2, $3, $4, clock_timestamp())
-ON CONFLICT (id) DO UPDATE SET client = EXCLUDED.client, seen_at = EXCLUDED.seen_at
-`
-
-type TouchAgentWorkerParams struct {
-	ID            string
-	PrincipalKind string
-	PrincipalID   pgtype.UUID
-	Client        string
-}
-
-func (q *Queries) TouchAgentWorker(ctx context.Context, arg TouchAgentWorkerParams) error {
-	_, err := q.db.Exec(ctx, touchAgentWorker,
-		arg.ID,
-		arg.PrincipalKind,
-		arg.PrincipalID,
-		arg.Client,
 	)
 	return err
 }

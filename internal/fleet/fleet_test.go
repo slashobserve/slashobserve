@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -62,8 +63,9 @@ func TestShareDividesATotalAmongLiveServersRoundingUp(t *testing.T) {
 func TestAServerCountsLivePeersDropsStaleOnesAndLeavesOnStop(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)
-	d.Exec(t, `INSERT INTO server_instances (id, version) VALUES ('peer', 'v1')`)
-	d.Exec(t, `INSERT INTO server_instances (id, version, seen_at) VALUES ('gone', 'v0', now() - interval '1 hour')`)
+	d.Exec(t, `INSERT INTO presence (id, kind, version) VALUES ('peer', 'server', 'v1')`)
+	d.Exec(t, `INSERT INTO presence (id, kind, version, seen_at) VALUES ('gone', 'server', 'v0', now() - interval '1 hour')`)
+	d.Exec(t, `INSERT INTO presence (id, kind, principal_kind, seen_at) VALUES ('worker', 'worker', 'grant', now() - interval '1 hour'), ('busy', 'worker', 'grant', now())`)
 	m := New(d.DB, "self", "v2", slog.New(slog.DiscardHandler))
 	stop := run(m)
 	eventually(t, "two live servers", func() bool { return m.Live() == 2 })
@@ -71,21 +73,21 @@ func TestAServerCountsLivePeersDropsStaleOnesAndLeavesOnStop(t *testing.T) {
 		t.Errorf("Share(9) = %d, want 5", got)
 	}
 	stop()
-	rows, err := d.SQLDB(t).Query(`SELECT id, version FROM server_instances ORDER BY id`)
+	rows, err := d.SQLDB(t).Query(`SELECT id, kind, version FROM presence ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = rows.Close() }()
 	var left []string
 	for rows.Next() {
-		var id, version string
-		if err := rows.Scan(&id, &version); err != nil {
+		var id, kind, version string
+		if err := rows.Scan(&id, &kind, &version); err != nil {
 			t.Fatal(err)
 		}
-		left = append(left, id+"@"+version)
+		left = append(left, kind+":"+id+"@"+version)
 	}
-	if len(left) != 1 || left[0] != "peer@v1" {
-		t.Errorf("instances after leaving = %v, want only the live peer", left)
+	if want := []string{"worker:busy@", "server:peer@v1", "worker:worker@"}; !slices.Equal(left, want) {
+		t.Errorf("presence after leaving = %v, want %v, the live peer and both workers", left, want)
 	}
 }
 
@@ -105,20 +107,20 @@ func TestAFailingHeartbeatWarnsOncePerOutage(t *testing.T) {
 		}
 		return n
 	}
-	d.Exec(t, `ALTER TABLE server_instances RENAME TO server_instances_away`)
+	d.Exec(t, `ALTER TABLE presence RENAME TO presence_away`)
 	stop := run(m)
 	defer stop()
 	eventually(t, "the first warning", func() bool { return warnings() == 1 })
-	d.Exec(t, `ALTER TABLE server_instances_away RENAME TO server_instances`)
+	d.Exec(t, `ALTER TABLE presence_away RENAME TO presence`)
 	var seen int
 	eventually(t, "a heartbeat", func() bool {
-		_ = d.SQLDB(t).QueryRow(`SELECT count(*) FROM server_instances WHERE id = 'self'`).Scan(&seen)
+		_ = d.SQLDB(t).QueryRow(`SELECT count(*) FROM presence WHERE id = 'self'`).Scan(&seen)
 		return seen == 1
 	})
 	if n := warnings(); n != 1 {
 		t.Fatalf("warnings during one outage = %d, want 1", n)
 	}
-	d.Exec(t, `ALTER TABLE server_instances RENAME TO server_instances_away`)
+	d.Exec(t, `ALTER TABLE presence RENAME TO presence_away`)
 	eventually(t, "a warning for the second outage", func() bool { return warnings() == 2 })
 }
 
@@ -158,7 +160,7 @@ func TestAServerStoppedBeforeItsFirstHeartbeatStopsWithoutAWarning(t *testing.T)
 		}
 	}
 	var seen int
-	if err := d.SQLDB(t).QueryRow(`SELECT count(*) FROM server_instances WHERE id = 'self'`).Scan(&seen); err != nil || seen != 0 {
+	if err := d.SQLDB(t).QueryRow(`SELECT count(*) FROM presence WHERE id = 'self'`).Scan(&seen); err != nil || seen != 0 {
 		t.Errorf("instances for self = %d, %v; want none", seen, err)
 	}
 }

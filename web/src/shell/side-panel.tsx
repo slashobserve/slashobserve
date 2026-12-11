@@ -10,9 +10,9 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 
-import { useActivityStore, usePanelLayout } from "@/activity/activity-store"
 import { DockHeader } from "@/components/dock/dock-header"
 import { DockPanel } from "@/components/dock/dock-panel"
+import { rightPanelWidth } from "@/components/dock/panel-width"
 import { cn } from "@/lib/utils"
 
 export const PanelHostContext = createContext<HTMLElement | null>(null)
@@ -20,6 +20,8 @@ export const PanelHostContext = createContext<HTMLElement | null>(null)
 type Props = {
   title: string
   panelKey?: string
+  kind?: string
+  initialWidth?: number
   description?: string | undefined
   onClose: () => void
   closeDisabled?: boolean
@@ -41,6 +43,8 @@ export function SidePanel(props: Props) {
 function PanelCard({
   title,
   panelKey,
+  kind = "side-panel",
+  initialWidth = rightPanelWidth,
   description,
   onClose,
   closeDisabled = false,
@@ -56,8 +60,6 @@ function PanelCard({
   const asideRef = useRef<HTMLElement>(null)
   const ownTitleRef = useRef<HTMLHeadingElement>(null)
   const titleRef = titleRefProp ?? ownTitleRef
-  const layout = usePanelLayout()
-  const setPanelWidth = useActivityStore((state) => state.setPanelWidth)
 
   useEffect(() => {
     const previous = document.activeElement
@@ -96,10 +98,8 @@ function PanelCard({
       hidden={hidden}
       labelledBy={titleId}
       onKeyDown={onKeyDown}
-      width={layout.width}
-      bounds={layout.bounds}
-      onWidthChange={setPanelWidth}
-      stacked={layout.stacked}
+      size={{ kind, name: title, initial: initialWidth }}
+      stacked="container"
     >
       {headless ? (
         <div className="sr-only">

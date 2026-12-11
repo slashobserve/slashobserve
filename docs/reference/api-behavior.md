@@ -101,6 +101,32 @@ The server compresses responses by these rules:
 - A `GET` or `HEAD` response of 1024 bytes or more is gzip-compressed when the client sends `Accept-Encoding: gzip`.
 - Event streams and responses to other methods are never compressed.
 
+## Names kept from v0.1.7
+
+Clients written against v0.1.7 keep working in v0.1.8 through the names below.
+Every one of them is removed in v0.1.9, so move to the name in the right column before you upgrade again.
+
+MCP tools answer to their v0.1.7 names with the same arguments, and `tools/list` describes each old name as deprecated:
+
+| Old name | Use instead |
+| -------- | ----------- |
+| `create_comment` | `open_thread` |
+| `list_comments` | `list_threads` |
+| `reopen_comment` | `reopen_thread` |
+| `resolve_comment` | `resolve_thread` |
+| `save_finding` | `save_answer` |
+
+The rest of v0.1.7 is kept this way:
+
+| v0.1.7 | v0.1.8 |
+| ------ | ------ |
+| `observe comments` | `observe threads`; the old name prints one line on stderr naming the new one. |
+| `observe comments add` | `observe threads open`, likewise. |
+| The id of a finding in `/observe/{id}/answer` and its sub-routes | The id of the run that gave the answer. |
+
+`claim_run` still returns `thread_context`, and `observe share-answer` keeps its name.
+The `/api/v1/findings` routes are gone in v0.1.8 with no alias; read an answer at `/observe/{id}/answer`, as in [Investigate](../use/investigate.md).
+
 ## Call a workspace's API
 
 A server started with `SLASHOBSERVE_WORKSPACES=multi` gives each workspace a base, `/w/<slug>`.

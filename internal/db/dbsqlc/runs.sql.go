@@ -2536,6 +2536,20 @@ func (q *Queries) ObserverAgent(ctx context.Context) (pgtype.UUID, error) {
 	return id, err
 }
 
+const putChatTurnInThread = `-- name: PutChatTurnInThread :exec
+UPDATE messages SET thread_id = $1::uuid WHERE id = $2::uuid AND thread_id IS NULL
+`
+
+type PutChatTurnInThreadParams struct {
+	ThreadID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) PutChatTurnInThread(ctx context.Context, arg PutChatTurnInThreadParams) error {
+	_, err := q.db.Exec(ctx, putChatTurnInThread, arg.ThreadID, arg.ID)
+	return err
+}
+
 const releaseRun = `-- name: ReleaseRun :one
 WITH released AS (
   UPDATE runs
