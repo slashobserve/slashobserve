@@ -471,7 +471,7 @@ Each run carries an `intent`:
 A new-dashboard request is an `ask` until it saves its dashboard, and then an `apply`.
 Run listings show the `intent` and the run's `kind`, `build`, or `investigate`; a private ask lists as `investigate`.
 Each run also carries `investigation`, which is true when someone started the run as an investigation that opens or writes into an observation, and false for an ask from the Chat tab, the canvas, a thread, or Ask this on an observation.
-The server sets the field when it queues the run, and the field never changes: saving, sharing, showing on a page, or withdrawing an answer leaves it as it was.
+The server sets the field when it queues the run, and the field never changes: saving an answer or showing it on a page leaves it as it was.
 
 ### Where a new dashboard goes
 
@@ -516,37 +516,8 @@ A private ask writes nothing that anyone else reads:
 - Only you and Admins see its activity events.
 - Only you read the run and its answer, and Admins read them read only.
 
-#### Share the answer
-
-Once the run has an answer, you can share it with `observe share-answer REQUEST_ID`, `share_answer`, or `POST /observe/{id}/share`.
-In the command, `REQUEST_ID` is the ID of the request.
-Sharing works in these steps:
-
-1. The server opens a comment thread on the dashboard or observation, at the same panel, block, or spot.
-   Your question is your message, and the agent's answer is its reply.
-2. On an observation, the server also writes the answer onto the page.
-3. With a thread ID, the server adds the question and the answer to that thread instead, which must be on the same dashboard or observation.
-4. Everyone who can read the thread then reads the answer and its evidence.
-   They read the run itself, read only, with `GET /observe/{id}`, `get_run`, or `observe status`, while the chat stays yours.
-
-A shared answer follows these rules:
-
-- The audit trail records their reads like yours.
-- Someone who can reply in the thread can apply the answer's suggested change there.
-- The run names that thread as `shared_thread_id`, which only you see.
-- You can share a run once, and sharing needs Comment there.
-- An answer whose evidence reads a datasource that only Admins can query, or whose run read one, can be shared only on content in a folder that only Admins can read, and the server otherwise refuses it with `restricted_answer`.
-
-#### Withdraw the answer
-
-While nobody else has written in that thread, you can withdraw the answer back to only you.
-Use `observe threads withdraw THREAD_ID` (observe v0.1.8 or later) or `DELETE /threads/{id}/share`.
-In the command, `THREAD_ID` is the ID of the thread.
-The withdrawal deletes the shared question and its answer, or the whole thread when the share opened it, and makes the run a private ask again, which you can share later.
-On an observation, the run and its answer leave the observation's lists, unless someone saved the answer after the share (`POST /observe/{id}/observation`, `save_run_answer`, or `observe save-answer`, which answer `outcome` `kept`).
-A saved answer stays in that observation, and the server takes back only the thread share.
-The answer's text that the server wrote onto the page stays there as page content until an editor removes it.
-No MCP tool withdraws, because none deletes.
+An answer shared into a thread by an earlier version stays an ordinary thread, and its run keeps naming that thread as `shared_thread_id`, which only you see.
+Nothing shares a private answer any more: to show it to others, save it as an observation.
 
 ### A revision ends in a proposal
 
@@ -566,10 +537,10 @@ A proposal follows these rules:
 
 ### Tools in a run
 
-The server has 151 tools: MCP clients get 144, every one except `save_answer`, `list_more_tools`, and `read_series`, which only a run offers, and `claim_draft`, `finish_draft`, `claim_model_list`, and `finish_model_list`, which only the server's own agent calls to take query drafts and model list requests.
+The server has 149 tools: MCP clients get 142, every one except `save_answer`, `list_more_tools`, and `read_series`, which only a run offers, and `claim_draft`, `finish_draft`, `claim_model_list`, and `finish_model_list`, which only the server's own agent calls to take query drafts and model list requests.
 A run offers 96 of them in a new-dashboard or revision request, 97 in an investigation and 65 in a suggestion.
 `read_series` is offered in an investigation only: it gives every point of a range query, up to 50 series, for the built-in agent's sweep before its first model call, where `query_range` gives only each series' minimum, maximum and last value.
-With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, `note_hypotheses` is a fourth tool that only a run offers, in an investigation only: the server has 152 tools, MCP clients outside a run still get 144 and an investigation offers 98.
+With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, `note_hypotheses` is a fourth tool that only a run offers, in an investigation only: the server has 150 tools, MCP clients outside a run still get 142 and an investigation offers 98.
 Those are an Admin's counts: inside a run, each tool needs the same role as in MCP, except `save_answer`, and a run session doesn't list a tool above the requester's role.
 The run offers tools by these rules:
 
@@ -598,7 +569,7 @@ The server refuses anything else with `out_of_scope` and a message that names wh
 Reads of private or Admin-only content, such as another chat or the audit trail, keep what the run writes afterwards visible only to the requester and Admins.
 Such a run can't create, rename, or move a folder, an observation, a dashboard, or a saved search into a place that others read, and the server refuses it with `restricted_answer`.
 
-The other 50 tools are left out of every run, each for a reason:
+The other 48 tools are left out of every run, each for a reason:
 
 - `claim_run`, `report_run`, `finish_run`, `release_run`, and `get_run_brief`: a run token works a run and never claims one.
 - `claim_draft` and `finish_draft`: only the server's own agent takes query drafts, over its claim connection.
@@ -610,7 +581,6 @@ The other 50 tools are left out of every run, each for a reason:
 - `restore_dashboard_version`, `make_dashboard`, and `duplicate_dashboard`: only the finished build becomes a version, one per request.
 - `merge_proposal`: merging writes a dashboard version outside the build.
 - `draft_query` and `draft_agent`: they make model calls outside the run's cost.
-- `share_answer` and `preview_share_answer`: only the requester shares a finished answer, and inside a run the answer is not finished.
 - `apply_suggested_change`: the tool posts in a thread and starts a run.
 - `save_run_answer`: a later turn of a chat could publish an earlier private ask's answer, so only the requester saves an answer.
 - `run_dashboard_health`: the tool checks every dashboard of the workspace, far outside what one run is about.

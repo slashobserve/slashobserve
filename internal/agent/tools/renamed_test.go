@@ -123,6 +123,8 @@ func TestAnOldSaveFindingNamesItsAnswerAsAFindingAndALeavesAnErrorAlone(t *testi
 	}
 }
 
+var removedSinceV017 = []string{"share_answer", "preview_share_answer"}
+
 func TestEveryToolNameOfV017StillAnswers(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile("testdata/v0.1.7-tool-names.txt")
@@ -132,6 +134,9 @@ func TestEveryToolNameOfV017StillAnswers(t *testing.T) {
 	r := registry(true)
 	answering := slices.Concat(r.List(), r.Renamed())
 	for _, name := range strings.Fields(string(raw)) {
+		if slices.Contains(removedSinceV017, name) {
+			continue
+		}
 		if !slices.ContainsFunc(answering, func(tl Tool) bool { return tl.Name == name }) {
 			t.Errorf("%s answered in v0.1.7 and answers to nothing now", name)
 		}
