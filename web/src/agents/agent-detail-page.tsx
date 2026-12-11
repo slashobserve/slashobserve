@@ -5,6 +5,7 @@ import { Link, useRouteContext } from "@tanstack/react-router"
 import { ApiError, loadProblemText } from "@/api/errors"
 import { AuthorMark } from "@/components/author-mark"
 import { LoadProblem } from "@/components/load-problem"
+import { PageHeader } from "@/components/page-header"
 import { RelativeTime } from "@/components/relative-time"
 import { buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -38,7 +39,6 @@ function NotFound() {
 function Skeletons() {
   return (
     <div aria-busy="true" className={columnClass}>
-      <Skeleton className="h-8 w-1/2" />
       <Skeleton className="h-24 rounded-card" />
     </div>
   )
@@ -48,6 +48,7 @@ type Header = {
   mark: AuthorMarkModel
   name: string
   subtitle: string
+  note: ReactNode
   controls: ReactNode
   status: ReactNode
 }
@@ -104,11 +105,8 @@ function headerOf(
         mark: observeAgentMark,
         name: "Observer",
         subtitle: "Runs for anyone who asks",
-        controls: (
-          <span className="text-13 text-muted-foreground">
-            {modelLine(found.row)}
-          </span>
-        ),
+        note: modelLine(found.row),
+        controls: null,
         status: <PowerState enabled={found.row.enabled} />,
       }
     case "grant":
@@ -116,6 +114,7 @@ function headerOf(
         mark: grantMark(found.row.client_name, personId),
         name: found.row.client_name,
         subtitle: `Acts for ${personName}`,
+        note: null,
         controls: (
           <>
             <ModeSelect
@@ -144,6 +143,7 @@ function headerOf(
         mark: accountMark(found.row),
         name: found.row.name,
         subtitle: "Service account",
+        note: null,
         controls: null,
         status: (
           <PresenceStatus
@@ -190,21 +190,27 @@ function LoadedAgent({ found }: { found: FoundAgent }) {
   const header = headerOf(found, principal.name, principal.id)
   return (
     <div className={columnClass}>
-      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <AuthorMark mark={header.mark} />
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <h1 className="text-xl font-semibold wrap-anywhere">
-              {header.name}
-            </h1>
-            <p className="text-13 text-muted-foreground">{header.subtitle}</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {header.controls}
-          <span className="text-13 text-muted-foreground">{header.status}</span>
-        </div>
-      </header>
+      <PageHeader
+        title={header.name}
+        actions={
+          <>
+            {header.controls}
+            <span className="text-13 text-muted-foreground">
+              {header.status}
+            </span>
+          </>
+        }
+      />
+      <div className="flex flex-wrap items-center gap-2 text-13 text-muted-foreground">
+        <AuthorMark mark={header.mark} />
+        <span>{header.subtitle}</span>
+        {header.note ? (
+          <>
+            <span aria-hidden="true">·</span>
+            <span>{header.note}</span>
+          </>
+        ) : null}
+      </div>
       <Details found={found} />
       <RecentWork
         agentRef={
