@@ -389,7 +389,7 @@ func reconcileStartup(ctx context.Context, database *db.DB, authService *auth.Se
 func fileAccounts(accounts []config.ServiceAccount) []auth.FileAccount {
 	out := make([]auth.FileAccount, len(accounts))
 	for i, a := range accounts {
-		out[i] = auth.FileAccount{Name: a.Name, Role: a.Role, Description: a.Description, TakesRuns: a.TakesRuns, Key: a.Key}
+		out[i] = auth.FileAccount{Name: a.Name, Role: a.Role, Description: a.Description, TakesRuns: a.TakesRuns, TakesA2A: a.TakesA2A, Key: a.Key}
 	}
 	return out
 }

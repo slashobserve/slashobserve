@@ -937,7 +937,7 @@ components:
     ServiceAccount:
       type: object
       additionalProperties: false
-      required: [id, name, description, created_by, created_at, role, provisioned, takes_runs, presence, last_seen_at]
+      required: [id, name, description, created_by, created_at, role, provisioned, takes_runs, takes_a2a_tasks, presence, last_seen_at]
       properties:
         id:
           type: string
@@ -957,10 +957,13 @@ components:
           $ref: "#/components/schemas/Role"
         provisioned:
           type: boolean
-          description: The account comes from the server's service-accounts file (`SLASHOBSERVE_SERVICE_ACCOUNTS_FILE`); its role, description, `takes_runs` and file key change only there.
+          description: The account comes from the server's service-accounts file (`SLASHOBSERVE_SERVICE_ACCOUNTS_FILE`); its role, description, `takes_runs`, `takes_a2a_tasks` and file key change only there.
         takes_runs:
           type: boolean
           description: It may claim runs assigned to it with claim_run. Admins turn it on; an account from the service-accounts file takes it from `takesRuns`.
+        takes_a2a_tasks:
+          type: boolean
+          description: Its keys may hand tasks to the built-in agent over A2A. Admins turn it on; an account from the service-accounts file takes it from `takesA2ATasks`.
         presence:
           type: string
           enum: [working, listening, offline]
@@ -1006,6 +1009,8 @@ components:
         role:
           $ref: "#/components/schemas/Role"
         takes_runs:
+          type: boolean
+        takes_a2a_tasks:
           type: boolean
     ServiceAccountKey:
       type: object
