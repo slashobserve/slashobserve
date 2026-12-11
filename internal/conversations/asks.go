@@ -5,9 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -29,10 +26,7 @@ const (
 	RefusalPersonStarts      = "investigation_person_only"
 	RefusalNotYourAgent      = "agent_not_yours"
 
-	transcriptMessages = 20
-	transcriptRunes    = 8000
-	answerRunes        = 1500
-	triggerMention     = "mention"
+	triggerMention = "mention"
 
 	actionThreadAgentSet audit.Action = "thread.agent_set"
 )
@@ -103,9 +97,6 @@ func (a *Asks) Reply(ctx context.Context, by auth.Principal, threadID pgtype.UUI
 	if err := req.precheck(threadOf(row, nil, rights{}).recipientState(), in.Body); err != nil {
 		return Sent{}, err
 	}
-	if req.checked {
-		req.answers = a.service.answersBefore(ctx, by, row.ID)
-	}
 	w, err := a.service.reply(ctx, by, row, sc, in, req.options())
 	if err != nil {
 		return Sent{}, err
@@ -125,7 +116,6 @@ type ask struct {
 	refusal   *RunRefusal
 	queuedRun *StartedRun
 	asked     bool
-	answers   map[pgtype.UUID]Answer
 }
 
 func (a *Asks) newAsk(ctx context.Context, by auth.Principal, sc scope, to To) *ask {
@@ -362,7 +352,7 @@ func capRefusal(err error) *RunRefusal {
 }
 
 func (r *ask) enqueue(q *dbsqlc.Queries, thread Thread, message Message, agent revisions.Assignee) (revisions.Run, error) {
-	asked, err := askedIn(r.ctx, q, r.answers, thread, message)
+	asked, err := askedIn(thread, message)
 	if err != nil {
 		return revisions.Run{}, err
 	}
@@ -378,7 +368,6 @@ func (r *ask) enqueue(q *dbsqlc.Queries, thread Thread, message Message, agent r
 		Assignee:        agent,
 		Trigger:         triggerMention,
 		ThreadMessageID: asked.message,
-		ThreadContext:   asked.transcript,
 		Point:           asked.point,
 		Ask:             true,
 	}
@@ -395,11 +384,10 @@ func (r *ask) enqueue(q *dbsqlc.Queries, thread Thread, message Message, agent r
 
 type askContext struct {
 	thread, message pgtype.UUID
-	transcript      string
 	point           revisions.Point
 }
 
-func askedIn(ctx context.Context, q *dbsqlc.Queries, answers map[pgtype.UUID]Answer, thread Thread, message Message) (askContext, error) {
+func askedIn(thread Thread, message Message) (askContext, error) {
 	threadID, err := db.ParseUUID(thread.ID)
 	if err != nil {
 		return askContext{}, fmt.Errorf("thread id: %w", err)
@@ -408,15 +396,11 @@ func askedIn(ctx context.Context, q *dbsqlc.Queries, answers map[pgtype.UUID]Ans
 	if err != nil {
 		return askContext{}, fmt.Errorf("message id: %w", err)
 	}
-	earlier, err := readTranscript(ctx, q, threadID, messageID, transcriptMessages)
-	if err != nil {
-		return askContext{}, fmt.Errorf("read the thread transcript: %w", err)
-	}
 	point, err := pointOfMessage(thread, message)
 	if err != nil {
 		return askContext{}, err
 	}
-	return askContext{thread: threadID, message: messageID, transcript: transcriptOf(earlier, answers), point: point}, nil
+	return askContext{thread: threadID, message: messageID, point: point}, nil
 }
 
 func pointOfMessage(thread Thread, message Message) (revisions.Point, error) {
@@ -440,31 +424,4 @@ func pointOfMessage(thread Thread, message Message) (revisions.Point, error) {
 		point.BlockID = id
 	}
 	return point, nil
-}
-
-func transcriptOf(newestFirst []threadMessage, answers map[pgtype.UUID]Answer) string {
-	if len(newestFirst) == 0 {
-		return ""
-	}
-	lines := make([]string, 0, len(newestFirst))
-	for _, row := range slices.Backward(newestFirst) {
-		message := messageOf(row, nil, auth.Principal{}, false)
-		lines = append(lines, message.Author.LongLabel()+": "+transcriptBody(message.Body, answerOf(answers, row)))
-	}
-	text := strings.Join(lines, "\n\n")
-	if n := utf8.RuneCountInString(text); n > transcriptRunes {
-		text = strings.TrimSpace(string([]rune(text)[n-transcriptRunes:]))
-	}
-	return text
-}
-
-func transcriptBody(body string, answer *Answer) string {
-	if answer == nil {
-		return body
-	}
-	text := strings.TrimSpace(answer.Title + "\n\n" + answer.Markdown)
-	if runes := []rune(text); len(runes) > answerRunes {
-		return strings.TrimSpace(string(runes[:answerRunes-len("...")])) + "..."
-	}
-	return text
 }

@@ -2801,21 +2801,6 @@ func (q *Queries) SetRunStepData(ctx context.Context, arg SetRunStepDataParams) 
 	return result.RowsAffected(), nil
 }
 
-const setRunThreadContext = `-- name: SetRunThreadContext :exec
-UPDATE runs SET input = input || jsonb_build_object('thread_context', $1::text)
-WHERE id = $2 AND NOT input ? 'thread_context'
-`
-
-type SetRunThreadContextParams struct {
-	ThreadContext string
-	ID            pgtype.UUID
-}
-
-func (q *Queries) SetRunThreadContext(ctx context.Context, arg SetRunThreadContextParams) error {
-	_, err := q.db.Exec(ctx, setRunThreadContext, arg.ThreadContext, arg.ID)
-	return err
-}
-
 const shareRunTargets = `-- name: ShareRunTargets :exec
 WITH targets AS (
   SELECT r.dashboard_id, r.observation_id, (b.body ->> 'folder_id')::uuid AS folder_id

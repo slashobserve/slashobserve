@@ -392,7 +392,7 @@ func (s *Service) continueBuild(ctx context.Context, row Run, by auth.Principal,
 			return err
 		}
 		var err error
-		threadMessage, threadContext := threadOf(row)
+		threadMessage := threadOf(row)
 		if row.DashboardID.Valid {
 			next, err = s.Enqueue(again, q, EnqueueParams{
 				DashboardID:  row.DashboardID,
@@ -406,7 +406,6 @@ func (s *Service) continueBuild(ctx context.Context, row Run, by auth.Principal,
 
 				Assignee:        assignee,
 				ThreadMessageID: threadMessage,
-				ThreadContext:   threadContext,
 
 				AppliesFindingID: row.AppliesFindingID,
 
@@ -536,7 +535,7 @@ func isRetriesConflict(err error) bool {
 }
 
 func (s *Service) resubmit(ctx context.Context, row Run, by auth.Principal, assignee Assignee, retries pgtype.UUID, cont continuation) (Run, error) {
-	threadMessage, threadContext := threadOf(row)
+	threadMessage := threadOf(row)
 	ctx, err := s.againScope(ctx, by, row)
 	if err != nil {
 		return Run{}, err
@@ -563,7 +562,6 @@ func (s *Service) resubmit(ctx context.Context, row Run, by auth.Principal, assi
 
 			Assignee:        assignee,
 			ThreadMessageID: threadMessage,
-			ThreadContext:   threadContext,
 			Point:           pointAgain(row, by),
 			Ask:             threadMessage.Valid,
 			Private:         AskedPrivately(row) || PrivateAsk(row),
@@ -587,7 +585,6 @@ func (s *Service) resubmit(ctx context.Context, row Run, by auth.Principal, assi
 			By:              by,
 			Assignee:        assignee,
 			ThreadMessageID: threadMessage,
-			ThreadContext:   threadContext,
 			RetriesID:       retries,
 			Point:           pointAgain(row, by),
 
@@ -632,7 +629,7 @@ func (p InvestigateParams) again(row Run, inThread bool) InvestigateParams {
 		p.ObservationID = row.Input.SubjectObservationID
 		return p
 	}
-	p.ThreadMessageID, p.ThreadContext, p.Ask, p.Point = pgtype.UUID{}, "", false, Point{}
+	p.ThreadMessageID, p.Ask, p.Point = pgtype.UUID{}, false, Point{}
 	p.Private, p.chat = true, chatChoice{mode: newChat}
 	return p
 }
@@ -651,11 +648,11 @@ func investigatedObservation(row Run) pgtype.UUID {
 	return row.ObservationID
 }
 
-func threadOf(row Run) (message pgtype.UUID, transcript string) {
+func threadOf(row Run) pgtype.UUID {
 	if !row.ThreadMessageID.Valid || row.ChatID.Valid {
-		return pgtype.UUID{}, ""
+		return pgtype.UUID{}
 	}
-	return row.ThreadMessageID, row.ThreadContext.String
+	return row.ThreadMessageID
 }
 
 func checkContinuable(ctx context.Context, q *dbsqlc.Queries, row Run) error {

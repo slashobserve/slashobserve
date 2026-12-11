@@ -3,7 +3,6 @@ package revisions
 import (
 	"errors"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -131,7 +130,7 @@ func TestAnAnswersSuggestedChangeIsAppliedOnceAsARevision(t *testing.T) {
 	if held.Request.ID != next {
 		t.Fatalf("claimed %s", held.Request.ID)
 	}
-	if !strings.HasPrefix(held.Request.ThreadContext, "You: Why is checkout slow?\nObserver: Checkout is slow because the cache is cold.\nYou: Is it the cache?") {
-		t.Errorf("transcript = %q", held.Request.ThreadContext)
+	if held.Request.ThreadContext != "" || held.Row.ThreadContext.Valid {
+		t.Errorf("a claimed chat turn stored the transcript %q", held.Request.ThreadContext)
 	}
 }

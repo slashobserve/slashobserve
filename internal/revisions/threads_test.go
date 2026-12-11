@@ -94,7 +94,7 @@ func TestAThreadReplyIsRetriedUntilItPostsAndAbandonedAfterADay(t *testing.T) {
 	ada, vic := w.user("Ada", auth.RoleCommenter), w.user("Vic", auth.RoleViewer)
 	dash := w.dashboard("Checkout", pgtype.UUID{})
 	submit := func(by auth.Principal) (Run, error) {
-		return w.svc.Submit(t.Context(), EnqueueParams{DashboardID: dash, ThreadMessageID: w.threadMessage(dash, by), Prompt: "Add a panel", BaseVersion: 1, By: by, Trigger: "mention", ThreadContext: "earlier messages"})
+		return w.svc.Submit(t.Context(), EnqueueParams{DashboardID: dash, ThreadMessageID: w.threadMessage(dash, by), Prompt: "Add a panel", BaseVersion: 1, By: by, Trigger: "mention"})
 	}
 	if _, err := submit(vic); !errors.Is(err, ErrForbidden) {
 		t.Errorf("a viewer's mention = %v", err)
@@ -107,7 +107,7 @@ func TestAThreadReplyIsRetriedUntilItPostsAndAbandonedAfterADay(t *testing.T) {
 		t.Errorf("a mention = %v", got)
 	}
 	held := w.claim(builtin)
-	if held.Request.ThreadContext != "earlier messages" {
+	if held.Request.ThreadContext != "" {
 		t.Errorf("thread context = %q", held.Request.ThreadContext)
 	}
 	if _, err := w.svc.End(t.Context(), held.Row, Ending{Failure: FailureProviderError}); err != nil {

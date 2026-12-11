@@ -31,7 +31,6 @@ type ApplyParams struct {
 	CommentID       pgtype.UUID
 	PanelID         string
 	ThreadMessageID pgtype.UUID
-	ThreadContext   string
 	Point           Point
 	By              auth.Principal
 }
@@ -60,7 +59,6 @@ func (s *Service) EnqueueApply(ctx context.Context, q *dbsqlc.Queries, p ApplyPa
 		By:               p.By,
 		Assignee:         assignee,
 		ThreadMessageID:  p.ThreadMessageID,
-		ThreadContext:    p.ThreadContext,
 		Point:            p.Point,
 		AppliesFindingID: p.FindingID,
 	})

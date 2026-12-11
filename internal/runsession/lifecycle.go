@@ -356,6 +356,7 @@ func (s *Service) Brief(ctx context.Context, req revisions.Request, reason strin
 	}
 	if err == nil && answer.Brief != nil {
 		answer.Brief.RunInput = s.runInput(ctx, req, writes, access)
+		answer.Brief.Request.ThreadContext = transcript.ThreadContextOf(answer.Brief.RunInput, answer.Brief.Request.ThreadContext)
 		s.keepSeen(ctx, req, answer.Brief.RunInput)
 	}
 	return answer, err

@@ -173,3 +173,32 @@ func TestARunThatEndsMovesItsChatsBookmarkToWhatItsBriefSaw(t *testing.T) {
 		t.Errorf("a canceled run moved the bookmark to %s", at)
 	}
 }
+
+func TestABriefShowsTheEarlierChatWhileTheRunStoresNoThreadContext(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, withInput(nil))
+	ada := w.user("Ada")
+	first := w.claimed(ada, inNewChat("Is checkout slow?"))
+	opened, err := w.svc.Brief(t.Context(), first, "")
+	if err != nil || opened.Brief == nil || opened.Brief.RunInput == nil {
+		t.Fatalf("brief = %+v, %v", opened, err)
+	}
+	if opened.Brief.Request.ThreadContext != nil {
+		t.Errorf("the first turn of a chat has thread context %q", *opened.Brief.Request.ThreadContext)
+	}
+	chat := opened.Brief.RunInput.Run.Place.ChatID
+	w.finish(first, tools.RunFinish{Outcome: "failed"})
+
+	again := w.claimed(ada, revisions.StartRequest{Prompt: str("And the cart?"), ChatID: &chat})
+	got, err := w.svc.Brief(t.Context(), again, "")
+	if err != nil || got.Brief == nil {
+		t.Fatalf("brief = %+v, %v", got, err)
+	}
+	if text := got.Brief.Request.ThreadContext; text == nil || !strings.Contains(*text, "Is checkout slow?") {
+		t.Errorf("thread context = %v", text)
+	}
+	var stored string
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT coalesce(thread_context, '-') FROM run_rows WHERE id = $1`, again.ID).Scan(&stored); err != nil || stored != "-" {
+		t.Errorf("the run stored thread_context %q, %v", stored, err)
+	}
+}

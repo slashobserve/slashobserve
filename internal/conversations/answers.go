@@ -106,15 +106,3 @@ func messagesOf(rows []listedMessage) []threadMessage {
 	}
 	return out
 }
-
-func (s *Service) answersBefore(ctx context.Context, by auth.Principal, thread pgtype.UUID) map[pgtype.UUID]Answer {
-	recent, err := readTranscript(ctx, s.db.Queries(), thread, pgtype.UUID{}, transcriptMessages)
-	if err != nil {
-		return nil
-	}
-	answers, err := s.answersOf(ctx, by, recent)
-	if err != nil {
-		return nil
-	}
-	return answers
-}

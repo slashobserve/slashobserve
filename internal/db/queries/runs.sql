@@ -617,10 +617,6 @@ WHERE r.chat_id = @chat_id AND r.state = 'succeeded'
 ORDER BY r.created_at DESC, r.id DESC
 LIMIT @row_limit;
 
--- name: SetRunThreadContext :exec
-UPDATE runs SET input = input || jsonb_build_object('thread_context', @thread_context::text)
-WHERE id = @id AND NOT input ? 'thread_context';
-
 -- name: ListRunVersions :many
 SELECT id, state, (input -> 'window' ->> 'from')::timestamptz AS context_from, (input -> 'window' ->> 'to')::timestamptz AS context_to,
   (input ->> 'as_of')::timestamptz AS as_of, created_at

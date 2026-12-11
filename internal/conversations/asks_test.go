@@ -76,7 +76,7 @@ func TestAMentionStartsARunAndTheThreadFollowsItsAgentUntilAMessageGoesToEveryon
 	if plain.To != "agent" || plain.Message.Run == nil {
 		t.Fatalf("a plain reply did not ask the thread's agent: %+v", plain)
 	}
-	if ctx := w.text(t, `SELECT thread_context FROM run_rows WHERE id = $1`, plain.Message.Run.ID); ctx != "co: @observe why is it slow?" {
+	if ctx := w.text(t, `SELECT coalesce(thread_context, '-') FROM run_rows WHERE id = $1`, plain.Message.Run.ID); ctx != "-" {
 		t.Errorf("thread_context = %q", ctx)
 	}
 
