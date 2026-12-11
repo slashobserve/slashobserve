@@ -1,8 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link, useNavigate, useRouteContext } from "@tanstack/react-router"
+import { useNavigate, useRouteContext } from "@tanstack/react-router"
 
-import { useServerOffers } from "@/api/me"
 import { BenchSetup } from "@/bench/bench-setup"
 import { ScopeBar } from "@/bench/scope-bar"
 import { draftOf, turnScopeOf, type ScopeDraft } from "@/bench/scope"
@@ -10,7 +9,6 @@ import { scopePlaceholder } from "@/bench/start-model"
 import { StartSignals } from "@/bench/start-signals"
 import { agentZone } from "@/lib/time"
 import { useNarrow } from "@/lib/use-narrow"
-import { cn } from "@/lib/utils"
 
 import { Composer } from "@/conversation/composer"
 import { ungated } from "@/conversation/delivery"
@@ -18,7 +16,6 @@ import { useComposer } from "@/conversation/use-composer"
 import { latestDashboardQuery } from "@/dashboards/queries"
 import { DashboardsSection } from "@/home/dashboards-section"
 import { noDatasourcePlaceholder, useNoDatasource } from "@/home/no-datasources"
-import { buttonVariants } from "@/components/ui/button"
 import { askLink } from "@/lib/links"
 import { SavedPrompts } from "@/prompts/saved-prompts"
 import { dashboardTitlesQuery } from "@/shell/palette-queries"
@@ -35,18 +32,8 @@ type Props = {
   notice?: ReactNode
   railCovered?: boolean
   onUncoverRail?: () => void
+  scopeEnd?: ReactNode
   children?: ReactNode
-}
-
-function AllChatsLink() {
-  return (
-    <Link
-      to="/chats"
-      className={cn(buttonVariants({ variant: "outline", size: "xs" }))}
-    >
-      All chats
-    </Link>
-  )
 }
 
 function HomeComposer({
@@ -111,12 +98,12 @@ export function ChatHome({
   notice,
   railCovered = false,
   onUncoverRail,
+  scopeEnd,
   children,
 }: Props) {
   const { principal } = useRouteContext({ from: "/_authed" })
   const [scope, setScope] = useState(() => draftOf(null, agentZone(undefined)))
   const { examples, agentReady, agentOff } = useExamples()
-  const builtIn = useServerOffers().builtin_agent
   const noDatasource = useNoDatasource()
   const dashboards = useQuery(dashboardTitlesQuery())
   const queryClient = useQueryClient()
@@ -159,7 +146,7 @@ export function ChatHome({
             onChange={setScope}
             editable={!noDatasource}
             admin={principal.role === "admin"}
-            {...(builtIn ? {} : { end: <AllChatsLink /> })}
+            {...(scopeEnd === undefined ? {} : { end: scopeEnd })}
           />
         </div>
         <div className="flex flex-col gap-1.5 pt-[38px] narrow:pt-3">

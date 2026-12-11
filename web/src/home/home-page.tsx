@@ -1,10 +1,14 @@
 import { useRef } from "react"
+import { Link } from "@tanstack/react-router"
 import { NotebookTextIcon } from "lucide-react"
 
-import { useServerOffers } from "@/api/me"
+import { useQuery } from "@tanstack/react-query"
+
+import { meQuery } from "@/api/me"
 import { ChatHome } from "@/chat/chat-home"
 import { useHistoryPanel } from "@/chat/history-store"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import { NewObservationPanel } from "@/observations/new-observation-panel"
 import { usePromptPanel } from "@/prompts/prompt-panel-store"
 import { TopRowActions } from "@/shell/top-row-actions"
@@ -18,22 +22,34 @@ type Props = {
   onCreatingChange: (creating: boolean) => void
 }
 
+function AllChatsLink() {
+  return (
+    <Link
+      to="/chats"
+      className={cn(buttonVariants({ variant: "outline", size: "xs" }))}
+    >
+      All chats
+    </Link>
+  )
+}
+
 export function HomePage({ creating, onCreatingChange }: Props) {
   const trigger = useRef<HTMLButtonElement>(null)
   const historyOpen = useHistoryPanel((state) => state.open)
   const setHistoryOpen = useHistoryPanel((state) => state.setOpen)
   const promptOpen = usePromptPanel((state) => state.target !== null)
-  const builtIn = useServerOffers().builtin_agent
+  const builtIn = useQuery(meQuery()).data?.builtin_agent
+  const observing = creating && builtIn === true
 
   return (
     <>
-      {builtIn ? (
+      {builtIn === true ? (
         <TopRowActions>
           <Button
             ref={trigger}
             variant="outline"
             className="order-last"
-            aria-expanded={creating && !historyOpen}
+            aria-expanded={observing && !historyOpen}
             onClick={() => {
               setHistoryOpen(false)
               onCreatingChange(true)
@@ -46,15 +62,16 @@ export function HomePage({ creating, onCreatingChange }: Props) {
       ) : null}
       <ChatHome
         notice={<HomeDashboardNotice />}
-        railCovered={creating}
+        railCovered={observing}
         onUncoverRail={() => onCreatingChange(false)}
+        {...(builtIn === false ? { scopeEnd: <AllChatsLink /> } : {})}
       >
         <NeedsYouList />
         <WorkingNowList />
         <PickUpList />
         <StartHere />
       </ChatHome>
-      {creating && builtIn ? (
+      {observing ? (
         <NewObservationPanel
           trigger={trigger}
           withNote

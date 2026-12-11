@@ -627,7 +627,7 @@ This table lists every address and what it opens:
 
 These pages read the following query strings:
 
-- `/`: `tab=observe` opens the **New observation** panel, and `tab=import` opens Import from Grafana at `/import`.
+- `/`: `tab=observe` opens the **New observation** panel unless the built-in agent is off, and `tab=import` opens Import from Grafana at `/import`.
 - `/inbox`: `view` and `filter` open the Inbox panel on that view and filter, and `item` scrolls to that item and highlights it.
 - `/o/<observation id>`: `rca=1` opens the Publish as RCA panel, and `thread=<thread id>` opens the discussion with that thread marked.
 - `/proposals/<proposal id>`: `thread=<thread id>` marks that thread in the discussion.

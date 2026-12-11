@@ -626,20 +626,20 @@ export function ScopeBar({
         aria-label="Scope of this chat"
         className="flex w-full min-w-0 flex-col gap-2"
       >
-        <div
-          className={cn(
-            "flex min-w-0 items-center gap-2",
-            narrow ? "overflow-x-auto" : "flex-wrap"
-          )}
-        >
-          <TimePill {...pills} />
-          <DatasourcePill {...pills} />
-          {empty ? null : <ServicePill {...pills} />}
-          {narrow ? null : <AsOfPill {...pills} />}
-          <HealthAlert value={props.value} />
-          {end === undefined ? null : (
-            <div className="ml-auto flex-none">{end}</div>
-          )}
+        <div className="flex min-w-0 items-center gap-2">
+          <div
+            className={cn(
+              "flex min-w-0 flex-1 items-center gap-2",
+              narrow ? "overflow-x-auto" : "flex-wrap"
+            )}
+          >
+            <TimePill {...pills} />
+            <DatasourcePill {...pills} />
+            {empty ? null : <ServicePill {...pills} />}
+            {narrow ? null : <AsOfPill {...pills} />}
+            <HealthAlert value={props.value} />
+          </div>
+          {end === undefined ? null : <div className="flex-none">{end}</div>}
         </div>
         {banner ? <ReplayBanner {...props} /> : null}
       </section>

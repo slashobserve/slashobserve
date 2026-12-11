@@ -9,8 +9,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function home(builtinAgent: boolean) {
-  return renderApp("/", {
+function home(builtinAgent: boolean, url = "/") {
+  return renderApp(url, {
     principal: asRole("editor"),
     routes: {
       "GET /me": fixture(componentSchemas.Me, {
@@ -41,5 +41,23 @@ describe("Home with the built-in agent", () => {
       await within(scope).findByRole("link", { name: "All chats" })
     ).toHaveAttribute("href", "/chats")
     expect(screen.queryByRole("button", { name: "New observation" })).toBeNull()
+  })
+
+  it("opens no observation panel from the address while it is off", async () => {
+    home(false, "/?tab=observe")
+    const scope = await screen.findByRole("region", {
+      name: "Scope of this chat",
+    })
+    await within(scope).findByRole("link", { name: "All chats" })
+    expect(
+      screen.queryByRole("complementary", { name: "New observation" })
+    ).toBeNull()
+  })
+
+  it("opens the observation panel from the address while it is on", async () => {
+    home(true, "/?tab=observe")
+    expect(
+      await screen.findByRole("complementary", { name: "New observation" })
+    ).toBeInTheDocument()
   })
 })

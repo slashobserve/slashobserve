@@ -138,7 +138,7 @@ The following table lists the addresses that Home answers.
 | Address | Opens | Command palette entry |
 | --- | --- | --- |
 | `/` | Home. | **Ask Observer** |
-| `/?tab=observe` | Home with the **New observation** panel open. | **New observation** |
+| `/?tab=observe` | Home with the **New observation** panel open, or Home alone while the built-in agent is off. | **New observation** |
 | `/?tab=import` | [Import from Grafana](import-grafana.md) at `/import`. | **Import a dashboard** |
 
 An address of `/` with any other query string opens the chat at `/ask` with that query string.
