@@ -123,7 +123,7 @@
       "start": {"mode":"investigate","agent":{"investigation_calls":0},"window_calls":29},
       "steps": [
         {"turn":{"saves":0}},
-        {"call":{"name":"list_metrics","input":{}},"expect":{"verdict":"refuse","step":"Refused list_metrics: 30 model calls passed without a finding"}}
+        {"call":{"name":"list_metrics","input":{}},"expect":{"verdict":"refuse","step":"Refused list_metrics: 30 model calls passed without an answer"}}
       ]
     },
     {
@@ -150,7 +150,7 @@
       "start": {"mode":"investigate","agent":{"investigation_calls":20},"window_calls":19},
       "steps": [
         {"turn":{"saves":0}},
-        {"call":{"name":"list_metrics","input":{}},"expect":{"verdict":"refuse","step":"Refused list_metrics: 20 model calls passed without a finding"}}
+        {"call":{"name":"list_metrics","input":{}},"expect":{"verdict":"refuse","step":"Refused list_metrics: 20 model calls passed without an answer"}}
       ]
     },
     {
@@ -159,7 +159,7 @@
       "start": {"mode":"investigate","agent":{"investigation_calls":6},"window_calls":5},
       "steps": [
         {"turn":{"saves":0}},
-        {"call":{"name":"list_metrics","input":{}},"expect":{"verdict":"refuse","step":"Refused list_metrics: 6 model calls passed without a finding"}}
+        {"call":{"name":"list_metrics","input":{}},"expect":{"verdict":"refuse","step":"Refused list_metrics: 6 model calls passed without an answer"}}
       ]
     },
     {
@@ -290,7 +290,7 @@
         {"call":{"name":"query_range","input":{"q":19}},"expect":{"verdict":"dispatch"}},
         {"end_turn":{"nudge":"One more read at most, then call save_answer."}},
         {"turn":{"saves":0}},
-        {"call":{"name":"query_range","input":{"q":20}},"expect":{"verdict":"refuse","step":"Refused query_range: 20 model calls passed without a finding","message":"20 model calls without a finding; only save_answer can run now. Save what you found and the evidence you checked, and say in it what you did not read."}}
+        {"call":{"name":"query_range","input":{"q":20}},"expect":{"verdict":"refuse","step":"Refused query_range: 20 model calls passed without an answer","message":"20 model calls without an answer; only save_answer can run now. Save what you found and the evidence you checked, and say in it what you did not read."}}
       ]
     },
     {
@@ -303,7 +303,7 @@
         {"end_turn":{"stop":null}},
         {"turn":{"saves":0}},
         {"call":{"name":"get_panels","input":{"a":1}},"expect":{"verdict":"refuse"}},
-        {"end_turn":{"stop":{"failure":"no_progress","step":"Stopped: the model kept reading after 20 calls without a finding","message":""}}}
+        {"end_turn":{"stop":{"failure":"no_progress","step":"Stopped: the model kept reading after 20 calls without an answer","message":""}}}
       ]
     },
     {

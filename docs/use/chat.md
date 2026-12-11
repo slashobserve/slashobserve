@@ -328,7 +328,7 @@ A follow-up there with **Ask** picked, and **Ask again**, are questions about th
 In a chat about an observation, a follow-up and **Ask again** ask about that observation the same way.
 
 Before that, when the agent answered a question instead of building, the box reads "Ask a follow-up about the same scope" in a chat with a scope, and "Ask a follow-up, or describe a dashboard to build" without one.
-After an investigation's answer it reads "Ask about this finding", and while an Admin replays a past moment, "Investigate inside the replay window" with **Investigate** picked.
+After an investigation's answer it reads "Ask about this answer", and while an Admin replays a past moment, "Investigate inside the replay window" with **Investigate** picked.
 The follow-up continues the same chat, below the earlier turns.
 In the box's bottom row, the **Run kind** chip shows the kind of the next run, **Ask**, **Investigate** or **Revise**, and lets you pick another; [Run kind](#run-kind) has the details.
 

@@ -130,7 +130,7 @@ describe("lastRunText", () => {
     [lastRun({ result_kind: "partial_version" }), "Partial version"],
     [lastRun({ result_kind: "proposal" }), "Proposal"],
     [lastRun({ result_kind: "suggestion" }), "Suggestion"],
-    [lastRun({ result_kind: "observation" }), "Finding"],
+    [lastRun({ result_kind: "observation" }), "Answer"],
     [lastRun({ result_kind: "answer" }), "Answer"],
   ])("names %#", (run, text) => {
     expect(lastRunText(run)).toBe(text)

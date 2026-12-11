@@ -22,7 +22,7 @@ const places = [
   {
     to: "/observations",
     label: "Observations",
-    text: "Notes and findings the team keeps while it works a question.",
+    text: "Notes and answers the team keeps while it works a question.",
   },
 ] as const
 

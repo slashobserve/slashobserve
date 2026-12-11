@@ -277,7 +277,7 @@ describe("composer kinds and hints", () => {
       "Investigate something on Checkout",
     ],
     [{ kind: "investigate" as const }, "Describe what to investigate"],
-    [{ afterFinding: true }, "Ask about this finding"],
+    [{ afterFinding: true }, "Ask about this answer"],
     [{ about: "dashboard" as const }, "Ask about Checkout"],
     [{ about: "observation" as const }, "Ask about this observation"],
     [{ replaying: true }, "Ask inside the replay window"],

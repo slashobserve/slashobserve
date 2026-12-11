@@ -529,7 +529,7 @@ The fields are `ID`, `Status`, `State`, `Intent`, `Investigation`, `Trigger`, `C
   For a request from someone else's private chat, both read `hidden, asked in a private chat`.
 - `Points at` shows the spot a request points at, and `On block` an observation block, which it prints alone for a question about a whole block.
 - `About observation <id>` shows for an ask about an observation, also after its answer is saved into another observation.
-- `Finding` and `Finding URL` show the answer of an investigation, and `Shared in thread` the thread an answer was shared in.
+- `Answer` and `Answer URL` show the answer of an investigation, and `Shared in thread` the thread an answer was shared in.
 - `Cost` shows once the request has finished.
   `Cost` is the server's estimate in US dollars, such as `about $0.12`, `under $0.01` or `$0.00`, and `-` when the model has no price or no usage was recorded.
 - Note lines follow the fields.

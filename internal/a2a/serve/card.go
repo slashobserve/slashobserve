@@ -93,7 +93,7 @@ func skills() []wire.AgentSkill {
 		{
 			ID:          "investigate",
 			Name:        "Investigate",
-			Description: "Investigates an alert or an anomaly and reports a finding with its evidence.",
+			Description: "Investigates an alert or an anomaly and reports an answer with its evidence.",
 			Tags:        []string{"observability", "incident", "root-cause"},
 			Examples:    []string{"Why did the error rate of payments spike at 14:05?"},
 		},

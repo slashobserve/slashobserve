@@ -341,8 +341,8 @@ Reads that the server couldn't check follow these rules:
 The reasons that stop a run follow these rules:
 
 - A run that stops after three rejected saves names the panels that kept failing in its reason.
-- An investigation or a question that ends in an answer says "the finding was rejected in 3 saves in a row" instead.
-  After five over-length saves in a row, it says "the finding was still over the word limit after 5 saves", and after eight rejected saves with none accepted, it says "the finding was rejected in 8 saves without an accepted one".
+- An investigation or a question that ends in an answer says "the answer was rejected in 3 saves in a row" instead.
+  After five over-length saves in a row, it says "the answer was still over the word limit after 5 saves", and after eight rejected saves with none accepted, it says "the answer was rejected in 8 saves without an accepted one".
   The reason names the evidence panels that failed (`evidence-1` is the first panel sent) and the last issue codes.
   It adds that a datasource didn't answer in time when every issue was a timeout, an unavailable datasource, or a busy server.
 - An answer rejected for such evidence tells the model to send the answer again without those panels and to say that their data wasn't read.
