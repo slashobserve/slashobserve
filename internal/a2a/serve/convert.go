@@ -1,6 +1,7 @@
 package serve
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -188,4 +189,8 @@ func (c PushConfig) wire() *wire.PushConfig {
 		out.Auth = &wire.PushAuthInfo{Scheme: c.Scheme, Credentials: c.Credentials}
 	}
 	return out
+}
+
+func PushBody(t Task) ([]byte, error) {
+	return json.Marshal(wire.StreamResponse{Event: t.wire()})
 }

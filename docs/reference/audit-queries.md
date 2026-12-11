@@ -89,6 +89,9 @@ This table lists the `data` fields of each action:
 | `observation.view` | `updated_at` | When the observation last changed before the reader opened it, as an RFC 3339 time |
 | `observation.arrange` | `title`, `changed` | Which of `height`, `order` and `width` changed |
 | `saved_agent.update` | `name`, `from_name`, `changed`, `version`, `before`, `after` | A change to a saved agent's definition; see [Agent versions](../use/studio.md#agent-versions) |
+| `a2a.task_start` | `skill`, `context_id` | A task that an outside agent handed over A2A, as the run it started; see [A2A](../use/a2a.md) |
+| `a2a.task_cancel` | `context_id` | A task that its caller canceled over A2A |
+| `a2a.push_config` | `host`, `deleted` | A push config that the caller of an A2A task set or deleted, by the host it posts to |
 | `saved_prompt.*` changes | `owner_id`, `changed`, `from_name` | A change to a shared prompt; see the details below |
 | `datasource.test`, `grafana_connection.test` | `type`, `host`, `healthy` | An Admin's connection test |
 | `grafana_connection.fetch_dashboard` | `host` | The connection used and its host |

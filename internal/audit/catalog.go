@@ -253,6 +253,9 @@ var catalog = map[Action]Spec{
 	"run.update":      change(CategoryAgent),
 	"run.archive":     change(CategoryAgent),
 	"agent.tool_call": access(CategoryAgent),
+	"a2a.task_start":  change(CategoryAgent, []string{"skill", "context_id"}),
+	"a2a.task_cancel": change(CategoryAgent, []string{"context_id"}),
+	"a2a.push_config": change(CategoryAgent, []string{"host", "deleted"}),
 	"mcp_source.call": access(CategoryAgent, callKeys),
 
 	"query.run": access(CategoryQuery, streamKeys, windowKeys, queryKeys),

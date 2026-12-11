@@ -11438,6 +11438,8 @@ export interface components {
                 webhooks: number;
                 model_providers: number;
                 a2a_agents: number;
+                /** @description Push notification configs of A2A tasks that have not been delivered yet. */
+                a2a_push_configs: number;
                 /** @description Stored values that `SLASHOBSERVE_SECRET_KEY` cannot open, left as they were. */
                 unreadable: number;
             };
