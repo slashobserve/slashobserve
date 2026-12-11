@@ -94,8 +94,6 @@ type EnqueueParams struct {
 
 	AppliesFindingID pgtype.UUID
 
-	Place ThreadPlace
-
 	chat     chatChoice
 	thread   priorThread
 	clientID pgtype.UUID
@@ -364,6 +362,8 @@ type InvestigateParams struct {
 	Ask             bool
 	Private         bool
 	Investigate     bool
+
+	Place ThreadPlace
 
 	chat     chatChoice
 	thread   priorThread
