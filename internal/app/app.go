@@ -648,11 +648,12 @@ func Run(ctx context.Context, set extension.Set) error {
 		InstanceID: serverID, Model: sidecar.modelSettings(cfg), Providers: providers, Agent: sidecar.agentSettings(cfg), Settings: workspaceSettings, BuiltIn: module.enabled, Logger: logger,
 	}
 	claimsService := claims.New(claimsConfig)
+	runInputs := &transcript.Builder{Cards: objectKinds, Log: activityStore, Access: folderAccess, Now: time.Now}
 	runSessions := runsession.New(runsession.Config{
 		DB: database, Runs: revisionsService, Claims: claimsService, Builds: dashboardsService, Dashboards: dashboardsService,
 		Imports: importsService, Statuses: registry, Datasources: registry, Steps: claimsService,
 		Prices: cfg.LLM.Prices, Settings: workspaceSettings, Logger: logger,
-		Input: &transcript.Builder{Cards: objectKinds, Log: activityStore, Access: folderAccess, Now: time.Now},
+		Input: runInputs,
 	})
 	mcpSourcesService := inboundmcp.New(inboundmcp.Deps{
 		DB: database, Key: keyring, Domains: outbound,
@@ -679,6 +680,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Health:         healthService,
 		Annotations:    annotationsService,
 		Activity:       activityStore,
+		Changes:        runInputs,
 		Audit:          auditReader,
 		Runs:           revisions.NewRunDesk(revisionsService, observeOpts),
 		RunControls:    revisionsService,
