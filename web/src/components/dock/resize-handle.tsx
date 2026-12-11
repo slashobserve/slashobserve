@@ -140,6 +140,7 @@ export function ResizeHandle({
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
+      onLostPointerCapture={endDrag}
       onDoubleClick={() => changeAndCommit(bounds.initial)}
       onKeyDown={onKeyDown}
     >

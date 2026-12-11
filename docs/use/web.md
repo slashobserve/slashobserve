@@ -486,7 +486,7 @@ Each panel type keeps a minimum height there, so a chart or a table stays readab
 Up to 760 pixels wide, the time range, refresh, annotation filter and the dashboard's actions move behind one **Controls** button, which opens them in a sheet at the bottom of the screen.
 Choosing **Activity**, **Share**, **Add panel** or **Edit Spec JSON** in the sheet closes the sheet first, and closing the pane puts focus back on **Controls**.
 The activity pane starts closed at 900 pixels wide and below, whatever this browser saved on a wider screen, and **Activity** in the controls opens it.
-The activity card and the Inspect pane show below the panels, and opening Inspect scrolls to it.
+Below 930 pixels wide, the activity card and the Inspect pane show below the panels, and opening Inspect scrolls to it.
 The panel editor opens as a sheet at the bottom of the screen, and the panel menu does not show keyboard shortcut letters.
 
 ### Resize a right panel

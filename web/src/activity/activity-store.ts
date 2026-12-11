@@ -11,6 +11,7 @@ import {
   isStacked,
 } from "@/components/dock/card-width"
 import {
+  dashboardColumnMin,
   rememberedWidth,
   rightPanelBounds,
   rightPanelMin,
@@ -185,7 +186,8 @@ export function useDashboardPanelWidth(): number {
   const viewport = useViewportWidth()
   const bounds = rightPanelBounds(
     rightPanelWidth,
-    viewport - sidebarCollapsedWidth
+    viewport - sidebarCollapsedWidth,
+    dashboardColumnMin
   )
   return clampWidth(
     rememberedWidth(dashboardPanelKind, bounds),

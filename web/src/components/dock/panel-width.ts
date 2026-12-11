@@ -7,6 +7,7 @@ import { storedWidth, type WidthBounds } from "./card-width"
 export const rightPanelWidth = 520
 export const railPanelWidth = 384
 export const rightPanelMin = 360
+export const dashboardColumnMin = 560
 const rightPanelShare = 0.6
 
 export type PanelSize = {
@@ -16,8 +17,15 @@ export type PanelSize = {
   bounds?: WidthBounds
 }
 
-export function rightPanelBounds(initial: number, area: number): WidthBounds {
-  const max = Math.max(rightPanelMin, Math.floor(area * rightPanelShare))
+export function rightPanelBounds(
+  initial: number,
+  area: number,
+  reserve = 0
+): WidthBounds {
+  const max = Math.max(
+    rightPanelMin,
+    Math.min(Math.floor(area * rightPanelShare), area - reserve)
+  )
   return {
     min: rightPanelMin,
     max,
@@ -25,8 +33,15 @@ export function rightPanelBounds(initial: number, area: number): WidthBounds {
   }
 }
 
-export function sizeBounds(size: PanelSize, area: number): WidthBounds {
-  return size.bounds ?? rightPanelBounds(size.initial ?? rightPanelWidth, area)
+export function sizeBounds(
+  size: PanelSize,
+  area: number,
+  reserve = 0
+): WidthBounds {
+  return (
+    size.bounds ??
+    rightPanelBounds(size.initial ?? rightPanelWidth, area, reserve)
+  )
 }
 
 export function panelWidthKey(kind: string): string | null {
@@ -69,11 +84,12 @@ export function useAreaWidth(element: HTMLElement | null): number {
     }
     measure()
     window.addEventListener("resize", measure)
-    const observer = new ResizeObserver(measure)
-    if (parent !== null) observer.observe(parent)
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure)
+    if (parent !== null) observer?.observe(parent)
     return () => {
       window.removeEventListener("resize", measure)
-      observer.disconnect()
+      observer?.disconnect()
     }
   }, [element])
   return area

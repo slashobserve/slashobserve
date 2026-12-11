@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils"
 import { clampWidth, isNarrow } from "./card-width"
 import { panelLeft, panelShown } from "./open-panels"
 import {
+  dashboardColumnMin,
   sizeBounds,
   useAreaWidth,
   usePanelWidth,
@@ -87,7 +88,11 @@ export function DockPanel({
     [ref]
   )
   const viewport = useViewportWidth()
-  const bounds = sizeBounds(size, useAreaWidth(frame))
+  const bounds = sizeBounds(
+    size,
+    useAreaWidth(frame),
+    stacked === "container" ? dashboardColumnMin : 0
+  )
   const remembered = usePanelWidth(size.kind, bounds)
   const width = clampWidth(remembered.width, bounds, viewport)
   const narrow = isNarrow(viewport)

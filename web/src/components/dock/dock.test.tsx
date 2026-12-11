@@ -339,6 +339,14 @@ describe("right panel width", () => {
     }
   )
 
+  it.each([
+    [2000, 1200],
+    [1000, 440],
+    [800, 360],
+  ])("leaves 560px of a %ipx area to the dashboard beside it", (area, max) => {
+    expect(rightPanelBounds(520, area, 560).max).toBe(max)
+  })
+
   it("remembers a width per panel kind for each person", () => {
     const panel = rightPanelBounds(520, 1000)
     expect(panelWidthKey("chat")).toBe("slashobserve-panel-width-chat:u1")
@@ -447,7 +455,7 @@ describe("DockPanel resizing", () => {
     expect(handle).toHaveAttribute("aria-valuemax", "830")
   })
 
-  it("measures the area it sits in, past wrappers that only group", () => {
+  it("measures the area it sits in, past wrappers that only group, and keeps the dashboard column", () => {
     resizeTo(2000)
     const area = document.createElement("div")
     Object.defineProperty(area, "clientWidth", { value: 1000 })
@@ -460,7 +468,7 @@ describe("DockPanel resizing", () => {
     })
     expect(screen.getByRole("separator")).toHaveAttribute(
       "aria-valuemax",
-      "600"
+      "440"
     )
     area.remove()
   })
