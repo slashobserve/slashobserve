@@ -378,7 +378,7 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 
 An MCP client can hand a question to the built-in agent, as the person who connected it.
 `start_run` queues a run and answers at once, and `get_run` follows it.
-`cancel_run`, `retry_run`, `rerun_run`, `continue_run` and `conclude_run` control it, `list_runs` and `list_chats` find earlier work, `set_chat_scope` sets what a chat's runs read, and `save_run_answer`, `preview_share_answer` and `share_answer` keep or share an answer.
+`cancel_run`, `retry_run`, `rerun_run`, `continue_run` and `conclude_run` control it, `list_runs` and `list_chats` find earlier work, `open_chat` opens an empty chat, `set_chat_scope` sets what a chat's runs read, and `save_run_answer`, `preview_share_answer` and `share_answer` keep or share an answer.
 `list_models` lists the models a run can use and the efforts each takes.
 The built-in agent needs a model provider on the server; without one, `start_run` answers `agent_unavailable`.
 
@@ -446,7 +446,7 @@ A claim tool called with a run that is not yours at that attempt answers `not_yo
 `claim_epoch` is optional on `report_run`, `finish_run`, `release_run` and `get_run_brief`; send it, because with it a call from a claim that was handed back and taken again also answers `not_your_run`.
 
 The session lists the tools SlashObserve's own agent has for that kind of run, with the same text, and none above the requester's role.
-The session leaves out the 49 tools that no run has, such as the claim tools, `start_run` and the comment writes; [the agent](../concepts/agent.md#tools-in-a-run) lists them with their reasons.
+The session leaves out the 50 tools that no run has, such as the claim tools, `start_run` and the comment writes; [the agent](../concepts/agent.md#tools-in-a-run) lists them with their reasons.
 It acts for the person who asked and records every call in the run's steps.
 Its prompt list is empty, because the `observe` prompt is read on the first connection.
 
@@ -711,6 +711,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `merge_proposal` | Viewer |
 | `move_dashboard` | Viewer |
 | `move_observation` | Viewer |
+| `open_chat` | Viewer |
 | `open_thread` | Viewer |
 | `pause_saved_agent` | Viewer |
 | `pin_dashboard` | Viewer |
@@ -1964,12 +1965,22 @@ Asks a running investigation you started to stop exploring and save its finding 
 
 Lists your chats, pinned ones first and then the one most recently asked in.
 
-- It takes `scope`, `dashboard_id`, `observation_id`, `pinned` and `q` as `GET /api/v1/chats` takes them, and a `limit` and `cursor`.
+- It takes `scope`, `dashboard_id`, `observation_id`, `subject`, `visibility`, `mine`, `saved_agent`, `pinned` and `q` as `GET /api/v1/chats` takes them, and a `limit` and `cursor`.
   A page has 20 chats by default and at most 50, and it pages with `next_cursor`.
   The result also has `total_count`, the number of chats that match.
 - `scope: all` lists every person's chats by their last turn only, and needs an Admin.
+- Your own private chats come with the shared chats you took part in, by writing in them, being mentioned in them or starting a run in them; `visibility` says which each is and `subject` what it is about.
+- `subject` is `home` or `kind:id` with `kind` one of `dashboard`, `observation`, `proposal` and `agent`.
 - Each chat carries `dashboard_title`, null when you cannot see its dashboard.
   Its `observation_id` and its last turn's `subject_observation_id` are null when you cannot open that observation.
+
+#### `open_chat`
+
+Opens an empty private chat, as `POST /api/v1/chats` does.
+
+- It takes `subject`, an object with `kind` (`home`, `dashboard`, `observation`, `proposal` or `agent`) and, for every kind but `home`, the `id` of an object you can read, and optionally `visibility`, which can only be `private`.
+- A subject you cannot read answers `not_found`.
+- The answer is the new chat as `get_chat` returns it, with no turns; ask in it with `post_message`.
 
 #### `get_chat`
 

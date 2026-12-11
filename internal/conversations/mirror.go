@@ -74,7 +74,7 @@ func (r *Runs) OpenChat(ctx context.Context, q *dbsqlc.Queries, chat revisions.C
 	}
 	err := q.InsertChatConversation(ctx, dbsqlc.InsertChatConversationParams{
 		ID: chat.ID, OwnerKind: chat.OwnerKind, OwnerID: chat.OwnerID,
-		DashboardID: chat.DashboardID, ObservationID: chat.ObservationID, Scope: chat.Scope,
+		DashboardID: chat.DashboardID, ObservationID: chat.ObservationID, ProposalID: chat.ProposalID, AgentID: chat.AgentID, Scope: chat.Scope,
 	})
 	if err != nil {
 		return fmt.Errorf("create the chat's conversation: %w", err)

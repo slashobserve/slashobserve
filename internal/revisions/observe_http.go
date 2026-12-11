@@ -247,6 +247,7 @@ func (h *ObserveHandler) Register(api auth.Routes) {
 	api.POST("/observe/:id/retry", auth.RoleViewer, h.retryObserve)
 	api.POST("/observe/:id/rerun", auth.RoleViewer, h.rerunObserve)
 	api.GET("/chats", auth.RoleViewer, h.listChats)
+	api.POST("/chats", auth.RoleViewer, h.openChat)
 	api.GET("/chats/:id", auth.RoleViewer, h.getChat)
 	api.PUT("/chats/:id/scope", auth.RoleViewer, h.setChatScope)
 	api.PUT("/chats/:id/queued-turn", auth.RoleViewer, h.queueChatTurn)

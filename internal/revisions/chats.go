@@ -23,6 +23,8 @@ import (
 type Chat struct {
 	ID             pgtype.UUID
 	Title          string
+	Visibility     string
+	Subject        ChatSubject
 	DashboardID    pgtype.UUID
 	DashboardTitle *string
 	ObservationID  pgtype.UUID
@@ -35,6 +37,11 @@ type Chat struct {
 	ReadOnly       bool
 	Scope          []byte
 	QueuedTurn     *QueuedTurn
+}
+
+type ChatSubject struct {
+	Kind string
+	ID   pgtype.UUID
 }
 
 type ChatOwner struct {
@@ -56,6 +63,10 @@ type ChatTurn struct {
 type ChatFilter struct {
 	DashboardID   pgtype.UUID
 	ObservationID pgtype.UUID
+	Subject       *ChatSubject
+	Visibility    string
+	Mine          *bool
+	SavedAgent    pgtype.UUID
 	Pinned        *bool
 	Query         string
 	Everyone      bool
@@ -104,11 +115,35 @@ func (r chatReader) owns(kind string, id pgtype.UUID) bool {
 	return kind == r.kind && id == r.id
 }
 
-func chatTitle(title pgtype.Text, firstPrompt string) string {
-	if title.Valid {
+func chatTitle(title pgtype.Text, firstPrompt, subjectTitle string) string {
+	switch {
+	case title.Valid:
 		return title.String
+	case firstPrompt != "":
+		return DefaultTitle(firstPrompt)
 	}
-	return DefaultTitle(firstPrompt)
+	return subjectTitle
+}
+
+func chatSubjectOf(kind string, dashboard, observation, proposal, agent pgtype.UUID) ChatSubject {
+	switch kind {
+	case ChatSubjectDashboard:
+		return ChatSubject{Kind: kind, ID: dashboard}
+	case ChatSubjectObservation:
+		return ChatSubject{Kind: kind, ID: observation}
+	case ChatSubjectProposal:
+		return ChatSubject{Kind: kind, ID: proposal}
+	case ChatSubjectAgent:
+		return ChatSubject{Kind: kind, ID: agent}
+	}
+	return ChatSubject{Kind: ChatSubjectHome}
+}
+
+func chatOwnerOf(visibility, kind string, id pgtype.UUID, name string) ChatOwner {
+	if visibility == ChatShared {
+		return ChatOwner{Kind: ChatOwnerWorkspace}
+	}
+	return ChatOwner{Kind: kind, ID: id, Name: name}
 }
 
 type ChatListing struct {
@@ -124,8 +159,11 @@ func chatListParams(reader chatReader, f ChatFilter, visible []pgtype.UUID, page
 		Folders:       visible,
 		OwnerKind:     ownerKind,
 		OwnerID:       ownerID,
+		ReaderKind:    reader.kind,
+		ReaderID:      reader.id,
 		DashboardID:   f.DashboardID,
 		ObservationID: f.ObservationID,
+		SavedAgent:    f.SavedAgent,
 		Pattern:       pgtype.Text{String: "%" + escapeLike(f.Query) + "%", Valid: f.Query != ""},
 		PinnedFirst:   pinnedFirst,
 		CursorPinned:  pinnedFirst && afterPinned,
@@ -134,6 +172,16 @@ func chatListParams(reader chatReader, f ChatFilter, visible []pgtype.UUID, page
 	}
 	if f.Pinned != nil {
 		params.Pinned = pgtype.Bool{Bool: *f.Pinned, Valid: true}
+	}
+	if f.Mine != nil {
+		params.Mine = pgtype.Bool{Bool: *f.Mine, Valid: true}
+	}
+	if f.Visibility != "" {
+		params.Visibility = pgtype.Text{String: f.Visibility, Valid: true}
+	}
+	if f.Subject != nil {
+		params.SubjectKind = pgtype.Text{String: f.Subject.Kind, Valid: true}
+		params.SubjectID = f.Subject.ID
 	}
 	if after != nil {
 		params.CursorAt = pgtype.Timestamptz{Time: after.Time, Valid: true}
@@ -165,10 +213,18 @@ func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, pa
 		return ChatListing{}, fmt.Errorf("list chats: %w", err)
 	}
 	total, err := s.db.Queries().CountChats(ctx, dbsqlc.CountChatsParams{
+		Folders:       params.Folders,
 		OwnerKind:     params.OwnerKind,
 		OwnerID:       params.OwnerID,
+		ReaderKind:    params.ReaderKind,
+		ReaderID:      params.ReaderID,
 		DashboardID:   params.DashboardID,
 		ObservationID: params.ObservationID,
+		SubjectKind:   params.SubjectKind,
+		SubjectID:     params.SubjectID,
+		Visibility:    params.Visibility,
+		Mine:          params.Mine,
+		SavedAgent:    params.SavedAgent,
 		Pinned:        params.Pinned,
 		Pattern:       params.Pattern,
 	})
@@ -189,7 +245,9 @@ func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, pa
 	for i, row := range rows {
 		chats[i] = Chat{
 			ID:             row.ID,
-			Title:          chatTitle(row.Title, row.FirstPrompt),
+			Title:          chatTitle(row.Title, row.FirstPrompt, row.SubjectTitle),
+			Visibility:     row.Visibility,
+			Subject:        chatSubjectOf(row.SubjectKind, row.DashboardID, row.ObservationID, row.ProposalID, row.AgentID),
 			DashboardID:    row.DashboardID,
 			DashboardTitle: optionalText(row.DashboardTitle),
 			ObservationID:  row.ObservationID,
@@ -197,8 +255,8 @@ func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, pa
 			CreatedAt:      row.CreatedAt.Time.UTC(),
 			LastTurnAt:     row.LastTurnAt.Time.UTC(),
 			Turns:          int(row.Turns),
-			Owner:          ChatOwner{Kind: row.OwnerKind, ID: row.OwnerID, Name: row.OwnerName},
-			ReadOnly:       !reader.owns(row.OwnerKind, row.OwnerID),
+			Owner:          chatOwnerOf(row.Visibility, row.OwnerKind, row.OwnerID, row.OwnerName),
+			ReadOnly:       row.Visibility == ChatPrivate && !reader.owns(row.OwnerKind, row.OwnerID),
 			Scope:          row.Scope,
 			QueuedTurn:     queued[row.ID],
 		}
@@ -239,20 +297,9 @@ func (s *Service) Chat(ctx context.Context, by auth.Principal, id pgtype.UUID) (
 	if err != nil {
 		return Chat{}, nil, err
 	}
-	chat := Chat{
-		ID:             row.ID,
-		DashboardID:    row.DashboardID,
-		DashboardTitle: optionalText(row.DashboardTitle),
-		ObservationID:  row.ObservationID,
-		PinnedAt:       optionalTime(row.PinnedAt),
-		CreatedAt:      row.CreatedAt.Time.UTC(),
-		LastTurnAt:     row.LastTurnAt.Time.UTC(),
-		Turns:          len(turns),
-		Owner:          ChatOwner{Kind: row.OwnerKind, ID: row.OwnerID, Name: row.OwnerName},
-		ReadOnly:       !reader.owns(row.OwnerKind, row.OwnerID),
-		Scope:          row.Scope,
-		QueuedTurn:     queued,
-	}
+	chat := chatOfRow(row, reader)
+	chat.Turns = len(turns)
+	chat.QueuedTurn = queued
 	first := ""
 	if len(turns) > 0 {
 		first = turns[0].Input.Prompt
@@ -260,9 +307,26 @@ func (s *Service) Chat(ctx context.Context, by auth.Principal, id pgtype.UUID) (
 		chat.LastTurn = &ChatTurn{ID: last.ID, State: State(last.State), Prompt: last.Input.Prompt, Investigation: last.Investigation, Subject: last.Input.SubjectObservationID}
 		chat.LastTurn.Anchor, chat.LastTurn.BlockID = pointShownTo(last.RequestedByKind, last.RequestedByID, last.Input.Anchor, last.Input.BlockID, by)
 	}
-	chat.Title = chatTitle(row.Title, first)
+	chat.Title = chatTitle(row.Title, first, "")
 	s.recordChatView(ctx, chat)
 	return chat, turns, nil
+}
+
+func chatOfRow(row dbsqlc.GetChatRow, reader chatReader) Chat {
+	return Chat{
+		ID:             row.ID,
+		Visibility:     row.Visibility,
+		Subject:        chatSubjectOf(row.SubjectKind, row.DashboardID, row.ObservationID, row.ProposalID, row.AgentID),
+		DashboardID:    row.DashboardID,
+		DashboardTitle: optionalText(row.DashboardTitle),
+		ObservationID:  row.ObservationID,
+		PinnedAt:       optionalTime(row.PinnedAt),
+		CreatedAt:      row.CreatedAt.Time.UTC(),
+		LastTurnAt:     row.LastTurnAt.Time.UTC(),
+		Owner:          chatOwnerOf(row.Visibility, row.OwnerKind, row.OwnerID, row.OwnerName),
+		ReadOnly:       !reader.owns(row.OwnerKind, row.OwnerID),
+		Scope:          row.Scope,
+	}
 }
 
 func chatRefusal(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, id pgtype.UUID) error {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -31,9 +32,16 @@ type chatTurnJSON struct {
 	BlockID              *string        `json:"block_id"`
 }
 
+type chatSubjectJSON struct {
+	Kind string  `json:"kind"`
+	ID   *string `json:"id"`
+}
+
 type chatJSON struct {
 	ID             string          `json:"id"`
 	Title          string          `json:"title"`
+	Visibility     string          `json:"visibility"`
+	Subject        chatSubjectJSON `json:"subject"`
 	DashboardID    *string         `json:"dashboard_id"`
 	DashboardTitle *string         `json:"dashboard_title"`
 	ObservationID  *string         `json:"observation_id"`
@@ -78,6 +86,8 @@ func newChatJSON(c Chat) chatJSON {
 	out := chatJSON{
 		ID:             c.ID.String(),
 		Title:          c.Title,
+		Visibility:     c.Visibility,
+		Subject:        chatSubjectJSON{Kind: c.Subject.Kind, ID: optionalUUID(c.Subject.ID)},
 		DashboardID:    optionalUUID(c.DashboardID),
 		DashboardTitle: c.DashboardTitle,
 		ObservationID:  optionalUUID(c.ObservationID),
@@ -144,6 +154,18 @@ func (r *RunDesk) Chat(ctx context.Context, caller auth.Principal, id pgtype.UUI
 	return marshalChat(body)
 }
 
+func (r *RunDesk) OpenChat(ctx context.Context, caller auth.Principal, in OpenChatInput) (json.RawMessage, error) {
+	chat, err := r.service.OpenChat(ctx, caller, in)
+	if err != nil {
+		return nil, err
+	}
+	shown, err := r.shownChat(ctx, caller, chat)
+	if err != nil {
+		return nil, err
+	}
+	return marshalChat(shown)
+}
+
 func (r *RunDesk) SetChatScope(ctx context.Context, caller auth.Principal, id pgtype.UUID, in ScopeInput) (json.RawMessage, error) {
 	if err := r.service.SetChatScope(ctx, caller, id, in); err != nil {
 		return nil, err
@@ -182,6 +204,30 @@ func (r *RunDesk) RemoveQueuedTurn(ctx context.Context, caller auth.Principal, i
 
 func (r *RunDesk) ArchiveChat(ctx context.Context, caller auth.Principal, id pgtype.UUID) error {
 	return r.service.ArchiveChat(ctx, caller, id)
+}
+
+func ParseChatSubject(raw string) (ChatSubject, error) {
+	kind, id, hasID := strings.Cut(raw, ":")
+	subject := ChatSubject{Kind: kind}
+	switch kind {
+	case ChatSubjectHome:
+		if hasID {
+			return ChatSubject{}, errors.New("subject home takes no id")
+		}
+		return subject, nil
+	case ChatSubjectDashboard, ChatSubjectObservation, ChatSubjectProposal, ChatSubjectAgent:
+	default:
+		return ChatSubject{}, errors.New("subject must be home or kind:id with kind dashboard, observation, proposal or agent")
+	}
+	if !hasID {
+		return subject, nil
+	}
+	parsed, err := db.ParseUUID(id)
+	if err != nil {
+		return ChatSubject{}, errors.New("subject id must be a UUID")
+	}
+	subject.ID = parsed
+	return subject, nil
 }
 
 func marshalChat(body any) (json.RawMessage, error) {
@@ -238,7 +284,10 @@ func chatFilter(c *gin.Context) (ChatFilter, bool) {
 			return filter, false
 		}
 	}
-	for name, into := range map[string]*pgtype.UUID{"dashboard_id": &filter.DashboardID, "observation_id": &filter.ObservationID} {
+	if !chatSubjectFilter(c, &filter) {
+		return filter, false
+	}
+	for name, into := range map[string]*pgtype.UUID{"dashboard_id": &filter.DashboardID, "observation_id": &filter.ObservationID, "saved_agent": &filter.SavedAgent} {
 		raw, present := c.GetQuery(name)
 		if !present {
 			continue
@@ -251,6 +300,69 @@ func chatFilter(c *gin.Context) (ChatFilter, bool) {
 		*into = id
 	}
 	return filter, true
+}
+
+func chatSubjectFilter(c *gin.Context, filter *ChatFilter) bool {
+	if raw, present := c.GetQuery("subject"); present {
+		subject, err := ParseChatSubject(raw)
+		if err != nil {
+			httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", err.Error())
+			return false
+		}
+		filter.Subject = &subject
+	}
+	if raw, present := c.GetQuery("visibility"); present {
+		if raw != ChatPrivate && raw != ChatShared {
+			httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "visibility must be private or shared")
+			return false
+		}
+		filter.Visibility = raw
+	}
+	if raw, present := c.GetQuery("mine"); present {
+		if raw != "true" && raw != "false" {
+			httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "mine must be true or false")
+			return false
+		}
+		mine := raw == "true"
+		filter.Mine = &mine
+	}
+	return true
+}
+
+type openChatRequest struct {
+	Subject    *chatSubjectJSON `json:"subject"`
+	Visibility string           `json:"visibility"`
+}
+
+func (h *ObserveHandler) openChat(c *gin.Context) {
+	var req openChatRequest
+	if !httpapi.DecodeBody(c, &req, maxRequestBytes) {
+		return
+	}
+	if req.Subject == nil {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "subject is required")
+		return
+	}
+	in := OpenChatInput{Subject: ChatSubject{Kind: req.Subject.Kind}, Visibility: req.Visibility}
+	if req.Subject.ID != nil {
+		id, err := db.ParseUUID(*req.Subject.ID)
+		if err != nil {
+			httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "subject id must be a UUID")
+			return
+		}
+		in.Subject.ID = id
+	}
+	raw, err := h.runs.OpenChat(c.Request.Context(), httpapi.Caller(c), in)
+	var invalid *StartError
+	if errors.As(err, &invalid) {
+		httpapi.AbortText(c, http.StatusBadRequest, "invalid_request", invalid)
+		return
+	}
+	if err != nil {
+		h.service.fail(c, "open chat", err, principalAttrs(c)...)
+		return
+	}
+	c.Data(http.StatusCreated, "application/json; charset=utf-8", raw)
 }
 
 func (h *ObserveHandler) getChat(c *gin.Context) {

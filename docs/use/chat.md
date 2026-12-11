@@ -728,6 +728,7 @@ The CLI and MCP also manage chats and requests:
 | Task | Web app | CLI | MCP |
 | --- | --- | --- | --- |
 | List chats | Chats page | `observe chats list` | `list_chats` |
+| Open an empty chat | - | `observe chats new [subject]` | `open_chat` |
 | Read a chat | Chat page | `observe chats show <chat-id>` | `get_chat` |
 | Read a chat's messages | Chat page | `observe chats messages <chat-id>` | `read_chat` |
 | Post a message | Chat page | `observe chats post <chat-id>` | `post_message` |

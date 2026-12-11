@@ -1,7 +1,9 @@
 -- name: InsertChatConversation :exec
-INSERT INTO conversations (id, subject_kind, dashboard_id, observation_id, visibility, owner_kind, owner_id, title, responder_id, scope)
-VALUES (@id, CASE WHEN sqlc.narg('dashboard_id')::uuid IS NOT NULL THEN 'dashboard' WHEN sqlc.narg('observation_id')::uuid IS NOT NULL THEN 'observation' ELSE 'home' END,
-  sqlc.narg('dashboard_id')::uuid, sqlc.narg('observation_id')::uuid, 'private',
+INSERT INTO conversations (id, subject_kind, dashboard_id, observation_id, proposal_id, agent_id, visibility, owner_kind, owner_id, title, responder_id, scope)
+VALUES (@id,
+  CASE WHEN sqlc.narg('dashboard_id')::uuid IS NOT NULL THEN 'dashboard' WHEN sqlc.narg('observation_id')::uuid IS NOT NULL THEN 'observation'
+    WHEN sqlc.narg('proposal_id')::uuid IS NOT NULL THEN 'proposal' WHEN sqlc.narg('agent_id')::uuid IS NOT NULL THEN 'agent' ELSE 'home' END,
+  sqlc.narg('dashboard_id')::uuid, sqlc.narg('observation_id')::uuid, sqlc.narg('proposal_id')::uuid, sqlc.narg('agent_id')::uuid, 'private',
   CASE WHEN @owner_kind::text = 'user' THEN 'person' ELSE 'agent' END,
   CASE WHEN @owner_kind::text = 'user' THEN @owner_id::uuid ELSE (SELECT a.id FROM agents a WHERE a.service_account_id = @owner_id::uuid) END,
   sqlc.narg('title')::text,
@@ -9,14 +11,24 @@ VALUES (@id, CASE WHEN sqlc.narg('dashboard_id')::uuid IS NOT NULL THEN 'dashboa
   sqlc.narg('scope')::jsonb)
 ON CONFLICT DO NOTHING;
 
+-- name: ChatSubjectViewable :one
+SELECT CASE @kind::text
+  WHEN 'dashboard' THEN EXISTS (SELECT 1 FROM dashboards d WHERE d.id = @id::uuid AND d.folder_id = ANY(sqlc.arg('folders')::uuid[]))
+  WHEN 'observation' THEN EXISTS (SELECT 1 FROM observations o WHERE o.id = @id::uuid AND o.folder_id = ANY(sqlc.arg('folders')::uuid[]))
+  WHEN 'proposal' THEN EXISTS (SELECT 1 FROM proposals p JOIN dashboards d ON d.id = p.dashboard_id WHERE p.id = @id::uuid AND d.folder_id = ANY(sqlc.arg('folders')::uuid[]))
+  WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = @id::uuid AND a.owner_id IS NOT NULL)
+  ELSE false
+END::boolean AS viewable;
+
 -- name: CreateChat :one
 INSERT INTO chats (id, owner_kind, owner_id, title, dashboard_id, observation_id, scope)
 VALUES (@id, @owner_kind::text, @owner_id::uuid, sqlc.narg('title')::text, sqlc.narg('dashboard_id')::uuid, sqlc.narg('observation_id')::uuid, sqlc.narg('scope')::jsonb)
 RETURNING *;
 
 -- name: GetChat :one
-SELECT c.*, coalesce(owner.requested_by_name, '')::text AS owner_name, d.title AS dashboard_title
+SELECT c.*, v.subject_kind, v.proposal_id, v.agent_id, v.visibility, coalesce(owner.requested_by_name, '')::text AS owner_name, d.title AS dashboard_title
 FROM chat_rows c
+JOIN conversations v ON v.id = c.id
 LEFT JOIN LATERAL (
   SELECT t.requested_by_name FROM runs t WHERE t.conversation_id = c.id ORDER BY t.created_at, t.id LIMIT 1
 ) owner ON true
@@ -106,13 +118,47 @@ UPDATE conversations SET subject_kind = 'dashboard', dashboard_id = @dashboard_i
 FROM chat WHERE conversations.id = chat.id AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL;
 
 -- name: ListChats :many
+WITH c AS (
+  SELECT r.id, r.owner_kind, r.owner_id, r.title, r.dashboard_id, r.observation_id, v.proposal_id, v.agent_id, v.subject_kind, v.responder_id, v.visibility,
+    r.pinned_at, r.created_at, r.last_turn_at, r.scope
+  FROM chat_rows r JOIN conversations v ON v.id = r.id
+  WHERE r.archived_at IS NULL
+    AND (sqlc.narg('owner_id')::uuid IS NULL OR (r.owner_kind = sqlc.narg('owner_kind')::text AND r.owner_id = sqlc.narg('owner_id')::uuid))
+  UNION ALL
+  SELECT v.id, ''::text, NULL::uuid, v.title, v.dashboard_id, v.observation_id, v.proposal_id, v.agent_id, v.subject_kind, v.responder_id, v.visibility,
+    pin.pinned_at, v.created_at, v.last_message_at, v.scope
+  FROM conversations v
+  LEFT JOIN person_state pin ON pin.user_id = @reader_id::uuid AND pin.kind = 'pin' AND pin.target_kind = 'conversation' AND pin.target_id = v.id
+  WHERE v.visibility = 'shared'
+    AND NOT EXISTS (SELECT 1 FROM person_state a WHERE a.user_id = @reader_id::uuid AND a.kind = 'archive' AND a.target_kind = 'conversation' AND a.target_id = v.id)
+    AND CASE v.subject_kind
+      WHEN 'dashboard' THEN EXISTS (SELECT 1 FROM dashboards d WHERE d.id = v.dashboard_id AND d.folder_id = ANY(sqlc.arg('folders')::uuid[]))
+      WHEN 'observation' THEN EXISTS (SELECT 1 FROM observations o WHERE o.id = v.observation_id AND o.folder_id = ANY(sqlc.arg('folders')::uuid[]))
+      WHEN 'proposal' THEN EXISTS (SELECT 1 FROM proposals p JOIN dashboards d ON d.id = p.dashboard_id WHERE p.id = v.proposal_id AND d.folder_id = ANY(sqlc.arg('folders')::uuid[]))
+      WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = v.agent_id AND a.owner_id IS NOT NULL)
+      ELSE false
+    END
+    AND (
+      EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = v.id AND m.state = 'sent' AND m.author_kind = @reader_kind::text AND m.author_id = @reader_id::uuid)
+      OR (@reader_kind::text = 'user' AND EXISTS (
+        SELECT 1 FROM messages m CROSS JOIN LATERAL jsonb_array_elements(COALESCE(m.refs -> 'mentions', '[]'::jsonb)) AS e(mention)
+        WHERE m.conversation_id = v.id AND m.state = 'sent' AND e.mention ->> 'kind' = 'user' AND e.mention ->> 'id' = @reader_id::text))
+      OR EXISTS (SELECT 1 FROM runs t WHERE t.conversation_id = v.id AND t.requested_by_kind = @reader_kind::text AND t.requested_by_id = @reader_id::uuid))
+)
 SELECT c.*, turns.count AS turns, coalesce(first.prompt, '')::text AS first_prompt, coalesce(first.requested_by_name, '')::text AS owner_name,
   last.id AS last_turn_id, coalesce(last.state, '')::text AS last_turn_state, coalesce(last.prompt, '')::text AS last_turn_prompt,
   coalesce(last.investigation, false)::boolean AS last_turn_investigation, last.subject_observation_id AS last_turn_subject_observation_id,
   last.anchor AS last_turn_anchor, last.block_id AS last_turn_block_id,
-  d.title AS dashboard_title
-FROM chat_rows c
+  d.title AS dashboard_title,
+  coalesce(CASE c.subject_kind WHEN 'dashboard' THEN d.title WHEN 'observation' THEN o.title WHEN 'proposal' THEN pr.title WHEN 'agent' THEN sa.name END, '')::text AS subject_title
+FROM c
 LEFT JOIN dashboards d ON d.id = c.dashboard_id AND d.folder_id = ANY(sqlc.arg('folders')::uuid[])
+LEFT JOIN observations o ON o.id = c.observation_id AND o.folder_id = ANY(sqlc.arg('folders')::uuid[])
+LEFT JOIN LATERAL (
+  SELECT p.title FROM proposals p JOIN dashboards pd ON pd.id = p.dashboard_id
+  WHERE p.id = c.proposal_id AND pd.folder_id = ANY(sqlc.arg('folders')::uuid[])
+) pr ON true
+LEFT JOIN agents sa ON sa.id = c.agent_id AND sa.owner_id IS NOT NULL
 CROSS JOIN LATERAL (SELECT count(*) AS count FROM runs t WHERE t.conversation_id = c.id) turns
 LEFT JOIN LATERAL (
   SELECT t.prompt, t.requested_by_name FROM run_rows t WHERE t.conversation_id = c.id ORDER BY t.created_at, t.id LIMIT 1
@@ -121,10 +167,14 @@ LEFT JOIN LATERAL (
   SELECT t.id, t.state, t.prompt, t.investigation, t.subject_observation_id, t.anchor, (t.input ->> 'block_id')::uuid AS block_id
   FROM run_rows t WHERE t.conversation_id = c.id ORDER BY t.created_at DESC, t.id DESC LIMIT 1
 ) last ON true
-WHERE (sqlc.narg('owner_id')::uuid IS NULL OR (c.owner_kind = sqlc.narg('owner_kind')::text AND c.owner_id = sqlc.narg('owner_id')::uuid))
-  AND c.archived_at IS NULL
-  AND (sqlc.narg('dashboard_id')::uuid IS NULL OR c.dashboard_id = sqlc.narg('dashboard_id')::uuid)
+WHERE (sqlc.narg('dashboard_id')::uuid IS NULL OR c.dashboard_id = sqlc.narg('dashboard_id')::uuid)
   AND (sqlc.narg('observation_id')::uuid IS NULL OR c.observation_id = sqlc.narg('observation_id')::uuid)
+  AND (sqlc.narg('subject_kind')::text IS NULL OR (c.subject_kind = sqlc.narg('subject_kind')::text
+    AND (sqlc.narg('subject_id')::uuid IS NULL OR coalesce(c.dashboard_id, c.observation_id, c.proposal_id, c.agent_id) = sqlc.narg('subject_id')::uuid)))
+  AND (sqlc.narg('visibility')::text IS NULL OR c.visibility = sqlc.narg('visibility')::text)
+  AND (sqlc.narg('mine')::boolean IS NULL
+    OR (c.visibility = 'shared' OR (c.owner_kind = @reader_kind::text AND c.owner_id = @reader_id::uuid)) = sqlc.narg('mine')::boolean)
+  AND (sqlc.narg('saved_agent')::uuid IS NULL OR c.agent_id = sqlc.narg('saved_agent')::uuid OR c.responder_id = sqlc.narg('saved_agent')::uuid)
   AND (sqlc.narg('pinned')::boolean IS NULL OR (c.pinned_at IS NOT NULL) = sqlc.narg('pinned')::boolean)
   AND (sqlc.narg('pattern')::text IS NULL OR c.title ILIKE sqlc.narg('pattern')::text OR EXISTS (
     SELECT 1 FROM run_rows t WHERE t.conversation_id = c.id AND t.prompt ILIKE sqlc.narg('pattern')::text))
@@ -136,11 +186,42 @@ ORDER BY (@pinned_first::boolean AND c.pinned_at IS NOT NULL) DESC, c.last_turn_
 LIMIT @row_limit OFFSET @row_offset;
 
 -- name: CountChats :one
-SELECT count(*) FROM chat_rows c
-WHERE (sqlc.narg('owner_id')::uuid IS NULL OR (c.owner_kind = sqlc.narg('owner_kind')::text AND c.owner_id = sqlc.narg('owner_id')::uuid))
-  AND c.archived_at IS NULL
-  AND (sqlc.narg('dashboard_id')::uuid IS NULL OR c.dashboard_id = sqlc.narg('dashboard_id')::uuid)
+WITH c AS (
+  SELECT r.id, r.owner_kind, r.owner_id, r.title, r.dashboard_id, r.observation_id, v.proposal_id, v.agent_id, v.subject_kind, v.responder_id, v.visibility,
+    r.pinned_at
+  FROM chat_rows r JOIN conversations v ON v.id = r.id
+  WHERE r.archived_at IS NULL
+    AND (sqlc.narg('owner_id')::uuid IS NULL OR (r.owner_kind = sqlc.narg('owner_kind')::text AND r.owner_id = sqlc.narg('owner_id')::uuid))
+  UNION ALL
+  SELECT v.id, ''::text, NULL::uuid, v.title, v.dashboard_id, v.observation_id, v.proposal_id, v.agent_id, v.subject_kind, v.responder_id, v.visibility,
+    pin.pinned_at
+  FROM conversations v
+  LEFT JOIN person_state pin ON pin.user_id = @reader_id::uuid AND pin.kind = 'pin' AND pin.target_kind = 'conversation' AND pin.target_id = v.id
+  WHERE v.visibility = 'shared'
+    AND NOT EXISTS (SELECT 1 FROM person_state a WHERE a.user_id = @reader_id::uuid AND a.kind = 'archive' AND a.target_kind = 'conversation' AND a.target_id = v.id)
+    AND CASE v.subject_kind
+      WHEN 'dashboard' THEN EXISTS (SELECT 1 FROM dashboards d WHERE d.id = v.dashboard_id AND d.folder_id = ANY(sqlc.arg('folders')::uuid[]))
+      WHEN 'observation' THEN EXISTS (SELECT 1 FROM observations o WHERE o.id = v.observation_id AND o.folder_id = ANY(sqlc.arg('folders')::uuid[]))
+      WHEN 'proposal' THEN EXISTS (SELECT 1 FROM proposals p JOIN dashboards d ON d.id = p.dashboard_id WHERE p.id = v.proposal_id AND d.folder_id = ANY(sqlc.arg('folders')::uuid[]))
+      WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = v.agent_id AND a.owner_id IS NOT NULL)
+      ELSE false
+    END
+    AND (
+      EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = v.id AND m.state = 'sent' AND m.author_kind = @reader_kind::text AND m.author_id = @reader_id::uuid)
+      OR (@reader_kind::text = 'user' AND EXISTS (
+        SELECT 1 FROM messages m CROSS JOIN LATERAL jsonb_array_elements(COALESCE(m.refs -> 'mentions', '[]'::jsonb)) AS e(mention)
+        WHERE m.conversation_id = v.id AND m.state = 'sent' AND e.mention ->> 'kind' = 'user' AND e.mention ->> 'id' = @reader_id::text))
+      OR EXISTS (SELECT 1 FROM runs t WHERE t.conversation_id = v.id AND t.requested_by_kind = @reader_kind::text AND t.requested_by_id = @reader_id::uuid))
+)
+SELECT count(*) FROM c
+WHERE (sqlc.narg('dashboard_id')::uuid IS NULL OR c.dashboard_id = sqlc.narg('dashboard_id')::uuid)
   AND (sqlc.narg('observation_id')::uuid IS NULL OR c.observation_id = sqlc.narg('observation_id')::uuid)
+  AND (sqlc.narg('subject_kind')::text IS NULL OR (c.subject_kind = sqlc.narg('subject_kind')::text
+    AND (sqlc.narg('subject_id')::uuid IS NULL OR coalesce(c.dashboard_id, c.observation_id, c.proposal_id, c.agent_id) = sqlc.narg('subject_id')::uuid)))
+  AND (sqlc.narg('visibility')::text IS NULL OR c.visibility = sqlc.narg('visibility')::text)
+  AND (sqlc.narg('mine')::boolean IS NULL
+    OR (c.visibility = 'shared' OR (c.owner_kind = @reader_kind::text AND c.owner_id = @reader_id::uuid)) = sqlc.narg('mine')::boolean)
+  AND (sqlc.narg('saved_agent')::uuid IS NULL OR c.agent_id = sqlc.narg('saved_agent')::uuid OR c.responder_id = sqlc.narg('saved_agent')::uuid)
   AND (sqlc.narg('pinned')::boolean IS NULL OR (c.pinned_at IS NOT NULL) = sqlc.narg('pinned')::boolean)
   AND (sqlc.narg('pattern')::text IS NULL OR c.title ILIKE sqlc.narg('pattern')::text OR EXISTS (
     SELECT 1 FROM run_rows t WHERE t.conversation_id = c.id AND t.prompt ILIKE sqlc.narg('pattern')::text));
