@@ -1057,6 +1057,9 @@ func (s *Service) recordMentions(ctx context.Context, q *dbsqlc.Queries, by auth
 			}
 			m.Name = cmp.Or(capName(name), m.Name)
 			params.AgentGrantID, params.Name = m.GrantID, m.Name
+			if err := mentionedAgent(ctx, q, revisions.AssignGrant, m.GrantID); err != nil {
+				return nil, err
+			}
 		case mentionServiceAccount:
 			name, err := q.MentionableServiceAccount(ctx, m.ServiceAccountID)
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -1067,6 +1070,9 @@ func (s *Service) recordMentions(ctx context.Context, q *dbsqlc.Queries, by auth
 			}
 			m.Name = capName(name)
 			params.AgentServiceAccountID, params.Name = m.ServiceAccountID, m.Name
+			if err := mentionedAgent(ctx, q, revisions.AssignServiceAccount, m.ServiceAccountID); err != nil {
+				return nil, err
+			}
 		default:
 			name, ok := names[m.UserID]
 			if !ok {
@@ -1088,6 +1094,13 @@ func (s *Service) recordMentions(ctx context.Context, q *dbsqlc.Queries, by auth
 	}
 	sortMentions(recorded)
 	return recorded, nil
+}
+
+func mentionedAgent(ctx context.Context, q *dbsqlc.Queries, kind revisions.AssigneeKind, id pgtype.UUID) error {
+	if _, err := revisions.AgentOf(ctx, q, revisions.Assignee{Kind: kind, ID: id}); err != nil {
+		return fmt.Errorf("give the mentioned agent a row: %w", err)
+	}
+	return nil
 }
 
 func nameAmong(mentions []Mention, user pgtype.UUID) (string, bool) {
