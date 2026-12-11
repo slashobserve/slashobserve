@@ -630,7 +630,7 @@ func TestDeletingAFolderNeedsItEmptyAndNeverTakesGeneral(t *testing.T) {
 
 	wantBody(t, e.do("Ada", http.MethodDelete, "/api/v1/folders/"+e.general().String(), nil), 409,
 		`{"error":"the General folder cannot be deleted","code":"general_folder","allowed_actions":["create_in","move_into"]}`)
-	notEmpty := `{"error":"move or delete the dashboards, findings, saved searches and observations in this folder first","code":"folder_not_empty"}`
+	notEmpty := `{"error":"move or delete the dashboards, answers, saved searches and observations in this folder first","code":"folder_not_empty"}`
 	wantBody(t, e.do("Ada", http.MethodDelete, "/api/v1/folders/"+full.String(), nil), 409, notEmpty)
 	wantBody(t, e.do("Ed", http.MethodDelete, "/api/v1/folders/"+empty.String(), nil), 403,
 		`{"error":"your role does not allow this","code":"forbidden_role","needed_access":"manage","folder_title":"Empty"}`)

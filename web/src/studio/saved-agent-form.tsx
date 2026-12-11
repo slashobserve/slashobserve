@@ -334,7 +334,7 @@ export function SavedAgentForm({ agent, initial }: Props) {
       </Group>
       <Group
         title="Tools"
-        hint="The read tools a run may call, besides saving its finding. None selected means only that."
+        hint="The read tools a run may call, besides saving its answer. None selected means only that."
       >
         <CheckList
           label="Tools"
@@ -350,7 +350,7 @@ export function SavedAgentForm({ agent, initial }: Props) {
       </Group>
       <Group
         title="Tell"
-        hint="People and teams the findings are for. This is kept and shown; nothing is sent yet."
+        hint="People and teams the answers are for. This is kept and shown; nothing is sent yet."
       >
         <CheckList
           label="People"
