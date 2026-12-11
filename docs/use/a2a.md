@@ -30,7 +30,7 @@ The card lists two endpoints:
 | `JSONRPC` | `/a2a` |
 | `HTTP+JSON` | `/a2a/v1` |
 
-It also lists streaming, the skills Ask, Investigate and Build a dashboard, and two ways to sign in: an HTTP bearer service-account key and the server's OAuth issuer, the same one that MCP clients use.
+It also lists streaming, push notifications, the skills Ask, Investigate and Build a dashboard, and two ways to sign in: an HTTP bearer service-account key and the server's OAuth issuer, the same one that MCP clients use.
 Every call sends the header `A2A-Version: 1.0`.
 
 ## Hand over a task
@@ -70,7 +70,35 @@ A send waits until the task ends, unless its `configuration` sets `returnImmedia
 A caller sees and cancels only its own tasks.
 A task that someone else started, or a run that started anywhere but A2A, answers as not found.
 
-This server doesn't send push notifications, so the four push notification config methods answer as unsupported, and `GetExtendedAgentCard` too.
+`GetExtendedAgentCard` answers as unsupported.
+
+## Get a push notification when a task ends
+
+Observer can post a task to the caller's address when the task ends, so the caller doesn't have to poll or keep a stream open.
+Give the address in the message's `configuration.taskPushNotificationConfig`, or set it later with `CreateTaskPushNotificationConfig`.
+
+A push config works as follows:
+
+- A task keeps one push config, and setting another replaces it.
+  Its `id` is `default` when you give none.
+- The address must be `https` with no user name or password in it.
+- `GetTaskPushNotificationConfig`, `ListTaskPushNotificationConfigs` and `DeleteTaskPushNotificationConfig` read and remove it.
+- Observer keeps the config sealed with the workspace's secret key.
+
+When the task ends, Observer posts it once as `{"task": ...}`, holding what a [finished task](#what-a-finished-task-holds) holds.
+The post carries these headers:
+
+- `Authorization: <scheme> <credentials>`, when the config has `authentication`.
+- `X-A2A-Notification-Token`, when the config has a `token`, so the receiver can check that the post is for its task.
+
+The `a2a_push` job sends the posts every minute, so a post can come up to a minute after the task ends.
+It follows the same rules as a [webhook](../operate/outbound-access.md#a2a-push-notifications), so the address's domain must be on the workspace's allowlist.
+Delivery works as follows:
+
+- A `2xx` answer delivers the post.
+- A `4xx` answer other than `408` and `429`, a domain that isn't allowed and an address that isn't public drop the post.
+- Any other failure is tried again every minute, until an hour after the task ended.
+- Only the end of a task is pushed, so stream the task with `SubscribeToTask` to see each update.
 
 ## What a finished task holds
 
@@ -95,6 +123,7 @@ A failed task carries the run's error in its status message.
 ## Audit
 
 Each task that starts records `a2a.task_start`, with the skill and the `contextId`, and each cancel records `a2a.task_cancel`.
+Setting a push config records `a2a.push_set` and deleting one records `a2a.push_delete`, each with the address's host.
 See [Audit queries](../reference/audit-queries.md).
 
 ## See also

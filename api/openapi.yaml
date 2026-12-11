@@ -10766,7 +10766,7 @@ components:
         resealed:
           type: object
           additionalProperties: false
-          required: [datasources, mcp_sources, grafana_connections, webhooks, model_providers, a2a_agents, unreadable]
+          required: [datasources, mcp_sources, grafana_connections, webhooks, model_providers, a2a_agents, a2a_push_configs, unreadable]
           properties:
             datasources:
               type: integer
@@ -10786,6 +10786,10 @@ components:
             a2a_agents:
               type: integer
               minimum: 0
+            a2a_push_configs:
+              type: integer
+              minimum: 0
+              description: Push notification configs of A2A tasks that have not been delivered yet.
             unreadable:
               type: integer
               minimum: 0

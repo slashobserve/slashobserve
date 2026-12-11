@@ -119,3 +119,59 @@ func newestFirst(runs []Run) []Run {
 	}
 	return out
 }
+
+func (s *Service) SetA2APush(ctx context.Context, by auth.Principal, id pgtype.UUID, sealed []byte) error {
+	if _, err := s.GetA2ATask(ctx, by, id); err != nil {
+		return err
+	}
+	if _, err := s.db.Queries().SetA2ARunPush(ctx, dbsqlc.SetA2ARunPushParams{ID: id, PushConfig: sealed}); err != nil {
+		return fmt.Errorf("set the push config of an A2A task: %w", err)
+	}
+	return nil
+}
+
+func (s *Service) A2APush(ctx context.Context, by auth.Principal, id pgtype.UUID) ([]byte, error) {
+	if _, err := s.GetA2ATask(ctx, by, id); err != nil {
+		return nil, err
+	}
+	sealed, err := s.db.Queries().GetA2ARunPush(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("read the push config of an A2A task: %w", err)
+	}
+	return sealed, nil
+}
+
+type DuePush struct {
+	RunID      pgtype.UUID
+	Sealed     []byte
+	FinishedAt time.Time
+	requester  Run
+}
+
+func (s *Service) DueA2APushes(ctx context.Context, since time.Time, limit int32) ([]DuePush, error) {
+	rows, err := s.db.Queries().ListDueA2APushes(ctx, dbsqlc.ListDueA2APushesParams{Since: pgtype.Timestamptz{Time: since, Valid: true}, RowLimit: limit})
+	if err != nil {
+		return nil, fmt.Errorf("list due A2A pushes: %w", err)
+	}
+	out := make([]DuePush, len(rows))
+	for i, r := range rows {
+		out[i] = DuePush{RunID: r.ID, Sealed: r.PushConfig, FinishedAt: r.FinishedAt.Time, requester: Run{RequestedByKind: r.RequestedByKind, RequestedByID: r.RequestedByID}}
+	}
+	return out, nil
+}
+
+func (s *Service) A2APushDone(ctx context.Context, p DuePush) error {
+	if _, err := s.db.Queries().ClearA2ARunPush(ctx, dbsqlc.ClearA2ARunPushParams{ID: p.RunID, PushConfig: p.Sealed}); err != nil {
+		return fmt.Errorf("clear a delivered A2A push: %w", err)
+	}
+	return nil
+}
+
+func (s *Service) DuePushTask(ctx context.Context, p DuePush) (auth.Principal, Run, error) {
+	by, err := s.Requester(ctx, p.requester)
+	if err != nil {
+		return by, Run{}, err
+	}
+	row, err := s.GetA2ATask(ctx, by, p.RunID)
+	return by, row, err
+}

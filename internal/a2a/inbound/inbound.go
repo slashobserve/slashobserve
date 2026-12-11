@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"iter"
+	"net/url"
 	"time"
 
 	"github.com/slashobserve/slashobserve/internal/a2a"
@@ -34,6 +35,7 @@ const (
 	defaultPoll     = 2 * time.Second
 	answerArtifact  = "answer"
 	linksArtifact   = "links"
+	defaultPushID   = "default"
 )
 
 type Start struct {
@@ -42,6 +44,7 @@ type Start struct {
 	DashboardID   string
 	ObservationID string
 	ThreadID      string
+	Push          *serve.PushConfig
 }
 
 type Answer struct {
@@ -80,13 +83,16 @@ type Page struct {
 	Next  string
 }
 
-// Contract: Get, List and Cancel see only the caller's A2A runs and answer a2a.ErrTaskNotFound for any other; Get and List fill Answer and Links only when asked for results.
+// Contract: Get, List, Cancel and the push methods see only the caller's A2A runs and answer a2a.ErrTaskNotFound for any other; Get and List fill Answer and Links only when asked for results; a run keeps at most one push config, which SetPush replaces and Start sets when the message carries one.
 type Runs interface {
 	Start(ctx context.Context, s Start) (Run, error)
 	Get(ctx context.Context, id string, results bool) (Run, error)
 	List(ctx context.Context, q Query) (Page, error)
 	Cancel(ctx context.Context, id string) (Run, error)
 	Changes(ctx context.Context) (<-chan struct{}, func(), error)
+	SetPush(ctx context.Context, cfg serve.PushConfig) error
+	Push(ctx context.Context, taskID string) (serve.PushConfig, bool, error)
+	DeletePush(ctx context.Context, taskID string) error
 }
 
 type Tasks struct {
@@ -116,12 +122,16 @@ type taskData struct {
 
 func startOf(m serve.Message) (Start, error) {
 	if m.Push != nil {
-		return Start{}, a2a.ErrPushNotSupported
+		push, err := pushOf(*m.Push)
+		if err != nil {
+			return Start{}, err
+		}
+		m.Push = &push
 	}
 	if m.Text == "" {
 		return Start{}, serve.Invalid("message needs a text part with the request")
 	}
-	s := Start{Prompt: m.Text, Skill: SkillAsk, ThreadID: m.ContextID}
+	s := Start{Prompt: m.Text, Skill: SkillAsk, ThreadID: m.ContextID, Push: m.Push}
 	for _, d := range m.Data {
 		if d.Schema != SchemaTask {
 			return Start{}, serve.Unsupported("data parts other than " + SchemaTask + " are not accepted")
@@ -273,20 +283,59 @@ func (t *Tasks) follow(ctx context.Context, last Run, wakes <-chan struct{}, yie
 	}
 }
 
-func (t *Tasks) SetPush(context.Context, serve.PushConfig) (serve.PushConfig, error) {
-	return serve.PushConfig{}, a2a.ErrPushNotSupported
+func (t *Tasks) SetPush(ctx context.Context, cfg serve.PushConfig) (serve.PushConfig, error) {
+	cfg, err := pushOf(cfg)
+	if err != nil {
+		return serve.PushConfig{}, err
+	}
+	if cfg.TaskID == "" {
+		return serve.PushConfig{}, serve.Invalid("a push config needs its task id")
+	}
+	if err := t.runs.SetPush(ctx, cfg); err != nil {
+		return serve.PushConfig{}, err
+	}
+	return cfg, nil
 }
 
-func (t *Tasks) GetPush(context.Context, string, string) (serve.PushConfig, error) {
-	return serve.PushConfig{}, a2a.ErrPushNotSupported
+func (t *Tasks) GetPush(ctx context.Context, taskID, id string) (serve.PushConfig, error) {
+	cfg, found, err := t.runs.Push(ctx, taskID)
+	if err != nil {
+		return serve.PushConfig{}, err
+	}
+	if !found || id != "" && id != cfg.ID {
+		return serve.PushConfig{}, serve.Invalid("the task has no push config with that id")
+	}
+	return cfg, nil
 }
 
-func (t *Tasks) ListPush(context.Context, string) ([]serve.PushConfig, error) {
-	return nil, a2a.ErrPushNotSupported
+func (t *Tasks) ListPush(ctx context.Context, taskID string) ([]serve.PushConfig, error) {
+	cfg, found, err := t.runs.Push(ctx, taskID)
+	if err != nil || !found {
+		return []serve.PushConfig{}, err
+	}
+	return []serve.PushConfig{cfg}, nil
 }
 
-func (t *Tasks) DeletePush(context.Context, string, string) error {
-	return a2a.ErrPushNotSupported
+func (t *Tasks) DeletePush(ctx context.Context, taskID, id string) error {
+	cfg, found, err := t.runs.Push(ctx, taskID)
+	if err != nil || !found || id != "" && id != cfg.ID {
+		return err
+	}
+	return t.runs.DeletePush(ctx, taskID)
+}
+
+func pushOf(cfg serve.PushConfig) (serve.PushConfig, error) {
+	u, err := url.Parse(cfg.URL)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+		return serve.PushConfig{}, serve.Invalid("a push config needs an https url without user info")
+	}
+	if cfg.Credentials != "" && cfg.Scheme == "" {
+		return serve.PushConfig{}, serve.Invalid("push credentials need their auth scheme")
+	}
+	if cfg.ID == "" {
+		cfg.ID = defaultPushID
+	}
+	return cfg, nil
 }
 
 var runStates = map[a2a.State][]string{

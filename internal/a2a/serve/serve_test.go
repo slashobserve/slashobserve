@@ -676,3 +676,19 @@ func TestTheRestHandlerAnswersNotFoundOutsideItsRoutes(t *testing.T) {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
 }
+
+func TestAPushBodyIsTheTaskAsAStreamResponse(t *testing.T) {
+	t.Parallel()
+	body, err := serve.PushBody(serve.Task{ID: "t1", ContextID: "c1", State: a2a.StateFailed, Message: "no model", At: time.Unix(100, 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res wire.StreamResponse
+	if err := res.UnmarshalJSON(body); err != nil {
+		t.Fatal(err)
+	}
+	task, ok := res.Event.(*wire.Task)
+	if !ok || task.ID != "t1" || task.ContextID != "c1" || task.Status.State != wire.TaskStateFailed || task.Status.Message == nil || task.Status.Message.Parts[0].Text() != "no model" {
+		t.Fatalf("body %s", body)
+	}
+}

@@ -22,6 +22,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/mcpauth"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/server"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
@@ -31,6 +32,7 @@ type a2aRuns struct {
 	findings *answers.Service
 	base     links.Base
 	broker   *events.Broker
+	key      sealed.Sealer
 	logger   *slog.Logger
 }
 
@@ -67,10 +69,18 @@ func (a a2aRuns) Start(ctx context.Context, s inbound.Start) (inbound.Run, error
 		return inbound.Run{}, startRefusal(err)
 	}
 	run, err := a.runOf(ctx, by, started.Run, false)
-	if err == nil && !started.Replayed {
-		a.record(ctx, "a2a.task_start", run, map[string]any{"skill": s.Skill, "context_id": run.ThreadID})
+	if err != nil || started.Replayed {
+		return run, err
 	}
-	return run, err
+	a.record(ctx, "a2a.task_start", run, map[string]any{"skill": s.Skill, "context_id": run.ThreadID})
+	if s.Push != nil {
+		push := *s.Push
+		push.TaskID = run.ID
+		if err := a.SetPush(ctx, push); err != nil {
+			a.logger.WarnContext(ctx, "keep the push config of an A2A task", append(logattrs.Failure("a2a_push_unset", err), slog.String("run_id", run.ID))...)
+		}
+	}
+	return run, nil
 }
 
 func (a a2aRuns) record(ctx context.Context, action audit.Action, run inbound.Run, data map[string]any) {
@@ -243,7 +253,7 @@ func a2aMounts(publicURL string, module agentModule, runs inbound.Runs, callers 
 	handlers := a2aserve.New(inbound.New(runs), logger)
 	whileOn := func(next http.Handler) http.Handler { return inbound.WhileOn(next, module.enabled) }
 	card := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cfg := a2aserve.CardConfig{PublicURL: publicURL, Version: Version}
+		cfg := a2aserve.CardConfig{PublicURL: publicURL, Version: Version, Push: true}
 		if named, ok := workspace.Named(r.Context()); ok {
 			cfg.Workspace = named.Slug
 		}

@@ -29,10 +29,38 @@ type fakeRuns struct {
 	queries []inbound.Query
 	wakes   chan struct{}
 	results []bool
+	pushes  map[string]serve.PushConfig
 }
 
 func newRuns() *fakeRuns {
-	return &fakeRuns{runs: map[string]*inbound.Run{}, wakes: make(chan struct{}, 8)}
+	return &fakeRuns{runs: map[string]*inbound.Run{}, wakes: make(chan struct{}, 8), pushes: map[string]serve.PushConfig{}}
+}
+
+func (f *fakeRuns) SetPush(_ context.Context, cfg serve.PushConfig) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.runs[cfg.TaskID]; !ok {
+		return a2a.ErrTaskNotFound
+	}
+	f.pushes[cfg.TaskID] = cfg
+	return nil
+}
+
+func (f *fakeRuns) Push(_ context.Context, taskID string) (serve.PushConfig, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.runs[taskID]; !ok {
+		return serve.PushConfig{}, false, a2a.ErrTaskNotFound
+	}
+	cfg, ok := f.pushes[taskID]
+	return cfg, ok, nil
+}
+
+func (f *fakeRuns) DeletePush(_ context.Context, taskID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.pushes, taskID)
+	return nil
 }
 
 func (f *fakeRuns) Start(_ context.Context, s inbound.Start) (inbound.Run, error) {
@@ -308,11 +336,6 @@ func TestMessagesTheTasksCannotTakeAreRefused(t *testing.T) {
 				t.Fatalf("case %d: %v, want %v", i, err, tc.want)
 			}
 		}
-		push := message("", "", wire.NewTextPart("x"))
-		push.Config.PushConfig = &wire.PushConfig{URL: "https://hooks.example/p"}
-		if err := refusal(t, c, push); !errors.Is(err, wire.ErrPushNotificationNotSupported) {
-			t.Fatal(err)
-		}
 		if n := len(runs.startsSeen()); n != 0 {
 			t.Fatalf("%d runs started", n)
 		}
@@ -377,15 +400,6 @@ func TestAFailedRunCarriesItsError(t *testing.T) {
 	})
 }
 
-func TestPushConfigsAreNotSupportedYet(t *testing.T) {
-	eachBinding(t, func(t *testing.T, runs *fakeRuns, c *a2aclient.Client) {
-		sent(t, c, message("", "", wire.NewTextPart("one")))
-		if _, err := c.CreateTaskPushConfig(t.Context(), &wire.PushConfig{TaskID: "run-1", URL: "https://hooks.example/p"}); !errors.Is(err, wire.ErrPushNotificationNotSupported) {
-			t.Fatal(err)
-		}
-	})
-}
-
 func TestTheOutboundClientDrivesATaskToAnAnswer(t *testing.T) {
 	t.Parallel()
 	runs := newRuns()
@@ -446,17 +460,61 @@ func TestSubscribingToARunningTaskFollowsItToTheEnd(t *testing.T) {
 	})
 }
 
-func TestPushNotificationsAreNotSupported(t *testing.T) {
+func TestAMessageCanCarryThePushConfigOfItsTask(t *testing.T) {
+	eachBinding(t, func(t *testing.T, runs *fakeRuns, c *a2aclient.Client) {
+		req := message("", "", wire.NewTextPart("q"))
+		req.Config.PushConfig = &wire.PushConfig{URL: "https://hooks.example/a", Token: "tok"}
+		sent(t, c, req)
+		if push := runs.startsSeen()[0].Push; push == nil || push.ID != "default" || push.URL != "https://hooks.example/a" || push.Token != "tok" {
+			t.Errorf("start push %+v", push)
+		}
+		req = message("", "", wire.NewTextPart("q"))
+		req.Config.PushConfig = &wire.PushConfig{URL: "http://hooks.example/a"}
+		if err := refusal(t, c, req); !errors.Is(err, wire.ErrInvalidParams) {
+			t.Errorf("plain http: %v", err)
+		}
+	})
+}
+
+func TestATaskKeepsOnePushConfigThatCanBeReplacedReadAndDeleted(t *testing.T) {
 	eachBinding(t, func(t *testing.T, runs *fakeRuns, c *a2aclient.Client) {
 		task := sent(t, c, message("", "", wire.NewTextPart("q")))
-		if _, err := c.GetTaskPushConfig(t.Context(), &wire.GetTaskPushConfigRequest{TaskID: task.ID, ID: "p"}); !errors.Is(err, wire.ErrPushNotificationNotSupported) {
-			t.Errorf("get: %v", err)
+		if got, err := c.ListTaskPushConfigs(t.Context(), &wire.ListTaskPushConfigRequest{TaskID: task.ID}); err != nil || len(got) != 0 {
+			t.Fatalf("none yet: %v %v", got, err)
 		}
-		if _, err := c.ListTaskPushConfigs(t.Context(), &wire.ListTaskPushConfigRequest{TaskID: task.ID}); !errors.Is(err, wire.ErrPushNotificationNotSupported) {
-			t.Errorf("list: %v", err)
+		for _, url := range []string{"https://hooks.example/a", "https://hooks.example/b"} {
+			set, err := c.CreateTaskPushConfig(t.Context(), &wire.PushConfig{TaskID: task.ID, ID: "p", URL: url, Auth: &wire.PushAuthInfo{Scheme: "Bearer", Credentials: "c"}})
+			if err != nil || set.URL != url || set.ID != "p" {
+				t.Fatalf("set %s: %+v %v", url, set, err)
+			}
 		}
-		if err := c.DeleteTaskPushConfig(t.Context(), &wire.DeleteTaskPushConfigRequest{TaskID: task.ID, ID: "p"}); !errors.Is(err, wire.ErrPushNotificationNotSupported) {
+		got, err := c.GetTaskPushConfig(t.Context(), &wire.GetTaskPushConfigRequest{TaskID: task.ID, ID: "p"})
+		if err != nil || got.URL != "https://hooks.example/b" || got.Auth == nil || got.Auth.Credentials != "c" {
+			t.Errorf("get: %+v %v", got, err)
+		}
+		if _, err := c.GetTaskPushConfig(t.Context(), &wire.GetTaskPushConfigRequest{TaskID: task.ID, ID: "other"}); !errors.Is(err, wire.ErrInvalidParams) {
+			t.Errorf("get another id: %v", err)
+		}
+		if list, err := c.ListTaskPushConfigs(t.Context(), &wire.ListTaskPushConfigRequest{TaskID: task.ID}); err != nil || len(list) != 1 {
+			t.Errorf("list: %v %v", list, err)
+		}
+		if err := c.DeleteTaskPushConfig(t.Context(), &wire.DeleteTaskPushConfigRequest{TaskID: task.ID, ID: "other"}); err != nil {
+			t.Errorf("delete another id: %v", err)
+		}
+		if err := c.DeleteTaskPushConfig(t.Context(), &wire.DeleteTaskPushConfigRequest{TaskID: task.ID, ID: "p"}); err != nil {
 			t.Errorf("delete: %v", err)
+		}
+		if list, err := c.ListTaskPushConfigs(t.Context(), &wire.ListTaskPushConfigRequest{TaskID: task.ID}); err != nil || len(list) != 0 {
+			t.Errorf("list after delete: %v %v", list, err)
+		}
+		if _, err := c.CreateTaskPushConfig(t.Context(), &wire.PushConfig{TaskID: task.ID, URL: "https://ops@hooks.example/a"}); !errors.Is(err, wire.ErrInvalidParams) {
+			t.Errorf("user info: %v", err)
+		}
+		if _, err := c.CreateTaskPushConfig(t.Context(), &wire.PushConfig{TaskID: task.ID, URL: "https://hooks.example/a", Auth: &wire.PushAuthInfo{Credentials: "c"}}); !errors.Is(err, wire.ErrInvalidParams) {
+			t.Errorf("credentials without a scheme: %v", err)
+		}
+		if _, err := c.CreateTaskPushConfig(t.Context(), &wire.PushConfig{TaskID: "missing", URL: "https://hooks.example/a"}); !errors.Is(err, wire.ErrTaskNotFound) {
+			t.Errorf("another task: %v", err)
 		}
 	})
 }

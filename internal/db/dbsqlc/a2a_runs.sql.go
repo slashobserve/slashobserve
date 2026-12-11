@@ -11,6 +11,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clearA2ARunPush = `-- name: ClearA2ARunPush :execrows
+UPDATE runs SET push_config = NULL WHERE id = $1 AND push_config = $2
+`
+
+type ClearA2ARunPushParams struct {
+	ID         pgtype.UUID
+	PushConfig []byte
+}
+
+func (q *Queries) ClearA2ARunPush(ctx context.Context, arg ClearA2ARunPushParams) (int64, error) {
+	result, err := q.db.Exec(ctx, clearA2ARunPush, arg.ID, arg.PushConfig)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countA2ARuns = `-- name: CountA2ARuns :one
 SELECT count(*)::int FROM runs r
 WHERE r.requested_by_kind = $1 AND r.requested_by_id = $2 AND r.origin = 'a2a'
@@ -38,6 +55,17 @@ func (q *Queries) CountA2ARuns(ctx context.Context, arg CountA2ARunsParams) (int
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const getA2ARunPush = `-- name: GetA2ARunPush :one
+SELECT push_config FROM runs WHERE id = $1 AND origin = 'a2a'
+`
+
+func (q *Queries) GetA2ARunPush(ctx context.Context, id pgtype.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getA2ARunPush, id)
+	var push_config []byte
+	err := row.Scan(&push_config)
+	return push_config, err
 }
 
 const listA2ARuns = `-- name: ListA2ARuns :many
@@ -90,4 +118,68 @@ func (q *Queries) ListA2ARuns(ctx context.Context, arg ListA2ARunsParams) ([]pgt
 		return nil, err
 	}
 	return items, nil
+}
+
+const listDueA2APushes = `-- name: ListDueA2APushes :many
+SELECT id, push_config, finished_at, requested_by_kind, requested_by_id FROM runs
+WHERE finished_at > $1 AND origin = 'a2a' AND push_config IS NOT NULL AND state IN ('succeeded', 'failed', 'canceled')
+ORDER BY finished_at, id
+LIMIT $2
+`
+
+type ListDueA2APushesParams struct {
+	Since    pgtype.Timestamptz
+	RowLimit int32
+}
+
+type ListDueA2APushesRow struct {
+	ID              pgtype.UUID
+	PushConfig      []byte
+	FinishedAt      pgtype.Timestamptz
+	RequestedByKind string
+	RequestedByID   pgtype.UUID
+}
+
+func (q *Queries) ListDueA2APushes(ctx context.Context, arg ListDueA2APushesParams) ([]ListDueA2APushesRow, error) {
+	rows, err := q.db.Query(ctx, listDueA2APushes, arg.Since, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDueA2APushesRow
+	for rows.Next() {
+		var i ListDueA2APushesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PushConfig,
+			&i.FinishedAt,
+			&i.RequestedByKind,
+			&i.RequestedByID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setA2ARunPush = `-- name: SetA2ARunPush :execrows
+UPDATE runs SET push_config = $1
+WHERE id = $2 AND origin = 'a2a'
+`
+
+type SetA2ARunPushParams struct {
+	PushConfig []byte
+	ID         pgtype.UUID
+}
+
+func (q *Queries) SetA2ARunPush(ctx context.Context, arg SetA2ARunPushParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setA2ARunPush, arg.PushConfig, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

@@ -60,11 +60,11 @@ func TestAServiceAccountThatTakesA2ATasksAsksTheBuiltInAgent(t *testing.T) {
 	if status != http.StatusOK || card["name"] == nil {
 		t.Fatalf("card = %d %v", status, card)
 	}
-	if caps, _ := card["capabilities"].(map[string]any); caps["pushNotifications"] == true {
-		t.Errorf("the card offers push notifications: %v", caps)
+	if caps, _ := card["capabilities"].(map[string]any); caps["pushNotifications"] != true {
+		t.Errorf("the card does not offer push notifications: %v", caps)
 	}
 
-	send := `{"jsonrpc":"2.0","id":1,"method":"SendMessage","params":{"message":{"messageId":"m1","role":"ROLE_USER","parts":[{"text":"Why is checkout slow?"}]},"configuration":{"returnImmediately":true}}}`
+	send := `{"jsonrpc":"2.0","id":1,"method":"SendMessage","params":{"message":{"messageId":"m1","role":"ROLE_USER","parts":[{"text":"Why is checkout slow?"}]},"configuration":{"returnImmediately":true,"taskPushNotificationConfig":{"url":"https://hooks.example/a","token":"tok"}}}}`
 	if status, body := a2aCall(t, b, "/a2a", plain, send); status != http.StatusForbidden || body["code"] != "a2a_not_allowed" {
 		t.Errorf("a key without the switch = %d %v", status, body)
 	}
@@ -81,6 +81,25 @@ func TestAServiceAccountThatTakesA2ATasksAsksTheBuiltInAgent(t *testing.T) {
 	if status, got := a2aCall(t, b, "/a2a", caller, `{"jsonrpc":"2.0","id":2,"method":"GetTask","params":{"id":"`+id+`"}}`); status != http.StatusOK || !strings.Contains(fmtJSON(got), id) {
 		t.Errorf("get = %d %v", status, got)
 	}
+	pushGet := `{"jsonrpc":"2.0","id":4,"method":"GetTaskPushNotificationConfig","params":{"taskId":"` + id + `","id":"default"}}`
+	if status, got := a2aCall(t, b, "/a2a", caller, pushGet); status != http.StatusOK || !strings.Contains(fmtJSON(got), "https://hooks.example/a") || !strings.Contains(fmtJSON(got), "tok") {
+		t.Errorf("the push config set by the message = %d %v", status, got)
+	}
+	pushSet := `{"jsonrpc":"2.0","id":5,"method":"CreateTaskPushNotificationConfig","params":{"taskId":"` + id + `","id":"p","url":"https://hooks.example/b","authentication":{"scheme":"Bearer","credentials":"c"}}}`
+	if status, got := a2aCall(t, b, "/a2a", caller, pushSet); status != http.StatusOK || !strings.Contains(fmtJSON(got), "https://hooks.example/b") {
+		t.Errorf("replace the push config = %d %v", status, got)
+	}
+	pushList := `{"jsonrpc":"2.0","id":6,"method":"ListTaskPushNotificationConfigs","params":{"taskId":"` + id + `"}}`
+	if status, got := a2aCall(t, b, "/a2a", caller, pushList); status != http.StatusOK || strings.Contains(fmtJSON(got), "hooks.example/a") || !strings.Contains(fmtJSON(got), `"credentials":"c"`) {
+		t.Errorf("list the push configs = %d %v", status, got)
+	}
+	pushDelete := `{"jsonrpc":"2.0","id":7,"method":"DeleteTaskPushNotificationConfig","params":{"taskId":"` + id + `","id":"p"}}`
+	if status, got := a2aCall(t, b, "/a2a", caller, pushDelete); status != http.StatusOK || got["error"] != nil {
+		t.Errorf("delete the push config = %d %v", status, got)
+	}
+	if status, got := a2aCall(t, b, "/a2a", caller, pushList); status != http.StatusOK || strings.Contains(fmtJSON(got), "hooks.example") {
+		t.Errorf("list after delete = %d %v", status, got)
+	}
 	if status, got := a2aCall(t, b, "/a2a/v1/tasks/"+id+":cancel", caller, `{}`); status != http.StatusOK {
 		t.Errorf("cancel over REST = %d %v", status, got)
 	}
@@ -93,7 +112,7 @@ func TestAServiceAccountThatTakesA2ATasksAsksTheBuiltInAgent(t *testing.T) {
 	if status != http.StatusOK || buildID == "" {
 		t.Fatalf("build = %d %v", status, built)
 	}
-	if status, run := b.do(http.MethodGet, "/api/v1/observe/"+buildID, caller, ""); status != http.StatusOK || run["request"].(map[string]any)["kind"] != "build" {
+	if status, run := b.do(http.MethodGet, "/api/v1/observe/"+buildID, caller, ""); status != http.StatusOK || !strings.Contains(fmtJSON(run["request"]), `"kind":"build"`) {
 		t.Errorf("the build run = %d %v", status, run)
 	}
 

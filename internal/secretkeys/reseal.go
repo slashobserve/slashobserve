@@ -18,6 +18,7 @@ type Resealed struct {
 	Webhooks           int `json:"webhooks"`
 	ModelProviders     int `json:"model_providers"`
 	A2AAgents          int `json:"a2a_agents"`
+	A2APushConfigs     int `json:"a2a_push_configs"`
 	Unreadable         int `json:"unreadable"`
 }
 
@@ -103,6 +104,21 @@ var columns = []column{
 		},
 		write: func(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, value []byte) error {
 			return q.ResealA2AAgentSecret(ctx, dbsqlc.ResealA2AAgentSecretParams{ID: id, Secret: value})
+		},
+	},
+	{
+		purpose: sealed.PurposeA2APushConfig,
+		count:   func(r *Resealed) *int { return &r.A2APushConfigs },
+		list: func(ctx context.Context, q *dbsqlc.Queries) ([]stored, error) {
+			rows, err := q.ListSealedA2APushConfigs(ctx)
+			out := make([]stored, len(rows))
+			for i, r := range rows {
+				out[i] = stored{r.ID, r.PushConfig}
+			}
+			return out, err
+		},
+		write: func(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, value []byte) error {
+			return q.ResealA2APushConfig(ctx, dbsqlc.ResealA2APushConfigParams{ID: id, PushConfig: value})
 		},
 	},
 }
