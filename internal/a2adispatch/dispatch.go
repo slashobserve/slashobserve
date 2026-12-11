@@ -64,7 +64,7 @@ type Config struct {
 	Agents   Agents
 	Finisher Finisher
 	Egress   *egress.Client
-	// PublicURL is where agents push task updates (POST /a2a/push/{run_id}); without it no run is followed by pushes.
+	// PublicURL is where agents push task updates (POST /a2a/push/{workspace_id}/{run_id}); without it no run is followed by pushes.
 	PublicURL *url.URL
 	Logger    *slog.Logger
 	Now       func() time.Time

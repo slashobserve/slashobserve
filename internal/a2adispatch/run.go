@@ -75,7 +75,7 @@ func (d *Dispatcher) handOff(ctx context.Context, row dbsqlc.Agent, agent a2a.Ag
 	if rec.Follow == followPush {
 		token, hash := a2a.NewPushToken()
 		rec.PushHash = hash
-		msg.Push = &a2a.Push{URL: d.pushTo.JoinPath("a2a", "push", run.ID.String()).String(), Token: token}
+		msg.Push = &a2a.Push{URL: d.pushTo.JoinPath("a2a", "push", run.WorkspaceID.String(), run.ID.String()).String(), Token: token}
 	}
 	if stored, err := d.keepRecord(ctx, run, rec); err != nil || !stored {
 		if err != nil {

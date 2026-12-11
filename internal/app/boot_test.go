@@ -16,6 +16,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/opaquetoken"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/pkg/extension"
 )
 
@@ -303,7 +304,7 @@ func bootAdmin(t *testing.T, extra map[string]string) (b booted, key string, sto
 	return b, key, stop
 }
 
-const pushPath = "/a2a/push/00000000-0000-0000-0000-000000000009"
+const pushPath = "/a2a/push/" + workspace.DefaultID + "/00000000-0000-0000-0000-000000000009"
 
 func TestTheServerBootsWithTheBuiltInAgentOffAndServesTheCore(t *testing.T) {
 	b, key, stop := bootAdmin(t, map[string]string{"SLASHOBSERVE_BUILTIN_AGENT": "off", "SLASHOBSERVE_LLM_PROVIDER": "anthropic", "SLASHOBSERVE_API_CONTRACT_CHECK": "true"})

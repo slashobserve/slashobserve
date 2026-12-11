@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/a2a"
@@ -119,7 +120,7 @@ type pushServer struct {
 func (w *world) withPushes() *pushServer {
 	w.t.Helper()
 	p := &pushServer{w: w}
-	served := workspace.NewServed(workspace.Default())
+	served := w.served
 	p.srv = httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		r.Body = io.NopCloser(bytes.NewReader(body))
@@ -148,14 +149,14 @@ func (p *pushServer) bearerOf(run pgtype.UUID) string {
 	p.w.t.Helper()
 	eventually(p.w.t, "a push", func() bool {
 		for _, d := range p.deliveries() {
-			if d.path == "/a2a/push/"+run.String() {
+			if strings.HasSuffix(d.path, "/"+run.String()) {
 				return true
 			}
 		}
 		return false
 	})
 	for _, d := range p.deliveries() {
-		if d.path == "/a2a/push/"+run.String() {
+		if strings.HasSuffix(d.path, "/"+run.String()) {
 			return d.authorization
 		}
 	}
@@ -173,9 +174,18 @@ type pushAnswer struct {
 	Header     http.Header
 }
 
+func pushPath(in workspace.Workspace, run pgtype.UUID) string {
+	return "/a2a/push/" + in.ID.String() + "/" + run.String()
+}
+
 func (p *pushServer) post(run pgtype.UUID, authorization string, body string) pushAnswer {
 	p.w.t.Helper()
-	req, err := http.NewRequestWithContext(p.w.t.Context(), http.MethodPost, p.srv.URL+"/a2a/push/"+run.String(), strings.NewReader(body))
+	return p.postTo(pushPath(workspace.Default(), run), authorization, body)
+}
+
+func (p *pushServer) postTo(path, authorization string, body string) pushAnswer {
+	p.w.t.Helper()
+	req, err := http.NewRequestWithContext(p.w.t.Context(), http.MethodPost, p.srv.URL+path, strings.NewReader(body))
 	if err != nil {
 		p.w.t.Fatal(err)
 	}
@@ -774,13 +784,12 @@ func TestAPushWithoutTheRunsBearerIsRefusedAndChangesNothing(t *testing.T) {
 			t.Errorf("%s: answered %d", name, resp.StatusCode)
 		}
 	}
-	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, pushes.srv.URL+"/a2a/push/not-a-run", strings.NewReader(completed))
-	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != http.StatusUnauthorized {
-		t.Errorf("a malformed run id: %v, %v", resp, err)
-	} else {
-		_ = resp.Body.Close()
+	for _, path := range []string{"/a2a/push/" + workspace.Default().ID.String() + "/not-a-run", "/a2a/push/not-a-workspace/" + run.ID.String()} {
+		if resp := pushes.postTo(path, pushes.bearerOf(run.ID), completed); resp.StatusCode != http.StatusUnauthorized {
+			t.Errorf("%s: answered %d", path, resp.StatusCode)
+		}
 	}
-	get, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, pushes.srv.URL+"/a2a/push/"+run.ID.String(), nil)
+	get, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, pushes.srv.URL+pushPath(workspace.Default(), run.ID), nil)
 	if resp, err := http.DefaultClient.Do(get); err != nil || resp.StatusCode != http.StatusMethodNotAllowed {
 		t.Errorf("a GET: %v, %v", resp, err)
 	} else {
@@ -788,6 +797,54 @@ func TestAPushWithoutTheRunsBearerIsRefusedAndChangesNothing(t *testing.T) {
 	}
 	if after := w.snapshot(run.ID); after != before || after.state != string(revisions.StateRunning) {
 		t.Errorf("refused pushes changed the run from %+v to %+v", before, after)
+	}
+}
+
+func TestAPushReachesOnlyTheRunOfTheWorkspaceItNames(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{Push: true, States: []a2a.State{a2a.StateWorking}})
+	b, agent := w.withWorkspace()
+	pushes := w.withPushes()
+	inB := workspace.With(t.Context(), b)
+	run := w.askIn(inB, agent, w.owner, "Why is checkout slow in B?")
+	if err := w.dispatcher().Pass(inB); err != nil {
+		t.Fatal(err)
+	}
+	bearer := pushes.bearerOf(run.ID)
+	eventually(t, "the agent's pushes", func() bool { return len(pushes.deliveries()) >= 2 })
+	w.dispatcher().applying.Wait()
+	for _, p := range pushes.deliveries() {
+		if p.path != pushPath(b, run.ID) || p.status != http.StatusNoContent {
+			t.Errorf("the agent pushed to %s and was answered %d", p.path, p.status)
+		}
+	}
+	stateInB := func() revisions.Run {
+		got, err := w.runs.GetByID(inB, run.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	rec, err := w.dispatcher().taskOf(inB, stateInB())
+	if err != nil {
+		t.Fatal(err)
+	}
+	completed := statusBody(rec.TaskID, "TASK_STATE_COMPLETED")
+	for _, other := range []workspace.Workspace{workspace.Default(), {ID: uuid.New()}} {
+		if resp := pushes.postTo(pushPath(other, run.ID), bearer, completed); resp.StatusCode != http.StatusUnauthorized {
+			t.Errorf("a push naming workspace %s was answered %d", other.ID, resp.StatusCode)
+		}
+	}
+	w.dispatcher().applying.Wait()
+	if got := stateInB(); got.State != string(revisions.StateRunning) {
+		t.Fatalf("a push naming another workspace moved the run to %s", got.State)
+	}
+	if resp := pushes.postTo(pushPath(b, run.ID), bearer, completed); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("the push naming the run's workspace was answered %d", resp.StatusCode)
+	}
+	w.dispatcher().applying.Wait()
+	if got := stateInB(); got.State != string(revisions.StateFailed) || got.FailureCode.String != string(revisions.FailureNoToolCall) {
+		t.Errorf("a completed push left the run %s %q", got.State, got.FailureCode.String)
 	}
 }
 
@@ -814,7 +871,7 @@ func TestAPushForAnEarlierClaimOfTheRunChangesNothing(t *testing.T) {
 	eventually(t, "the second claim's pushes", func() bool {
 		n := 0
 		for _, p := range pushes.deliveries() {
-			if p.path == "/a2a/push/"+run.ID.String() && p.authorization != earlier {
+			if p.path == pushPath(workspace.Default(), run.ID) && p.authorization != earlier {
 				n++
 			}
 		}

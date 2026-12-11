@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/a2a"
@@ -27,9 +29,9 @@ import (
 )
 
 const (
-	PushRoute = "/a2a/push/:run_id"
+	PushRoute = "/a2a/push/:workspace_id/:run_id"
 
-	pushPattern     = "POST /a2a/push/{run_id}"
+	pushPattern     = "POST /a2a/push/{workspace_id}/{run_id}"
 	pushBytes       = 1 << 20
 	pushesPerClient = 600
 	pushesInTotal   = 6000
@@ -57,7 +59,7 @@ func (d *Dispatcher) push(served workspace.Set, w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many push deliveries")
 		return
 	}
-	got, found, err := d.targetOf(ctx, served, r.PathValue("run_id"))
+	got, found, err := d.targetOf(ctx, served, r.PathValue("workspace_id"), r.PathValue("run_id"))
 	if err != nil {
 		d.failed(w, r, err)
 		return
@@ -89,27 +91,43 @@ func (d *Dispatcher) push(served workspace.Set, w http.ResponseWriter, r *http.R
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (d *Dispatcher) targetOf(ctx context.Context, served workspace.Set, runID string) (target, bool, error) {
+func (d *Dispatcher) targetOf(ctx context.Context, served workspace.Set, workspaceID, runID string) (target, bool, error) {
+	w, ok := servedOf(served, workspaceID)
 	id, err := db.ParseUUID(runID)
-	if err != nil {
+	if !ok || err != nil {
 		return target{}, false, nil
 	}
-	for _, w := range served.All() {
-		in := workspace.With(ctx, w)
-		run, err := d.runs.GetByID(in, id)
-		if errors.Is(err, revisions.ErrRequestNotFound) {
-			continue
-		}
-		if err != nil {
-			return target{}, false, err
-		}
-		if revisions.AssigneeKind(run.AssignedKind) != revisions.AssignA2A {
-			return target{}, false, nil
-		}
-		rec, err := d.taskOf(in, run)
-		return target{ctx: in, run: run, rec: rec}, err == nil, err
+	in := workspace.With(ctx, w)
+	run, err := d.runs.GetByID(in, id)
+	switch {
+	case errors.Is(err, revisions.ErrRequestNotFound):
+		return target{}, false, nil
+	case err != nil:
+		return target{}, false, err
+	case revisions.AssigneeKind(run.AssignedKind) != revisions.AssignA2A:
+		return target{}, false, nil
 	}
-	return target{}, false, nil
+	rec, err := d.taskOf(in, run)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return target{}, false, nil
+	case err != nil:
+		return target{}, false, err
+	}
+	return target{ctx: in, run: run, rec: rec}, true, nil
+}
+
+func servedOf(served workspace.Set, id string) (workspace.Workspace, bool) {
+	parsed, err := uuid.Parse(id)
+	if err != nil {
+		return workspace.Workspace{}, false
+	}
+	for _, w := range served.All() {
+		if w.ID == parsed {
+			return w, true
+		}
+	}
+	return workspace.Workspace{}, false
 }
 
 // fresh marks a delivery as seen; a run no longer held, a task it does not follow or a delivery already seen changes nothing.

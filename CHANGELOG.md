@@ -10,7 +10,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 ### Added
 
 - The server hands an A2A agent's runs to it: **Run now** and a trigger's wake send the run's input and a run token over A2A, the server follows the agent's task every 15 seconds and ends the run when the task ends, at most 10 runs at once per agent; an agent the server can't reach moves to `unreachable` until its card answers again, a task that asks for credentials fails its run with `a2a_auth_required`, and a task that asks for input fails its run with `agent_failed`, since input is not passed on yet.
-- The server follows an A2A agent's task by its stream when the card offers streaming, or by push notifications to `/a2a/push/<run id>` with a bearer token for that run alone when the card offers them, and asks every 15 seconds only for other agents or once a stream ends.
+- The server follows an A2A agent's task by its stream when the card offers streaming, or by push notifications to `/a2a/push/<workspace id>/<run id>` with a bearer token for that run alone when the card offers them, and asks every 15 seconds only for other agents or once a stream ends.
 
 ### Changed
 

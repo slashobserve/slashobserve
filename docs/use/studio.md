@@ -303,7 +303,7 @@ The agent works the run through the server's MCP tools and saves its finding, pr
 
 The server follows the agent's task in the way its card offers, and keeps the run going while the task is submitted or working.
 When the card says the agent streams, the server sends the run with `SendStreamingMessage` and follows the task's status updates as they come.
-When the card says the agent sends push notifications, the message carries a push config for `/a2a/push/<run id>` under `SLASHOBSERVE_PUBLIC_URL`, with a bearer token that only this run accepts.
+When the card says the agent sends push notifications, the message carries a push config for `/a2a/push/<workspace id>/<run id>` under `SLASHOBSERVE_PUBLIC_URL`, with a bearer token that only this run accepts.
 The server answers a push without that run's current token with 401, ignores a push it has already applied, and limits each sender to 600 pushes a minute.
 Otherwise, or when the stream ends early or the agent refuses the push config, the server asks the agent how its task stands every 15 seconds.
 A streamed or pushed run is still checked about once a minute, so a lost update never leaves it waiting.

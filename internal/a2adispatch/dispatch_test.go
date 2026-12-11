@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/api/apitest"
@@ -123,6 +124,7 @@ type world struct {
 	logger   *slog.Logger
 	finisher Finisher
 	public   *url.URL
+	served   *workspace.Served
 
 	mu     sync.Mutex
 	now    time.Time
@@ -143,12 +145,12 @@ func newWorld(t *testing.T, script a2atest.Script, allow ...string) *world {
 	}
 	models := catalogue.New(catalogue.Input{Provider: "anthropic", Models: []string{"claude"}, Efforts: []string{"medium"}, Effort: "medium", QuestionEffort: "medium"})
 	runs := revisions.NewService(d.DB, logger, revisions.WithPrincipals(principals), revisions.WithAccess(folders.NewAccess(d.DB)), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0), revisions.WithCatalogue(models))
-	cl := claims.New(claims.Config{DB: d.DB, Runs: runs, Listen: d.Listen, Served: workspace.NewServed(workspace.Default()), Links: links.NewBase(&url.URL{Scheme: "https", Host: "so.example"}, nil, false), InstanceID: "server-1", Logger: logger})
 	fake := a2atest.New(t, script)
 	if allow == nil {
 		allow = []string{a2atest.Host}
 	}
-	w := &world{t: t, d: d, runs: runs, claims: cl, fake: fake, logs: logs, logger: logger, finisher: finisher{runs: runs}, now: time.Now()}
+	w := &world{t: t, d: d, runs: runs, fake: fake, logs: logs, logger: logger, finisher: finisher{runs: runs}, now: time.Now()}
+	w.serve(workspace.Default())
 	w.out = egresstest.NewClient(t, allowHosts(allow), http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == a2atest.JSONRPCPath && w.refused(rw, r) {
 			return
@@ -169,16 +171,37 @@ func newWorld(t *testing.T, script a2atest.Script, allow ...string) *world {
 	}
 	w.rebuild()
 	w.owner = w.user("Ada")
-	card, err := json.Marshal(fake.Card("https://" + a2atest.Host))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd, protocol, card_url, endpoint_url, card, allow_private, auth_kind)
-		VALUES ('00000000-0000-0000-0000-000000000001', 'Pager bot', 'user', $1, '', 1, 'a2a', $2, $3, $4, true, $5) RETURNING id`,
-		w.owner.ID, fake.CardURL(), "https://"+a2atest.Host+a2atest.JSONRPCPath, card, pgtype.Text{String: string(w.agents.auth.Kind), Valid: w.agents.auth.Kind != ""}).Scan(&w.agent); err != nil {
-		t.Fatal(err)
-	}
+	w.agent = w.addAgent(workspace.Default())
 	return w
+}
+
+// serve rebuilds the claims service and the dispatcher for these workspaces.
+func (w *world) serve(ws ...workspace.Workspace) {
+	w.served = workspace.NewServed(ws...)
+	w.claims = claims.New(claims.Config{DB: w.d.DB, Runs: w.runs, Listen: w.d.Listen, Served: w.served, Links: links.NewBase(&url.URL{Scheme: "https", Host: "so.example"}, nil, false), InstanceID: "server-1", Logger: w.logger})
+}
+
+func (w *world) addAgent(in workspace.Workspace) pgtype.UUID {
+	w.t.Helper()
+	var id pgtype.UUID
+	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd, protocol, card_url, endpoint_url, card, allow_private, auth_kind)
+		VALUES ($1, 'Pager bot', 'user', $2, '', 1, 'a2a', $3, $4, $5, true, $6) RETURNING id`,
+		in.ID, w.owner.ID, w.fake.CardURL(), "https://"+a2atest.Host+a2atest.JSONRPCPath, mustJSON(w.t, w.fake.Card("https://"+a2atest.Host)), pgtype.Text{String: string(w.agents.auth.Kind), Valid: w.agents.auth.Kind != ""}).Scan(&id); err != nil {
+		w.t.Fatal(err)
+	}
+	return id
+}
+
+// withWorkspace adds a second served workspace, with the same members and its own A2A agent.
+func (w *world) withWorkspace() (workspace.Workspace, pgtype.UUID) {
+	w.t.Helper()
+	b := workspace.Workspace{ID: uuid.New()}
+	w.d.Exec(w.t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, $2, 'B')`, b.ID, "b-"+b.ID.String()[:8])
+	w.d.Exec(w.t, `INSERT INTO folders (workspace_id, title, general) VALUES ($1, 'General', true)`, b.ID)
+	w.d.Exec(w.t, `INSERT INTO workspace_members (workspace_id, user_id, role) SELECT $1, user_id, role FROM workspace_members WHERE workspace_id = $2`, b.ID, workspace.DefaultID)
+	w.serve(workspace.Default(), b)
+	w.rebuild()
+	return b, w.addAgent(b)
 }
 
 func (w *world) rebuild() {
@@ -288,7 +311,12 @@ func (w *world) user(name string) auth.Principal {
 
 func (w *world) ask(by auth.Principal, prompt string) revisions.Run {
 	w.t.Helper()
-	ctx := revisions.WithAgent(w.t.Context(), revisions.AgentScope{ID: w.agent.String(), Name: "Pager bot", CostCapUSD: 1, A2A: true})
+	return w.askIn(w.t.Context(), w.agent, by, prompt)
+}
+
+func (w *world) askIn(ctx context.Context, agent pgtype.UUID, by auth.Principal, prompt string) revisions.Run {
+	w.t.Helper()
+	ctx = revisions.WithAgent(ctx, revisions.AgentScope{ID: agent.String(), Name: "Pager bot", CostCapUSD: 1, A2A: true})
 	started, err := w.runs.Start(ctx, by, revisions.StartRequest{Prompt: &prompt})
 	if err != nil {
 		w.t.Fatal(err)
