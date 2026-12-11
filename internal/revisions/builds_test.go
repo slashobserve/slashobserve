@@ -155,26 +155,14 @@ func TestAStoppedBuildIsReadByItsRequesterAndSavedOrContinuedOnce(t *testing.T) 
 	w.logs.AssertSafeFailure(t, w.logs.Find(t, "get agent request build"), "internal", "disk on fire")
 }
 
-func TestAnAnswerIsSavedAndSharedOnlyByItsRequester(t *testing.T) {
+func TestAnAnswerIsSavedOnlyByItsRequester(t *testing.T) {
 	t.Parallel()
-	var saveErr, shareErr error
-	saveOutcome, shared := AnswerCreated, SharedAnswer{ThreadID: "t1", MessageID: "m1"}
+	var saveErr error
+	saveOutcome := AnswerCreated
 	w := newWorldWith(t, ObserveOptions{
 		ObservationURL: func(_ context.Context, id string) string { return "/o/" + id },
 		SaveAnswer: func(context.Context, auth.Principal, pgtype.UUID) (SavedAnswer, error) {
 			return SavedAnswer{ObservationID: "obs-1", Outcome: saveOutcome}, saveErr
-		},
-		ShareAnswer: func(_ context.Context, _ auth.Principal, _ pgtype.UUID, target ShareTarget, note string) (SharedAnswer, error) {
-			if !target.ThreadID.Valid || note != "fyi" {
-				return SharedAnswer{}, &ShareTargetError{Message: "pick a thread"}
-			}
-			return shared, shareErr
-		},
-		PreviewShare: func(_ context.Context, _ auth.Principal, _ pgtype.UUID, target ShareTarget) (json.RawMessage, error) {
-			if target.ObservationID.Valid {
-				return nil, ErrNotShareable
-			}
-			return json.RawMessage(`{"preview":true}`), nil
 		},
 	})
 	ada, grace := w.user("Ada", auth.RoleEditor), w.user("Grace", auth.RoleEditor)
@@ -196,42 +184,4 @@ func TestAnAnswerIsSavedAndSharedOnlyByItsRequester(t *testing.T) {
 	if got := w.want(ada, http.MethodPost, path+"/observation", nil, http.StatusConflict); got["code"] != "no_answer" {
 		t.Errorf("saving no answer = %v", got)
 	}
-
-	thread := pgtype.UUID{Bytes: [16]byte{7}, Valid: true}.String()
-	w.want(ada, http.MethodPost, path+"/share", map[string]any{"thread_id": "nope"}, http.StatusBadRequest)
-	w.want(ada, http.MethodPost, path+"/share", map[string]any{"note": "a\x00b"}, http.StatusBadRequest)
-	w.want(grace, http.MethodPost, path+"/share", map[string]any{"thread_id": thread, "note": "fyi"}, http.StatusNotFound)
-	if got := w.want(ada, http.MethodPost, path+"/share", nil, http.StatusBadRequest); got["code"] != "invalid_thread" || got["error"] != "pick a thread" {
-		t.Errorf("sharing nowhere = %v", got)
-	}
-	if got := w.want(ada, http.MethodPost, path+"/share", map[string]any{"thread_id": thread, "note": "fyi"}, http.StatusCreated); got["thread_id"] != "t1" || got["message_id"] != "m1" {
-		t.Errorf("shared = %v", got)
-	}
-	shared.Replayed = true
-	w.want(ada, http.MethodPost, path+"/share", map[string]any{"thread_id": thread, "note": "fyi"}, http.StatusOK)
-	for _, c := range []struct {
-		err  error
-		code int
-		want string
-	}{
-		{ErrAlreadyShared, http.StatusConflict, "already_shared"},
-		{ErrNoAnswerToShare, http.StatusConflict, "no_answer"},
-		{ErrNotShareable, http.StatusConflict, "not_shareable"},
-		{ErrShareThread, http.StatusBadRequest, "invalid_thread"},
-		{ErrShareNoteLong, http.StatusBadRequest, "invalid_request"},
-		{folders.ErrRestrictedAnswer, http.StatusConflict, folders.CodeRestrictedAnswer},
-		{ErrRequestNotFound, http.StatusNotFound, "not_found"},
-	} {
-		shareErr = c.err
-		if got := w.want(ada, http.MethodPost, path+"/share", map[string]any{"thread_id": thread, "note": "fyi"}, c.code); got["code"] != c.want {
-			t.Errorf("share failing with %v = %v", c.err, got)
-		}
-	}
-
-	if got := w.want(ada, http.MethodGet, path+"/share-preview?thread_id="+thread, nil, http.StatusOK); got["preview"] != true {
-		t.Errorf("preview = %v", got)
-	}
-	w.want(ada, http.MethodGet, path+"/share-preview?observation_id="+thread, nil, http.StatusConflict)
-	w.want(ada, http.MethodGet, path+"/share-preview?thread_id=nope", nil, http.StatusBadRequest)
-	w.want(grace, http.MethodGet, path+"/share-preview", nil, http.StatusNotFound)
 }

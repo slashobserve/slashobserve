@@ -34,18 +34,17 @@ const (
 )
 
 type Service struct {
-	db           *db.DB
-	builtInAgent bool
-	metrics      Metrics
-	replies      replyRounds
-	logger       *slog.Logger
-	panels       PanelChecker
-	mentionables Mentionables
-	objects      *objects.Registry
-	specs        SpecReader
-	builds       Builds
-	threads      Threads
-	threadReads  ThreadReader
+	db            *db.DB
+	builtInAgent  bool
+	metrics       Metrics
+	logger        *slog.Logger
+	panels        PanelChecker
+	mentionables  Mentionables
+	objects       *objects.Registry
+	specs         SpecReader
+	builds        Builds
+	conversations Conversations
+	threadReads   ThreadReader
 
 	observations RunObservations
 	principals   Principals
@@ -1216,10 +1215,10 @@ func (s *Service) recordEnded(ctx context.Context, q *dbsqlc.Queries, savepoint 
 }
 
 func (s *Service) runEnded(ctx context.Context, savepoint db.Savepoint, row Run) {
-	if s.threads == nil || !State(row.State).Terminal() {
+	if s.conversations == nil || !State(row.State).Terminal() {
 		return
 	}
-	err := savepoint(func(q *dbsqlc.Queries) error { return s.threads.RunEnded(ctx, q, row) })
+	err := savepoint(func(q *dbsqlc.Queries) error { return s.conversations.RunEnded(ctx, q, row) })
 	if err != nil {
 		s.logger.WarnContext(ctx, "answer in the thread of an ended agent request", logattrs.Failure("agent_request_thread_end_failed", err, slog.String("agent_request_id", row.ID.String()))...)
 	}

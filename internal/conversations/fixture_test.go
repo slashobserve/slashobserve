@@ -160,7 +160,7 @@ func newWorld(t *testing.T, builtin bool) *world {
 		_, err := w.svc.ReadMessage(ctx, by, messageID)
 		return err
 	})
-	opts := []revisions.Option{revisions.WithAccess(access), revisions.WithThreads(conversations.NewRuns()), revisions.WithMentionables(contextMentionables{w.svc})}
+	opts := []revisions.Option{revisions.WithAccess(access), revisions.WithConversations(conversations.NewRuns()), revisions.WithMentionables(contextMentionables{w.svc})}
 	if builtin {
 		opts = append(opts, revisions.WithBuiltInAgent(), revisions.WithCatalogue(catalogue.New(catalogue.Input{Provider: "anthropic", Models: []string{"model-a", "model-b"}, Efforts: []string{"low", "high"}, Effort: "low", QuestionEffort: "high"})))
 	}
@@ -173,7 +173,7 @@ func newWorld(t *testing.T, builtin bool) *world {
 	w.svc.ReadAnswersWith(w.queue, threadAnswers{findings: w.answers})
 	w.asks = conversations.NewAsks(w.svc, w.queue, builtin)
 	w.general = w.uuid(t, `SELECT general_folder_id()`)
-	w.api = newClient(conversations.NewThreads(w.svc, w.asks).Register)
+	w.api = newClient(conversations.NewThreads(w.svc, w.asks, w.sharePreview).Register)
 	return w
 }
 
@@ -495,4 +495,12 @@ func wantStatus(t *testing.T, rec *httptest.ResponseRecorder, status int) {
 	if rec.Code != status {
 		t.Fatalf("got %d %s, want %d", rec.Code, rec.Body, status)
 	}
+}
+
+func (w *world) sharePreview(ctx context.Context, by auth.Principal, in conversations.ShareInput) (json.RawMessage, error) {
+	preview, err := w.svc.PreviewShare(ctx, by, in)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(map[string]string{"question": preview.Question})
 }

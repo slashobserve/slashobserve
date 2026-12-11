@@ -237,7 +237,7 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 	models := catalogue.New(catalogue.Input{Provider: "anthropic", Models: []string{"claude", "haiku"}, Efforts: []string{"low", "medium", "high"}, Effort: "medium", QuestionEffort: "high"})
 	runs := revisions.NewService(d.DB, logger,
 		revisions.WithCatalogue(models), revisions.WithPanels(dash), revisions.WithSpecs(dash), revisions.WithPrincipals(principals), revisions.WithAccess(access),
-		revisions.WithThreads(conversations.NewRuns()), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0),
+		revisions.WithConversations(conversations.NewRuns()), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0),
 		revisions.WithObservations(runObservations{obs}), revisions.WithBuilds(buildStore{dash}),
 		revisions.WithDatasourceCheck(func(ctx context.Context, by auth.Principal, uid string) bool {
 			_, err := registry.Describe(datasource.WithAccess(ctx, datasource.Access{By: by}), uid)
@@ -575,33 +575,21 @@ func eventually(t *testing.T, what string, done func() bool) {
 	}
 }
 
-func previewShare(service *conversations.Service, source *answers.Service) revisions.SharePreviewer {
-	return func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target revisions.ShareTarget) (json.RawMessage, error) {
-		preview, err := service.PreviewShare(ctx, by, conversations.ShareInput{RunID: requestID, ThreadID: target.ThreadID, ObservationID: target.ObservationID})
-		var invalid *conversations.InvalidInputError
-		switch {
-		case errors.Is(err, conversations.ErrAlreadyShared):
-			return nil, revisions.ErrAlreadyShared
-		case errors.Is(err, conversations.ErrRunNotFound), errors.Is(err, conversations.ErrTargetNotFound):
-			return nil, revisions.ErrRequestNotFound
-		case errors.Is(err, conversations.ErrNoAnswer):
-			return nil, revisions.ErrNoAnswerToShare
-		case errors.Is(err, conversations.ErrNotShareable):
-			return nil, revisions.ErrNotShareable
-		case errors.Is(err, conversations.ErrNotFound), errors.As(err, &invalid) && invalid.Code == conversations.CodeWrongThread:
-			return nil, revisions.ErrShareThread
-		case err != nil:
+func previewShare(service *conversations.Service, source *answers.Service) conversations.SharePreviewer {
+	return func(ctx context.Context, by auth.Principal, in conversations.ShareInput) (json.RawMessage, error) {
+		preview, err := service.PreviewShare(ctx, by, in)
+		if err != nil {
 			return nil, err
 		}
 		f, err := source.Get(ctx, by, preview.FindingID)
 		if errors.Is(err, answers.ErrNotFound) {
-			return nil, revisions.ErrNoAnswerToShare
+			return nil, conversations.ErrNoAnswer
 		}
 		if err != nil {
 			return nil, err
 		}
 		shown := answers.ShareTargetJSON{Kind: string(preview.Target.Kind), ID: preview.Target.ID.String(), NewThread: !preview.ThreadID.Valid, OnThePage: preview.OnThePage}
-		return json.Marshal(answers.SharePreviewJSONOf(f, answers.SharePreview{RunID: requestID.String(), Question: preview.Question, Datasources: map[string][]string{}, Target: shown}))
+		return json.Marshal(answers.SharePreviewJSONOf(f, answers.SharePreview{RunID: in.RunID.String(), Question: preview.Question, Datasources: map[string][]string{}, Target: shown}))
 	}
 }
 

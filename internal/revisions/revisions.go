@@ -44,7 +44,6 @@ const (
 	BuildRetentionDays               = 7
 	UnclaimedFor                     = 10 * time.Minute
 	ReplyRetryFor                    = 24 * time.Hour
-	ReplyRetryBatch                  = 50
 
 	WakeChannel      = "slashobserve_agent_requests"
 	ExhaustedMessage = "agent run did not finish"
@@ -159,8 +158,10 @@ func (draftBodyTooLargeError) Error() string {
 
 func (draftBodyTooLargeError) Unwrap() error { return ErrDraftTooLarge }
 
-type Threads interface {
+type Conversations interface {
 	RunEnded(ctx context.Context, q *dbsqlc.Queries, run Run) error
+	RetryReplies(ctx context.Context, q *dbsqlc.Queries) ([]Run, error)
+	AbandonReplies(ctx context.Context, q *dbsqlc.Queries) (int64, error)
 }
 
 type RunObservationOpen struct {
@@ -204,8 +205,8 @@ func WithObservations(o RunObservations) Option {
 	return func(s *Service) { s.observations = o }
 }
 
-func WithThreads(t Threads) Option {
-	return func(s *Service) { s.threads = t }
+func WithConversations(c Conversations) Option {
+	return func(s *Service) { s.conversations = c }
 }
 
 func WithBuiltInAgent() Option {
