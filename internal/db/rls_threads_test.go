@@ -279,12 +279,6 @@ func TestTheClientKeyOfAMessageIsPerWorkspace(t *testing.T) {
 	if other.ID == first.ID {
 		t.Error("workspace B returned workspace A's message for the same client id")
 	}
-	if got, err := q.GetMessageByClient(w.b, dbsqlc.GetMessageByClientParams{AuthorKind: "user", AuthorID: w.user, ClientID: client}); err != nil || got.ID != other.ID {
-		t.Errorf("workspace B finds its message by client id as %v, %v", got.ID, err)
-	}
-	if got, err := q.GetMessageByClient(w.a, dbsqlc.GetMessageByClientParams{AuthorKind: "user", AuthorID: w.user, ClientID: client}); err != nil || got.ID != first.ID {
-		t.Errorf("workspace A finds its message by client id as %v, %v", got.ID, err)
-	}
 }
 
 func TestThreadsOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {

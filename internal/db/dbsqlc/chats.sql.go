@@ -145,17 +145,6 @@ func (q *Queries) CountChats(ctx context.Context, arg CountChatsParams) (int64, 
 }
 
 const createChat = `-- name: CreateChat :one
-WITH conversation AS (
-  INSERT INTO conversations (id, subject_kind, dashboard_id, observation_id, visibility, owner_kind, owner_id, title, responder_id, scope)
-  VALUES ($1, CASE WHEN $5::uuid IS NOT NULL THEN 'dashboard' WHEN $6::uuid IS NOT NULL THEN 'observation' ELSE 'home' END,
-    $5::uuid, $6::uuid, 'private',
-    CASE WHEN $2::text = 'user' THEN 'person' ELSE 'agent' END,
-    CASE WHEN $2::text = 'user' THEN $3::uuid ELSE (SELECT a.id FROM agents a WHERE a.service_account_id = $3::uuid) END,
-    $4::text,
-    (SELECT a.id FROM agents a WHERE a.builtin AND a.owner_id IS NULL),
-    $7::jsonb)
-  ON CONFLICT DO NOTHING
-)
 INSERT INTO chats (id, owner_kind, owner_id, title, dashboard_id, observation_id, scope)
 VALUES ($1, $2::text, $3::uuid, $4::text, $5::uuid, $6::uuid, $7::jsonb)
 RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope, workspace_id
@@ -300,6 +289,41 @@ func (q *Queries) GetOwnChatScope(ctx context.Context, arg GetOwnChatScopeParams
 	var scope []byte
 	err := row.Scan(&scope)
 	return scope, err
+}
+
+const insertChatConversation = `-- name: InsertChatConversation :exec
+INSERT INTO conversations (id, subject_kind, dashboard_id, observation_id, visibility, owner_kind, owner_id, title, responder_id, scope)
+VALUES ($1, CASE WHEN $2::uuid IS NOT NULL THEN 'dashboard' WHEN $3::uuid IS NOT NULL THEN 'observation' ELSE 'home' END,
+  $2::uuid, $3::uuid, 'private',
+  CASE WHEN $4::text = 'user' THEN 'person' ELSE 'agent' END,
+  CASE WHEN $4::text = 'user' THEN $5::uuid ELSE (SELECT a.id FROM agents a WHERE a.service_account_id = $5::uuid) END,
+  $6::text,
+  (SELECT a.id FROM agents a WHERE a.builtin AND a.owner_id IS NULL),
+  $7::jsonb)
+ON CONFLICT DO NOTHING
+`
+
+type InsertChatConversationParams struct {
+	ID            pgtype.UUID
+	DashboardID   pgtype.UUID
+	ObservationID pgtype.UUID
+	OwnerKind     string
+	OwnerID       pgtype.UUID
+	Title         pgtype.Text
+	Scope         []byte
+}
+
+func (q *Queries) InsertChatConversation(ctx context.Context, arg InsertChatConversationParams) error {
+	_, err := q.db.Exec(ctx, insertChatConversation,
+		arg.ID,
+		arg.DashboardID,
+		arg.ObservationID,
+		arg.OwnerKind,
+		arg.OwnerID,
+		arg.Title,
+		arg.Scope,
+	)
+	return err
 }
 
 const listChatRequests = `-- name: ListChatRequests :many

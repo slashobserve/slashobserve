@@ -209,9 +209,7 @@ function Actions({ agent }: { agent: SavedAgent }) {
         </Button>
       ) : null}
       {mayDo(agent, "delete") ? <DeleteButton agent={agent} /> : null}
-      {mayDo(agent, "run") ? (
-        <RunNowButton agent={agent} size="default" />
-      ) : null}
+      {mayDo(agent, "run") ? <RunNowButton agent={agent} /> : null}
     </>
   )
 }

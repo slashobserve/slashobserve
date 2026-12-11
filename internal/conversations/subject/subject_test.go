@@ -17,6 +17,7 @@ import (
 
 type recorder struct {
 	statements []string
+	args       [][]any
 	execs      []string
 	missing    string
 	broken     bool
@@ -35,8 +36,9 @@ func (r *recorder) Query(context.Context, string, ...any) (pgx.Rows, error) {
 	return nil, errors.New("no queries expected")
 }
 
-func (r *recorder) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row {
+func (r *recorder) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 	r.statements = append(r.statements, sql)
+	r.args = append(r.args, args)
 	return row{missing: r.missing != "" && strings.Contains(sql, r.missing), broken: r.broken}
 }
 

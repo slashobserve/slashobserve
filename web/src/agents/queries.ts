@@ -5,6 +5,7 @@ import { unwrap } from "@/api/errors"
 import { agentKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 import { followCursor } from "@/lib/follow-cursor"
+import { pageOffset } from "@/lib/paging"
 
 const everyPageSize = 250
 const everyPageLimit = 100
@@ -25,34 +26,30 @@ export function agentsQuery() {
   })
 }
 
-export function a2aAgentsPageQuery(page: number, pageSize: number) {
+export type AgentListFilters = {
+  q?: string
+  kind?: AgentListItem["kind"]
+  owner?: string
+  state?: AgentListItem["state"]
+}
+
+export function agentListPageQuery(
+  filters: AgentListFilters,
+  page: number,
+  pageSize: number
+) {
   return queryOptions({
-    queryKey: agentKeys.a2aPage(page, pageSize),
+    queryKey: agentKeys.listPage(filters, page, pageSize),
     queryFn: ({ signal }) =>
       api
         .GET("/agents", {
           params: {
             query: {
-              kind: "a2a",
+              ...filters,
               limit: pageSize,
-              offset: (page - 1) * pageSize,
+              offset: pageOffset(page, pageSize),
             },
           },
-          signal,
-        })
-        .then(unwrap),
-    placeholderData: (previous) => previous,
-    staleTime: 30_000,
-  })
-}
-
-export function connectedPageQuery(page: number, pageSize: number) {
-  return queryOptions({
-    queryKey: agentKeys.connectedPage(page, pageSize),
-    queryFn: ({ signal }) =>
-      api
-        .GET("/agents/connected", {
-          params: { query: { limit: pageSize, offset: (page - 1) * pageSize } },
           signal,
         })
         .then(unwrap),
@@ -79,21 +76,6 @@ export function connectedQuery() {
           .then(unwrap)
         return { items: body.connected, next: body.next_cursor }
       }, everyPageLimit),
-    staleTime: 30_000,
-  })
-}
-
-export function serviceAccountsPageQuery(page: number, pageSize: number) {
-  return queryOptions({
-    queryKey: agentKeys.serviceAccountsPage(page, pageSize),
-    queryFn: ({ signal }) =>
-      api
-        .GET("/agents/service-accounts", {
-          params: { query: { limit: pageSize, offset: (page - 1) * pageSize } },
-          signal,
-        })
-        .then(unwrap),
-    placeholderData: (previous) => previous,
     staleTime: 30_000,
   })
 }
