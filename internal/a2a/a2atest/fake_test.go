@@ -200,3 +200,31 @@ func TestTheFakeRefusesCallsWithoutItsCredentials(t *testing.T) {
 		}
 	}
 }
+
+func TestTheFakeDoesItsWorkWithWhatItReceivedBeforeMovingOn(t *testing.T) {
+	t.Parallel()
+	release := make(chan struct{})
+	worked := make(chan a2atest.Received, 1)
+	fake := a2atest.New(t, a2atest.Script{Work: func(_ context.Context, got a2atest.Received) {
+		worked <- got
+		<-release
+	}})
+	agent := dial(t, fake, a2a.Auth{})
+	task, err := agent.Send(t.Context(), a2a.Message{ContextID: "c", Text: "hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := <-worked; got.Text != "hi" || got.ContextID != "c" {
+		t.Fatalf("worked on %+v", got)
+	}
+	if got, err := agent.Get(t.Context(), task.ID); err != nil || got.State != a2a.StateSubmitted {
+		t.Fatalf("while working the task is %+v, %v", got, err)
+	}
+	close(release)
+	if wait(t, fake) != task.ID {
+		t.Fatal("other task settled")
+	}
+	if got, err := agent.Get(t.Context(), task.ID); err != nil || got.State != a2a.StateCompleted {
+		t.Fatalf("after the work the task is %+v, %v", got, err)
+	}
+}

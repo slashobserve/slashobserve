@@ -31,6 +31,7 @@ type Script struct {
 	Streaming     bool
 	Push          bool
 	DuplicatePush bool
+	Work          func(context.Context, Received)
 	Message       string
 	Artifact      string
 	Binding       a2a.Binding
@@ -198,7 +199,7 @@ func (a *Agent) serveToken(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"access_token": a.script.OAuth.Token, "token_type": "Bearer", "expires_in": 3600})
 }
 
-func (a *Agent) record(m *wire.Message) {
+func (a *Agent) record(m *wire.Message) Received {
 	got := Received{ContextID: m.ContextID, TaskID: string(m.TaskID), Data: map[string]json.RawMessage{}}
 	for _, p := range m.Parts {
 		switch c := p.Content.(type) {
@@ -215,6 +216,7 @@ func (a *Agent) record(m *wire.Message) {
 	a.mu.Lock()
 	a.received = append(a.received, got)
 	a.mu.Unlock()
+	return got
 }
 
 func (a *Agent) next(task wire.TaskID) int {
@@ -244,9 +246,12 @@ type executor struct{ a *Agent }
 
 func (e executor) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) iter.Seq2[wire.Event, error] {
 	return func(yield func(wire.Event, error) bool) {
-		e.a.record(ec.Message)
+		got := e.a.record(ec.Message)
 		if ec.StoredTask == nil && !yield(wire.NewSubmittedTask(ec, ec.Message), nil) {
 			return
+		}
+		if e.a.script.Work != nil {
+			e.a.script.Work(ctx, got)
 		}
 		states := e.a.script.States
 		for i := e.a.next(ec.TaskID); i < len(states); i++ {
