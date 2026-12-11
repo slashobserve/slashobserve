@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/actor"
+	"github.com/slashobserve/slashobserve/internal/conversations/subject"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
@@ -40,23 +41,8 @@ func (sc scope) conversationSubject() (string, pgtype.UUID) {
 }
 
 func sharedConversation(ctx context.Context, q *dbsqlc.Queries, sc scope) (pgtype.UUID, error) {
-	kind, subject := sc.conversationSubject()
-	find := dbsqlc.GetSharedConversationParams{SubjectKind: kind, SubjectID: subject}
-	id, err := q.GetSharedConversation(ctx, find)
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return id, wrapConversation(err)
-	}
-	if id, err = q.InsertSharedConversation(ctx, dbsqlc.InsertSharedConversationParams(find)); errors.Is(err, pgx.ErrNoRows) {
-		id, err = q.GetSharedConversation(ctx, find)
-	}
-	return id, wrapConversation(err)
-}
-
-func wrapConversation(err error) error {
-	if err != nil {
-		return fmt.Errorf("find the conversation of the thread: %w", err)
-	}
-	return nil
+	kind, id := sc.conversationSubject()
+	return subject.OpenShared(ctx, q, subject.Kind(kind), id)
 }
 
 func pageThread(p dbsqlc.CreateThreadParams) bool {

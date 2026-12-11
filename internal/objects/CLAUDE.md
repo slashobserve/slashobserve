@@ -1,6 +1,6 @@
 # Objects
 
-`Registry` is the one list of object kinds a card can be read for; each kind lives in the package that owns the object (`Objects()` in `answers`, `dashboards`, `observations`, `proposals`, `savedsearches`, `datasource`, `signals` and `studio`) and is registered once in `internal/app/app.go`.
+`Registry` is the one list of object kinds a card can be read for; each kind lives in the package that owns the object (`Objects()` in `answers`, `dashboards`, `observations`, `proposals`, `savedsearches`, `datasource`, `signals`, `studio` and `conversations` for `chat` and `thread`) and is registered once in `internal/app/app.go`.
 
 ## Kinds
 
