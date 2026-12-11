@@ -193,8 +193,10 @@ func TestCancelingAParkedRunEndsItAndNothingIsSentAgain(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking, a2a.StateInputRequired}, Question: question})
 	w.runs.A2ARunnersWith(mayRun(func(auth.Principal) bool { return true }))
+	w.runs.ParkedTasksWith(w.dispatcher())
 	run, chat := w.askInThread(w.owner, "Why is checkout slow?")
 	w.until(run.ID, revisions.StateInputRequired)
+	task := w.taskOf(run)
 
 	canceled, err := w.runs.Cancel(t.Context(), run.ID, w.owner)
 	if err != nil {
@@ -202,6 +204,9 @@ func TestCancelingAParkedRunEndsItAndNothingIsSentAgain(t *testing.T) {
 	}
 	if canceled.State != string(revisions.StateCanceled) {
 		t.Fatalf("run %s, want canceled at once", canceled.State)
+	}
+	if got, err := w.dialFake().Get(t.Context(), task); err != nil || got.State != a2a.StateCanceled {
+		t.Errorf("task %s, %v; want it canceled with its run", got.State, err)
 	}
 	for range 3 {
 		w.later()

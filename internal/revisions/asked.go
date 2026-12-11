@@ -18,6 +18,14 @@ var (
 	ErrNothingAsked  = errors.New("no run in this thread waits for an answer")
 )
 
+type ParkedTasks interface {
+	CancelParkedTask(ctx context.Context, run Run)
+}
+
+func (s *Service) ParkedTasksWith(p ParkedTasks) {
+	s.parkedTasks = p
+}
+
 type Answer struct {
 	MessageID pgtype.UUID
 	Text      string
