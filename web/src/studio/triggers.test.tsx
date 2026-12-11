@@ -168,7 +168,7 @@ async function pick(
   row: Awaited<ReturnType<typeof rowOf>>,
   item: string
 ) {
-  await user.click(row.getByRole("button", { name: "More for this trigger" }))
+  await user.click(row.getByRole("button", { name: /^More for / }))
   await user.click(await screen.findByRole("menuitem", { name: item }))
 }
 
@@ -184,11 +184,11 @@ describe("Triggers on the saved agent page", () => {
     expect(rule.getByText("Firing")).toBeInTheDocument()
     expect(rule.getByText(/^Woke/)).toBeInTheDocument()
     expect(rule.getByText("quiet 30 minutes after a wake")).toBeInTheDocument()
-    expect(rule.getByRole("switch", { name: "Trigger on" })).toBeChecked()
+    expect(rule.getByRole("switch", { name: /^On: / })).toBeChecked()
 
     const event = await rowOf("Version saved, Dashboard moved in Checkout")
     expect(event.getByText("Paused")).toBeInTheDocument()
-    expect(event.getByRole("switch", { name: "Trigger on" })).not.toBeChecked()
+    expect(event.getByRole("switch", { name: /^On: / })).not.toBeChecked()
 
     const schedule = await rowOf("Every 10 minutes")
     expect(schedule.getByText("Not fired yet")).toBeInTheDocument()
@@ -212,7 +212,7 @@ describe("Triggers on the saved agent page", () => {
       [`PATCH ${path}/triggers/${eventId}`]: eventTrigger,
     })
     const rule = await rowOf("Error rate of checkout above 5% for 5 minutes")
-    await user.click(rule.getByRole("switch", { name: "Trigger on" }))
+    await user.click(rule.getByRole("switch", { name: /^On: / }))
     await waitFor(() => {
       expect(calls("PATCH", `${path}/triggers/${ruleId}`)).toHaveLength(1)
     })
@@ -220,7 +220,7 @@ describe("Triggers on the saved agent page", () => {
       state: "paused",
     })
     const event = await rowOf("Version saved, Dashboard moved in Checkout")
-    await user.click(event.getByRole("switch", { name: "Trigger on" }))
+    await user.click(event.getByRole("switch", { name: /^On: / }))
     await waitFor(() => {
       expect(calls("PATCH", `${path}/triggers/${eventId}`)).toHaveLength(1)
     })
@@ -402,15 +402,34 @@ describe("Triggers on the saved agent page", () => {
     )
     await screen.findByText("Every 10 minutes")
     expect(screen.queryByRole("button", { name: "Add trigger" })).toBeNull()
-    expect(screen.queryByRole("switch", { name: "Trigger on" })).toBeNull()
-    expect(
-      screen.queryByRole("button", { name: "More for this trigger" })
-    ).toBeNull()
+    expect(screen.queryByRole("switch", { name: /^On: / })).toBeNull()
+    expect(screen.queryByRole("button", { name: /^More for / })).toBeNull()
   })
 
-  it("says so when nothing wakes the agent", async () => {
-    app({ [`GET ${path}/triggers`]: { triggers: [] } })
+  it("says so when nothing wakes the agent, and adds the first trigger", async () => {
+    const { user } = app({ [`GET ${path}/triggers`]: { triggers: [] } })
     expect(await screen.findByText(/Nothing wakes it yet/)).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Add trigger" }))
+    expect(
+      screen.getByRole("form", { name: "Add a trigger" })
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Nothing wakes it yet/)).toBeNull()
+  })
+
+  it("names each trigger's controls by its sentence and returns focus to its menu", async () => {
+    const { user } = app()
+    const schedule = await rowOf("Every 10 minutes")
+    expect(
+      schedule.getByRole("switch", { name: "On: Every 10 minutes" })
+    ).toBeInTheDocument()
+    await pick(user, schedule, "Delete trigger")
+    const dialog = await screen.findByRole("alertdialog")
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
+    await waitFor(() => {
+      expect(
+        schedule.getByRole("button", { name: "More for Every 10 minutes" })
+      ).toHaveFocus()
+    })
   })
 })
 

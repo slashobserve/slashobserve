@@ -46,13 +46,13 @@ While Observer is the only agent listed, an Editor or an Admin sees an empty Stu
 It asks what your first agent should watch, offers three requests under **Try one** that fill the composer, and shows Observer under **Agents**.
 Sending the request from its composer opens **New agent** with the draft on its way.
 
-An agent's page shows its state, whose access it acts with, its model and effort, and its version above three tabs:
+A saved agent's page shows its state, whose access it acts with, its model and effort, and its version above three tabs:
 
 - **Runs** lists the agent's last runs and the wake history of its triggers.
 - **Setup** shows what wakes it, its instructions, and its access and limits: datasources, folders, tools, who it tells, model, budgets, and the observation where its findings land.
 - **History** lists each version of the agent, who made it, and what changed.
 
-In **Setup**, **Add trigger** adds a trigger after a backtest, each trigger's switch turns it on or off, and its menu edits or deletes it.
+In **Setup**, **Add trigger** adds a trigger, **Backtest** replays it before you save it, each trigger's switch turns it on or off, and its menu edits or deletes it.
 **Edit**, **Pause**, **Resume**, **Run now**, and **Delete agent** appear only where the server allows them for you.
 
 ## When the built-in agent is off

@@ -34,8 +34,7 @@ function changedText(changed: readonly string[]): string {
   const names = [
     ...new Set(changed.map((f) => fieldText[f] ?? f.replaceAll("_", " "))),
   ]
-  if (names.length === 0) return "Changed nothing it lists"
-  return `Changed ${names.join(", ")}`
+  return names.length === 0 ? "Changed" : `Changed ${names.join(", ")}`
 }
 
 function actorName(actor: SavedAgentVersion["actor"]): string {
@@ -44,15 +43,19 @@ function actorName(actor: SavedAgentVersion["actor"]): string {
   return "Someone no longer here"
 }
 
+type MarkKind = "user" | "service_account"
+
 function Entry({
   title,
   name,
+  markKind,
   markId,
   at,
   detail,
 }: {
   title: string
   name: string
+  markKind: MarkKind
   markId: string
   at: string
   detail: string
@@ -60,7 +63,7 @@ function Entry({
   return (
     <li className="flex items-start gap-2.5 px-4 py-2.5 text-13">
       <AuthorMark
-        mark={markOfAuthor({ kind: "user", id: markId, name })}
+        mark={markOfAuthor({ kind: markKind, id: markId, name })}
         size={20}
         className="mt-px"
       />
@@ -108,6 +111,11 @@ export function AgentHistory({ agent }: { agent: SavedAgent }) {
                 : `Version ${version.version}`
             }
             name={actorName(version.actor)}
+            markKind={
+              version.actor.kind === "service_account"
+                ? "service_account"
+                : "user"
+            }
             markId={version.actor.id ?? version.id}
             at={version.at}
             detail={changedText(version.changed)}
@@ -117,6 +125,7 @@ export function AgentHistory({ agent }: { agent: SavedAgent }) {
           <Entry
             title="Version 1"
             name={agent.owner.name}
+            markKind={agent.owner.kind}
             markId={agent.owner.id}
             at={agent.created_at}
             detail="Created the agent"

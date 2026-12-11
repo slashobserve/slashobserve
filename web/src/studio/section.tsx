@@ -36,7 +36,7 @@ export function Card({
   return (
     <section className="overflow-hidden rounded-card border bg-card">
       <div className="flex min-h-12 items-center justify-between gap-2 py-2 pr-2 pl-4">
-        <h3 className="text-sm font-semibold">{title}</h3>
+        <h2 className="text-sm font-semibold">{title}</h2>
         {actions}
       </div>
       <div className="border-t">{children}</div>

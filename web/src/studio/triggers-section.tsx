@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState, type RefObject } from "react"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import {
@@ -99,11 +99,13 @@ function DeleteTriggerDialog({
   trigger,
   open,
   onOpenChange,
+  returnFocus,
 }: {
   agent: SavedAgent
   trigger: SavedAgentTrigger
   open: boolean
   onOpenChange: (open: boolean) => void
+  returnFocus: RefObject<HTMLButtonElement | null>
 }) {
   const remove = useDeleteTrigger(agent.id)
   const [problem, setProblem] = useState<string | null>(null)
@@ -130,7 +132,7 @@ function DeleteTriggerDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={changeOpen}>
-      <AlertDialogContent>
+      <AlertDialogContent finalFocus={returnFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>Delete this trigger?</AlertDialogTitle>
           <AlertDialogDescription>
@@ -180,11 +182,19 @@ function TriggerRow({
   const update = useUpdateTrigger(agent.id)
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const refocus = useRef(false)
   const may = mayDo(agent, "update")
   const paused = trigger.state === "paused"
   const status = trigger.rule_status
   const last = trigger.last_firing
   const Icon = kindIcon[trigger.kind]
+
+  useEffect(() => {
+    if (editing || !refocus.current) return
+    refocus.current = false
+    menuButton.current?.focus()
+  }, [editing])
 
   if (editing) {
     return (
@@ -192,7 +202,10 @@ function TriggerRow({
         <TriggerForm
           agent={agent}
           trigger={trigger}
-          onClose={() => setEditing(false)}
+          onClose={() => {
+            refocus.current = true
+            setEditing(false)
+          }}
         />
       </div>
     )
@@ -242,7 +255,7 @@ function TriggerRow({
       {may ? (
         <>
           <Switch
-            aria-label="Trigger on"
+            aria-label={`On: ${sentence}`}
             checked={!paused}
             disabled={update.isPending}
             onCheckedChange={(on) =>
@@ -262,9 +275,10 @@ function TriggerRow({
             <DropdownMenuTrigger
               render={
                 <Button
+                  ref={menuButton}
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="More for this trigger"
+                  aria-label={`More for ${sentence}`}
                 />
               }
             >
@@ -287,6 +301,7 @@ function TriggerRow({
             trigger={trigger}
             open={deleting}
             onOpenChange={setDeleting}
+            returnFocus={menuButton}
           />
         </>
       ) : null}

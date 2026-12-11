@@ -119,6 +119,68 @@ describe("Saved agent page", () => {
     expect(await screen.findByText(/Nothing wakes it yet/)).toBeInTheDocument()
   })
 
+  it("opens Runs for an unknown tab", async () => {
+    const { router } = app(`/agents/saved/${agentId}?tab=bogus`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent(),
+      [`GET /saved-agents/${agentId}/wakes`]: { wakes: [], next_cursor: null },
+    })
+    await screen.findByRole("heading", { name: "Checkout watcher" })
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Runs" })).toHaveAttribute(
+        "aria-selected",
+        "true"
+      )
+    })
+    expect(router.state.location.search).not.toHaveProperty("tab", "bogus")
+  })
+
+  it("pages through History and shows version 1 only at its end", async () => {
+    const older = fixture(componentSchemas.SavedAgentVersion, {
+      id: "0a1b2c3d-0000-4000-8000-0000000000f4",
+      version: null,
+      at: "2026-12-02T10:00:00Z",
+      actor: { kind: "service_account", id: "k1", name: "Deploy bot" },
+      changed: ["instructions"],
+      before: null,
+      after: null,
+    })
+    const { user, calls } = app(`/agents/saved/${agentId}?tab=history`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent({ version: 3 }),
+      [`GET /saved-agents/${agentId}/versions`]: (call: {
+        search: URLSearchParams
+      }) =>
+        call.search.get("cursor") === "c2"
+          ? { versions: [older], next_cursor: null, total_count: 2 }
+          : {
+              versions: [
+                fixture(componentSchemas.SavedAgentVersion, {
+                  id: "0a1b2c3d-0000-4000-8000-0000000000f3",
+                  version: 3,
+                  at: "2026-12-03T10:00:00Z",
+                  actor: { kind: "user", id: "u2", name: "Grace Hopper" },
+                  changed: ["model"],
+                  before: null,
+                  after: null,
+                }),
+              ],
+              next_cursor: "c2",
+              total_count: 2,
+            },
+    })
+    const list = within(await screen.findByRole("list", { name: "Versions" }))
+    expect(list.getAllByRole("listitem")).toHaveLength(1)
+    expect(list.queryByText("Version 1")).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Show more" }))
+    expect(await list.findByText("An earlier change")).toBeInTheDocument()
+    expect(list.getByText("Version 1")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull()
+    expect(
+      calls("GET", `/saved-agents/${agentId}/versions`).map((call) =>
+        call.search.get("cursor")
+      )
+    ).toEqual([null, "c2"])
+  })
+
   it("lists the changes to the agent in History", async () => {
     const { calls } = app(`/agents/saved/${agentId}?tab=history`, {
       [`GET /saved-agents/${agentId}`]: savedAgent({

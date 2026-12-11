@@ -147,7 +147,7 @@ function DeleteButton({ agent }: { agent: SavedAgent }) {
       <Button
         ref={trigger}
         variant="ghost"
-        className="text-destructive"
+        className="text-destructive hover:text-destructive"
         onClick={() => setOpen(true)}
       >
         Delete agent
@@ -279,10 +279,10 @@ const agentTabs = ["runs", "setup", "history"] as const
 export type AgentTab = (typeof agentTabs)[number]
 
 export function agentTabSearch(search: Record<string, unknown>): {
-  tab?: AgentTab
+  tab?: AgentTab | undefined
 } {
   const tab = agentTabs.find((t) => t === search.tab)
-  return tab === undefined || tab === "runs" ? {} : { tab }
+  return { tab: tab === "runs" ? undefined : tab }
 }
 
 type TabProps = { tab: AgentTab; onTab: (tab: AgentTab) => void }
