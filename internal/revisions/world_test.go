@@ -76,7 +76,7 @@ func newWorldWith(t *testing.T, observe ObserveOptions, opts ...Option) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	base := []Option{WithPrincipals(principals), WithAccess(folders.NewAccess(d.DB)), WithBuiltInAgent(), WithClaimSweepEvery(0)}
+	base := []Option{WithConversations(chatWriter{}), WithPrincipals(principals), WithAccess(folders.NewAccess(d.DB)), WithBuiltInAgent(), WithClaimSweepEvery(0)}
 	svc := NewService(d.DB, logger, append(base, opts...)...)
 	svc.ObjectsWith(contextObjects(svc))
 	if observe.Provider == "" {

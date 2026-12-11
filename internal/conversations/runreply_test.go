@@ -206,3 +206,20 @@ func TestARunWhoseReplyIsOwedIsRetriedAndAbandonedAfterItsWindow(t *testing.T) {
 		t.Errorf("the late run is not marked abandoned")
 	}
 }
+
+func TestAChatOpenedByAServiceAccountIsOwnedByItsAgent(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	pager := w.runner(t, "pager")
+	chat := pgtype.UUID{Bytes: [16]byte{7}, Valid: true}
+	err := w.db.InTx(t.Context(), func(q *dbsqlc.Queries) error {
+		return conversations.NewRuns().OpenChat(t.Context(), q, revisions.ChatOpening{ID: chat, OwnerKind: string(auth.KindServiceAccount), OwnerID: pager})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := w.text(t, `SELECT coalesce((SELECT a.name FROM conversations c JOIN agents a ON a.id = c.owner_id WHERE c.id = $1 AND c.owner_kind = 'agent' AND a.service_account_id = $2), 'none')`, chat, pager)
+	if owner != "pager" {
+		t.Errorf("the chat's conversation is owned by %s, want the pager's agent", owner)
+	}
+}

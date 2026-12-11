@@ -138,6 +138,9 @@ func (s *store) insertIn(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.I
 	if err := record(ctx, q, auditCreate, row, data); err != nil {
 		return dbsqlc.Agent{}, err
 	}
+	if err := q.AddAgentConversation(ctx, row.ID); err != nil {
+		return dbsqlc.Agent{}, fmt.Errorf("open the saved agent's chat: %w", err)
+	}
 	return row, nil
 }
 
@@ -208,11 +211,7 @@ func (s *store) update(ctx context.Context, id pgtype.UUID, plan planFunc, verif
 		if err != nil {
 			return err
 		}
-		out.after, err = q.UpdateSavedAgent(ctx, dbsqlc.UpdateSavedAgentParams{
-			ID: id, Name: in.name, Instructions: pgtype.Text{String: in.instructions, Valid: true}, DatasourceUids: in.datasources, FolderIds: in.folders,
-			Tools: in.tools, TellUserIds: in.tellUsers, TellTeamIds: in.tellTeams, Model: text(in.model), Effort: text(in.effort),
-			CostCapUsd: in.costCap, MonthlyCapUsd: in.monthlyCap,
-		})
+		out.after, err = q.UpdateSavedAgent(ctx, updateParams(id, in))
 		if err != nil {
 			return err
 		}
@@ -222,6 +221,14 @@ func (s *store) update(ctx context.Context, id pgtype.UUID, plan planFunc, verif
 		return updated{}, errNameTaken(wanted)
 	}
 	return out, err
+}
+
+func updateParams(id pgtype.UUID, in checked) dbsqlc.UpdateSavedAgentParams {
+	return dbsqlc.UpdateSavedAgentParams{
+		ID: id, Name: in.name, Instructions: pgtype.Text{String: in.instructions, Valid: true}, DatasourceUids: in.datasources, FolderIds: in.folders,
+		Tools: in.tools, TellUserIds: in.tellUsers, TellTeamIds: in.tellTeams, Model: text(in.model), Effort: text(in.effort),
+		CostCapUsd: in.costCap, MonthlyCapUsd: in.monthlyCap,
+	}
 }
 
 func (s *store) setState(ctx context.Context, id pgtype.UUID, to State, action audit.Action, data map[string]any, verify verifyFunc) (dbsqlc.Agent, error) {

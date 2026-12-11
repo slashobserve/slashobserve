@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -107,8 +108,10 @@ type listJSON struct {
 }
 
 type startedJSON struct {
-	RunID string          `json:"run_id"`
-	State revisions.State `json:"state"`
+	RunID    string          `json:"run_id"`
+	State    revisions.State `json:"state"`
+	ChatID   string          `json:"chat_id"`
+	ThreadID string          `json:"thread_id"`
 }
 
 type toolJSON struct {
@@ -499,6 +502,8 @@ func (h *Handler) run(c *gin.Context) {
 	c.JSON(http.StatusAccepted, startedJSON(started))
 }
 
+var conflictCodes = []string{CodeStopped, CodeBudgetSpent, ReasonBuiltinAgentOff, CodeVersionConflict}
+
 func (h *Handler) fail(c *gin.Context, action string, err error) {
 	if clientgone.Handle(c, h.logger, action, err) {
 		return
@@ -518,7 +523,7 @@ func (h *Handler) fail(c *gin.Context, action string, err error) {
 		lifecycle.AbortRefusal(c, refusal)
 	case errors.Is(err, folders.ErrForbidden), errors.Is(err, revisions.ErrForbidden):
 		c.AbortWithStatusJSON(http.StatusForbidden, forbidden.BodyOf(err))
-	case errors.As(err, &invalid) && (invalid.Code == CodeStopped || invalid.Code == CodeBudgetSpent || invalid.Code == ReasonBuiltinAgentOff):
+	case errors.As(err, &invalid) && slices.Contains(conflictCodes, invalid.Code):
 		httpapi.AbortText(c, http.StatusConflict, invalid.Code, invalid)
 	case errors.As(err, &invalid):
 		httpapi.AbortText(c, http.StatusUnprocessableEntity, invalid.Code, invalid)

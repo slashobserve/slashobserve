@@ -16,6 +16,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/claims"
+	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
@@ -194,7 +195,7 @@ func newWorld(t *testing.T, edit func(*Config)) *world {
 		t.Fatal(err)
 	}
 	dashes := &fakeDashboards{latest: map[pgtype.UUID]int{}}
-	runs := revisions.NewService(d.DB, logger, revisions.WithPrincipals(principals), revisions.WithAccess(folders.NewAccess(d.DB)), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0), revisions.WithSpecs(dashes))
+	runs := revisions.NewService(d.DB, logger, revisions.WithPrincipals(principals), revisions.WithAccess(folders.NewAccess(d.DB)), revisions.WithConversations(conversations.NewRuns()), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0), revisions.WithSpecs(dashes))
 	cl := claims.New(claims.Config{DB: d.DB, Runs: runs, Listen: d.Listen, Served: workspace.NewServed(workspace.Default()), Links: links.NewBase(&url.URL{Scheme: "https", Host: "so.example"}, nil, false), InstanceID: "server-1", Logger: logger})
 	builds := &fakeBuilds{}
 	c := Config{DB: d.DB, Runs: runs, Claims: cl, Builds: builds, Dashboards: dashes, Statuses: fakeStatuses{}, Datasources: fakeDatasources{}, Steps: revisions.NewSteps(d.DB, logger), Logger: logger}

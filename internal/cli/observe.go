@@ -100,6 +100,7 @@ type promptOptions struct {
 	newChat   bool
 	apply     string
 	chat      string
+	thread    string
 	at        string
 	noWait    bool
 	timeout   time.Duration
@@ -116,6 +117,7 @@ func (a *app) addPromptFlags(root *cobra.Command) {
 	flags.BoolVar(&a.prompt.revise, "revise", false, "change --dashboard with this prompt instead of only answering about it")
 	flags.StringVar(&a.prompt.apply, "apply", "", "with --revise and no prompt: change --dashboard as this answer's suggested change says, by its finding id")
 	flags.StringVar(&a.prompt.chat, "chat", "", "ask the next turn of this chat of yours, from observe chats list")
+	flags.StringVar(&a.prompt.thread, "thread", "", "answer in this thread of a chat of yours, by its top-level message id; --chat defaults to its chat")
 	flags.BoolVar(&a.prompt.newChat, "new-chat", false, "start a new chat instead of joining your latest one on --dashboard")
 	flags.StringVar(&a.prompt.window.from, "from", "", "without --dashboard: start of the window the question reads, such as now-6h or epoch milliseconds; needs --to")
 	flags.StringVar(&a.prompt.window.to, "to", "", "without --dashboard: end of the window the question reads, such as now or epoch milliseconds; needs --from")
@@ -195,8 +197,8 @@ func (o promptOptions) conflict() error {
 	switch {
 	case o.revise && o.dashboard == "":
 		return usagef("--revise needs --dashboard")
-	case o.newChat && o.chat != "":
-		return usagef("--new-chat excludes --chat")
+	case o.newChat && (o.chat != "" || o.thread != ""):
+		return usagef("--new-chat excludes --chat and --thread")
 	case o.window.from != "" && o.dashboard != "":
 		return usagef("--from and --to are for a question about no dashboard; leave out --dashboard")
 	}
@@ -214,7 +216,7 @@ func (o promptOptions) payload(prompt string) (map[string]any, error) {
 	if o.newChat {
 		payload["new_chat"] = true
 	}
-	for field, raw := range map[string]string{"dashboard_id": o.dashboard, "chat_id": o.chat} {
+	for field, raw := range map[string]string{"dashboard_id": o.dashboard, "chat_id": o.chat, "thread_id": o.thread} {
 		if raw == "" {
 			continue
 		}

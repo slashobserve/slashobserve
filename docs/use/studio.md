@@ -69,6 +69,7 @@ In the web app:
   It keeps everyone's connected agents, the API keys and the run time limit, and it has no providers, models or spend limits.
 - The model picker next to a message box is gone, and `@observer` isn't offered when you mention an agent.
 - Where Home would offer a message box, it says "The built-in agent is off." with a **Connect an agent** link.
+  Home has no **New observation**, and its scope row ends with **All chats**.
   **Settings > Agents** shows the built-in agent as off.
   When the server's variable set it, the switch is read only and names the variable, and when an Admin turned it off for the workspace, an Admin can turn it back on.
 
@@ -132,8 +133,26 @@ A request that can't become an agent answers `cannot_draft` with the reason.
 **Run now** starts an ordinary investigation as the owner, with the agent's instructions, datasource scope, model, and effort.
 The agent's tool list, folder scope, and cost cap hold for that run only, and editing the agent later changes none of the runs already waiting.
 The run record names the saved agent that it ran for, and the finding lands in the agent's observation.
+Each agent has one shared chat, made with the agent, and the run answers in a thread of it, under a message that reads "Run now by" and your name, and not in your Chats.
 If someone deleted the agent's observation, **Run now** makes a new one with the same name.
 Deleting an agent keeps its observation and findings.
+
+### Runs as threads
+
+`GET /api/v1/saved-agents/{id}/threads` lists the agent's runs as the threads of its shared chat, newest first, for anyone who can view the agent.
+Each wake and each **Run now** is one thread, with its root message, its latest run and state, the run's finding, and the number of replies.
+A retry answers in the same thread, so the thread shows the retry's state, while a question someone asks in the thread doesn't change it.
+A thread shows a finding only when it is in the agent's observation, and a run whose answer is kept with Admins shows only to its requester and Admins.
+A refused wake has no thread, so it is listed as `not_woken`, with its summary and reason.
+`show` narrows the list:
+
+- `all`, the default, lists everything.
+- `findings` keeps threads whose run ended with a finding that reports something.
+- `quiet` keeps threads whose run succeeded with nothing to report.
+- `not_woken` keeps refused wakes.
+
+The list takes `limit`, up to 100, and `cursor`, and answers `next_cursor`.
+No MCP tool or `observe` command reads it yet; `list_agent_wakes` and `observe agents wakes` list the wakes.
 
 ## Triggers
 
@@ -159,6 +178,8 @@ The default is 30 minutes, and none for a schedule.
 ### What a wake does
 
 A wake starts an ordinary run as the owner, the same as **Run now**.
+The run answers in a thread of the agent's shared chat, under a wake message that carries the wake's summary, and the wake history links that message.
+A refused wake posts nothing in the chat.
 The run's `trigger` reads the kind of the trigger that woke it (`schedule`, `event` or `rule`), where **Run now** reads `person`, and the trigger's wake history names the run.
 The server checks the following, in order:
 
@@ -322,6 +343,7 @@ The MCP tools for agents are `list_saved_agents`, `get_saved_agent`, `draft_agen
 The MCP tools for triggers are `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger`, and `list_agent_wakes`.
 The MCP tool for versions is `list_agent_versions`.
 No MCP tool deletes, and an agent inside a run can't call any of them.
+A run started over the API, with `run_saved_agent` or with `observe agents run --json` answers its `chat_id` and `thread_id`, and each wake that woke the agent lists its `thread_id`.
 
 The trigger routes are:
 
@@ -330,6 +352,7 @@ The trigger routes are:
 - `POST /api/v1/saved-agents/backtest`, for an agent that isn't saved yet.
 - `PATCH` and `DELETE .../triggers/{trigger_id}`.
 - `GET .../wakes`.
+- `GET .../threads`, the runs as threads of the agent's chat.
 - `GET /api/v1/saved-agents/{id}/versions`.
 
 The CLI has the following commands:
