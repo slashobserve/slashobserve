@@ -239,8 +239,18 @@ func (c a2aCallers) TakesTasks(ctx context.Context, serviceAccountID string) (bo
 	return c.keys.TakesA2ATasks(ctx, serviceAccountID)
 }
 
+func stillTakesTasks(callers inbound.Callers) func(context.Context) (bool, error) {
+	return func(ctx context.Context) (bool, error) {
+		by, ok := auth.FromContext(ctx)
+		if !ok || by.Kind != auth.KindServiceAccount {
+			return ok, nil
+		}
+		return callers.TakesTasks(ctx, by.ID)
+	}
+}
+
 func a2aMounts(publicURL string, module agentModule, runs inbound.Runs, callers inbound.Callers, logger *slog.Logger) []server.Mount {
-	handlers := a2aserve.New(inbound.New(runs), logger)
+	handlers := a2aserve.New(inbound.New(runs, inbound.WithStillAllowed(stillTakesTasks(callers))), logger)
 	whileOn := func(next http.Handler) http.Handler { return inbound.WhileOn(next, module.enabled) }
 	card := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cfg := a2aserve.CardConfig{PublicURL: publicURL, Version: Version}

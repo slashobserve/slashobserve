@@ -69,6 +69,7 @@ A send waits until the task ends, unless its `configuration` sets `returnImmedia
 
 A caller sees and cancels only its own tasks.
 A task that someone else started, or a run that started anywhere but A2A, answers as not found.
+A caller can hold 10 streams open at once, and a stream ends when its service account stops taking A2A tasks.
 
 This server doesn't send push notifications, so the four push notification config methods answer as unsupported, and `GetExtendedAgentCard` too.
 
