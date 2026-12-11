@@ -155,10 +155,19 @@ func TestRetryAndRerunKeepTheChatModelAndEffortOfTheRequestTheyRepeat(t *testing
 			t.Errorf("a re-run has %s %v, want %v", field, rerun[field], run[field])
 		}
 	}
+	for _, again := range []map[string]any{retried, rerun} {
+		if got := s.one(`SELECT concat_ws('|', r.thread_id, m.thread_id) FROM runs r JOIN messages m ON m.id = r.message_id WHERE r.id = $1`, again["id"]); got != run["id"].(string)+"|"+run["id"].(string) {
+			t.Errorf("run %v answers in thread and message thread %v, want the thread of %v", again["id"], got, run["id"])
+		}
+	}
 }
 
 func TestMessageTextFollowsTheSharedTextRules(t *testing.T) {
-	s := boot(t, dbtest.New(t))
+	inBothModes(t, messageTextFollowsTheRules)
+}
+
+func messageTextFollowsTheRules(t *testing.T, mode agentMode) {
+	s := bootIn(t, dbtest.New(t), mode)
 	ada := s.member("Ada", "editor")
 	_, dash := s.folderAndDashboard(ada, "Checkout")
 	refused := map[string]string{

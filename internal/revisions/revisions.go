@@ -220,7 +220,11 @@ func WithConversations(c Conversations) Option {
 }
 
 func WithBuiltInAgent() Option {
-	return func(s *Service) { s.builtInAgent = true }
+	return WithBuiltInAgentWhen(func(context.Context) bool { return true })
+}
+
+func WithBuiltInAgentWhen(capability func(context.Context) bool) Option {
+	return func(s *Service) { s.builtIn = capability }
 }
 
 type Metrics interface {

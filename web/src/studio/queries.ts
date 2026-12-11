@@ -9,7 +9,6 @@ import { unwrap, type ProblemTexts } from "@/api/errors"
 import { agentKeys, savedAgentKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 import { followCursor } from "@/lib/follow-cursor"
-import { pageOffset, type PageSize } from "@/lib/paging"
 
 export type SavedAgent = components["schemas"]["SavedAgent"]
 export type SavedAgentRun = components["schemas"]["SavedAgentRun"]
@@ -24,23 +23,6 @@ export type DraftBacktestRequest =
 
 const everyPageSize = 250
 const maxPages = 100
-
-export function savedAgentsPageQuery(page: number, pageSize: PageSize) {
-  return queryOptions({
-    queryKey: savedAgentKeys.page(page, pageSize),
-    queryFn: ({ signal }) =>
-      api
-        .GET("/saved-agents", {
-          params: {
-            query: { limit: pageSize, offset: pageOffset(page, pageSize) },
-          },
-          signal,
-        })
-        .then(unwrap),
-    staleTime: 15_000,
-    placeholderData: (previous) => previous,
-  })
-}
 
 export function everySavedAgentQuery() {
   return queryOptions({

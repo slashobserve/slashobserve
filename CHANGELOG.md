@@ -9,6 +9,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 
 ### Changed
 
+- Every right panel starts 520 pixels wide and resizes from its left edge, by dragging or with the arrow keys, between 360 pixels and 60% of the space beside the sidebar, and this browser remembers each kind of panel's width for each person.
 - The `observe` list commands with numbered pages take `--page N` and print "Page N of M (T total)", and the chats, dashboard versions, saved agents and saved searches MCP tools return `total_count`.
 - The dashboards list's health check moved to the top bar as **Check now** with the time of the last check, and the row under it shows only when a check found something.
 - Settings holds only the workspace's settings: General, Sign-in, Agents and models, Outbound access, Grafana, Webhooks and About this server. Appearance, Home dashboard and Connected agents moved to **Preferences** in the account menu, and the old section addresses still open their new place.
@@ -34,6 +35,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 - The inbox bell shows its count beside the bell, up to 99+, and the button grows to fit it, so the count never covers the icon.
 - Settings sets its group labels apart from its items and indents the items under them.
 - A focused field with an error keeps a red focus ring instead of the teal one, so the error stays visible while you type.
+- Servers and outside agent workers record their heartbeats only in the `presence` table, so the query that lists the servers reads `presence` where `kind = 'server'` instead of `server_instances`.
 
 ### Fixed
 

@@ -30,17 +30,22 @@ Make sure you have the following:
 ## Open Agent Studio
 
 **Agent Studio** is the page that was called Agents.
-It has four tabs: **Saved agents**, **Observer**, **Connected agents**, and **Service accounts**.
+It lists every agent that you can see: Observer, saved agents, your connected agents, the service accounts that take runs, and A2A agents.
+Each row shows the agent's kind, its owner, its state, its last run and, for a saved agent, its spend this month against its monthly budget.
+The line under a name says how the agent wakes, with a saved agent's first triggers, when you connected an agent, a service account's role, or an A2A agent's address and what happens to its changes.
+**Search agents** finds agents by name, and **Kind**, **Owner** and **State** narrow the list (`q`, `kind`, `owner` and `state` in the address).
+The list shows 50 agents per page, and the pager under it sets 50, 100 or 250 (`page` and `page_size` in the address).
 
-The **Saved agents** tab lists every agent that you can see with its owner, state, budget per run, and spend this month against its monthly budget.
-The tab shows 50 agents per page, and the pager under the list sets 50, 100 or 250 (`page` and `page_size` in the address).
-Each row has a **Run now** button where you can run the agent.
+A saved agent's row has a **Run now** button where you can run it.
+Each row's menu opens the agent and, where the server allows them for you, edits, pauses or resumes a saved agent.
 An Admin also sees **Pause all**, and **Resume all** in a note that says when an Admin paused agents.
 Everyone sees the note.
 
 An Editor or an Admin sees **New agent**, which opens in **Describe** (see [Describe](#describe)) with **Manual** one selection away.
 Manual is the form where you name the agent, write its instructions, select datasources, folders, and tools, choose who to tell, set a model, an effort, and a budget per run and per month, and save it.
-With no saved agents, the Saved agents tab shows the Describe composer in place of its list.
+While Observer is the only agent listed, an Editor or an Admin sees an empty Studio in place of the list.
+It asks what your first agent should watch, offers three requests under **Try one** that fill the composer, and shows Observer under **Agents**.
+Sending the request from its composer opens **New agent** in Describe with the draft on its way.
 
 An agent's page shows the same fields, and it also shows the following:
 
@@ -53,19 +58,21 @@ The triggers section adds, edits, pauses, resumes, and deletes triggers, and run
 
 ## When the built-in agent is off
 
-The person who runs the server can switch the built-in agent off with `SLASHOBSERVE_BUILTIN_AGENT=off`.
+The person who runs the server can switch the built-in agent off with `SLASHOBSERVE_BUILTIN_AGENT=off`, and an Admin can switch it off for one workspace in **Settings**, **Agents and models**.
 For that person, [Turn the built-in agent off](../connect/llm-providers.md#turn-the-built-in-agent-off) lists what the server stops doing.
 This section is for everyone else, who sees these changes in the app, the CLI and the API.
 
 In the web app:
 
-- Agent Studio has only the **Connected agents** and **Service accounts** tabs, because saved agents and Observer need the built-in agent.
-  A link to **Saved agents** or **Observer**, and the pages for a new, an open or an edited saved agent, open **Connected agents** instead.
+- Agent Studio still lists saved and A2A agents, but their rows open no page and have no **Run now**, because saved agents need the built-in agent.
+  The pages for a new, an open or an edited saved agent open Agent Studio instead.
 - **Settings** calls the **Agents and models** section **Agents**.
   It keeps everyone's connected agents, the API keys and the run time limit, and it has no providers, models or spend limits.
 - The model picker next to a message box is gone, and `@observer` isn't offered when you mention an agent.
 - Where Home would offer a message box, it says "The built-in agent is off." with a **Connect an agent** link.
-  **Settings > Agents** shows the built-in agent as off, with its switch read only and the name of the variable that set it.
+  Home has no **New observation**, and its scope row ends with **All chats**.
+  **Settings > Agents** shows the built-in agent as off.
+  When the server's variable set it, the switch is read only and names the variable, and when an Admin turned it off for the workspace, an Admin can turn it back on.
 
 In the CLI, `observe agents draft`, `observe models`, `observe models providers` and a prompt that asks for a query with `--ask` print `The built-in agent is off on this server.`
 `observe doctor` has a `builtin_agent` row that says `off`, and it skips the `model` check, because there is no model to check.
@@ -114,8 +121,8 @@ Over the CLI, run `observe agents draft --build-new`, and then `observe agents c
 The check runs after the model drafts, because only the draft shows the rule, so it costs one model call.
 The call counts toward the hourly limit that it shares with query drafts.
 
-The Describe composer is also the empty state of the Studio home, shown only while there are no saved agents.
-With saved agents, the home lists them and has no composer.
+The empty Studio has the same composer, and sending from it opens **New agent** with the draft.
+Once another agent is listed, Agent Studio shows the list and has no composer.
 
 Over the API, the request is `POST /api/v1/saved-agents/draft`, over MCP the `draft_agent` tool, and over the CLI `observe agents draft`.
 A server with no model answers `agent_unavailable`.
@@ -126,6 +133,7 @@ A request that can't become an agent answers `cannot_draft` with the reason.
 **Run now** starts an ordinary investigation as the owner, with the agent's instructions, datasource scope, model, and effort.
 The agent's tool list, folder scope, and cost cap hold for that run only, and editing the agent later changes none of the runs already waiting.
 The run record names the saved agent that it ran for, and the finding lands in the agent's observation.
+Each agent has one shared chat, made with the agent, and the run answers in a thread of it, under a message that reads "Run now by" and your name, and not in your Chats.
 If someone deleted the agent's observation, **Run now** makes a new one with the same name.
 Deleting an agent keeps its observation and findings.
 
@@ -153,16 +161,20 @@ The default is 30 minutes, and none for a schedule.
 ### What a wake does
 
 A wake starts an ordinary run as the owner, the same as **Run now**.
+The run answers in a thread of the agent's shared chat, under a wake message that carries the wake's summary, and the wake history links that message.
+A refused wake posts nothing in the chat.
 The run's `trigger` reads the kind of the trigger that woke it (`schedule`, `event` or `rule`), where **Run now** reads `person`, and the trigger's wake history names the run.
 The server checks the following, in order:
 
-1. The chain of agents waking agents is at most 3 deep, counted from the first wake (`hop_limit`).
+1. The built-in agent is on for the workspace (`builtin_agent_off`).
+   The trigger job does not evaluate a workspace with it off, and it moves each event cursor and schedule past the time spent off, so a turn back on replays no missed wake.
+2. The chain of agents waking agents is at most 3 deep, counted from the first wake (`hop_limit`).
    An event that another agent's run wrote, or the section that a rule wake added to its observation, carries that wake's depth.
-2. The agent is `active`.
+3. The agent is `active`.
    The server refuses a paused, budget-paused, Admin-paused, or stopped agent with its state.
-3. The trigger's cooldown has passed (`cooldown`).
-4. The same cause hasn't already woken the agent in the last 10 minutes (`duplicate`).
-5. The owner can still read the whole scope, the model has a price, and the month's budget has room, as for **Run now** (`stopped_lost_access`, `model_unpriced`, `budget_spent`).
+4. The trigger's cooldown has passed (`cooldown`).
+5. The same cause hasn't already woken the agent in the last 10 minutes (`duplicate`).
+6. The owner can still read the whole scope, the model has a price, and the month's budget has room, as for **Run now** (`stopped_lost_access`, `model_unpriced`, `budget_spent`).
 
 An agent never wakes itself.
 The server doesn't deliver events on the agent or on its own observation, or events that one of its own runs wrote, to its triggers.
@@ -191,6 +203,9 @@ It reports how often the trigger would have woken the agent, honoring the cooldo
 The spend has two figures: an estimate from the average of the agent's last 10 priced runs, and an upper bound from its budget per run.
 A rule backtest also shows the series against the threshold.
 It reads the same server-built series as a live rule and counts at most 1000 events.
+The API, `backtest_agent_trigger` and `observe agents triggers backtest` take a window from 1 hour to 30 days, 7 days by default.
+When a rule's series starts later than the window, as when its datasource keeps less data, the backtest starts where the series does.
+A rule over more than 7 days is read at coarser steps, up to 21 minutes for 30 days, and an event count stopped at 1000 starts at the oldest event it counted.
 
 You can also backtest a trigger before its agent exists, which is how a Describe draft shows its rules.
 You give the trigger, the datasources that the agent would read, and its budget per run, and the server makes the reads as you.
@@ -242,6 +257,11 @@ Only an Admin, signed in or with an Admin service-account key, can pause or resu
 There is no MCP tool for it, and no agent or trigger can call it.
 The server writes both actions to the audit trail as `saved_agent.pause_all` and `saved_agent.resume_all` with the number of agents that they moved.
 
+While an Admin has the built-in agent off for the workspace, every `active`, `paused_budget` and `paused_admin` agent reads `paused_admin` with `state_reason` `builtin_agent_off`.
+`GET /api/v1/agents` and the `state` filter of both lists, and `observe agents list --state`, use the same reading.
+The server stores nothing for this, so an agent that its owner paused stays `paused`, an Admin's **Pause all** is still there, and turning the built-in agent back on returns each agent to its own state.
+**Run now** answers 409 `builtin_agent_off`, and no trigger wakes an agent.
+
 A run on a paused agent starts nothing and says why.
 The 409 names the state and the reason, whether the agent is paused, over its monthly budget, paused by an Admin, or stopped.
 
@@ -250,7 +270,7 @@ The 409 names the state and the reason, whether the agent is paused, over its mo
 An Admin can add an outside agent that speaks A2A 1.0 from its agent card.
 In Agent Studio, choose **Connect an agent**, then **A2A agent**, and enter the card URL, the sign-in, the role and what happens to its changes.
 After **Add agent**, the panel shows the card the server read: its name, interface and skills.
-The **A2A agents** tab lists them with their state, and an agent's page shows its connection; **Edit** there changes it, rotates its secret or reads its card again.
+Agent Studio lists them with their state, and an agent's page shows its connection; **Edit** there changes it, rotates its secret or reads its card again.
 From the API, send `protocol: a2a` and `card_url` to `POST /api/v1/saved-agents`, or run `observe agents add --a2a <card url>`.
 The card URL can be the card itself or the agent's base URL, where the server reads `/.well-known/agent-card.json`.
 
@@ -305,6 +325,7 @@ The MCP tools for agents are `list_saved_agents`, `get_saved_agent`, `draft_agen
 The MCP tools for triggers are `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger`, and `list_agent_wakes`.
 The MCP tool for versions is `list_agent_versions`.
 No MCP tool deletes, and an agent inside a run can't call any of them.
+A run started over the API, with `run_saved_agent` or with `observe agents run --json` answers its `chat_id` and `thread_id`, and each wake that woke the agent lists its `thread_id`.
 
 The trigger routes are:
 
@@ -396,7 +417,7 @@ Anyone who can view the agent's observation can read the agent, and only the own
 ## See also
 
 - [Observations](observations.md) hold an agent's findings.
-- [Agents](agents.md) shows Observer, connected agents, and service accounts beside saved agents.
+- [Agents](agents.md) describes the pages of Observer, connected agents, and service accounts.
 - [Activity](activity.md) records every wake and every refused wake.
 - [States](../reference/states.md) lists every move of a saved agent.
 - [How the agent builds a dashboard](../concepts/agent.md) explains the tool loop of a run.

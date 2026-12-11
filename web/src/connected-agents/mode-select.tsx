@@ -1,6 +1,3 @@
-import { useQueryClient } from "@tanstack/react-query"
-
-import { agentKeys } from "@/api/keys"
 import {
   Select,
   SelectContent,
@@ -17,7 +14,6 @@ const items = modeChoices.map(({ value, label }) => ({ value, label }))
 type Props = { grantId: string; mode: GrantMode; name: string }
 
 export function ModeSelect({ grantId, mode, name }: Props) {
-  const queryClient = useQueryClient()
   const setMode = useSetGrantMode()
   return (
     <Select
@@ -25,14 +21,7 @@ export function ModeSelect({ grantId, mode, name }: Props) {
       value={mode}
       onValueChange={(next: GrantMode | null) => {
         if (next === null || next === mode) return
-        setMode.mutate(
-          { id: grantId, mode: next },
-          {
-            onSettled: () => {
-              void queryClient.invalidateQueries({ queryKey: agentKeys.all })
-            },
-          }
-        )
+        setMode.mutate({ id: grantId, mode: next })
       }}
     >
       <SelectTrigger

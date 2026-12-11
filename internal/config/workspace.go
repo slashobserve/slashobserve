@@ -15,6 +15,7 @@ const (
 	KeyAgentRunMaxCostUSD    = "agent_run_max_cost_usd"
 	KeyAgentDailyMaxCostUSD  = "agent_daily_max_cost_usd"
 	KeyAgentRunMaxModelCalls = "agent_run_max_model_calls"
+	KeyBuiltinAgent          = "builtin_agent"
 
 	KeyLimitDatasources     = "limit.datasources"
 	KeyLimitAgentRunsPerDay = "limit.agent_runs_per_day"
@@ -38,6 +39,7 @@ type WorkspaceSettings struct {
 	AgentRunMaxCostUSD    float64
 	AgentDailyMaxCostUSD  float64
 	AgentRunMaxModelCalls int
+	BuiltinAgent          bool
 	Limits                WorkspaceLimits
 }
 
@@ -99,10 +101,18 @@ var workspaceSettingTable = []workspaceSetting{
 		into.AgentRunMaxModelCalls = n
 		return nil
 	}},
+	{KeyBuiltinAgent, envBuiltinAgent, "on", func(name, raw string, into *WorkspaceSettings) error {
+		switch raw {
+		case "on", "off":
+			into.BuiltinAgent = raw == "on"
+			return nil
+		}
+		return fmt.Errorf("%s: must be on or off, got %q", name, raw)
+	}},
 }
 
 func DefaultWorkspaceSettings() WorkspaceSettings {
-	return WorkspaceSettings{ActivityRetention: defaultActivityRetention, AgentRunTimeout: defaultAgentRunTimeout}
+	return WorkspaceSettings{ActivityRetention: defaultActivityRetention, AgentRunTimeout: defaultAgentRunTimeout, BuiltinAgent: true}
 }
 
 var limitKeys = []string{KeyLimitDatasources, KeyLimitAgentRunsPerDay, KeyLimitDailySpendUSD}
@@ -156,6 +166,9 @@ func (w WorkspaceSettings) With(key, raw string) (WorkspaceSettings, error) {
 func loadWorkspaceSettings(lookup func(string) (string, bool), cfg *Config) []error {
 	var errs []error
 	for _, s := range workspaceSettingTable {
+		if s.key == KeyBuiltinAgent {
+			continue
+		}
 		raw := get(lookup, s.env)
 		if raw == "" {
 			continue

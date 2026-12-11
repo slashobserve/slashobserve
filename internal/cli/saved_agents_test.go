@@ -45,8 +45,8 @@ func TestSavedAgents(t *testing.T) {
 	runCases(t, []cliCase{
 		{
 			name: "list prints every agent with its kind, owner, last run and month cost",
-			args: []string{"agents", "list", "--kind", "saved", "--owner", id2, "--state", "active", "--limit", "2"},
-			calls: []call{{req: "GET agents?kind=saved&limit=2&owner=" + id2 + "&state=active", reply: `{"observe_agent":{},"agents":[` +
+			args: []string{"agents", "list", "--q", "check", "--kind", "saved", "--owner", id2, "--state", "active", "--limit", "2"},
+			calls: []call{{req: "GET agents?kind=saved&limit=2&owner=" + id2 + "&q=check&state=active", reply: `{"observe_agent":{},"agents":[` +
 				`{"id":"` + id1 + `","kind":"saved","name":"Checkout","state":"active","owner":{"kind":"user","id":"` + id2 + `","name":"bot"},"last_run":{"id":"` + id2 + `","state":"succeeded","created_at":"` + at1 + `"},"month_cost_usd":1.5,"month_unpriced_runs":0},` +
 				`{"id":"` + id2 + `","kind":"mcp","name":"Claude","state":"active","owner":null,"last_run":null,"month_cost_usd":null,"month_unpriced_runs":2}` +
 				`],"next_cursor":"n","total_count":3}`}},
@@ -66,6 +66,12 @@ func TestSavedAgents(t *testing.T) {
 			calls: []call{{req: "GET saved-agents/" + id1, reply: agent(`,"runs":[{"id":"` + id2 + `","state":"failed","created_at":"` + at1 + `","failure_code":"saved_agent_refused"}]`)}},
 			out: id1 + "  Checkout  active\nowner: bot\ninstructions: Watch it\ndatasources: loki\nfolders: everything the owner can read\ntools: query_range\nmodel: -  effort: -  budget per run: $1.50  budget per month: $40.00  spent this month: $12.40\nobservation: " + id2 + "\n" +
 				tab("RUN\tSTATE\tSTARTED\tFAILURE", id2+"\tfailed\t2026-01-02T03:04Z\tsaved_agent_refused"),
+		},
+		{
+			name:  "get names why an agent reads as paused",
+			args:  []string{"agents", "get", id1},
+			calls: []call{{req: "GET saved-agents/" + id1, reply: agent(`,"state_reason":"builtin_agent_off"`)}},
+			out:   id1 + "  Checkout  active (builtin_agent_off)\nowner: bot\ninstructions: Watch it\ndatasources: loki\nfolders: everything the owner can read\ntools: query_range\nmodel: -  effort: -  budget per run: $1.50  budget per month: $40.00  spent this month: $12.40\nobservation: " + id2 + "\n",
 		},
 		{name: "get refuses a bad id", args: []string{"agents", "get", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
 		{name: "get reports a missing agent", args: []string{"agents", "get", id1}, calls: []call{{req: "GET saved-agents/" + id1, status: 404, reply: notFound}}, code: 1, err: "not found (not_found)\n"},

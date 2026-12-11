@@ -21,6 +21,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/presence"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
 const (
@@ -35,7 +36,8 @@ const (
 )
 
 type Observe struct {
-	Enabled  bool
+	Enabled  func(context.Context) bool
+	ModuleOn func(context.Context) bool
 	Provider string
 	Model    string
 }
@@ -141,6 +143,14 @@ func (h *Handler) list(c *gin.Context) {
 
 func parseListQuery(c *gin.Context) (Filter, httpapi.OffsetPage, bool) {
 	f := Filter{Kind: c.Query("kind"), State: c.Query("state")}
+	if raw, present := c.GetQuery("q"); present {
+		q, err := revisions.CheckQuery(raw)
+		if err != nil {
+			httpapi.AbortText(c, http.StatusBadRequest, "invalid_request", err)
+			return f, httpapi.OffsetPage{}, false
+		}
+		f.Query = q
+	}
 	if !f.valid() {
 		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "kind must be one of "+strings.Join(Kinds, ", ")+" and state one of "+strings.Join(States, ", "))
 		return f, httpapi.OffsetPage{}, false
@@ -178,7 +188,7 @@ func (h *Handler) observeAgent(ctx context.Context, caller auth.Principal) (*obs
 	}
 	observeScope := dbsqlc.AgentRunStatsParams{AssignedKind: "builtin", RequestedBy: userID}
 	out := &observeJSON{
-		Enabled:  h.observe.Enabled,
+		Enabled:  h.observe.Enabled != nil && h.observe.Enabled(ctx),
 		Provider: httpapi.OptionalString(h.observe.Provider),
 		Model:    httpapi.OptionalString(h.observe.Model),
 		Runtime:  runtimeSidecar,

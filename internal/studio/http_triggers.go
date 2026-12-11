@@ -2,6 +2,7 @@ package studio
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -51,6 +52,7 @@ type FiringJSON struct {
 	ReasonText  *string `json:"reason_text"`
 	Summary     string  `json:"summary"`
 	RunID       *string `json:"run_id"`
+	ThreadID    *string `json:"thread_id"`
 	Hop         int     `json:"hop"`
 }
 
@@ -158,7 +160,7 @@ func FiringJSONOf(f Firing) FiringJSON {
 	out := FiringJSON{
 		ID: f.ID, TriggerID: f.TriggerID, TriggerKind: f.TriggerKind, FiredAt: httpapi.FormatTime(f.FiredAt),
 		ResolvedAt: httpapi.FormatOptionalTime(f.ResolvedAt), Outcome: f.Outcome, Summary: f.Summary,
-		RunID: httpapi.OptionalString(f.RunID), Hop: f.Hop,
+		RunID: httpapi.OptionalString(f.RunID), ThreadID: httpapi.OptionalString(f.ThreadID), Hop: f.Hop,
 	}
 	if f.Reason != "" {
 		text := ReasonText(f.Reason)
@@ -260,11 +262,15 @@ func (h *Handler) backtest(c *gin.Context) {
 	if !ok {
 		return
 	}
+	window, ok := windowParam(c)
+	if !ok {
+		return
+	}
 	var req TriggerRequest
 	if !httpapi.DecodeBody(c, &req, maxBodyBytes) {
 		return
 	}
-	result, err := h.service.Backtest(c.Request.Context(), httpapi.Caller(c), id, req.Input())
+	result, err := h.service.Backtest(c.Request.Context(), httpapi.Caller(c), id, req.Input(), window)
 	if err != nil {
 		h.fail(c, "backtest trigger of a saved agent", err)
 		return
@@ -282,12 +288,31 @@ func (r DraftBacktestRequest) Input() DraftBacktestInput {
 	return DraftBacktestInput{Trigger: r.Trigger.Input(), DatasourceUIDs: r.DatasourceUIDs, CostCapUSD: r.CostCapUSD}
 }
 
+func windowParam(c *gin.Context) (time.Duration, bool) {
+	raw, present := c.GetQuery("window_seconds")
+	if !present {
+		return 0, true
+	}
+	window, ok := BacktestWindowOf(raw)
+	if !ok {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", WindowProblem)
+		return 0, false
+	}
+	return window, true
+}
+
 func (h *Handler) backtestDraft(c *gin.Context) {
+	window, ok := windowParam(c)
+	if !ok {
+		return
+	}
 	var req DraftBacktestRequest
 	if !httpapi.DecodeBody(c, &req, maxBodyBytes) {
 		return
 	}
-	result, err := h.service.BacktestDraft(c.Request.Context(), httpapi.Caller(c), req.Input())
+	in := req.Input()
+	in.Window = window
+	result, err := h.service.BacktestDraft(c.Request.Context(), httpapi.Caller(c), in)
 	if err != nil {
 		h.fail(c, "backtest trigger of a draft saved agent", err)
 		return

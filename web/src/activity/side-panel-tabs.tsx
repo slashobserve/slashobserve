@@ -45,7 +45,7 @@ export function SidePanelTabs({
         >
           {tabLabels[tab]}
         </h2>
-        <TabsList variant="filled" aria-label="Side panel">
+        <TabsList aria-label="Side panel">
           <TabsTrigger value="chat">{tabLabels.chat}</TabsTrigger>
           <TabsTrigger value="activity">{tabLabels.activity}</TabsTrigger>
         </TabsList>

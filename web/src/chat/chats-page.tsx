@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactElement } from "react"
+import { useMemo, useRef, useState, type ReactElement } from "react"
 import { Link, useRouteContext } from "@tanstack/react-router"
-import { MessageSquareIcon, PinIcon, SearchIcon } from "lucide-react"
+import { MessageSquareIcon, PinIcon } from "lucide-react"
 
 import { loadProblemText } from "@/api/errors"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
@@ -11,8 +11,8 @@ import { LoadProblem } from "@/components/load-problem"
 import { PageHeader } from "@/components/page-header"
 import { Pager } from "@/components/pager"
 import { RelativeTime } from "@/components/relative-time"
+import { SearchField } from "@/components/search-field"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
@@ -40,7 +40,6 @@ type Props = {
   onSearch: (next: ChatsSearch) => void
 }
 
-const searchDelayMs = 300
 const skeletonRows = 3
 const anyDashboard = "any"
 
@@ -96,6 +95,7 @@ export function ChatsPage({ search, onSearch }: Props) {
         onClear={filtered ? clearFilters : undefined}
       >
         <SearchField
+          label="Search chats"
           value={search.q}
           onCommit={(q) => changeFilter({ ...search, q })}
         />
@@ -244,50 +244,6 @@ function DashboardFilter({
         ))}
       </SelectContent>
     </Select>
-  )
-}
-
-function SearchField({
-  value,
-  onCommit,
-}: {
-  value: string | undefined
-  onCommit: (q: string | undefined) => void
-}) {
-  const [text, setText] = useState(value ?? "")
-  const [shown, setShown] = useState(value)
-  if (value !== shown) {
-    setShown(value)
-    if ((value ?? "") !== text.trim()) setText(value ?? "")
-  }
-
-  useEffect(() => {
-    const typed = text.trim()
-    if (typed === (value ?? "")) return
-    const timer = setTimeout(
-      () => onCommit(typed === "" ? undefined : typed),
-      searchDelayMs
-    )
-    return () => clearTimeout(timer)
-  }, [text, value, onCommit])
-
-  return (
-    <div className="relative min-w-[200px] flex-1">
-      <SearchIcon
-        aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-      />
-      <Input
-        type="search"
-        aria-label="Search chats"
-        placeholder="Search chats"
-        autoComplete="off"
-        maxLength={200}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        className="pl-8"
-      />
-    </div>
   )
 }
 
