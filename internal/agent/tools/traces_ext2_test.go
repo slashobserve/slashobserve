@@ -145,6 +145,17 @@ func (s *traceStore) start(t *testing.T, req testcontainers.ContainerRequest, qu
 	if s.err != nil {
 		t.Fatal("start trace store:", s.err)
 	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	tick := time.NewTicker(250 * time.Millisecond)
+	defer tick.Stop()
+	for !ready(ctx, s.query) {
+		select {
+		case <-tick.C:
+		case <-ctx.Done():
+			t.Fatal("the seeded traces stopped answering searches:", ctx.Err())
+		}
+	}
 	return s.query
 }
 
@@ -172,6 +183,15 @@ func tempoSource(t *testing.T) datasource.Instance {
 		defer func() { _ = d.Close() }()
 		list, err := d.ListTraces(ctx, datasource.TraceListRequest{Range: recentWindow()})
 		if err != nil || len(list.Traces) != 4 {
+			return false
+		}
+		failing, err := d.ListTraces(ctx, datasource.TraceListRequest{Range: recentWindow(), Errors: true})
+		if err != nil || len(failing.Traces) != 1 {
+			return false
+		}
+		minute := time.Now().Truncate(time.Minute)
+		stats, err := d.TraceStats(ctx, datasource.TraceStatsRequest{Query: "{}", Range: datasource.TimeRange{From: minute.Add(-time.Hour), To: minute}, Step: time.Minute})
+		if err != nil || stats.Spans == 0 {
 			return false
 		}
 		services, err := d.Services(ctx, datasource.ServiceRequest{Range: recentWindow(), Limit: 10})
