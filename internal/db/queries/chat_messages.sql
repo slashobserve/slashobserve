@@ -31,9 +31,14 @@ WHERE id = @id;
 SELECT conversation_id, thread_id FROM messages WHERE id = @id AND state = 'sent';
 
 -- name: GetThreadRootInChat :one
-SELECT tm.message_id FROM thread_messages m
-JOIN thread_id_map tm ON tm.thread_id = m.thread_id
-WHERE m.id = @message_id AND tm.conversation_id = @conversation_id;
+SELECT COALESCE(m.thread_id, m.id)::uuid AS root_id FROM messages m
+WHERE m.id = @message_id AND m.conversation_id = @conversation_id
+  AND m.kind IN ('message', 'run') AND m.state = 'sent'
+  AND EXISTS (
+    SELECT 1 FROM messages r
+    WHERE r.id = COALESCE(m.thread_id, m.id) AND r.conversation_id = m.conversation_id
+      AND r.thread_id IS NULL AND r.state = 'sent'
+  );
 
 -- name: GetThreadIDOfRoot :one
 SELECT thread_id FROM thread_id_map WHERE message_id = @message_id;

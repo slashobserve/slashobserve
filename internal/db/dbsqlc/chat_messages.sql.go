@@ -70,9 +70,14 @@ func (q *Queries) GetThreadIDOfRoot(ctx context.Context, messageID pgtype.UUID) 
 }
 
 const getThreadRootInChat = `-- name: GetThreadRootInChat :one
-SELECT tm.message_id FROM thread_messages m
-JOIN thread_id_map tm ON tm.thread_id = m.thread_id
-WHERE m.id = $1 AND tm.conversation_id = $2
+SELECT COALESCE(m.thread_id, m.id)::uuid AS root_id FROM messages m
+WHERE m.id = $1 AND m.conversation_id = $2
+  AND m.kind IN ('message', 'run') AND m.state = 'sent'
+  AND EXISTS (
+    SELECT 1 FROM messages r
+    WHERE r.id = COALESCE(m.thread_id, m.id) AND r.conversation_id = m.conversation_id
+      AND r.thread_id IS NULL AND r.state = 'sent'
+  )
 `
 
 type GetThreadRootInChatParams struct {
@@ -82,9 +87,9 @@ type GetThreadRootInChatParams struct {
 
 func (q *Queries) GetThreadRootInChat(ctx context.Context, arg GetThreadRootInChatParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, getThreadRootInChat, arg.MessageID, arg.ConversationID)
-	var message_id pgtype.UUID
-	err := row.Scan(&message_id)
-	return message_id, err
+	var root_id pgtype.UUID
+	err := row.Scan(&root_id)
+	return root_id, err
 }
 
 const listChatMessages = `-- name: ListChatMessages :many
