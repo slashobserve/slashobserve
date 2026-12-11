@@ -78,11 +78,7 @@ func TestLoginReadsAKeyTypedAtATerminal(t *testing.T) {
 func TestLoginReportsATerminalThatHangsUp(t *testing.T) {
 	t.Parallel()
 	master, tty := openTerminal(t)
-	errOut := &promptWatch{prompted: make(chan struct{})}
-	go func() {
-		<-errOut.prompted
-		_ = master.Close()
-	}()
+	errOut := &promptWatch{onPrompt: func() { _ = master.Close() }}
 	var out bytes.Buffer
 	code := Main([]string{"login", "--server", "http://127.0.0.1:1"}, IO{In: tty, Out: &out, Err: errOut}, "test")
 	if code != 1 || errOut.String() != "Create a key at http://127.0.0.1:1/"+keysPagePath+"\nService account key: \nread the key: input/output error\n" {
@@ -92,13 +88,13 @@ func TestLoginReportsATerminalThatHangsUp(t *testing.T) {
 
 type promptWatch struct {
 	bytes.Buffer
-	prompted chan struct{}
+	onPrompt func()
 }
 
 func (w *promptWatch) Write(p []byte) (int, error) {
 	n, err := w.Buffer.Write(p)
 	if strings.HasSuffix(w.String(), "Service account key: ") {
-		close(w.prompted)
+		w.onPrompt()
 	}
 	return n, err
 }
@@ -106,11 +102,7 @@ func (w *promptWatch) Write(p []byte) (int, error) {
 func TestLoginStopsWaitingForAKeyOnInterrupt(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	_, tty := openTerminal(t)
-	errOut := &promptWatch{prompted: make(chan struct{})}
-	go func() {
-		<-errOut.prompted
-		_ = syscall.Kill(syscall.Getpid(), syscall.SIGINT)
-	}()
+	errOut := &promptWatch{onPrompt: func() { _ = syscall.Kill(syscall.Getpid(), syscall.SIGINT) }}
 	var out bytes.Buffer
 	code := Main([]string{"login", "--server", "http://127.0.0.1:1", "--json"}, IO{In: tty, Out: &out, Err: errOut}, "test")
 	if code != 1 || out.Len() != 0 || errOut.String() != "Service account key: \n"+`{"error":"interrupted","code":"interrupted"}`+"\n" {
