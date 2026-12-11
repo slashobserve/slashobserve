@@ -278,12 +278,12 @@ ORDER BY r.input ->> 'comment_id', r.created_at DESC, r.id DESC;
 -- name: CountActiveObserveRequestsBy :one
 SELECT count(*) FROM runs r
 WHERE r.kind = 'build' AND r.intent = 'ask' AND r.state IN ('queued', 'running', 'canceling') AND r.requested_by_id = @requested_by_id
-  AND NOT EXISTS (SELECT 1 FROM chats c WHERE c.id = r.conversation_id AND c.observation_id IS NOT NULL);
+  AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.id = r.conversation_id AND c.visibility = 'private' AND c.observation_id IS NOT NULL);
 
 -- name: CountActiveObserveRequests :one
 SELECT count(*) FROM runs r
 WHERE r.kind = 'build' AND r.intent = 'ask' AND r.state IN ('queued', 'running', 'canceling')
-  AND NOT EXISTS (SELECT 1 FROM chats c WHERE c.id = r.conversation_id AND c.observation_id IS NOT NULL);
+  AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.id = r.conversation_id AND c.visibility = 'private' AND c.observation_id IS NOT NULL);
 
 -- name: GetRunByClient :one
 SELECT r.* FROM run_rows r
@@ -345,7 +345,7 @@ SELECT r.id, r.intent, r.kind, r.investigation, r.trigger, r.prompt, r.dashboard
   o.title AS observation_title,
   f.id AS finding_id
 FROM run_rows r
-LEFT JOIN chats ch ON ch.id = r.chat_id
+LEFT JOIN conversations ch ON ch.id = r.chat_id AND ch.visibility = 'private'
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY(sqlc.arg('folders')::uuid[])
 LEFT JOIN observations o ON o.id = r.observation_id AND o.folder_id = ANY(sqlc.arg('folders')::uuid[])
 LEFT JOIN findings f ON f.agent_request_id = r.id AND o.id IS NOT NULL
@@ -384,7 +384,7 @@ SELECT r.id, r.intent, r.kind, r.investigation, r.trigger, r.prompt, r.dashboard
   o.title AS observation_title,
   f.id AS finding_id
 FROM run_rows r
-LEFT JOIN chats ch ON ch.id = r.chat_id
+LEFT JOIN conversations ch ON ch.id = r.chat_id AND ch.visibility = 'private'
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY(sqlc.arg('folders')::uuid[])
 LEFT JOIN observations o ON o.id = r.observation_id AND o.folder_id = ANY(sqlc.arg('folders')::uuid[])
 LEFT JOIN findings f ON f.agent_request_id = r.id AND o.id IS NOT NULL
