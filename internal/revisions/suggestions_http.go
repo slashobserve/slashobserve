@@ -170,7 +170,7 @@ func (s *Service) newSuggestionJSON(c *gin.Context, row Run) suggestionJSON {
 	case StateFailed, StateCanceled:
 		out.Error = httpapi.OptionalString(row.Error.String)
 	}
-	steps, err := row.Steps()
+	steps, err := row.Steps(c.Request.Context(), s.db.Queries())
 	if err != nil {
 		s.logger.ErrorContext(c.Request.Context(), "decode agent request steps", logattrs.Failure("agent_request_steps_decode_failed", err, slog.String("agent_request_id", out.ID))...)
 		steps = []Step{}

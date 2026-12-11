@@ -89,8 +89,9 @@ SELECT EXISTS (
 )::boolean;
 
 -- name: AgentOfRun :one
-SELECT coalesce(scope #>> '{agent,id}', '')::text AS agent_id, coalesce((scope #>> '{agent,hop}')::int, 0)::int AS hop
-FROM agent_requests WHERE id = @id;
+SELECT coalesce(r.input #>> '{scope,agent,id}', CASE WHEN a.owner_id IS NOT NULL THEN a.id::text END, '')::text AS agent_id,
+  coalesce((r.input #>> '{scope,agent,hop}')::int, 0)::int AS hop
+FROM runs r LEFT JOIN agents a ON a.id = r.agent_id WHERE r.id = @id;
 
 -- name: AgentOfEpisodeBlock :one
 SELECT agent_id::text AS agent_id, hop::int AS hop FROM agent_trigger_firings WHERE block_id = @block_id::uuid LIMIT 1;
@@ -106,8 +107,8 @@ LIMIT 100;
 
 -- name: AgentRunCosts :many
 SELECT (r.run_usage->>'cost_usd')::float8 AS cost_usd
-FROM agent_requests r
-WHERE r.scope #>> '{agent,id}' = @agent_id::text AND r.run_usage->>'cost_usd' IS NOT NULL
+FROM run_rows r
+WHERE r.agent_id = @agent_id::uuid AND r.run_usage->>'cost_usd' IS NOT NULL
 ORDER BY r.created_at DESC
 LIMIT 10;
 

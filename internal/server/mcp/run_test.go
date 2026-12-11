@@ -30,7 +30,7 @@ func (w *world) claimToken() string {
 func (w *world) stepMessages(runID string) []string {
 	w.t.Helper()
 	var raw []byte
-	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `SELECT steps FROM agent_requests WHERE id = $1`, runID).Scan(&raw); err != nil {
+	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `SELECT coalesce(jsonb_agg(e.data || jsonb_build_object('tool', e.tool, 'status', e.status) ORDER BY e.seq), '[]') FROM run_events e WHERE e.run_id = $1 AND e.kind = 'step'`, runID).Scan(&raw); err != nil {
 		w.t.Fatal(err)
 	}
 	var steps []revisions.Step
@@ -75,7 +75,9 @@ func TestARunTokenServesItsRunsToolsAndHintsCountOnlyForTheBuiltInAgent(t *testi
 	}
 	builtInToken := claimedSession(t, harness, builtIn)
 	connected := w.start(ed, "Errors by service")
-	w.d.Exec(t, `UPDATE agent_requests SET assigned_kind = 'grant', assigned_id = $2 WHERE id = $1`, connected, grantID)
+	w.d.Exec(t, `INSERT INTO agents (workspace_id, name, owner_kind, cost_cap_usd, grant_id) SELECT workspace_id, 'Connected', 'user', 1, $2::uuid FROM runs WHERE id = $1
+		AND NOT EXISTS (SELECT 1 FROM agents WHERE grant_id = $2::uuid)`, connected, grantID)
+	w.d.Exec(t, `UPDATE runs SET agent_id = (SELECT id FROM agents WHERE grant_id = $2::uuid) WHERE id = $1`, connected, grantID)
 	connectedToken := claimedSession(t, w.connect(oauth, nil), connected)
 
 	hint := map[string]any{callMetaKey: map[string]any{"step": "Looked for a folder"}, turnMetaKey: map[string]any{"id": "turn-1", "calls": 1, "saves": 0}}

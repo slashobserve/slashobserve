@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 )
@@ -49,7 +50,11 @@ type SavedAgentRun struct {
 }
 
 func (s *Service) SavedAgentRuns(ctx context.Context, agentID string, limit int) ([]SavedAgentRun, error) {
-	rows, err := s.db.Queries().ListSavedAgentRuns(ctx, dbsqlc.ListSavedAgentRunsParams{AgentID: agentID, RowLimit: httpapi.Int32(limit)})
+	agent, err := db.ParseUUID(agentID)
+	if err != nil {
+		return nil, fmt.Errorf("saved agent id: %w", err)
+	}
+	rows, err := s.db.Queries().ListSavedAgentRuns(ctx, dbsqlc.ListSavedAgentRunsParams{AgentID: agent, RowLimit: httpapi.Int32(limit)})
 	if err != nil {
 		return nil, fmt.Errorf("list the runs of a saved agent: %w", err)
 	}

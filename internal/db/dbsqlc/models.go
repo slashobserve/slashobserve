@@ -355,6 +355,21 @@ type ChatQueuedTurn struct {
 	Context         []byte
 }
 
+type ChatRow struct {
+	ID            pgtype.UUID
+	OwnerKind     string
+	OwnerID       pgtype.UUID
+	Title         pgtype.Text
+	DashboardID   pgtype.UUID
+	ObservationID pgtype.UUID
+	PinnedAt      pgtype.Timestamptz
+	ArchivedAt    pgtype.Timestamptz
+	CreatedAt     pgtype.Timestamptz
+	LastTurnAt    pgtype.Timestamptz
+	Scope         []byte
+	WorkspaceID   pgtype.UUID
+}
+
 type CliLoginRequest struct {
 	ID            pgtype.UUID
 	UserID        pgtype.UUID
@@ -591,6 +606,7 @@ type Finding struct {
 	Hypotheses         []byte
 	Existing           []byte
 	WorkspaceID        pgtype.UUID
+	AnswerID           pgtype.UUID
 }
 
 type Folder struct {
@@ -1250,6 +1266,7 @@ type Run struct {
 	RerunOf             pgtype.UUID
 	CreatedAt           pgtype.Timestamptz
 	FinishedAt          pgtype.Timestamptz
+	LastOutputSeq       int32
 }
 
 type RunEvent struct {
@@ -1275,6 +1292,77 @@ type RunOutput struct {
 	PlacedByID  pgtype.UUID
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
+}
+
+type RunRow struct {
+	ID                     pgtype.UUID
+	WorkspaceID            pgtype.UUID
+	DashboardID            pgtype.UUID
+	CommentID              pgtype.UUID
+	Status                 string
+	State                  string
+	Attempts               int32
+	CheckFailures          int32
+	LeaseUntil             pgtype.Timestamptz
+	ResultVersion          pgtype.Int4
+	ResultKind             string
+	BuildSavedAt           pgtype.Timestamptz
+	CommittedKind          pgtype.Text
+	CommittedVersion       pgtype.Int4
+	CommittedDashboardID   pgtype.UUID
+	Error                  pgtype.Text
+	FailureCode            pgtype.Text
+	RequestedByKind        string
+	RequestedByID          pgtype.UUID
+	RequestedByName        string
+	RequestedByEmail       pgtype.Text
+	CreatedAt              pgtype.Timestamptz
+	StartedAt              pgtype.Timestamptz
+	FinishedAt             pgtype.Timestamptz
+	RunUsage               []byte
+	Draft                  []byte
+	Suggestion             []byte
+	CancelRequestedAt      pgtype.Timestamptz
+	CanceledByKind         pgtype.Text
+	CanceledByID           pgtype.UUID
+	CanceledByName         pgtype.Text
+	ConcludeRequestedAt    pgtype.Timestamptz
+	ContinuesID            pgtype.UUID
+	RetriesID              pgtype.UUID
+	RerunOf                pgtype.UUID
+	AppliesFindingID       pgtype.UUID
+	Title                  pgtype.Text
+	PinnedAt               pgtype.Timestamptz
+	ArchivedAt             pgtype.Timestamptz
+	Trigger                string
+	AssignedKind           string
+	AssignedID             pgtype.UUID
+	ClaimEpoch             int32
+	ObservationID          pgtype.UUID
+	ThreadMessageID        pgtype.UUID
+	ThreadContext          pgtype.Text
+	ThreadRepliedAt        pgtype.Timestamptz
+	ThreadReplyAbandonedAt pgtype.Timestamptz
+	ChatID                 pgtype.UUID
+	ClientID               pgtype.UUID
+	Intent                 string
+	Kind                   string
+	Investigation          bool
+	ReadRestricted         bool
+	Model                  pgtype.Text
+	Effort                 pgtype.Text
+	Input                  []byte
+	Prompt                 string
+	ConversationID         pgtype.UUID
+	MessageID              pgtype.UUID
+	AgentID                pgtype.UUID
+	AppliesRunID           pgtype.UUID
+	RunKind                string
+	RunOrigin              string
+	SubjectObservationID   pgtype.UUID
+	BaseVersion            pgtype.Int4
+	Anchor                 []byte
+	HasFinding             bool
 }
 
 type RunSession struct {

@@ -44,7 +44,7 @@ func (w *world) queuedBehindARun(ctx context.Context, by auth.Principal) string 
 
 func (w *world) startedTurns(sqlDB *sql.DB, chat string) (n int, workspaceID string) {
 	w.t.Helper()
-	if err := sqlDB.QueryRowContext(w.t.Context(), `SELECT count(*), coalesce(min(workspace_id::text), '') FROM agent_requests WHERE chat_id = $1 AND prompt = 'Then compare to last week'`, chat).Scan(&n, &workspaceID); err != nil {
+	if err := sqlDB.QueryRowContext(w.t.Context(), `SELECT count(*), coalesce(min(workspace_id::text), '') FROM run_rows WHERE chat_id = $1 AND prompt = 'Then compare to last week'`, chat).Scan(&n, &workspaceID); err != nil {
 		w.t.Fatal(err)
 	}
 	return n, workspaceID

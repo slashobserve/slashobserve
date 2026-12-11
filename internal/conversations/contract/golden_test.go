@@ -152,8 +152,8 @@ func TestTheFixtureAnswersAsRecorded(t *testing.T) {
 	observation := w.idOf(`SELECT id::text FROM observations WHERE title = 'Checkout latency in eu-west'`)
 	proposal := w.idOf(`SELECT id::text FROM proposals LIMIT 1`)
 	chat := w.idOf(`SELECT id::text FROM chats WHERE dashboard_id = $1`, dashboard)
-	ask := w.idOf(`SELECT id::text FROM agent_requests WHERE chat_id = $1 ORDER BY created_at LIMIT 1`, chat)
-	held := w.query(`SELECT id::text AS id, attempts AS attempt, claim_epoch, assigned_id::text AS grant FROM agent_requests WHERE assigned_kind = 'grant'`)
+	ask := w.idOf(`SELECT id::text FROM run_rows WHERE chat_id = $1 ORDER BY created_at LIMIT 1`, chat)
+	held := w.query(`SELECT id::text AS id, attempts AS attempt, claim_epoch, assigned_id::text AS grant FROM run_rows WHERE assigned_kind = 'grant'`)
 	if len(held) != 1 {
 		t.Fatalf("held runs %v", held)
 	}

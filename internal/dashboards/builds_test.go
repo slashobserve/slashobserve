@@ -18,11 +18,11 @@ import (
 func (e *env) run(by auth.Principal, dashboard pgtype.UUID, base int) pgtype.UUID {
 	e.t.Helper()
 	if !dashboard.Valid {
-		return uid(e.t, e.scalar(`INSERT INTO agent_requests (workspace_id, prompt, intent, state, status, claim_epoch, origin, requested_by_kind, requested_by_id, requested_by_name)
-VALUES ('00000000-0000-0000-0000-000000000001', 'build it', 'ask', 'running', 'running', 1, 'web', 'user', $1, $2) RETURNING id::text`, by.ID, by.Name))
+		return uid(e.t, e.scalar(`INSERT INTO runs (workspace_id, kind, intent, input, state, claim_epoch, origin, requested_by_kind, requested_by_id, requested_by_name)
+VALUES ('00000000-0000-0000-0000-000000000001', 'build', 'ask', '{"prompt": "build it", "origin": "web"}', 'running', 1, 'person', 'user', $1, $2) RETURNING id::text`, by.ID, by.Name))
 	}
-	return uid(e.t, e.scalar(`INSERT INTO agent_requests (workspace_id, prompt, intent, dashboard_id, base_version, state, status, claim_epoch, requested_by_kind, requested_by_id, requested_by_name)
-VALUES ('00000000-0000-0000-0000-000000000001', 'change it', 'apply', $1, $2, 'running', 'running', 1, 'user', $3, $4) RETURNING id::text`, dashboard, base, by.ID, by.Name))
+	return uid(e.t, e.scalar(`INSERT INTO runs (workspace_id, kind, intent, dashboard_id, input, state, claim_epoch, origin, requested_by_kind, requested_by_id, requested_by_name)
+VALUES ('00000000-0000-0000-0000-000000000001', 'revise', 'apply', $1, jsonb_build_object('prompt', 'change it', 'base_version', $2::int), 'running', 1, 'person', 'user', $3, $4) RETURNING id::text`, dashboard, base, by.ID, by.Name))
 }
 
 func (e *env) saveBuild(by auth.Principal, in BuildSave) Build {
@@ -40,7 +40,7 @@ func (e *env) saveBuild(by auth.Principal, in BuildSave) Build {
 func planned(n int) *int { return &n }
 
 func (e *env) finish(request pgtype.UUID, state string) {
-	e.d.Exec(e.t, `UPDATE agent_requests SET state = $2, status = $2, failure_code = CASE WHEN $2 = 'failed' THEN 'timeout' END WHERE id = $1`, request, state)
+	e.d.Exec(e.t, `UPDATE runs SET state = $2, failure_code = CASE WHEN $2 = 'failed' THEN 'timeout' END WHERE id = $1`, request, state)
 }
 
 func panelByID(d *spec.Dashboard, id string) spec.Panel {
@@ -159,7 +159,7 @@ func TestANewDashboardsBuildIsFencedThenCommittedAsItsFirstVersion(t *testing.T)
 	if p1, p2, p3 := panelByID(closed, "p1"), panelByID(closed, "p2"), panelByID(closed, "p3"); p1.GridPos.W != 12 || p2.GridPos != (spec.GridPos{X: 12, Y: 0, W: 12, H: 4}) || p3.Display == nil || p3.Display.Legend != "right" {
 		t.Errorf("closed lines = %+v %+v %+v", p1.GridPos, p2.GridPos, p3.Display)
 	}
-	if got := e.scalar(`SELECT committed_kind || ' ' || committed_version FROM agent_requests WHERE id = $1`, request); got != "version 1" {
+	if got := e.scalar(`SELECT committed_kind || ' ' || committed_version FROM run_rows WHERE id = $1`, request); got != "version 1" {
 		t.Errorf("marker = %s", got)
 	}
 	again, err := e.svc.CommitBuild(ctx, ed, request, 1)
@@ -233,7 +233,7 @@ func TestARevisionBuildRebasesCommitsProposesOrIsKeptAfterAStop(t *testing.T) {
 	if err != nil || again.Proposal == nil || again.Proposal.ID != viaProposal.Proposal.ID || len(p.got) != 1 {
 		t.Errorf("a repeated proposal commit = %+v %v", again, err)
 	}
-	if got := e.scalar(`SELECT committed_kind FROM agent_requests WHERE id = $1`, proposed); got != "proposal" {
+	if got := e.scalar(`SELECT committed_kind FROM run_rows WHERE id = $1`, proposed); got != "proposal" {
 		t.Errorf("marker = %s", got)
 	}
 

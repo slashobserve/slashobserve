@@ -39,8 +39,8 @@ func renameChat(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, id pg
 	if err != nil {
 		return revisions.TitleKept, nil
 	}
-	params := dbsqlc.UpdateAgentRequestListFieldsParams{ID: link.ChatID, SetTitle: true, Title: pgtype.Text{String: cleaned, Valid: true}}
-	if _, err := revisions.RunResult(q.UpdateAgentRequestListFields(ctx, params)); err != nil {
+	params := dbsqlc.UpdateRunListFieldsParams{ID: link.ChatID, SetTitle: true, Title: pgtype.Text{String: cleaned, Valid: true}}
+	if _, err := q.UpdateRunListFields(ctx, params); err != nil {
 		return "", fmt.Errorf("rename the chat of an observation: %w", err)
 	}
 	return revisions.TitleRenamed, nil

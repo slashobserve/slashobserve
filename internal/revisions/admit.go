@@ -164,18 +164,14 @@ func seedNoObservationStep(ctx context.Context, q *dbsqlc.Queries, row Run) erro
 	if row.ObservationID.Valid || row.ThreadMessageID.Valid {
 		return nil
 	}
-	payload, err := json.Marshal(noObservationStep(1))
-	if err != nil {
-		return fmt.Errorf("encode the no observation step: %w", err)
-	}
-	if _, err := q.SeedAgentRequestStep(ctx, dbsqlc.SeedAgentRequestStepParams{ID: row.ID, Step: payload}); err != nil {
+	if err := seedStep(ctx, q, row.ID, noObservationStep(1)); err != nil {
 		return fmt.Errorf("seed the no observation step: %w", err)
 	}
 	return nil
 }
 
-func saysNoObservation(run Run) bool {
-	recorded, err := run.Steps()
+func (s *Service) saysNoObservation(ctx context.Context, run Run) bool {
+	recorded, err := run.Steps(ctx, s.db.Queries())
 	if err != nil {
 		return false
 	}
@@ -183,7 +179,7 @@ func saysNoObservation(run Run) bool {
 }
 
 func (s *Service) noteNoObservation(ctx context.Context, row Run, req Request) {
-	if saysNoObservation(row) {
+	if s.saysNoObservation(ctx, row) {
 		return
 	}
 	NewSteps(s.db, s.logger).RecordStep(ctx, req, noObservationStep(req.Attempt))
@@ -203,7 +199,7 @@ type Renewal struct {
 }
 
 func (s *Service) RenewLease(ctx context.Context, row Run) (Renewal, error) {
-	renewed, err := s.db.Queries().RenewAgentRequestLease(ctx, dbsqlc.RenewAgentRequestLeaseParams{
+	renewed, err := s.db.Queries().RenewRunLease(ctx, dbsqlc.RenewRunLeaseParams{
 		LeaseSeconds: s.leaseTTL.Seconds(), ID: row.ID, ClaimEpoch: row.ClaimEpoch,
 	})
 	switch {
@@ -229,7 +225,7 @@ func (s *Service) End(ctx context.Context, row Run, e Ending) (Run, error) {
 	if !finished {
 		return Run{}, ErrLeaseLost
 	}
-	stored, err := RunResult(s.db.Queries().GetAgentRequestByID(finishCtx, row.ID))
+	stored, err := getRun(finishCtx, s.db.Queries(), row.ID)
 	if err != nil {
 		return Run{}, fmt.Errorf("get ended agent request: %w", err)
 	}
@@ -246,7 +242,7 @@ func (s *Service) endingOutcome(ctx context.Context, row Run, e Ending) (outcome
 			return success, nil
 		}
 	}
-	current, err := RunResult(s.db.Queries().GetAgentRequestByID(ctx, row.ID))
+	current, err := getRun(ctx, s.db.Queries(), row.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return outcome{}, ErrRequestNotFound
 	}

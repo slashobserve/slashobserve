@@ -937,8 +937,13 @@ func (e *env) inboxWorld(t *testing.T) inboxWorld {
 	message := func(thread, body string, p auth.Principal) string {
 		return insert(`INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'user', $3, $4)`, thread, body, p.ID, p.Name)
 	}
-	failedRun := func(columns, values string, args ...any) string {
-		return insert(`INSERT INTO agent_requests (workspace_id, requested_by_kind, requested_by_id, requested_by_name, state, status, `+columns+`) VALUES ('00000000-0000-0000-0000-000000000001', 'user', $1, 'Ann', 'failed', 'failed', `+values+`)`, append([]any{w.ann.ID}, args...)...)
+	failedRun := func(kind, intent, origin string, dashboard any, input map[string]any, failure any) string {
+		encoded, err := json.Marshal(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return insert(`INSERT INTO runs (workspace_id, requested_by_kind, requested_by_id, requested_by_name, state, kind, intent, origin, dashboard_id, input, error)
+			VALUES ('00000000-0000-0000-0000-000000000001', 'user', $1, 'Ann', 'failed', $2, $3, $4, $5, $6::jsonb, $7)`, w.ann.ID, kind, intent, origin, dashboard, string(encoded), failure)
 	}
 
 	w.owned = e.add(t, Entry{Type: TypeDashboardCreated, TargetID: dash, Owner: OnDashboard(dash), Actor: by(w.ann)})
@@ -951,17 +956,19 @@ func (e *env) inboxWorld(t *testing.T) inboxWorld {
 
 	second := insert(`INSERT INTO threads (workspace_id, dashboard_id, dashboard_version) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1)`, w.dash)
 	asked := message(second, "why is p99 high?", w.ann)
-	run := insert(`INSERT INTO agent_requests (workspace_id, prompt, intent, requested_by_kind, requested_by_id, requested_by_name, thread_message_id) VALUES ('00000000-0000-0000-0000-000000000001', 'why is p99 high?', 'ask', 'user', $1, 'Ann', $2)`, w.ann.ID, asked)
+	run := insert(`INSERT INTO runs (workspace_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin)
+		VALUES ('00000000-0000-0000-0000-000000000001', 'ask', 'ask', jsonb_build_object('prompt', 'why is p99 high?', 'thread_message_id', $2::uuid), 'user', $1, 'Ann', 'mention')`, w.ann.ID, asked)
 	answer := insert(`INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name, run_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'because of GC', 'user', $2, 'Bob', $3)`, second, w.bob.ID, run)
 	w.reply = e.add(t, Entry{Type: TypeThreadReplied, TargetID: uid(t, second), Owner: OnDashboard(dash), Actor: by(w.bob),
 		Data: map[string]any{"message_id": answer, "object": map[string]any{"kind": "annotation", "id": w.dash}}})
 
 	runs := []string{
-		failedRun(`dashboard_id, prompt, intent, error`, `$2, 'show me the errors in checkout', 'apply', 'the datasource timed out'`, w.dash),
-		failedRun(`dashboard_id, prompt, intent`, `$2, $3, 'apply'`, w.dash, repairprompt.Prefix+"\n- panel p1 fails"),
-		failedRun(`subject_observation_id, prompt, intent, kind, thread_message_id, error`, `$2, 'look into it', 'ask', 'investigate', $3, 'no data'`, obs, asked),
-		failedRun(`observation_id, prompt, intent, trigger`, `$2, 'summarise', 'ask', 'mention'`, obs),
+		failedRun("revise", "apply", "person", w.dash, map[string]any{"prompt": "show me the errors in checkout"}, "the datasource timed out"),
+		failedRun("revise", "apply", "person", w.dash, map[string]any{"prompt": repairprompt.Prefix + "\n- panel p1 fails"}, nil),
+		failedRun("ask", "ask", "person", nil, map[string]any{"prompt": "look into it", "subject_observation_id": obs, "thread_message_id": asked}, "no data"),
+		failedRun("ask", "ask", "mention", nil, map[string]any{"prompt": "summarise"}, nil),
 	}
+	e.d.Exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1, 'block', 'observation', $2, '{}')`, runs[3], obs)
 	for i, r := range runs {
 		seq := e.add(t, Entry{Type: TypeRunFailed, TargetID: uid(t, r), Owner: General(), Actor: by(w.ann)})
 		if i == 0 {

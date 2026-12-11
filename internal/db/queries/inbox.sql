@@ -63,7 +63,7 @@ WHERE p.id = ANY(@proposal_ids::uuid[]) AND (@admin::boolean OR d.folder_id = AN
 SELECT m.id, m.body, q.body AS question
 FROM thread_messages m
 JOIN threads t ON t.id = m.thread_id
-LEFT JOIN agent_requests r ON r.id = m.run_id
+LEFT JOIN run_rows r ON r.id = m.run_id
 LEFT JOIN thread_messages q ON q.id = r.thread_message_id AND q.thread_id = m.thread_id
 WHERE m.id = ANY(@ids::uuid[])
   AND (@admin::boolean OR coalesce(
@@ -74,7 +74,7 @@ WHERE m.id = ANY(@ids::uuid[])
   ) = ANY(@folders::uuid[]));
 
 -- name: InboxRunTexts :many
-SELECT r.id, coalesce(r.error, '')::text AS error, r.prompt, r.dashboard_id, r.subject_observation_id, r.observation_id, r.thread_message_id, r.trigger FROM agent_requests r WHERE r.id = ANY(@ids::uuid[]);
+SELECT r.id, coalesce(r.error, '')::text AS error, r.prompt, r.dashboard_id, r.subject_observation_id, r.observation_id, r.thread_message_id, r.trigger FROM run_rows r WHERE r.id = ANY(@ids::uuid[]);
 
 -- name: InboxProposalCloseReasons :many
 SELECT p.id, p.close_reason::text AS close_reason FROM proposals p WHERE p.id = ANY(@ids::uuid[]) AND p.close_reason IS NOT NULL;

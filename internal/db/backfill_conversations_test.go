@@ -12,6 +12,7 @@ import (
 
 const (
 	beforeConversationBackfill = 61
+	lastBackfill               = 72
 	conversationBackfillFile   = "00067_backfill_conversations_and_runs.sql"
 	serviceAccountChat         = "c0000000-0000-4000-8000-000000000001"
 	canceledRun                = "a0000000-0000-4000-8000-000000000001"
@@ -87,8 +88,8 @@ func backfilledFixture(t *testing.T, before int64, cases ...string) *dbtest.Data
 	for _, sql := range cases {
 		raw.Exec(t, sql)
 	}
-	if _, err := d.Migrate(t.Context()); err != nil {
-		t.Fatalf("migrating the fixture to the head: %v", err)
+	if err := db.MigrateTo(t.Context(), d, lastBackfill); err != nil {
+		t.Fatalf("migrating the fixture through the backfill: %v", err)
 	}
 	return raw
 }

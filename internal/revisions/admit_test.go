@@ -63,7 +63,7 @@ func TestARunWhoseRequesterCannotBeLoadedIsReleasedThenFailsAfterThreeChecks(t *
 
 func (w *world) turnOutcome(chat, prompt string) (state, failure, message string) {
 	w.t.Helper()
-	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `SELECT state, failure_code, error FROM agent_requests WHERE chat_id = $1 AND prompt = $2`, mustUUID(w.t, chat), prompt).Scan(&state, &failure, &message); err != nil {
+	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `SELECT state, failure_code, error FROM run_rows WHERE chat_id = $1 AND prompt = $2`, mustUUID(w.t, chat), prompt).Scan(&state, &failure, &message); err != nil {
 		w.t.Fatal(err)
 	}
 	return state, failure, message

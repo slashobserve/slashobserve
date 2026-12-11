@@ -158,7 +158,7 @@ func TestARunWithNoChosenEffortStoresNoneAndTakesTheDefaultCurrentAtClaim(t *tes
 	id := w.start(ada, map[string]any{"prompt": "Why is checkout slow?"})["id"].(string)
 	chosen := w.start(ada, map[string]any{"prompt": "Why is search slow?", "effort": "max"})["id"].(string)
 	stored := func(id string) (effort *string) {
-		if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT effort FROM agent_requests WHERE id = $1`, id).Scan(&effort); err != nil {
+		if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT effort FROM runs WHERE id = $1`, id).Scan(&effort); err != nil {
 			t.Fatal(err)
 		}
 		return effort
@@ -194,7 +194,7 @@ func TestAnEffortAloneOnARerunIsCheckedAgainstTheRunsOwnModel(t *testing.T) {
 	id := w.start(ada, map[string]any{"prompt": "Why is checkout slow?", "model": "haiku"})["id"].(string)
 	w.failWith(id, FailureProviderError)
 
-	w.d.Exec(t, `UPDATE agent_requests SET model = 'retired' WHERE id = $1`, mustUUID(t, id))
+	w.d.Exec(t, `UPDATE runs SET model = 'retired' WHERE id = $1`, mustUUID(t, id))
 	rerun := w.want(ada, http.MethodPost, "/observe/"+id+"/rerun", map[string]any{"effort": "high"}, http.StatusAccepted)["request"].(map[string]any)
 	if got := choiceOfRun(t, rerun); got != [2]any{"claude", "high"} {
 		t.Errorf("a rerun of a run whose model left the catalogue records %v", got)
@@ -207,7 +207,7 @@ func TestAChoiceThatLeftTheCatalogueFallsBackToTheDefaultsAtClaim(t *testing.T) 
 	w := newWorld(t, WithCatalogue(testCatalogue("claude", "haiku")))
 	ada := w.user("Ada", auth.RoleEditor)
 	id := w.start(ada, map[string]any{"prompt": "Why is checkout slow?", "model": "haiku", "effort": "max"})["id"].(string)
-	w.d.Exec(t, `UPDATE agent_requests SET model = 'retired', effort = 'retired' WHERE id = $1`, mustUUID(t, id))
+	w.d.Exec(t, `UPDATE runs SET model = 'retired', effort = 'retired' WHERE id = $1`, mustUUID(t, id))
 	held := w.claim(builtin)
 	if held.Request.Model != "claude" || held.Request.Effort != "medium" {
 		t.Errorf("claimed %q %q", held.Request.Model, held.Request.Effort)

@@ -12,19 +12,19 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/actor"
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
-var _ findings.Observations = (*Service)(nil)
+var _ answers.Observations = (*Service)(nil)
 
-func (s *Service) WriteConclusion(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, c findings.Conclusion) (pgtype.UUID, bool, error) {
+func (s *Service) WriteConclusion(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, c answers.Conclusion) (pgtype.UUID, bool, error) {
 	evidence := make([]json.RawMessage, len(c.Evidence))
-	windows := make([]findings.Window, len(c.Evidence))
+	windows := make([]answers.Window, len(c.Evidence))
 	for i, panel := range c.Evidence {
 		raw, err := json.Marshal(panel)
 		if err != nil {
@@ -33,7 +33,7 @@ func (s *Service) WriteConclusion(ctx context.Context, q *dbsqlc.Queries, by aut
 		evidence[i] = raw
 		windows[i] = c.WindowOf(panel.ID)
 	}
-	in := conclusion{runID: c.RunID, title: c.Title, markdown: findings.WithCauses(c.Markdown, c.Causes), evidence: evidence, windows: windows, from: c.From, to: c.To}
+	in := conclusion{runID: c.RunID, title: c.Title, markdown: answers.WithCauses(c.Markdown, c.Causes), evidence: evidence, windows: windows, from: c.From, to: c.To}
 	who := actor.In(ctx, by, c.RunID.String())
 	if c.Into.Valid {
 		return c.Into, false, s.writeIntoObservation(ctx, q, by, who, c.Into, in)
@@ -52,17 +52,17 @@ func (s *Service) WriteConclusion(ctx context.Context, q *dbsqlc.Queries, by aut
 	return id, err == nil, err
 }
 
-func (s *Service) CommentTargets(ctx context.Context, by auth.Principal, q findings.TargetQuery) ([]findings.ObservationTarget, string, error) {
+func (s *Service) CommentTargets(ctx context.Context, by auth.Principal, q answers.TargetQuery) ([]answers.ObservationTarget, string, error) {
 	listing, err := s.List(ctx, by, ListFilter{State: State(q.State), Query: q.Query, Commentable: true}, httpapi.PageRequest{Limit: q.Limit, Cursor: q.Cursor})
 	if errors.Is(err, ErrInvalidCursor) {
-		return nil, "", findings.ErrInvalidCursor
+		return nil, "", answers.ErrInvalidCursor
 	}
 	if err != nil {
 		return nil, "", err
 	}
-	out := make([]findings.ObservationTarget, len(listing.Observations))
+	out := make([]answers.ObservationTarget, len(listing.Observations))
 	for i, row := range listing.Observations {
-		out[i] = findings.ObservationTarget{
+		out[i] = answers.ObservationTarget{
 			ID: row.ID, Title: row.Title, State: string(row.State), FolderID: row.Folder.ID.String(), FolderTitle: row.Folder.Title,
 			AdminsOnly: row.Folder.AdminsOnly, UpdatedAt: row.UpdatedAt,
 		}
@@ -85,7 +85,7 @@ func (s *Service) writeIntoObservation(ctx context.Context, q *dbsqlc.Queries, b
 	return s.writeConclusionBlocks(ctx, q, locked, abilities, who, in)
 }
 
-func (s *Service) createForConclusion(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, who actor.Actor, c findings.Conclusion, in conclusion) (pgtype.UUID, error) {
+func (s *Service) createForConclusion(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, who actor.Actor, c answers.Conclusion, in conclusion) (pgtype.UUID, error) {
 	place, err := s.conclusionPlace(ctx, by, c)
 	if err != nil {
 		return pgtype.UUID{}, err
@@ -129,14 +129,14 @@ func (s *Service) createForConclusion(ctx context.Context, q *dbsqlc.Queries, by
 		return pgtype.UUID{}, err
 	}
 	if c.RunID.Valid {
-		if _, err := revisions.RunResult(q.SetRequestObservation(ctx, dbsqlc.SetRequestObservationParams{ID: c.RunID, ObservationID: created.ID})); err != nil {
+		if err := q.SetRunObservation(ctx, dbsqlc.SetRunObservationParams{ID: c.RunID, ObservationID: created.ID}); err != nil {
 			return pgtype.UUID{}, fmt.Errorf("link run to observation: %w", err)
 		}
 	}
 	return created.ID, nil
 }
 
-func conclusionWindow(ctx context.Context, q *dbsqlc.Queries, c findings.Conclusion) (from, to pgtype.Timestamptz, err error) {
+func conclusionWindow(ctx context.Context, q *dbsqlc.Queries, c answers.Conclusion) (from, to pgtype.Timestamptz, err error) {
 	if validateRange(&c.From, &c.To) == nil {
 		return timestamptz(&c.From), timestamptz(&c.To), nil
 	}
@@ -160,7 +160,7 @@ func (s *Service) addConclusionRunBlock(ctx context.Context, q *dbsqlc.Queries, 
 }
 
 func runWindow(ctx context.Context, q *dbsqlc.Queries, runID pgtype.UUID) (from, to pgtype.Timestamptz, err error) {
-	run, err := revisions.RunResult(q.GetAgentRequestByID(ctx, runID))
+	run, err := revisions.RunResult(q.GetRun(ctx, runID))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return from, to, nil
@@ -173,7 +173,7 @@ func runWindow(ctx context.Context, q *dbsqlc.Queries, runID pgtype.UUID) (from,
 	return run.Input.ContextFrom, run.Input.ContextTo, nil
 }
 
-func (s *Service) conclusionPlace(ctx context.Context, by auth.Principal, c findings.Conclusion) (runPlace, error) {
+func (s *Service) conclusionPlace(ctx context.Context, by auth.Principal, c answers.Conclusion) (runPlace, error) {
 	if !c.FolderID.Valid && c.DashboardID.Valid {
 		place, ok, err := s.dashboardPlace(ctx, by, c.DashboardID)
 		if err != nil || ok {
@@ -183,7 +183,7 @@ func (s *Service) conclusionPlace(ctx context.Context, by auth.Principal, c find
 	folder, err := s.access.CreationFolder(ctx, by, c.FolderID)
 	switch {
 	case errors.Is(err, folders.ErrNotFound):
-		return runPlace{}, findings.ErrFolderNotFound
+		return runPlace{}, answers.ErrFolderNotFound
 	case err != nil:
 		return runPlace{}, err
 	}
@@ -197,7 +197,7 @@ func (s *Service) conclusionPlace(ctx context.Context, by auth.Principal, c find
 func (s *Service) Placement(ctx context.Context, by auth.Principal, id pgtype.UUID) (folders.Folder, folders.Abilities, error) {
 	_, folder, abilities, err := s.open(ctx, by, id)
 	if errors.Is(err, ErrNotFound) {
-		return folders.Folder{}, folders.Abilities{}, findings.ErrNotFound
+		return folders.Folder{}, folders.Abilities{}, answers.ErrNotFound
 	}
 	return folder, abilities, err
 }

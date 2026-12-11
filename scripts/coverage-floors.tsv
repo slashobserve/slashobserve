@@ -16,6 +16,7 @@ internal/agent/tools	90.9
 internal/agentsview	89.5
 internal/anchor	99.1
 internal/annotations	92.4
+internal/answers	91.4
 internal/app	83.9
 internal/assets	100
 internal/audit	94.0
@@ -53,7 +54,6 @@ internal/egress/allowlist	93.3
 internal/egress/domains	100
 internal/events	100
 internal/events/stream	88.5
-internal/findings	91.4
 internal/fleet	96.7
 internal/folders	92.9
 internal/forbidden	100

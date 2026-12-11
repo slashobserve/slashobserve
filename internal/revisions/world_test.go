@@ -205,7 +205,7 @@ func (w *world) noClaim(c Claimant) {
 
 func (w *world) expireLease(id pgtype.UUID) {
 	w.t.Helper()
-	w.d.Exec(w.t, `UPDATE agent_requests SET lease_until = now() - interval '1 second' WHERE id = $1`, id)
+	w.d.Exec(w.t, `UPDATE runs SET lease_until = now() - interval '1 second' WHERE id = $1`, id)
 }
 
 func (w *world) get(p auth.Principal, id string) map[string]any {

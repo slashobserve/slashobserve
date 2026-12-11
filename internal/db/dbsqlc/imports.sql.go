@@ -38,7 +38,7 @@ SELECT (d.import->>'id')::uuid AS id, d.id AS dashboard_id, (d.import->>'version
   (d.import->>'created_by_kind')::text AS created_by_kind, (d.import->>'created_by_id')::uuid AS created_by_id,
   (d.import->>'created_by_name')::text AS created_by_name, coalesce(d.import->>'created_by_email', '')::text AS created_by_email,
   (d.import->>'created_at')::timestamptz AS created_at, coalesce(d.import->>'grafana_uid', '')::text AS grafana_uid,
-  v.origin, v.origin_client, v.agent_request_id
+  v.origin, v.origin_client, v.run_id
 FROM dashboards d
 JOIN dashboard_versions v ON v.dashboard_id = d.id AND v.version = (d.import->>'version')::integer
 WHERE d.id = $1 AND d.import IS NOT NULL
@@ -63,7 +63,7 @@ type GetImportByDashboardRow struct {
 	GrafanaUid      string
 	Origin          pgtype.Text
 	OriginClient    pgtype.Text
-	AgentRequestID  pgtype.UUID
+	RunID           pgtype.UUID
 }
 
 func (q *Queries) GetImportByDashboard(ctx context.Context, dashboardID pgtype.UUID) (GetImportByDashboardRow, error) {
@@ -88,7 +88,7 @@ func (q *Queries) GetImportByDashboard(ctx context.Context, dashboardID pgtype.U
 		&i.GrafanaUid,
 		&i.Origin,
 		&i.OriginClient,
-		&i.AgentRequestID,
+		&i.RunID,
 	)
 	return i, err
 }

@@ -275,7 +275,7 @@ func (w *world) id(req revisions.Request) pgtype.UUID {
 
 func (w *world) steps(req revisions.Request) []revisions.Step {
 	w.t.Helper()
-	steps, err := w.row(req).Steps()
+	steps, err := w.row(req).Steps(w.t.Context(), w.d.Queries())
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func (w *world) messages(req revisions.Request) string {
 func (w *world) session(req revisions.Request) (State, bool) {
 	w.t.Helper()
 	var raw []byte
-	err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `SELECT state FROM run_sessions WHERE agent_request_id = $1 AND attempt = $2`, w.id(req), req.Attempt).Scan(&raw)
+	err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `SELECT session - 'attempt' FROM runs WHERE id = $1 AND (session ->> 'attempt')::integer = $2`, w.id(req), req.Attempt).Scan(&raw)
 	if err != nil {
 		return State{}, false
 	}

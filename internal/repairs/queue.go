@@ -64,7 +64,7 @@ func (b *Batch) Add(ctx context.Context, id pgtype.UUID) error {
 	var reason string
 	var queued revisions.Run
 	err := b.queue.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		if err := q.LockAgentRequestsForDashboard(ctx, id); err != nil {
+		if err := q.LockRunsForDashboard(ctx, id); err != nil {
 			return fmt.Errorf("lock agent requests: %w", err)
 		}
 		latest, prompt, why, err := b.plan(ctx, q, b.Levels, id)
@@ -99,7 +99,7 @@ func Admit(ctx context.Context, q *dbsqlc.Queries, levels folders.Levels, id, fo
 	case provisioned:
 		return ReasonProvisioned, nil
 	}
-	active, err := q.CountActiveAgentRequests(ctx, id)
+	active, err := q.CountActiveDashboardApplies(ctx, id)
 	if err != nil {
 		return "", fmt.Errorf("count active agent requests: %w", err)
 	}

@@ -5693,7 +5693,7 @@ export interface paths {
         };
         /**
          * List the active runs working on the caller's things.
-         * @description Lists the runs that are queued, running or canceling and that the caller requested, or that act on a dashboard or observation the caller created, newest first. A dashboard or observation counts only while it is in a folder the caller can see, and comes back as null otherwise, never with its id or title. An Admin gets no wider view: the list is about the caller's own runs and things. Suggestion runs and archived runs are left out. `mine` is true when the caller requested the run. `title` is the requester's title or the start of the prompt for a run the caller requested, and null for a run someone else requested, because a request is private to its author. `agent` names who works on it: `Observer` for the built-in agent, the client name of a connected agent or the name of a service account. There is no cursor: `limit` caps the list and `truncated` is true when more active runs exist. Only signed-in people may call it: a service-account key gets 403 `user_session_required`.
+         * @description Lists the runs that are queued, running or canceling and that the caller requested, or that act on a dashboard or observation the caller created, newest first. A dashboard or observation counts only while it is in a folder the caller can see, and comes back as null otherwise, never with its id or title. An Admin gets no wider view: the list is about the caller's own runs and things. Suggestion runs, archived runs and the server's own system runs are left out. `origin` says who started the run: runs a saved agent started are listed with `origin` `agent` and `agent` `Observer`. `mine` is true when the caller requested the run. `title` is the requester's title or the start of the prompt for a run the caller requested, and null for a run someone else requested, because a request is private to its author. `agent` names who works on it: `Observer` for the built-in agent, the client name of a connected agent or the name of a service account. There is no cursor: `limit` caps the list and `truncated` is true when more active runs exist. Only signed-in people may call it: a service-account key gets 403 `user_session_required`.
          */
         get: operations["listWorkingRuns"];
         put?: never;
@@ -6233,6 +6233,11 @@ export interface components {
                 investigation: boolean;
                 /** @enum {string} */
                 state: "queued" | "running" | "canceling";
+                /**
+                 * @description Who started the run, so a saved agent's run, whose `agent` is `Observer`, is told apart from one a person started.
+                 * @enum {string}
+                 */
+                origin: "person" | "mention" | "agent" | "a2a";
                 /** Format: date-time */
                 created_at: string;
                 /** Format: date-time */
@@ -8882,10 +8887,10 @@ export interface components {
             /** @description True when the run was started as an investigation: one that writes into the observation it names, or a private one from a chat that names none, whose finding stays on the run until its requester saves it. False for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it. */
             investigation: boolean;
             /**
-             * @description What started the run. `person`: the requester asked, through the web app, the CLI or the API. `mention`: a mention of Observer in a comment started the run. The other values are reserved for runs that a schedule, an inbound webhook or Slack will start. Clients must tolerate values they do not know.
+             * @description What started the run. `person`: the requester asked, through the web app, the CLI or the API, or started a saved agent by hand. `mention`: a mention of Observer in a comment started the run. `schedule`, `event` and `rule`: a saved agent's trigger of that kind woke it. `webhook` and `slack` are reserved for runs that an inbound webhook or Slack will start. Clients must tolerate values they do not know.
              * @enum {string}
              */
-            trigger: "person" | "mention" | "schedule" | "webhook" | "slack";
+            trigger: "person" | "mention" | "schedule" | "event" | "rule" | "webhook" | "slack";
             /** @description The requester's text; empty when `redacted`. */
             prompt: string;
             /**
@@ -9301,10 +9306,10 @@ export interface components {
             /** @description True when the run was started as an investigation: one that writes into the observation it names, or a private one from a chat that names none, whose finding stays on the run until its requester saves it. False for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it. */
             investigation: boolean;
             /**
-             * @description What started the run. `person`: the requester asked, through the web app, the CLI or the API. `mention`: a mention of Observer in a comment started the run. The other values are reserved for runs that a schedule, an inbound webhook or Slack will start. Clients must tolerate values they do not know.
+             * @description What started the run. `person`: the requester asked, through the web app, the CLI or the API, or started a saved agent by hand. `mention`: a mention of Observer in a comment started the run. `schedule`, `event` and `rule`: a saved agent's trigger of that kind woke it. `webhook` and `slack` are reserved for runs that an inbound webhook or Slack will start. Clients must tolerate values they do not know.
              * @enum {string}
              */
-            trigger: "person" | "mention" | "schedule" | "webhook" | "slack";
+            trigger: "person" | "mention" | "schedule" | "event" | "rule" | "webhook" | "slack";
             prompt: string;
             status: components["schemas"]["RunStatus"];
             state: components["schemas"]["RunState"];

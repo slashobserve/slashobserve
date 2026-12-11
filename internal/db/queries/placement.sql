@@ -14,7 +14,7 @@ SELECT uid FROM datasources WHERE audience = 'admins' AND kind = 'query' ORDER B
 SELECT id, title, admins_only FROM folders WHERE id = @id FOR SHARE;
 
 -- name: RunAnswerKeptWithAdmins :one
-SELECT run_answer_kept_with_admins(r.id, '{}')::boolean FROM agent_requests r WHERE r.id = @id;
+SELECT run_answer_kept_with_admins(r.id, '{}')::boolean FROM runs r WHERE r.id = @id;
 
 -- name: FindingRun :one
 SELECT agent_request_id FROM findings WHERE id = @id;
@@ -105,26 +105,26 @@ SELECT (observation_holds_restricted_answer(o.id) OR observation_holds_restricte
 FROM observations o JOIN folders f ON f.id = o.folder_id WHERE o.id = @id;
 
 -- name: DashboardRestrictedRun :one
-SELECT r.id, r.prompt, r.requested_by_kind, r.requested_by_id FROM agent_requests r
+SELECT r.id, r.prompt, r.requested_by_kind, r.requested_by_id FROM run_rows r
 WHERE r.id IN (
-    SELECT v.agent_request_id FROM dashboard_versions v WHERE v.dashboard_id = @id::uuid
+    SELECT v.run_id FROM dashboard_versions v WHERE v.dashboard_id = @id::uuid
     UNION SELECT d.created_run_id FROM dashboards d WHERE d.id = @id::uuid
     UNION SELECT f.agent_request_id FROM findings f WHERE f.dashboard_id = @id::uuid AND f.annotation_id IS NOT NULL
     UNION SELECT p.run_id FROM proposals p WHERE p.dashboard_id = @id::uuid
     UNION SELECT m.run_id FROM threads t JOIN thread_messages m ON m.thread_id = t.id WHERE t.dashboard_id = @id::uuid
     UNION SELECT m.run_id FROM annotations n JOIN threads t ON t.annotation_id = n.id JOIN thread_messages m ON m.thread_id = t.id WHERE n.dashboard_id = @id::uuid
     UNION SELECT m.run_id FROM proposals p JOIN threads t ON t.proposal_id = p.id JOIN thread_messages m ON m.thread_id = t.id WHERE p.dashboard_id = @id::uuid
-    UNION SELECT a.id FROM agent_requests a WHERE a.dashboard_id = @id::uuid)
+    UNION SELECT a.id FROM run_rows a WHERE a.dashboard_id = @id::uuid)
   AND run_answer_kept_with_admins(r.id, ARRAY[@id::uuid])
 ORDER BY r.created_at, r.id LIMIT 1;
 
 -- name: ObservationRestrictedRun :one
-SELECT r.id, r.prompt, r.requested_by_kind, r.requested_by_id FROM agent_requests r
+SELECT r.id, r.prompt, r.requested_by_kind, r.requested_by_id FROM run_rows r
 WHERE r.id IN (
     SELECT b.run_id FROM observation_blocks b WHERE b.observation_id = @id::uuid
     UNION SELECT f.agent_request_id FROM findings f WHERE f.observation_id = @id::uuid
     UNION SELECT m.run_id FROM threads t JOIN thread_messages m ON m.thread_id = t.id WHERE t.observation_id = @id::uuid
-    UNION SELECT a.id FROM agent_requests a WHERE a.observation_id = @id::uuid OR a.subject_observation_id = @id::uuid)
+    UNION SELECT a.id FROM run_rows a WHERE a.observation_id = @id::uuid OR a.subject_observation_id = @id::uuid)
   AND run_answer_kept_with_admins(r.id, ARRAY[@id::uuid])
 ORDER BY r.created_at, r.id LIMIT 1;
 
@@ -142,7 +142,7 @@ LIMIT @row_limit;
 
 -- name: RestrictedAnswerFolder :one
 SELECT COALESCE(
-  (SELECT f.id FROM agent_requests r
+  (SELECT f.id FROM run_rows r
     CROSS JOIN LATERAL (VALUES
       (1, (SELECT d.folder_id FROM dashboards d WHERE d.id = r.dashboard_id)),
       (2, (SELECT o.folder_id FROM observations o WHERE o.id = r.observation_id)),

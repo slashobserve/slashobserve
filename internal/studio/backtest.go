@@ -106,7 +106,7 @@ func (s *Service) replay(ctx context.Context, owner auth.Principal, row dbsqlc.A
 }
 
 func (s *Service) estimated(ctx context.Context, agentID pgtype.UUID, out Backtest) (Backtest, error) {
-	costs, err := s.store.db.Queries().AgentRunCosts(ctx, agentID.String())
+	costs, err := s.store.db.Queries().AgentRunCosts(ctx, agentID)
 	if err != nil {
 		return out, fmt.Errorf("read what past runs of the agent cost: %w", err)
 	}

@@ -419,8 +419,9 @@ func TestAnEventTriggerReadsOnlyWhatItsOwnerMaySee(t *testing.T) {
 
 func (e *triggerEnv) rawRun(agentID string, hop int) string {
 	e.t.Helper()
-	return e.scalar(`INSERT INTO agent_requests (workspace_id, prompt, intent, requested_by_kind, requested_by_id, requested_by_name, status, state, scope)
-		VALUES ('00000000-0000-0000-0000-000000000001', 'p', 'ask', 'user', $1, 'Ed', 'succeeded', 'succeeded', jsonb_build_object('agent', jsonb_build_object('id', $2::text, 'hop', $3::int)))
+	return e.scalar(`INSERT INTO runs (workspace_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin, state, agent_id, input)
+		VALUES ('00000000-0000-0000-0000-000000000001', 'ask', 'ask', 'user', $1, 'Ed', 'agent', 'succeeded', $2::uuid,
+			jsonb_build_object('prompt', 'p', 'scope', jsonb_build_object('agent', jsonb_build_object('id', $2::text, 'hop', $3::int))))
 		RETURNING id::text`, e.people["Ed"].ID, agentID, hop)
 }
 
@@ -911,7 +912,7 @@ func TestBacktestsAreReadOnlyAndCountWhatWouldHaveWoken(t *testing.T) {
 	id := e.id(agent)
 	e.spend(agent, "succeeded", `{"cost_usd":0.4,"model_calls":3}`, "", e.base.Add(-time.Hour))
 	hour := 3600
-	runsBefore := e.scalar(`SELECT count(*)::text FROM agent_requests`)
+	runsBefore := e.scalar(`SELECT count(*)::text FROM runs`)
 
 	every := schedule(3600)
 	every.CooldownSeconds = &hour
@@ -960,7 +961,7 @@ func TestBacktestsAreReadOnlyAndCountWhatWouldHaveWoken(t *testing.T) {
 		t.Error("a failing read gave a backtest")
 	}
 
-	if after := e.scalar(`SELECT count(*)::text FROM agent_requests`); after != runsBefore || len(e.runs.started) != 0 {
+	if after := e.scalar(`SELECT count(*)::text FROM runs`); after != runsBefore || len(e.runs.started) != 0 {
 		t.Errorf("backtests changed runs from %s to %s or started %d", runsBefore, after, len(e.runs.started))
 	}
 	if n := len(e.mustList(agent)); n != 0 {
@@ -975,7 +976,7 @@ func TestBacktestsAreReadOnlyAndCountWhatWouldHaveWoken(t *testing.T) {
 
 func TestADraftBacktestReplaysATriggerOfAnAgentThatIsNotSaved(t *testing.T) {
 	e := newTriggerEnv(t)
-	runsBefore := e.scalar(`SELECT count(*)::text FROM agent_requests`)
+	runsBefore := e.scalar(`SELECT count(*)::text FROM runs`)
 	agentsBefore := e.scalar(`SELECT count(*)::text FROM agents`)
 	e.rules.value = func(_ string, at time.Time) float64 {
 		if m := at.Sub(e.base.Add(-BacktestWindow)) / time.Hour; m%48 < 2 {
@@ -1014,7 +1015,7 @@ func TestADraftBacktestReplaysATriggerOfAnAgentThatIsNotSaved(t *testing.T) {
 		t.Error("a viewer ran a draft backtest")
 	}
 
-	if after := e.scalar(`SELECT count(*)::text FROM agent_requests`); after != runsBefore || len(e.runs.started) != 0 {
+	if after := e.scalar(`SELECT count(*)::text FROM runs`); after != runsBefore || len(e.runs.started) != 0 {
 		t.Errorf("draft backtests changed runs from %s to %s or started %d", runsBefore, after, len(e.runs.started))
 	}
 	if after := e.scalar(`SELECT count(*)::text FROM agents`); after != agentsBefore {

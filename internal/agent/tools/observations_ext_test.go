@@ -161,7 +161,7 @@ func TestABuiltInFindingKeepsTheAgentsOwnFieldsAndCaveats(t *testing.T) {
 	id := w.dashboard(w.editor, w.general, "Shop")
 	investigation := func(builtIn bool) tools.Run {
 		req := w.request(w.editor, "ask", nil)
-		w.exec(`UPDATE agent_requests SET kind = 'investigate', dashboard_id = $1 WHERE id = $2`, id, req)
+		w.exec(`UPDATE runs SET dashboard_id = $1 WHERE id = $2`, id, req)
 		return tools.Run{Mode: tools.ModeInvestigate, RequestID: req, BuiltIn: builtIn, Investigation: true, DashboardID: id}
 	}
 	finding := map[string]any{

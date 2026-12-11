@@ -731,7 +731,7 @@ func TestAStaleSaveConflictsMergesOrReplays(t *testing.T) {
 		t.Errorf("a merge that changes nothing replays the latest: %v %+v", err, noop)
 	}
 
-	run := e.scalar(`INSERT INTO agent_requests (workspace_id, dashboard_id, prompt, intent, requested_by_kind, requested_by_id, requested_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'edit', 'apply', 'user', $2, 'Ed') RETURNING id::text`, id, ed.ID)
+	run := e.scalar(`INSERT INTO runs (workspace_id, dashboard_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'revise', 'apply', '{"prompt": "edit"}', 'user', $2, 'Ed', 'person') RETURNING id::text`, id, ed.ID)
 	first, err := e.svc.Save(e.ctx(ed), ed, SaveInput{DashboardID: id, Parent: 4, Spec: []byte(board("Shop by run", "up", "rate3")), Summary: "x", RequestID: uid(t, run)})
 	if err != nil || first.Version.AgentRequestID != run {
 		t.Fatalf("a run's save = %v %+v", err, first.Version.VersionMeta)
@@ -758,17 +758,22 @@ func (p *proposals) propose(ctx context.Context, by auth.Principal, in ProposeIn
 	p.got = append(p.got, in)
 	var id string
 	err := p.e.d.InTx(ctx, func(q *dbsqlc.Queries) error {
+		row, err := q.InsertProposal(ctx, dbsqlc.InsertProposalParams{
+			DashboardID: in.DashboardID, Title: in.Spec.Title, AuthorKind: "user", AuthorID: uid(p.e.t, by.ID), AuthorName: by.Name,
+			RunID: in.RequestID, Awaits: string(cmpAwaits(in.Awaits)),
+		})
+		if err != nil {
+			return err
+		}
+		id = row.ID.String()
 		if in.InTx != nil {
-			if err := in.InTx(q); err != nil {
-				return err
-			}
+			return in.InTx(q)
 		}
 		return nil
 	})
 	if err != nil {
 		return ProposalRef{}, err
 	}
-	id = p.e.scalar(`INSERT INTO proposals (workspace_id, dashboard_id, title, author_kind, author_id, author_name, run_id, awaits) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'user', $3, $4, $5, $6) RETURNING id::text`, in.DashboardID, in.Spec.Title, by.ID, by.Name, in.RequestID, string(cmpAwaits(in.Awaits)))
 	return ProposalRef{ID: id, Revision: 1, Opened: true, Awaits: in.Awaits}, nil
 }
 
@@ -1010,7 +1015,7 @@ func TestEveryCreatePathSavesAFirstVersion(t *testing.T) {
 	ed := e.person("Ed", auth.RoleEditor)
 	ada := e.person("Ada", auth.RoleAdmin)
 	ctx := e.ctx(ed)
-	run := e.scalar(`INSERT INTO agent_requests (workspace_id, prompt, intent, requested_by_kind, requested_by_id, requested_by_name) VALUES ('00000000-0000-0000-0000-000000000001', 'build', 'ask', 'user', $1, 'Ed') RETURNING id::text`, ed.ID)
+	run := e.scalar(`INSERT INTO runs (workspace_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin) VALUES ('00000000-0000-0000-0000-000000000001', 'build', 'ask', '{"prompt": "build"}', 'user', $1, 'Ed', 'person') RETURNING id::text`, ed.ID)
 
 	plain, _, replayed, err := e.svc.CreateRequestDashboard(ctx, ed, e.general, []byte(board("Plain", "up")), "", pgtype.UUID{})
 	if err != nil || replayed || plain.Creator.Via != viaDirect {
@@ -1034,7 +1039,7 @@ func TestEveryCreatePathSavesAFirstVersion(t *testing.T) {
 		t.Errorf("an unknown run = %v %v", ok, err)
 	}
 
-	answer := e.scalar(`INSERT INTO agent_requests (workspace_id, prompt, intent, requested_by_kind, requested_by_id, requested_by_name) VALUES ('00000000-0000-0000-0000-000000000001', 'why', 'ask', 'user', $1, 'Ed') RETURNING id::text`, ed.ID)
+	answer := e.scalar(`INSERT INTO runs (workspace_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin) VALUES ('00000000-0000-0000-0000-000000000001', 'ask', 'ask', '{"prompt": "why"}', 'user', $1, 'Ed', 'person') RETURNING id::text`, ed.ID)
 	fromAnswer, _, err := e.svc.CreateFromAnswer(ctx, ed, []byte(board("From answer", "up")), "", uid(t, answer))
 	if err != nil || !fromAnswer.Folder.Personal || fromAnswer.Creator.RunID != answer {
 		t.Errorf("from an answer = %+v %v", fromAnswer, err)

@@ -153,7 +153,7 @@ The default is 30 minutes, and none for a schedule.
 ### What a wake does
 
 A wake starts an ordinary run as the owner, the same as **Run now**.
-The run's `trigger` reads `person`, as it does for **Run now**, and the trigger's wake history names the run.
+The run's `trigger` reads the kind of the trigger that woke it (`schedule`, `event` or `rule`), where **Run now** reads `person`, and the trigger's wake history names the run.
 The server checks the following, in order:
 
 1. The chain of agents waking agents is at most 3 deep, counted from the first wake (`hop_limit`).

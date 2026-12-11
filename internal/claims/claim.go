@@ -176,7 +176,7 @@ func (s *Service) openSession(ctx context.Context, c Claimer, row revisions.Run,
 			return err
 		}
 		return q.InsertRunToken(ctx, dbsqlc.InsertRunTokenParams{
-			TokenHash: hash, AgentRequestID: row.ID, Attempt: row.Attempts, ClaimEpoch: row.ClaimEpoch,
+			TokenHash: hash, RunID: row.ID, Attempt: row.Attempts, ClaimEpoch: row.ClaimEpoch,
 			ExpiresAt: pgtype.Timestamptz{Time: expires, Valid: true}, TimeLimited: runTimeout > 0,
 		})
 	})

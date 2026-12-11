@@ -235,7 +235,7 @@ func (s *Service) replayTurn(ctx context.Context, by auth.Principal, clientID pg
 	if err != nil {
 		return Started{}, false, fmt.Errorf("requester id: %w", err)
 	}
-	row, err := RunResult(s.db.Queries().GetAgentRequestByClient(ctx, dbsqlc.GetAgentRequestByClientParams{RequestedByKind: string(by.Kind), RequestedByID: requesterID, ClientID: clientID}))
+	row, err := RunResult(s.db.Queries().GetRunByClient(ctx, dbsqlc.GetRunByClientParams{RequestedByKind: string(by.Kind), RequestedByID: requesterID, ClientID: clientID.String()}))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return Started{}, false, nil

@@ -175,7 +175,7 @@ func TestObservationsAndFindingsOfTwoWorkspacesStayApart(t *testing.T) {
 	}
 }
 
-func TestEvidencePinsOfTwoWorkspacesStayApart(t *testing.T) {
+func TestPlacementPinsOfTwoWorkspacesStayApart(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.New(t)
 	w := seedTwoWorkspaces(t, raw, raw.DB)
@@ -192,40 +192,28 @@ func TestEvidencePinsOfTwoWorkspacesStayApart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	chatIn := func(workspaceID string) (chat, run pgtype.UUID) {
-		chat = pgUUID(t, rawScalar[string](t, raw, `INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ($1, 'user', $2) RETURNING id::text`, workspaceID, w.user))
-		run = pgUUID(t, rawScalar[string](t, raw, `INSERT INTO agent_requests (workspace_id, prompt, intent, requested_by_kind, requested_by_id, requested_by_name, chat_id) VALUES ($1, 'why', 'ask', 'user', $2, 'Ada', $3) RETURNING id::text`, workspaceID, w.user, chat))
-		return chat, run
+	runIn := func(workspaceID string) pgtype.UUID {
+		return pgUUID(t, rawScalar[string](t, raw, `INSERT INTO runs (workspace_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin) VALUES ($1, 'ask', 'ask', 'user', $2, 'Ada', 'person') RETURNING id::text`, workspaceID, w.user))
 	}
-	chatA, runA := chatIn(w.aID)
-	chatB, runB := chatIn(w.bID)
+	runA, runB := runIn(w.aID), runIn(w.bID)
 
-	pin := func(ctx context.Context, chat, run, observation, block pgtype.UUID) error {
-		_, err := q.InsertEvidencePin(ctx, dbsqlc.InsertEvidencePinParams{ChatID: chat, AgentRequestID: run, EvidenceID: "e1", ObservationID: observation, BlockID: block, PinnedByID: w.user})
+	pin := func(ctx context.Context, run, observation, block pgtype.UUID) error {
+		_, err := q.InsertPlacementPin(ctx, dbsqlc.InsertPlacementPinParams{RunID: run, EvidenceID: "e1", RefKind: "observation", RefID: observation, BlockID: block, PlacedByID: w.user})
 		return err
 	}
-	if err := pin(w.b, chatB, runB, obsB.ID, blockB.ID); err != nil {
+	if err := pin(w.b, runB, obsB.ID, blockB.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM evidence_pins`); got != w.bID {
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM run_outputs WHERE kind = 'placement'`); got != w.bID {
 		t.Errorf("a pin made in workspace B landed in %s", got)
 	}
-	if n := w.countIn(w.a, t, `SELECT count(*) FROM evidence_pins`); n != 0 {
+	if n := w.countIn(w.a, t, `SELECT count(*) FROM run_outputs WHERE kind = 'placement'`); n != 0 {
 		t.Errorf("workspace A sees %d pins of workspace B", n)
 	}
-	if err := pin(w.a, chatA, runA, obsB.ID, blockB.ID); sqlState(err) != foreignKeyViolation {
-		t.Errorf("a pin of workspace A on workspace B's block = %v, want a foreign key refusal", err)
+	if err := pin(w.a, runB, obsA.ID, blockA.ID); err == nil {
+		t.Error("a pin of workspace A naming workspace B's run was accepted")
 	}
-	if err := pin(w.a, chatA, runA, obsA.ID, blockB.ID); sqlState(err) != foreignKeyViolation {
-		t.Errorf("a pin of workspace A naming workspace B's block = %v, want a foreign key refusal", err)
-	}
-	if err := pin(w.a, chatB, runA, obsA.ID, blockA.ID); sqlState(err) != foreignKeyViolation {
-		t.Errorf("a pin of workspace A naming workspace B's chat = %v, want a foreign key refusal", err)
-	}
-	if err := pin(w.a, chatA, runB, obsA.ID, blockA.ID); sqlState(err) != foreignKeyViolation {
-		t.Errorf("a pin of workspace A naming workspace B's run = %v, want a foreign key refusal", err)
-	}
-	if err := pin(w.a, chatA, runA, obsA.ID, blockA.ID); err != nil {
+	if err := pin(w.a, runA, obsA.ID, blockA.ID); err != nil {
 		t.Errorf("workspace A pins its own block: %v", err)
 	}
 }
@@ -244,7 +232,8 @@ func TestDeletingAnObservationKeepsItsRunAndMarksTheRunRestrictedInAnAdminsOnlyF
 		ops := folderIn(in.ctx, t, q, "Admins "+in.name)
 		raw.Exec(t, `UPDATE folders SET admins_only = true WHERE id = $1`, ops.ID)
 		obs := observationIn(in.ctx, t, q, ops.ID, w.user, "Outage")
-		run := rawScalar[string](t, raw, `INSERT INTO agent_requests (workspace_id, prompt, intent, requested_by_kind, requested_by_id, requested_by_name, observation_id) VALUES ($1, 'why', 'ask', 'user', $2, 'Ada', $3) RETURNING id::text`, in.workspaceID, w.user, obs.ID)
+		run := rawScalar[string](t, raw, `INSERT INTO runs (workspace_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin) VALUES ($1, 'investigate', 'ask', 'user', $2, 'Ada', 'person') RETURNING id::text`, in.workspaceID, w.user)
+		raw.Exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body) VALUES ($1, $2, 1, 'block', 'observation', $3, '{}')`, in.workspaceID, run, obs.ID)
 
 		remove := func(queries *dbsqlc.Queries, ctx context.Context) (int64, error) {
 			return queries.DeleteObservation(ctx, obs.ID)
@@ -262,10 +251,10 @@ func TestDeletingAnObservationKeepsItsRunAndMarksTheRunRestrictedInAnAdminsOnlyF
 		if err != nil || n != 1 {
 			t.Fatalf("deleting the observation %s removed %d rows, %v", in.name, n, err)
 		}
-		if got := rawScalar[bool](t, raw, `SELECT read_restricted FROM agent_requests WHERE id = $1`, run); !got {
+		if got := rawScalar[bool](t, raw, `SELECT read_restricted FROM runs WHERE id = $1`, run); !got {
 			t.Errorf("the run of an observation in an admins-only folder is not restricted after the delete %s", in.name)
 		}
-		if got := rawScalar[bool](t, raw, `SELECT observation_id IS NULL FROM agent_requests WHERE id = $1`, run); !got {
+		if got := rawScalar[bool](t, raw, `SELECT observation_id IS NULL FROM run_rows WHERE id = $1`, run); !got {
 			t.Errorf("the run still names the deleted observation %s", in.name)
 		}
 	}

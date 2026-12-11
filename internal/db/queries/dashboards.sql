@@ -12,16 +12,31 @@ INSERT INTO dashboards (
 RETURNING *;
 
 -- name: InsertDashboardVersion :one
-INSERT INTO dashboard_versions (
-  dashboard_id, version, parent_version, restored_from, spec, summary,
-  author_kind, author_id, author_name, author_email, agent_request_id, origin, origin_client, unverified, merged_proposal_id
-) VALUES (
-  @dashboard_id, @version, @parent_version, @restored_from, @spec, @summary,
-  @author_kind, @author_id, @author_name, @author_email, @agent_request_id,
-  sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, sqlc.narg('unverified')::jsonb, sqlc.narg('merged_proposal_id')::uuid
+WITH saved AS (
+  INSERT INTO dashboard_versions (
+    dashboard_id, version, parent_version, restored_from, spec, summary,
+    author_kind, author_id, author_name, author_email, run_id, origin, origin_client, unverified, merged_proposal_id
+  ) VALUES (
+    @dashboard_id, @version, @parent_version, @restored_from, @spec, @summary,
+    @author_kind, @author_id, @author_name, @author_email, sqlc.narg('run_id')::uuid,
+    sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, sqlc.narg('unverified')::jsonb, sqlc.narg('merged_proposal_id')::uuid
+  )
+  RETURNING dashboard_id, version, parent_version, restored_from, summary,
+    author_kind, author_id, author_name, author_email, origin, origin_client, run_id, merged_proposal_id, created_at
+), next AS (
+  UPDATE runs r SET last_output_seq = r.last_output_seq + 1
+  FROM saved v
+  WHERE r.id = v.run_id
+  RETURNING r.id, r.last_output_seq
+), output AS (
+  INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body)
+  SELECT n.id, n.last_output_seq, 'version', 'dashboard', v.dashboard_id, v.version, '{}'::jsonb
+  FROM next n
+  JOIN saved v ON v.run_id = n.id
 )
-RETURNING dashboard_id, version, parent_version, restored_from, summary,
-  author_kind, author_id, author_name, author_email, origin, origin_client, agent_request_id, merged_proposal_id, created_at;
+SELECT dashboard_id, version, parent_version, restored_from, summary,
+  author_kind, author_id, author_name, author_email, origin, origin_client, run_id, merged_proposal_id, created_at
+FROM saved;
 
 -- name: BumpDashboardVersion :one
 UPDATE dashboards
@@ -87,7 +102,7 @@ WHERE (sqlc.narg('cursor_updated_at')::timestamptz IS NULL
     WHERE s.id = d.id AND (health_problem_matches(sqlc.narg('problem')::text, s.query_failed, s.no_data,
       s.variable_failed, s.duplicate_title, s.last_viewed_at, s.created_at, @unopened_before::timestamptz)
       OR (sqlc.narg('problem')::text = 'any' AND s.outdated AND (s.old_check_problems OR EXISTS (
-        SELECT 1 FROM agent_requests a
+        SELECT 1 FROM run_rows a
         WHERE a.dashboard_id = d.id AND a.intent = 'apply' AND a.base_version IS NOT NULL AND starts_with(a.prompt, @repair_prefix::text)))))))
   AND (sqlc.narg('q')::text IS NULL
     OR strpos(lower(d.title), lower(sqlc.narg('q')::text)) > 0
@@ -129,7 +144,7 @@ WHERE (sqlc.narg('cursor_views')::integer IS NULL
     WHERE s.id = d.id AND (health_problem_matches(sqlc.narg('problem')::text, s.query_failed, s.no_data,
       s.variable_failed, s.duplicate_title, s.last_viewed_at, s.created_at, @unopened_before::timestamptz)
       OR (sqlc.narg('problem')::text = 'any' AND s.outdated AND (s.old_check_problems OR EXISTS (
-        SELECT 1 FROM agent_requests a
+        SELECT 1 FROM run_rows a
         WHERE a.dashboard_id = d.id AND a.intent = 'apply' AND a.base_version IS NOT NULL AND starts_with(a.prompt, @repair_prefix::text)))))))
   AND (sqlc.narg('q')::text IS NULL
     OR strpos(lower(d.title), lower(sqlc.narg('q')::text)) > 0
@@ -168,7 +183,7 @@ WHERE (sqlc.narg('cursor_title')::text IS NULL
     WHERE s.id = d.id AND (health_problem_matches(sqlc.narg('problem')::text, s.query_failed, s.no_data,
       s.variable_failed, s.duplicate_title, s.last_viewed_at, s.created_at, @unopened_before::timestamptz)
       OR (sqlc.narg('problem')::text = 'any' AND s.outdated AND (s.old_check_problems OR EXISTS (
-        SELECT 1 FROM agent_requests a
+        SELECT 1 FROM run_rows a
         WHERE a.dashboard_id = d.id AND a.intent = 'apply' AND a.base_version IS NOT NULL AND starts_with(a.prompt, @repair_prefix::text)))))))
   AND (sqlc.narg('q')::text IS NULL
     OR strpos(lower(d.title), lower(sqlc.narg('q')::text)) > 0
@@ -209,7 +224,7 @@ WHERE (sqlc.narg('c_folder')::uuid IS NULL
     WHERE s.id = d.id AND (health_problem_matches(sqlc.narg('problem')::text, s.query_failed, s.no_data,
       s.variable_failed, s.duplicate_title, s.last_viewed_at, s.created_at, @unopened_before::timestamptz)
       OR (sqlc.narg('problem')::text = 'any' AND s.outdated AND (s.old_check_problems OR EXISTS (
-        SELECT 1 FROM agent_requests a
+        SELECT 1 FROM run_rows a
         WHERE a.dashboard_id = d.id AND a.intent = 'apply' AND a.base_version IS NOT NULL AND starts_with(a.prompt, @repair_prefix::text)))))))
   AND (sqlc.narg('q')::text IS NULL
     OR strpos(lower(d.title), lower(sqlc.narg('q')::text)) > 0
@@ -235,7 +250,7 @@ WHERE d.folder_id = ANY(@folders::uuid[])
     WHERE s.id = d.id AND (health_problem_matches(sqlc.narg('problem')::text, s.query_failed, s.no_data,
       s.variable_failed, s.duplicate_title, s.last_viewed_at, s.created_at, @unopened_before::timestamptz)
       OR (sqlc.narg('problem')::text = 'any' AND s.outdated AND (s.old_check_problems OR EXISTS (
-        SELECT 1 FROM agent_requests a
+        SELECT 1 FROM run_rows a
         WHERE a.dashboard_id = d.id AND a.intent = 'apply' AND a.base_version IS NOT NULL AND starts_with(a.prompt, @repair_prefix::text)))))))
   AND (sqlc.narg('q')::text IS NULL
     OR strpos(lower(d.title), lower(sqlc.narg('q')::text)) > 0
@@ -260,7 +275,7 @@ LIMIT 500;
 
 -- name: ListDashboardVersions :many
 SELECT dashboard_id, version, parent_version, restored_from, summary,
-  author_kind, author_id, author_name, author_email, origin, origin_client, agent_request_id, merged_proposal_id, created_at
+  author_kind, author_id, author_name, author_email, origin, origin_client, run_id, merged_proposal_id, created_at
 FROM dashboard_versions
 WHERE dashboard_id = @id AND (sqlc.narg('before')::int IS NULL OR version < sqlc.narg('before')::int)
 ORDER BY version DESC
@@ -274,8 +289,8 @@ DELETE FROM dashboards d
 WHERE d.id = @id
   AND NOT EXISTS (
     SELECT 1 FROM dashboard_versions v
-    JOIN agent_requests r ON r.id = v.agent_request_id
-    WHERE v.dashboard_id = d.id AND r.base_version IS NULL AND r.intent <> 'suggest' AND r.status IN ('queued', 'running')
+    JOIN runs r ON r.id = v.run_id
+    WHERE v.dashboard_id = d.id AND NOT r.input ? 'base_version' AND r.intent <> 'suggest' AND r.state IN ('queued', 'running', 'canceling')
   );
 
 -- name: LockDashboardForDelete :one

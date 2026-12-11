@@ -14,11 +14,11 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/annotations"
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
@@ -150,7 +150,7 @@ func (s *Service) Pin(ctx context.Context, by auth.Principal, id, dashboardID pg
 			at = row.TimeTo.Time
 		}
 		a, err := s.annotations.Create(ctx, by, annotations.CreateInput{
-			DashboardID: dashboardID, From: at, Text: row.Title + " " + links.Observation(s.links.Path(ctx), id.String()), Tags: []string{findings.PinTag},
+			DashboardID: dashboardID, From: at, Text: row.Title + " " + links.Observation(s.links.Path(ctx), id.String()), Tags: []string{answers.PinTag},
 			CopyOf: placement.Copied{Kind: folders.ContentObservation, ID: id},
 		})
 		switch {
@@ -281,7 +281,7 @@ func (s *Service) panelsSpec(parent dbsqlc.Observation, blocks []dbsqlc.Observat
 	if parent.TimeFrom.Valid && parent.TimeTo.Valid {
 		from, to = parent.TimeFrom.Time, parent.TimeTo.Time
 	}
-	return findings.EvidenceSpecWith(parent.Title, from.Truncate(storedPrecision), to.Truncate(storedPrecision), panels, variables)
+	return answers.EvidenceSpecWith(parent.Title, from.Truncate(storedPrecision), to.Truncate(storedPrecision), panels, variables)
 }
 
 func (s *Service) MakeDashboard(ctx context.Context, by auth.Principal, id, blockID pgtype.UUID, again bool) (dashboards.Dashboard, dashboards.Version, bool, error) {

@@ -21,7 +21,7 @@ type prior struct {
 }
 
 func priorSession(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, attempt int32) (prior, error) {
-	raw, err := q.GetPriorRunSession(ctx, dbsqlc.GetPriorRunSessionParams{AgentRequestID: id, Attempt: attempt})
+	raw, err := q.GetPriorRunSession(ctx, dbsqlc.GetPriorRunSessionParams{ID: id, Attempt: attempt})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return prior{}, nil
 	}

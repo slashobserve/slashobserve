@@ -21,11 +21,10 @@ func TestACommittedRunIsNeverHandedOutAgainAndSettlesAsSucceeded(t *testing.T) {
 	id := w.ask(ada, "Build a checkout dashboard")
 	held := w.claim(builtin).Row
 	dashboard := w.dashboard("Checkout", pgtype.UUID{})
-	w.d.Exec(t, `UPDATE dashboard_versions SET agent_request_id = $1 WHERE dashboard_id = $2`, held.ID, dashboard)
+	w.d.Exec(t, `UPDATE dashboard_versions SET run_id = $1 WHERE dashboard_id = $2`, held.ID, dashboard)
+	w.d.Exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, ref_version, body) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1, 'version', 'dashboard', $2, 1, '{}')`, held.ID, dashboard)
 	mark := func(epoch int32) int64 {
-		n, err := w.d.Queries().MarkAgentRequestCommitted(t.Context(), dbsqlc.MarkAgentRequestCommittedParams{
-			Kind: "version", Version: pgtype.Int4{Int32: 1, Valid: true}, DashboardID: dashboard, ID: held.ID, ClaimEpoch: epoch,
-		})
+		n, err := w.d.Queries().MarkRunCommitted(t.Context(), dbsqlc.MarkRunCommittedParams{ID: held.ID, ClaimEpoch: epoch})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -113,7 +112,7 @@ func TestARunTakesOneSuccessorWhetherItWasRetriedOrContinued(t *testing.T) {
 		t.Fatalf("successors = %v, refusals = %d; want one successor", started, refused)
 	}
 	var successors int
-	if err := w.d.SQLDB(t).QueryRow(`SELECT count(*) FROM agent_requests WHERE coalesce(retries_id, continues_id) = $1`, held.ID.String()).Scan(&successors); err != nil {
+	if err := w.d.SQLDB(t).QueryRow(`SELECT count(*) FROM run_rows WHERE coalesce(retries_id, continues_id) = $1`, held.ID.String()).Scan(&successors); err != nil {
 		t.Fatal(err)
 	}
 	if successors != 1 {
@@ -130,7 +129,7 @@ func TestARunTakesOneSuccessorWhetherItWasRetriedOrContinued(t *testing.T) {
 	}
 
 	other := w.ask(w.user("Grace", auth.RoleEditor), "Another question")
-	err := w.exec(`UPDATE agent_requests SET retries_id = $1 WHERE id = $2`, held.ID.String(), other)
+	err := w.exec(`UPDATE runs SET rerun_of = $1, input = input || '{"retry": true}' WHERE id = $2`, held.ID.String(), other)
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.ConstraintName != successorKeyIndex {
 		t.Errorf("a second successor by hand = %v, want %s", err, successorKeyIndex)
@@ -194,12 +193,12 @@ func TestAHolderWriteIsFencedOnTheClaimEpochAndAReleasedAttemptIsReusedUnderAHig
 					t.Errorf("an old holder ended the run: %v", err)
 				}
 				now := w.row(id)
-				events, err := now.Events()
+				steps, err := now.Steps(t.Context(), w.d.Queries())
 				if err != nil {
 					t.Fatal(err)
 				}
-				if now.State != "running" || now.ClaimEpoch != row.ClaimEpoch || len(events) > 0 {
-					t.Errorf("an old holder's writes landed: %s epoch %d events %d", now.State, now.ClaimEpoch, len(events))
+				if now.State != "running" || now.ClaimEpoch != row.ClaimEpoch || len(steps) > 0 {
+					t.Errorf("an old holder's writes landed: %s epoch %d steps %d", now.State, now.ClaimEpoch, len(steps))
 				}
 			}
 			if _, err := w.svc.RenewLease(t.Context(), row); err != nil {

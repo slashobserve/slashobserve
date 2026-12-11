@@ -138,13 +138,13 @@ func TestAChatAnswerIsPreviewedThenSharedOnceIntoItsDashboard(t *testing.T) {
 	w := newWorld(t, nil)
 	id := w.dashboard(w.editor, w.general, "Shop")
 	req := w.chatRun(w.editor).run
-	w.exec(`UPDATE agent_requests SET kind = 'investigate', dashboard_id = $1 WHERE id = $2`, id, req)
+	w.exec(`UPDATE runs SET dashboard_id = $1 WHERE id = $2`, id, req)
 	run := tools.Run{Mode: tools.ModeInvestigate, RequestID: req, DashboardID: id}
 	w.okIn(w.editor, run, "save_finding", map[string]any{"title": "Why", "markdown": "Checkout ran out of memory.", "evidence": []any{rawJSON(`{"type":"timeseries","title":"Up","datasource":"prom","queries":[{"query":"vector(1)"}]}`)},
 		"from": "2026-12-04T00:00:00Z", "to": "2026-12-04T01:00:00Z"})
 	wantCode(t, w.call(w.editor, "preview_share_answer", map[string]any{"run_id": req}), "no_answer")
 	wantCode(t, w.call(w.editor, "share_answer", map[string]any{"run_id": req}), "no_answer")
-	w.exec(`UPDATE agent_requests SET state = 'succeeded', status = 'succeeded', finished_at = now() WHERE id = $1`, req)
+	w.exec(`UPDATE runs SET state = 'succeeded', finished_at = now() WHERE id = $1`, req)
 
 	preview := w.ok(w.editor, "preview_share_answer", map[string]any{"run_id": req})
 	wantIn(t, preview, `"kind":"dashboard","id":"`+id+`","thread_id":null,"new_thread":true`, `"lead":"Checkout ran out of memory."`, `"not_shared":["chat","steps","ledger","unverified","usage"]`)

@@ -25,7 +25,7 @@ Packages with their own guide are left out below, and so are those whose name sa
 - `lifecycle`: `Machine[S, A]`; a refused move answers 409 `invalid_transition` with `state` and `allowed_actions` (`AbortRefusal`); `TestStatesReferenceIsCurrent` keeps `docs/reference/states.md` rendered.
 - `proposals`: the one writer of `proposals` and `proposal_revisions`, moved only through `ProposalMachine`; `Merge` saves through `dashboards.Service.Save`.
   `awaits` (`requester` or `editors`) decides whose inbox an open proposal is in (`inbox_reason`); access to merge or discard never reads it.
-- `agentsview`: `GET /agents`, `GET /agents/connected` and `GET /agents/service-accounts` (the last two on the one paging contract), read only; `run_usage->>'cost_usd'` is the only cost source and an unpriced run counts in `unpriced_runs`, never as zero.
+- `agentsview`: `GET /agents`, `GET /agents/connected` and `GET /agents/service-accounts` (the last two on the one paging contract), read only; `runs.usage->>'cost_usd'` is the only cost source and an unpriced run counts in `unpriced_runs`, never as zero.
 - `search`: one ranked full-text query with visibility joined in the same statement; no service writes for search.
   `Existing` is the one read behind `find_existing`: candidates by an OR of the ask's words and an overlap with `query_terms`, visibility first, then the pure `Ask.Grade` decides `same`, `related` or none; `same` needs a data panel, which an observation has through its panel blocks, and a datasource type that never meets caps the grade at `related`.
 - `webhooks`: the one writer of `webhooks` and `webhook_deliveries`; `Worker` delivers from a per-webhook `(cursor_xid, cursor_seq)` through `activity.Store.Next` as the owner, so nothing is written in a change's transaction.
@@ -34,7 +34,7 @@ Packages with their own guide are left out below, and so are those whose name sa
 - `datasourceadmin` (`access.go`): the one writer of `datasource_access_requests`; only a signed-in person asks (`auth.RequireUser`), one open request per person and datasource, and only an Admin grants or declines.
   A datasource has no per-person access, so a grant goes through `Service.Update` to the `everyone` audience, and every audience change from `admins` to `everyone` grants the datasource's open requests in its transaction (`settleAccessRequests`).
 - `stars`: starred dashboards; keys get 403 `user_session_required`.
-- `pins`: the one writer of `evidence_pins`, a person's record that a chat's evidence went into a dashboard version or an observation block they added; `List` returns only pins whose target the reader can view, and keys get 403 (`RequireUser`).
+- `pins`: the one writer of the `placement` rows of `run_outputs` (`ref_kind` dashboard or observation; `body.pin_id` is the pin's stable id), a person's record that a chat's evidence went into a dashboard version or an observation block they added; `List` returns only pins whose target the reader can view, and keys get 403 (`RequireUser`).
 - `schemacheck`: the one read of the upgrade's checks, `schema_problems()` (the SQL the last migration of the v0.1.8 backfill runs and stops on) plus the datasource secrets `secretkeys.UnreadableDatasourceSecrets` cannot open; `schema_notes()` counts what the upgrade left out on purpose (a `notes` list that never fails the check), `GET /workspace/schema-check` (Admin) is the `observe doctor` `schema` row, and the server runs the secret check at start and refuses to serve when one fails.
 - `savedsearches`: the one writer of `saved_searches`; it never runs a query.
 - `objects`: the one registry of object kinds, each described by the package that owns it (`Objects()`) and registered in `internal/app/app.go`; a card is read with the same access check as the object's own route, answers `ErrNotFound` alike for a hidden, unknown or malformed id, and is cut to the caller's budget by the registry.
@@ -44,8 +44,8 @@ Packages with their own guide are left out below, and so are those whose name sa
 
 `TestPackagesKeepTheirImportBoundaries` (in `internal/surface`, which has tests only) holds these:
 
-- `revisions` never imports `dashboards`, `findings`, `observations` or `threads`; it takes them through interfaces and `ObserveOptions` funcs adapted in `internal/app/app.go`.
-- `threads` and `search` never import `findings`; `auth` never imports `mcpauth`; `public` never imports `queryproxy/proxyhttp`.
+- `revisions` never imports `dashboards`, `answers`, `observations` or `threads`; it takes them through interfaces and `ObserveOptions` funcs adapted in `internal/app/app.go`.
+- `threads` and `search` never import `answers`; `auth` never imports `mcpauth`; `public` never imports `queryproxy/proxyhttp`.
 - `a2aproject/a2a-go` is imported only under `internal/a2a`, which never imports `runs`, `conversations` or `revisions`.
 - `mark3labs/mcp-go` is a server only in `internal/server/mcp`, `internal/mcpauth` (the protected-resource metadata) and `tools/codeserver`, and a client only in `internal/inboundmcp`.
 
@@ -68,7 +68,7 @@ Packages with their own guide are left out below, and so are those whose name sa
 - Versions are immutable and linear; the conditional `latest_version` update is the concurrency check (409 `version_conflict`).
 - A change sends one notification inside its transaction, and `events.Notify` is the only sender on `events.Channel`; payloads carry ids and capped names, never comment text, to stay under the 8000-byte `pg_notify` limit (`TestCommentEventStaysUnderNotifyLimit`).
 - Every payload on `slashobserve_events`, `slashobserve_agent_requests` and `slashobserve_run_text` names its `workspace`; a listener admits it through `workspace.Served.Admit`, which drops a workspace this server does not serve and reads a payload without one, from a server before workspaces, as the default workspace's.
-- A run's cost is `cost_usd` inside `run_usage`, computed once by `runsession`; never add a cost column.
+- A run's cost is `cost_usd` inside `runs.usage`, computed once by `runsession`; never add a cost column.
 
 ## Secrets and logging
 

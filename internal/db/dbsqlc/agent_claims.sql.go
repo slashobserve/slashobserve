@@ -12,48 +12,54 @@ import (
 )
 
 const deleteRunTokens = `-- name: DeleteRunTokens :exec
-DELETE FROM run_tokens WHERE agent_request_id = $1
+DELETE FROM run_tokens WHERE run_id = $1::uuid
 `
 
-func (q *Queries) DeleteRunTokens(ctx context.Context, agentRequestID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, deleteRunTokens, agentRequestID)
+func (q *Queries) DeleteRunTokens(ctx context.Context, runID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteRunTokens, runID)
 	return err
 }
 
-const getClaimedAgentRequest = `-- name: GetClaimedAgentRequest :one
-SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model, effort, build_new, workspace_id, context FROM agent_requests
-WHERE id = $1 AND attempts = $2 AND claimed_by = $3
-  AND ($4::integer = 0 OR claim_epoch = $4::integer)
+const getClaimedRun = `-- name: GetClaimedRun :one
+SELECT r.id, r.workspace_id, r.dashboard_id, r.comment_id, r.status, r.state, r.attempts, r.check_failures, r.lease_until, r.result_version, r.result_kind, r.build_saved_at, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.error, r.failure_code, r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.created_at, r.started_at, r.finished_at, r.run_usage, r.draft, r.suggestion, r.cancel_requested_at, r.canceled_by_kind, r.canceled_by_id, r.canceled_by_name, r.conclude_requested_at, r.continues_id, r.retries_id, r.rerun_of, r.applies_finding_id, r.title, r.pinned_at, r.archived_at, r.trigger, r.assigned_kind, r.assigned_id, r.claim_epoch, r.observation_id, r.thread_message_id, r.thread_context, r.thread_replied_at, r.thread_reply_abandoned_at, r.chat_id, r.client_id, r.intent, r.kind, r.investigation, r.read_restricted, r.model, r.effort, r.input, r.prompt, r.conversation_id, r.message_id, r.agent_id, r.applies_run_id, r.run_kind, r.run_origin, r.subject_observation_id, r.base_version, r.anchor, r.has_finding FROM run_rows r
+WHERE r.id = $1 AND r.attempts = $2 AND r.state <> 'queued'
+  AND ($3::integer = 0 OR r.claim_epoch = $3::integer)
+  AND EXISTS (SELECT 1 FROM run_events e WHERE e.run_id = r.id AND e.kind = 'state' AND e.data ->> 'claimed_by' = $4::text AND (e.data ->> 'claim_epoch')::integer = r.claim_epoch)
 `
 
-type GetClaimedAgentRequestParams struct {
+type GetClaimedRunParams struct {
 	ID         pgtype.UUID
 	Attempts   int32
-	ClaimedBy  pgtype.Text
 	ClaimEpoch int32
+	ClaimedBy  string
 }
 
-func (q *Queries) GetClaimedAgentRequest(ctx context.Context, arg GetClaimedAgentRequestParams) (AgentRequest, error) {
-	row := q.db.QueryRow(ctx, getClaimedAgentRequest,
+func (q *Queries) GetClaimedRun(ctx context.Context, arg GetClaimedRunParams) (RunRow, error) {
+	row := q.db.QueryRow(ctx, getClaimedRun,
 		arg.ID,
 		arg.Attempts,
-		arg.ClaimedBy,
 		arg.ClaimEpoch,
+		arg.ClaimedBy,
 	)
-	var i AgentRequest
+	var i RunRow
 	err := row.Scan(
 		&i.ID,
+		&i.WorkspaceID,
 		&i.DashboardID,
 		&i.CommentID,
-		&i.Prompt,
-		&i.PanelID,
-		&i.BaseVersion,
 		&i.Status,
+		&i.State,
 		&i.Attempts,
 		&i.CheckFailures,
 		&i.LeaseUntil,
 		&i.ResultVersion,
+		&i.ResultKind,
+		&i.BuildSavedAt,
+		&i.CommittedKind,
+		&i.CommittedVersion,
+		&i.CommittedDashboardID,
 		&i.Error,
+		&i.FailureCode,
 		&i.RequestedByKind,
 		&i.RequestedByID,
 		&i.RequestedByName,
@@ -61,75 +67,63 @@ func (q *Queries) GetClaimedAgentRequest(ctx context.Context, arg GetClaimedAgen
 		&i.CreatedAt,
 		&i.StartedAt,
 		&i.FinishedAt,
-		&i.Steps,
 		&i.RunUsage,
-		&i.Origin,
-		&i.OriginClient,
 		&i.Draft,
 		&i.Suggestion,
-		&i.FailureCode,
-		&i.BuildSavedAt,
 		&i.CancelRequestedAt,
 		&i.CanceledByKind,
 		&i.CanceledByID,
 		&i.CanceledByName,
+		&i.ConcludeRequestedAt,
 		&i.ContinuesID,
-		&i.ContinueNote,
-		&i.ContextFrom,
-		&i.ContextTo,
+		&i.RetriesID,
+		&i.RerunOf,
+		&i.AppliesFindingID,
 		&i.Title,
 		&i.PinnedAt,
 		&i.ArchivedAt,
 		&i.Trigger,
-		&i.State,
-		&i.ResultKind,
 		&i.AssignedKind,
 		&i.AssignedID,
-		&i.ClaimedBy,
+		&i.ClaimEpoch,
 		&i.ObservationID,
 		&i.ThreadMessageID,
 		&i.ThreadContext,
-		&i.ChatID,
-		&i.RetriesID,
-		&i.TimeZone,
 		&i.ThreadRepliedAt,
-		&i.Anchor,
-		&i.BlockID,
+		&i.ThreadReplyAbandonedAt,
+		&i.ChatID,
 		&i.ClientID,
 		&i.Intent,
 		&i.Kind,
-		&i.AppliesFindingID,
-		&i.SubjectObservationID,
 		&i.Investigation,
 		&i.ReadRestricted,
-		&i.AsOf,
-		&i.ClaimEpoch,
-		&i.ThreadReplyAbandonedAt,
-		&i.CommittedKind,
-		&i.CommittedVersion,
-		&i.CommittedDashboardID,
-		&i.Scope,
-		&i.RerunOf,
-		&i.ConcludeRequestedAt,
-		&i.ExtraCalls,
 		&i.Model,
 		&i.Effort,
-		&i.BuildNew,
-		&i.WorkspaceID,
-		&i.Context,
+		&i.Input,
+		&i.Prompt,
+		&i.ConversationID,
+		&i.MessageID,
+		&i.AgentID,
+		&i.AppliesRunID,
+		&i.RunKind,
+		&i.RunOrigin,
+		&i.SubjectObservationID,
+		&i.BaseVersion,
+		&i.Anchor,
+		&i.HasFinding,
 	)
 	return i, err
 }
 
 const getRunTokenDeadline = `-- name: GetRunTokenDeadline :one
 SELECT max(expires_at)::timestamptz AS deadline, COALESCE(bool_or(time_limited), false)::boolean AS time_limited FROM run_tokens
-WHERE agent_request_id = $1 AND attempt = $2 AND claim_epoch = $3::integer
+WHERE run_id = $1::uuid AND attempt = $2 AND claim_epoch = $3::integer
 `
 
 type GetRunTokenDeadlineParams struct {
-	AgentRequestID pgtype.UUID
-	Attempt        int32
-	ClaimEpoch     int32
+	RunID      pgtype.UUID
+	Attempt    int32
+	ClaimEpoch int32
 }
 
 type GetRunTokenDeadlineRow struct {
@@ -138,17 +132,17 @@ type GetRunTokenDeadlineRow struct {
 }
 
 func (q *Queries) GetRunTokenDeadline(ctx context.Context, arg GetRunTokenDeadlineParams) (GetRunTokenDeadlineRow, error) {
-	row := q.db.QueryRow(ctx, getRunTokenDeadline, arg.AgentRequestID, arg.Attempt, arg.ClaimEpoch)
+	row := q.db.QueryRow(ctx, getRunTokenDeadline, arg.RunID, arg.Attempt, arg.ClaimEpoch)
 	var i GetRunTokenDeadlineRow
 	err := row.Scan(&i.Deadline, &i.TimeLimited)
 	return i, err
 }
 
 const getRunTokenRun = `-- name: GetRunTokenRun :one
-SELECT r.id, r.dashboard_id, r.comment_id, r.prompt, r.panel_id, r.base_version, r.status, r.attempts, r.check_failures, r.lease_until, r.result_version, r.error, r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.created_at, r.started_at, r.finished_at, r.steps, r.run_usage, r.origin, r.origin_client, r.draft, r.suggestion, r.failure_code, r.build_saved_at, r.cancel_requested_at, r.canceled_by_kind, r.canceled_by_id, r.canceled_by_name, r.continues_id, r.continue_note, r.context_from, r.context_to, r.title, r.pinned_at, r.archived_at, r.trigger, r.state, r.result_kind, r.assigned_kind, r.assigned_id, r.claimed_by, r.observation_id, r.thread_message_id, r.thread_context, r.chat_id, r.retries_id, r.time_zone, r.thread_replied_at, r.anchor, r.block_id, r.client_id, r.intent, r.kind, r.applies_finding_id, r.subject_observation_id, r.investigation, r.read_restricted, r.as_of, r.claim_epoch, r.thread_reply_abandoned_at, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.scope, r.rerun_of, r.conclude_requested_at, r.extra_calls, r.model, r.effort, r.build_new, r.workspace_id, r.context, t.expires_at AS token_expires_at, coalesce(g.mode, 'direct')::text AS grant_mode,
+SELECT r.id, r.workspace_id, r.dashboard_id, r.comment_id, r.status, r.state, r.attempts, r.check_failures, r.lease_until, r.result_version, r.result_kind, r.build_saved_at, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.error, r.failure_code, r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.created_at, r.started_at, r.finished_at, r.run_usage, r.draft, r.suggestion, r.cancel_requested_at, r.canceled_by_kind, r.canceled_by_id, r.canceled_by_name, r.conclude_requested_at, r.continues_id, r.retries_id, r.rerun_of, r.applies_finding_id, r.title, r.pinned_at, r.archived_at, r.trigger, r.assigned_kind, r.assigned_id, r.claim_epoch, r.observation_id, r.thread_message_id, r.thread_context, r.thread_replied_at, r.thread_reply_abandoned_at, r.chat_id, r.client_id, r.intent, r.kind, r.investigation, r.read_restricted, r.model, r.effort, r.input, r.prompt, r.conversation_id, r.message_id, r.agent_id, r.applies_run_id, r.run_kind, r.run_origin, r.subject_observation_id, r.base_version, r.anchor, r.has_finding, t.expires_at AS token_expires_at, coalesce(g.mode, 'direct')::text AS grant_mode,
   coalesce(c.name, s.name, '')::text AS assignee_name
 FROM run_tokens t
-JOIN agent_requests r ON r.id = t.agent_request_id
+JOIN run_rows r ON r.id = t.run_id
 LEFT JOIN oauth_grants g ON r.assigned_kind = 'grant' AND g.id = r.assigned_id
 LEFT JOIN oauth_clients c ON c.id = g.client_id
 LEFT JOIN service_accounts s ON r.assigned_kind = 'service_account' AND s.id = r.assigned_id
@@ -162,7 +156,7 @@ WHERE t.token_hash = $1
 `
 
 type GetRunTokenRunRow struct {
-	AgentRequest   AgentRequest
+	RunRow         RunRow
 	TokenExpiresAt pgtype.Timestamptz
 	GrantMode      string
 	AssigneeName   string
@@ -172,81 +166,74 @@ func (q *Queries) GetRunTokenRun(ctx context.Context, tokenHash []byte) (GetRunT
 	row := q.db.QueryRow(ctx, getRunTokenRun, tokenHash)
 	var i GetRunTokenRunRow
 	err := row.Scan(
-		&i.AgentRequest.ID,
-		&i.AgentRequest.DashboardID,
-		&i.AgentRequest.CommentID,
-		&i.AgentRequest.Prompt,
-		&i.AgentRequest.PanelID,
-		&i.AgentRequest.BaseVersion,
-		&i.AgentRequest.Status,
-		&i.AgentRequest.Attempts,
-		&i.AgentRequest.CheckFailures,
-		&i.AgentRequest.LeaseUntil,
-		&i.AgentRequest.ResultVersion,
-		&i.AgentRequest.Error,
-		&i.AgentRequest.RequestedByKind,
-		&i.AgentRequest.RequestedByID,
-		&i.AgentRequest.RequestedByName,
-		&i.AgentRequest.RequestedByEmail,
-		&i.AgentRequest.CreatedAt,
-		&i.AgentRequest.StartedAt,
-		&i.AgentRequest.FinishedAt,
-		&i.AgentRequest.Steps,
-		&i.AgentRequest.RunUsage,
-		&i.AgentRequest.Origin,
-		&i.AgentRequest.OriginClient,
-		&i.AgentRequest.Draft,
-		&i.AgentRequest.Suggestion,
-		&i.AgentRequest.FailureCode,
-		&i.AgentRequest.BuildSavedAt,
-		&i.AgentRequest.CancelRequestedAt,
-		&i.AgentRequest.CanceledByKind,
-		&i.AgentRequest.CanceledByID,
-		&i.AgentRequest.CanceledByName,
-		&i.AgentRequest.ContinuesID,
-		&i.AgentRequest.ContinueNote,
-		&i.AgentRequest.ContextFrom,
-		&i.AgentRequest.ContextTo,
-		&i.AgentRequest.Title,
-		&i.AgentRequest.PinnedAt,
-		&i.AgentRequest.ArchivedAt,
-		&i.AgentRequest.Trigger,
-		&i.AgentRequest.State,
-		&i.AgentRequest.ResultKind,
-		&i.AgentRequest.AssignedKind,
-		&i.AgentRequest.AssignedID,
-		&i.AgentRequest.ClaimedBy,
-		&i.AgentRequest.ObservationID,
-		&i.AgentRequest.ThreadMessageID,
-		&i.AgentRequest.ThreadContext,
-		&i.AgentRequest.ChatID,
-		&i.AgentRequest.RetriesID,
-		&i.AgentRequest.TimeZone,
-		&i.AgentRequest.ThreadRepliedAt,
-		&i.AgentRequest.Anchor,
-		&i.AgentRequest.BlockID,
-		&i.AgentRequest.ClientID,
-		&i.AgentRequest.Intent,
-		&i.AgentRequest.Kind,
-		&i.AgentRequest.AppliesFindingID,
-		&i.AgentRequest.SubjectObservationID,
-		&i.AgentRequest.Investigation,
-		&i.AgentRequest.ReadRestricted,
-		&i.AgentRequest.AsOf,
-		&i.AgentRequest.ClaimEpoch,
-		&i.AgentRequest.ThreadReplyAbandonedAt,
-		&i.AgentRequest.CommittedKind,
-		&i.AgentRequest.CommittedVersion,
-		&i.AgentRequest.CommittedDashboardID,
-		&i.AgentRequest.Scope,
-		&i.AgentRequest.RerunOf,
-		&i.AgentRequest.ConcludeRequestedAt,
-		&i.AgentRequest.ExtraCalls,
-		&i.AgentRequest.Model,
-		&i.AgentRequest.Effort,
-		&i.AgentRequest.BuildNew,
-		&i.AgentRequest.WorkspaceID,
-		&i.AgentRequest.Context,
+		&i.RunRow.ID,
+		&i.RunRow.WorkspaceID,
+		&i.RunRow.DashboardID,
+		&i.RunRow.CommentID,
+		&i.RunRow.Status,
+		&i.RunRow.State,
+		&i.RunRow.Attempts,
+		&i.RunRow.CheckFailures,
+		&i.RunRow.LeaseUntil,
+		&i.RunRow.ResultVersion,
+		&i.RunRow.ResultKind,
+		&i.RunRow.BuildSavedAt,
+		&i.RunRow.CommittedKind,
+		&i.RunRow.CommittedVersion,
+		&i.RunRow.CommittedDashboardID,
+		&i.RunRow.Error,
+		&i.RunRow.FailureCode,
+		&i.RunRow.RequestedByKind,
+		&i.RunRow.RequestedByID,
+		&i.RunRow.RequestedByName,
+		&i.RunRow.RequestedByEmail,
+		&i.RunRow.CreatedAt,
+		&i.RunRow.StartedAt,
+		&i.RunRow.FinishedAt,
+		&i.RunRow.RunUsage,
+		&i.RunRow.Draft,
+		&i.RunRow.Suggestion,
+		&i.RunRow.CancelRequestedAt,
+		&i.RunRow.CanceledByKind,
+		&i.RunRow.CanceledByID,
+		&i.RunRow.CanceledByName,
+		&i.RunRow.ConcludeRequestedAt,
+		&i.RunRow.ContinuesID,
+		&i.RunRow.RetriesID,
+		&i.RunRow.RerunOf,
+		&i.RunRow.AppliesFindingID,
+		&i.RunRow.Title,
+		&i.RunRow.PinnedAt,
+		&i.RunRow.ArchivedAt,
+		&i.RunRow.Trigger,
+		&i.RunRow.AssignedKind,
+		&i.RunRow.AssignedID,
+		&i.RunRow.ClaimEpoch,
+		&i.RunRow.ObservationID,
+		&i.RunRow.ThreadMessageID,
+		&i.RunRow.ThreadContext,
+		&i.RunRow.ThreadRepliedAt,
+		&i.RunRow.ThreadReplyAbandonedAt,
+		&i.RunRow.ChatID,
+		&i.RunRow.ClientID,
+		&i.RunRow.Intent,
+		&i.RunRow.Kind,
+		&i.RunRow.Investigation,
+		&i.RunRow.ReadRestricted,
+		&i.RunRow.Model,
+		&i.RunRow.Effort,
+		&i.RunRow.Input,
+		&i.RunRow.Prompt,
+		&i.RunRow.ConversationID,
+		&i.RunRow.MessageID,
+		&i.RunRow.AgentID,
+		&i.RunRow.AppliesRunID,
+		&i.RunRow.RunKind,
+		&i.RunRow.RunOrigin,
+		&i.RunRow.SubjectObservationID,
+		&i.RunRow.BaseVersion,
+		&i.RunRow.Anchor,
+		&i.RunRow.HasFinding,
 		&i.TokenExpiresAt,
 		&i.GrantMode,
 		&i.AssigneeName,
@@ -255,23 +242,23 @@ func (q *Queries) GetRunTokenRun(ctx context.Context, tokenHash []byte) (GetRunT
 }
 
 const insertRunToken = `-- name: InsertRunToken :exec
-INSERT INTO run_tokens (token_hash, agent_request_id, attempt, claim_epoch, expires_at, time_limited)
-VALUES ($1, $2, $3, $4::integer, $5, $6)
+INSERT INTO run_tokens (token_hash, run_id, attempt, claim_epoch, expires_at, time_limited)
+VALUES ($1, $2::uuid, $3, $4::integer, $5, $6)
 `
 
 type InsertRunTokenParams struct {
-	TokenHash      []byte
-	AgentRequestID pgtype.UUID
-	Attempt        int32
-	ClaimEpoch     int32
-	ExpiresAt      pgtype.Timestamptz
-	TimeLimited    bool
+	TokenHash   []byte
+	RunID       pgtype.UUID
+	Attempt     int32
+	ClaimEpoch  int32
+	ExpiresAt   pgtype.Timestamptz
+	TimeLimited bool
 }
 
 func (q *Queries) InsertRunToken(ctx context.Context, arg InsertRunTokenParams) error {
 	_, err := q.db.Exec(ctx, insertRunToken,
 		arg.TokenHash,
-		arg.AgentRequestID,
+		arg.RunID,
 		arg.Attempt,
 		arg.ClaimEpoch,
 		arg.ExpiresAt,
@@ -280,32 +267,38 @@ func (q *Queries) InsertRunToken(ctx context.Context, arg InsertRunTokenParams) 
 	return err
 }
 
-const listHeldAgentRequests = `-- name: ListHeldAgentRequests :many
-SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model, effort, build_new, workspace_id, context FROM agent_requests WHERE claimed_by = $1 AND status = 'running'
+const listHeldRuns = `-- name: ListHeldRuns :many
+SELECT r.id, r.workspace_id, r.dashboard_id, r.comment_id, r.status, r.state, r.attempts, r.check_failures, r.lease_until, r.result_version, r.result_kind, r.build_saved_at, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.error, r.failure_code, r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.created_at, r.started_at, r.finished_at, r.run_usage, r.draft, r.suggestion, r.cancel_requested_at, r.canceled_by_kind, r.canceled_by_id, r.canceled_by_name, r.conclude_requested_at, r.continues_id, r.retries_id, r.rerun_of, r.applies_finding_id, r.title, r.pinned_at, r.archived_at, r.trigger, r.assigned_kind, r.assigned_id, r.claim_epoch, r.observation_id, r.thread_message_id, r.thread_context, r.thread_replied_at, r.thread_reply_abandoned_at, r.chat_id, r.client_id, r.intent, r.kind, r.investigation, r.read_restricted, r.model, r.effort, r.input, r.prompt, r.conversation_id, r.message_id, r.agent_id, r.applies_run_id, r.run_kind, r.run_origin, r.subject_observation_id, r.base_version, r.anchor, r.has_finding FROM run_rows r
+WHERE r.state IN ('running', 'canceling') AND EXISTS (SELECT 1 FROM run_events e WHERE e.run_id = r.id AND e.kind = 'state' AND e.data ->> 'claimed_by' = $1::text AND (e.data ->> 'claim_epoch')::integer = r.claim_epoch)
 `
 
-func (q *Queries) ListHeldAgentRequests(ctx context.Context, claimedBy pgtype.Text) ([]AgentRequest, error) {
-	rows, err := q.db.Query(ctx, listHeldAgentRequests, claimedBy)
+func (q *Queries) ListHeldRuns(ctx context.Context, claimedBy string) ([]RunRow, error) {
+	rows, err := q.db.Query(ctx, listHeldRuns, claimedBy)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []AgentRequest
+	var items []RunRow
 	for rows.Next() {
-		var i AgentRequest
+		var i RunRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.WorkspaceID,
 			&i.DashboardID,
 			&i.CommentID,
-			&i.Prompt,
-			&i.PanelID,
-			&i.BaseVersion,
 			&i.Status,
+			&i.State,
 			&i.Attempts,
 			&i.CheckFailures,
 			&i.LeaseUntil,
 			&i.ResultVersion,
+			&i.ResultKind,
+			&i.BuildSavedAt,
+			&i.CommittedKind,
+			&i.CommittedVersion,
+			&i.CommittedDashboardID,
 			&i.Error,
+			&i.FailureCode,
 			&i.RequestedByKind,
 			&i.RequestedByID,
 			&i.RequestedByName,
@@ -313,62 +306,50 @@ func (q *Queries) ListHeldAgentRequests(ctx context.Context, claimedBy pgtype.Te
 			&i.CreatedAt,
 			&i.StartedAt,
 			&i.FinishedAt,
-			&i.Steps,
 			&i.RunUsage,
-			&i.Origin,
-			&i.OriginClient,
 			&i.Draft,
 			&i.Suggestion,
-			&i.FailureCode,
-			&i.BuildSavedAt,
 			&i.CancelRequestedAt,
 			&i.CanceledByKind,
 			&i.CanceledByID,
 			&i.CanceledByName,
+			&i.ConcludeRequestedAt,
 			&i.ContinuesID,
-			&i.ContinueNote,
-			&i.ContextFrom,
-			&i.ContextTo,
+			&i.RetriesID,
+			&i.RerunOf,
+			&i.AppliesFindingID,
 			&i.Title,
 			&i.PinnedAt,
 			&i.ArchivedAt,
 			&i.Trigger,
-			&i.State,
-			&i.ResultKind,
 			&i.AssignedKind,
 			&i.AssignedID,
-			&i.ClaimedBy,
+			&i.ClaimEpoch,
 			&i.ObservationID,
 			&i.ThreadMessageID,
 			&i.ThreadContext,
-			&i.ChatID,
-			&i.RetriesID,
-			&i.TimeZone,
 			&i.ThreadRepliedAt,
-			&i.Anchor,
-			&i.BlockID,
+			&i.ThreadReplyAbandonedAt,
+			&i.ChatID,
 			&i.ClientID,
 			&i.Intent,
 			&i.Kind,
-			&i.AppliesFindingID,
-			&i.SubjectObservationID,
 			&i.Investigation,
 			&i.ReadRestricted,
-			&i.AsOf,
-			&i.ClaimEpoch,
-			&i.ThreadReplyAbandonedAt,
-			&i.CommittedKind,
-			&i.CommittedVersion,
-			&i.CommittedDashboardID,
-			&i.Scope,
-			&i.RerunOf,
-			&i.ConcludeRequestedAt,
-			&i.ExtraCalls,
 			&i.Model,
 			&i.Effort,
-			&i.BuildNew,
-			&i.WorkspaceID,
-			&i.Context,
+			&i.Input,
+			&i.Prompt,
+			&i.ConversationID,
+			&i.MessageID,
+			&i.AgentID,
+			&i.AppliesRunID,
+			&i.RunKind,
+			&i.RunOrigin,
+			&i.SubjectObservationID,
+			&i.BaseVersion,
+			&i.Anchor,
+			&i.HasFinding,
 		); err != nil {
 			return nil, err
 		}
@@ -408,20 +389,20 @@ func (q *Queries) PruneRunTokens(ctx context.Context) (int64, error) {
 
 const renewRunTokens = `-- name: RenewRunTokens :exec
 UPDATE run_tokens SET expires_at = $1
-WHERE agent_request_id = $2 AND attempt = $3 AND claim_epoch = $4::integer
+WHERE run_id = $2::uuid AND attempt = $3 AND claim_epoch = $4::integer
 `
 
 type RenewRunTokensParams struct {
-	ExpiresAt      pgtype.Timestamptz
-	AgentRequestID pgtype.UUID
-	Attempt        int32
-	ClaimEpoch     int32
+	ExpiresAt  pgtype.Timestamptz
+	RunID      pgtype.UUID
+	Attempt    int32
+	ClaimEpoch int32
 }
 
 func (q *Queries) RenewRunTokens(ctx context.Context, arg RenewRunTokensParams) error {
 	_, err := q.db.Exec(ctx, renewRunTokens,
 		arg.ExpiresAt,
-		arg.AgentRequestID,
+		arg.RunID,
 		arg.Attempt,
 		arg.ClaimEpoch,
 	)

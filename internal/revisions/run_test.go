@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -14,7 +15,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
-func filled(t *testing.T, row *dbsqlc.AgentRequest) {
+func filled(t *testing.T, row *dbsqlc.RunRow) {
 	t.Helper()
 	stamp := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	value := reflect.ValueOf(row).Elem()
@@ -41,46 +42,59 @@ func filled(t *testing.T, row *dbsqlc.AgentRequest) {
 			t.Fatalf("column %s has the type %s, which this test cannot fill", name, field.Type())
 		}
 	}
-	row.Steps = []byte(`[{"tool":"read","status":"ok"}]`)
+	row.Input = []byte(`{"panel_id":"latency","prompt":"stored in the input"}`)
 }
+
+var columnsReadFromTheInput = map[string]bool{"Input": true, "Prompt": true, "SubjectObservationID": true, "BaseVersion": true, "Anchor": true}
 
 func TestARunKeepsEveryColumnOfItsRow(t *testing.T) {
 	t.Parallel()
-	var row dbsqlc.AgentRequest
+	var row dbsqlc.RunRow
 	filled(t, &row)
-	run := RunOf(row)
+	run, err := RunOf(row)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	rowValue, runValue, inputValue := reflect.ValueOf(row), reflect.ValueOf(run), reflect.ValueOf(run.Input)
+	rowValue, runValue := reflect.ValueOf(row), reflect.ValueOf(run)
 	for i := range rowValue.NumField() {
 		name := rowValue.Type().Field(i).Name
-		if name == "Steps" {
+		if columnsReadFromTheInput[name] {
 			continue
 		}
 		got := runValue.FieldByName(name)
 		if !got.IsValid() {
-			got = inputValue.FieldByName(name)
-		}
-		if !got.IsValid() {
-			t.Errorf("the column %s has no field on Run or Input", name)
+			t.Errorf("the column %s has no field on Run", name)
 			continue
 		}
 		if !reflect.DeepEqual(got.Interface(), rowValue.Field(i).Interface()) {
 			t.Errorf("%s = %v, want %v", name, got.Interface(), rowValue.Field(i).Interface())
 		}
 	}
+	if run.Input.Prompt != row.Prompt || run.Input.SubjectObservationID != row.SubjectObservationID || run.Input.PanelID.String != "latency" {
+		t.Errorf("input = %+v, want the prompt %q", run.Input, row.Prompt)
+	}
+}
 
-	events, err := run.Events()
-	if err != nil || len(events) != 1 || events[0].Tool != "read" || events[0].Status != "ok" {
-		t.Errorf("events = %+v, %v", events, err)
+func TestARunWhoseInputCannotBeReadIsAnError(t *testing.T) {
+	t.Parallel()
+	if _, err := RunOf(dbsqlc.RunRow{Input: []byte(`{"colour":"red"}`)}); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("an unknown input key = %v", err)
+	}
+	if _, err := RunsOf([]dbsqlc.RunRow{{}, {Input: []byte(`[]`)}}); err == nil {
+		t.Error("a list with one unreadable input was read")
+	}
+	if run, err := RunOf(dbsqlc.RunRow{Prompt: "asked"}); err != nil || run.Input.Prompt != "asked" {
+		t.Errorf("a run with no input = %+v, %v", run.Input, err)
 	}
 }
 
 func TestRunsOfKeepsTheOrderOfTheRows(t *testing.T) {
 	t.Parallel()
-	rows := []dbsqlc.AgentRequest{{Title: pgtype.Text{String: "a", Valid: true}}, {Title: pgtype.Text{String: "b", Valid: true}}}
-	runs := RunsOf(rows)
-	if len(runs) != 2 || runs[0].Title.String != "a" || runs[1].Title.String != "b" {
-		t.Errorf("runs = %+v", runs)
+	rows := []dbsqlc.RunRow{{Title: pgtype.Text{String: "a", Valid: true}}, {Title: pgtype.Text{String: "b", Valid: true}}}
+	runs, err := RunsOf(rows)
+	if err != nil || len(runs) != 2 || runs[0].Title.String != "a" || runs[1].Title.String != "b" {
+		t.Errorf("runs = %+v, %v", runs, err)
 	}
 	if got, err := RunsResult(nil, errors.New("read")); len(got) != 0 || err == nil {
 		t.Errorf("a failed read = %v, %v", got, err)
@@ -104,7 +118,11 @@ const backfilledInput = `{
 	"build_new": true,
 	"origin": "mcp",
 	"origin_client": "claude-code",
-	"prompt": "why is checkout slow"
+	"prompt": "why is checkout slow",
+	"comment_id": "21212121-3434-4565-8787-909090909090",
+	"thread_message_id": "31313131-4545-4676-8989-a0a0a0a0a0a0",
+	"thread_context": "the thread so far",
+	"retry": true
 }`
 
 func decodeInput(t *testing.T, raw string) Input {
@@ -129,7 +147,9 @@ func TestTheInputReadsEveryKeyTheBackfillsWrote(t *testing.T) {
 	switch {
 	case in.Prompt != "why is checkout slow", in.Origin.String != "mcp", in.OriginClient.String != "claude-code",
 		in.TimeZone.String != "Asia/Kolkata", in.PanelID.String != "latency", in.ContinueNote.String != "look at the cache",
-		in.BaseVersion != (pgtype.Int4{Int32: 4, Valid: true}), in.ExtraCalls != 3, !in.BuildNew:
+		in.BaseVersion != (pgtype.Int4{Int32: 4, Valid: true}), in.ExtraCalls != 3, !in.BuildNew,
+		in.ThreadContext.String != "the thread so far", !in.Retry,
+		in.CommentID.String() != "21212121-3434-4565-8787-909090909090", in.ThreadMessageID.String() != "31313131-4545-4676-8989-a0a0a0a0a0a0":
 		t.Errorf("scalars = %+v", in)
 	case !in.ContextFrom.Time.Equal(stamp("2026-12-01T10:00:00Z")) || !in.ContextTo.Time.Equal(stamp("2026-12-01T11:30:00.123456Z")) || !in.AsOf.Time.Equal(stamp("2026-12-01T10:30:00.5Z")):
 		t.Errorf("times = %v %v %v", in.ContextFrom, in.ContextTo, in.AsOf)
@@ -152,7 +172,7 @@ func TestTheInputReadsEveryKeyTheBackfillsWrote(t *testing.T) {
 		t.Errorf("round trip changed the input:\n%s\n%s", encoded, reencoded)
 	}
 	var keys map[string]json.RawMessage
-	if err := json.Unmarshal(encoded, &keys); err != nil || len(keys) != 17 {
+	if err := json.Unmarshal(encoded, &keys); err != nil || len(keys) != 21 {
 		t.Errorf("an input with every key writes %d keys, %v", len(keys), err)
 	}
 }
@@ -254,63 +274,54 @@ func recordedSteps(t *testing.T) []Step {
 	}
 }
 
-func storedSteps(t *testing.T, steps []Step) []byte {
+func eventsOf(t *testing.T, steps []Step) []Event {
 	t.Helper()
-	raw, err := json.Marshal(steps)
-	if err != nil {
-		t.Fatal(err)
+	events := make([]Event, len(steps))
+	for i, st := range steps {
+		columns, err := stepEventOf(st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		events[i] = Event{Kind: stepEvent, Tool: columns.tool.String, Status: columns.status.String, Data: columns.data, At: st.At}
 	}
-	var generic []map[string]any
-	if err := json.Unmarshal(raw, &generic); err != nil {
-		t.Fatal(err)
-	}
-	stored, err := json.Marshal(generic)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return stored
+	return events
 }
 
-func TestTheEventsOfARunLiftTheToolStatusAndTimeOutOfTheData(t *testing.T) {
+func TestAStepEventLiftsTheToolAndStatusAndLeavesTheTimeToTheEvent(t *testing.T) {
 	t.Parallel()
 	steps := recordedSteps(t)
-	run := Run{steps: storedSteps(t, steps)}
-	events, err := run.Events()
-	if err != nil || len(events) != len(steps) {
-		t.Fatalf("events = %+v, %v", events, err)
-	}
-	for i, event := range events {
-		if event.Kind != "step" || event.Tool != steps[i].Tool || event.Status != steps[i].Status || !event.At.Equal(steps[i].At) {
-			t.Errorf("event %d = %+v", i, event)
+	for i, st := range steps {
+		columns, err := stepEventOf(st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if columns.tool.String != st.Tool || columns.tool.Valid != (st.Tool != "") || columns.status.String != st.Status {
+			t.Errorf("step %d columns = %+v", i, columns)
 		}
 		var data map[string]json.RawMessage
-		if err := json.Unmarshal(event.Data, &data); err != nil {
+		if err := json.Unmarshal(columns.data, &data); err != nil {
 			t.Fatal(err)
 		}
 		for _, lifted := range []string{"tool", "status", "at"} {
 			if _, ok := data[lifted]; ok {
-				t.Errorf("event %d keeps %s in its data", i, lifted)
+				t.Errorf("step %d keeps %s in its data", i, lifted)
 			}
 		}
 		if _, ok := data["phase"]; !ok {
-			t.Errorf("event %d lost its phase: %s", i, event.Data)
+			t.Errorf("step %d lost its phase: %s", i, columns.data)
 		}
 	}
 }
 
-func TestTheStepsOfARunAreTheStepsTheAPIReturnsToday(t *testing.T) {
+func TestTheStepsOfARunAreTheStepsItRecorded(t *testing.T) {
 	t.Parallel()
 	steps := recordedSteps(t)
-	stored := storedSteps(t, steps)
-	var today []Step
-	if err := json.Unmarshal(stored, &today); err != nil {
-		t.Fatal(err)
-	}
-	got, err := Run{steps: stored}.Steps()
+	events := append([]Event{{Kind: "state", Data: []byte(`{"state":"running"}`)}}, eventsOf(t, steps)...)
+	got, err := StepsOf(events)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantJSON, err := json.Marshal(today)
+	wantJSON, err := json.Marshal(steps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,26 +329,38 @@ func TestTheStepsOfARunAreTheStepsTheAPIReturnsToday(t *testing.T) {
 	if err != nil || !bytes.Equal(gotJSON, wantJSON) {
 		t.Errorf("steps differ:\n%s\n%s", gotJSON, wantJSON)
 	}
-	if !reflect.DeepEqual(got, today) {
-		t.Errorf("steps = %+v, want %+v", got, today)
+}
+
+func TestARunWithNoStepsHasNoneAndABadStepIsAnError(t *testing.T) {
+	t.Parallel()
+	steps, err := StepsOf(nil)
+	if err != nil || steps == nil || len(steps) != 0 {
+		t.Errorf("no events read as %#v, %v", steps, err)
+	}
+	for _, raw := range []string{"{", `[]`, `{"attempt": "one"}`, `{"duration_ms": "long"}`} {
+		if _, err := StepsOf([]Event{{Kind: stepEvent, Data: []byte(raw)}}); err == nil {
+			t.Errorf("step data %s was read", raw)
+		}
 	}
 }
 
-func TestARunWithNoStepsHasNoEventsAndABadRecordIsAnError(t *testing.T) {
+func TestStepsKeepTheLatestOfEachAttempt(t *testing.T) {
 	t.Parallel()
-	for _, raw := range []string{"", "[]", "null"} {
-		events, err := Run{steps: []byte(raw)}.Events()
-		if err != nil || len(events) != 0 {
-			t.Errorf("steps %q = %+v, %v", raw, events, err)
-		}
-		steps, err := Run{steps: []byte(raw)}.Steps()
-		if err != nil || steps == nil || len(steps) != 0 {
-			t.Errorf("steps %q read as %#v, %v", raw, steps, err)
+	var steps []Step
+	for attempt := 1; attempt <= 2; attempt++ {
+		for i := range 5 {
+			steps = append(steps, Step{Attempt: attempt, Message: fmt.Sprint(attempt, "-", i)})
 		}
 	}
-	for _, raw := range []string{"{", `{}`, `[{"tool": 4}]`, `[{"at": "yesterday"}]`, `[{"attempt": "one"}]`} {
-		if _, err := (Run{steps: []byte(raw)}).Steps(); err == nil {
-			t.Errorf("steps %s were read", raw)
-		}
+	got := latestStepsOfEachAttempt(steps, 3)
+	var messages []string
+	for _, st := range got {
+		messages = append(messages, st.Message)
+	}
+	if want := []string{"1-2", "1-3", "1-4", "2-2", "2-3", "2-4"}; !reflect.DeepEqual(messages, want) {
+		t.Errorf("kept %v, want %v", messages, want)
+	}
+	if got := latestStepsOfEachAttempt(steps, MaxSteps); len(got) != len(steps) {
+		t.Errorf("under the limit kept %d of %d", len(got), len(steps))
 	}
 }

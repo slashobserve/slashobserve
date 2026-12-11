@@ -13,10 +13,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/forbidden"
 	"github.com/slashobserve/slashobserve/internal/observations"
@@ -194,18 +194,18 @@ func TestBuildRoutesServeTheRequestersBuildUncached(t *testing.T) {
 }
 
 type fakeFindings struct {
-	evidence findings.Evidence
+	evidence answers.Evidence
 	err      error
 }
 
-func (f *fakeFindings) EvidenceDashboard(context.Context, auth.Principal, pgtype.UUID) (findings.Evidence, error) {
+func (f *fakeFindings) EvidenceDashboard(context.Context, auth.Principal, pgtype.UUID) (answers.Evidence, error) {
 	return f.evidence, f.err
 }
 
 func TestFindingDataRunsTheCheckedQueryInItsWindow(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	source := &fakeFindings{evidence: findings.Evidence{Dashboard: board(), Windows: map[string]findings.Window{"tbl": {From: t0, To: t0.Add(time.Hour)}}}}
+	source := &fakeFindings{evidence: answers.Evidence{Dashboard: board(), Windows: map[string]answers.Window{"tbl": {From: t0, To: t0.Add(time.Hour)}}}}
 	NewFindingData(e.h, source).Register(e.api)
 	base := "/api/v1/findings/" + dashID + "/panels/"
 	rec := e.get("viewer", base+"tbl/data")
@@ -226,7 +226,7 @@ func TestFindingDataRunsTheCheckedQueryInItsWindow(t *testing.T) {
 		status    int
 		code, msg string
 	}{
-		{findings.ErrNotFound, 404, "not_found", "finding not found"},
+		{answers.ErrNotFound, 404, "not_found", "finding not found"},
 		{errors.New("db"), 500, "internal", "internal error"},
 	} {
 		source.err = c.err
@@ -654,7 +654,7 @@ func TestPanelExemplarsAreSentBesideTheFramesUnlessTheyCannotBeConverted(t *test
 func TestEveryStoredAndDraftRouteHoldsTheCallersSlot(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	NewFindingData(e.h, &fakeFindings{evidence: findings.Evidence{Dashboard: board()}}).Register(e.api)
+	NewFindingData(e.h, &fakeFindings{evidence: answers.Evidence{Dashboard: board()}}).Register(e.api)
 	NewObservationData(e.h, &fakeObservations{dashboard: blockBoard()}).Register(e.api)
 	NewProposalData(e.h, &fakeProposals{dashboard: board()}).Register(e.api)
 	for range maxInFlightPerPrincipal {
