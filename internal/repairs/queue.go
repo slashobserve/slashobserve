@@ -2,16 +2,20 @@ package repairs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/conversations/subject"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
+
+var errSkipped = errors.New("dashboard skipped")
 
 type Planner func(ctx context.Context, q *dbsqlc.Queries, levels folders.Levels, id pgtype.UUID) (latest int, prompt, reason string, err error)
 
@@ -64,18 +68,29 @@ func (b *Batch) Add(ctx context.Context, id pgtype.UUID) error {
 	var reason string
 	var queued revisions.Run
 	err := b.queue.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+		conversation, err := openSharedChat(ctx, q, id)
+		if err != nil {
+			return err
+		}
 		if err := q.LockRunsForDashboard(ctx, id); err != nil {
 			return fmt.Errorf("lock agent requests: %w", err)
 		}
 		latest, prompt, why, err := b.plan(ctx, q, b.Levels, id)
-		if err != nil || why != "" {
-			reason = why
+		if err != nil {
 			return err
 		}
-		queued, err = b.queue.revisions.Enqueue(ctx, q, revisions.EnqueueParams{DashboardID: id, Prompt: prompt, BaseVersion: latest, By: b.by})
-		return err
+		if why != "" {
+			reason = why
+			return errSkipped
+		}
+		queued, err = b.queue.revisions.Enqueue(revisions.WithPost(ctx, repairPost(conversation, b.by)), q, revisions.EnqueueParams{DashboardID: id, Prompt: prompt, BaseVersion: latest, By: b.by})
+		if err != nil {
+			return err
+		}
+		return q.TouchConversation(ctx, conversation)
 	})
 	switch {
+	case errors.Is(err, errSkipped):
 	case db.IsForeignKeyViolation(err):
 		reason = ReasonNotFound
 	case err != nil:
@@ -107,4 +122,22 @@ func Admit(ctx context.Context, q *dbsqlc.Queries, levels folders.Levels, id, fo
 		return ReasonActive, nil
 	}
 	return "", nil
+}
+
+func openSharedChat(ctx context.Context, q *dbsqlc.Queries, dashboard pgtype.UUID) (pgtype.UUID, error) {
+	conversation, err := subject.OpenShared(ctx, q, subject.Dashboard, dashboard)
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	_, err = subject.Lock(ctx, q, subject.Place{Kind: subject.Dashboard, ID: dashboard, Conversation: conversation}, subject.Shared)
+	return conversation, err
+}
+
+func repairPost(conversation pgtype.UUID, by auth.Principal) revisions.Post {
+	var author pgtype.UUID
+	_ = author.Scan(by.ID)
+	return revisions.Post{
+		ConversationID: conversation, Kind: revisions.PostSystem,
+		AuthorKind: string(by.Kind), AuthorID: author, AuthorName: by.Name, Body: "Repair requested",
+	}
 }

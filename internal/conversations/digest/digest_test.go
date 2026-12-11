@@ -190,3 +190,22 @@ func TestDigestStaysSmall(t *testing.T) {
 		t.Fatalf("digest is %d bytes, want at most %d", len(raw), bound)
 	}
 }
+
+func TestLineSaysWhatTheThreadHoldsOnOneLine(t *testing.T) {
+	d := Build(Facts{
+		Root:     "Why is checkout slow?",
+		Run:      &Run{ID: "r1", State: "succeeded", ResultKind: "answer"},
+		Answer:   &AnswerFacts{Title: "Cache misses", LeadingCause: "cold cache"},
+		Resolved: true,
+	})
+	want := "Why is checkout slow?; run succeeded, answer; answer: Cache misses, leading cause: cold cache; resolved"
+	if got := d.Line(); got != want {
+		t.Errorf("Line = %q, want %q", got, want)
+	}
+	if got := Build(Facts{Root: "Look", Run: &Run{ID: "r", State: "failed", ResultKind: "none"}, Proposal: &Proposal{Title: "Drop panel"}}).Line(); got != "Look; run failed; proposal: Drop panel" {
+		t.Errorf("Line = %q", got)
+	}
+	if got := Build(Facts{Root: "Restricted", Answer: &AnswerFacts{Title: "secret", Restricted: true}}).Line(); got != "Restricted" {
+		t.Errorf("a restricted answer showed in %q", got)
+	}
+}

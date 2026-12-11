@@ -8,17 +8,19 @@ import (
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/transcript"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
 type RunBrief struct {
-	Request     BriefRequest      `json:"request"`
-	Current     *BriefRevision    `json:"current"`
-	Build       *BriefBuild       `json:"build"`
-	Datasources []BriefDatasource `json:"datasources"`
-	Withheld    bool              `json:"withheld"`
-	Guide       BriefGuide        `json:"guide"`
-	Draft       json.RawMessage   `json:"draft"`
+	Request     BriefRequest         `json:"request"`
+	Current     *BriefRevision       `json:"current"`
+	Build       *BriefBuild          `json:"build"`
+	Datasources []BriefDatasource    `json:"datasources"`
+	RunInput    *transcript.RunInput `json:"run_input"`
+	Withheld    bool                 `json:"withheld"`
+	Guide       BriefGuide           `json:"guide"`
+	Draft       json.RawMessage      `json:"draft"`
 }
 
 type BriefRequest struct {
