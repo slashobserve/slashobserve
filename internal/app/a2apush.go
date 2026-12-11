@@ -43,7 +43,7 @@ func (a a2aRuns) SetPush(ctx context.Context, cfg a2aserve.PushConfig) error {
 	if err := a.runs.SetA2APush(ctx, by, row.ID, stored); err != nil {
 		return err
 	}
-	a.record(ctx, "a2a.push_set", inbound.Run{ID: row.ID.String()}, map[string]any{"host": pushHost(cfg.URL)})
+	a.record(ctx, "a2a.push_config", inbound.Run{ID: row.ID.String()}, map[string]any{"host": pushHost(cfg.URL), "deleted": false})
 	return nil
 }
 
@@ -79,7 +79,7 @@ func (a a2aRuns) DeletePush(ctx context.Context, taskID string) error {
 	if err := a.runs.SetA2APush(ctx, by, row.ID, nil); err != nil {
 		return err
 	}
-	a.record(ctx, "a2a.push_delete", inbound.Run{ID: row.ID.String()}, map[string]any{"host": pushHost(cfg.URL)})
+	a.record(ctx, "a2a.push_config", inbound.Run{ID: row.ID.String()}, map[string]any{"host": pushHost(cfg.URL), "deleted": true})
 	return nil
 }
 

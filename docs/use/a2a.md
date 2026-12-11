@@ -123,7 +123,7 @@ A failed task carries the run's error in its status message.
 ## Audit
 
 Each task that starts records `a2a.task_start`, with the skill and the `contextId`, and each cancel records `a2a.task_cancel`.
-Setting a push config records `a2a.push_set` and deleting one records `a2a.push_delete`, each with the address's host.
+Setting or deleting a push config records `a2a.push_config`, with the address's host and whether it was deleted.
 See [Audit queries](../reference/audit-queries.md).
 
 ## See also
