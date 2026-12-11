@@ -121,7 +121,7 @@ The rest of v0.1.7 is kept this way:
 | v0.1.7 | v0.1.8 |
 | ------ | ------ |
 | `observe comments` | `observe threads`; the old name prints one line on stderr naming the new one. |
-| `observe threads add` | `observe threads open`, likewise. |
+| `observe comments add` | `observe threads open`, likewise. |
 | The id of a finding in `/observe/{id}/answer` and its sub-routes | The id of the run that gave the answer. |
 
 `claim_run` still returns `thread_context`, and `observe share-answer` keeps its name.
