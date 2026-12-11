@@ -7,6 +7,10 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 
 ## [Unreleased]
 
+### Added
+
+- Service accounts have a **Takes A2A tasks** switch, off by default, which an Admin turns on in the **Create key** panel, with `takes_a2a_tasks` in `PATCH /api/v1/service-accounts/{id}` or with `takesA2ATasks` in the service-accounts file; only such an account's keys may hand tasks to the built-in agent over A2A.
+
 ### Changed
 
 - The `observe` list commands with numbered pages take `--page N` and print "Page N of M (T total)", and the chats, dashboard versions, saved agents and saved searches MCP tools return `total_count`.

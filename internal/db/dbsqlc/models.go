@@ -1425,15 +1425,16 @@ type ServerInstance struct {
 }
 
 type ServiceAccount struct {
-	ID          pgtype.UUID
-	Name        string
-	Description string
-	CreatedBy   pgtype.UUID
-	CreatedAt   pgtype.Timestamptz
-	Role        string
-	Provisioned bool
-	TakesRuns   bool
-	WorkspaceID pgtype.UUID
+	ID            pgtype.UUID
+	Name          string
+	Description   string
+	CreatedBy     pgtype.UUID
+	CreatedAt     pgtype.Timestamptz
+	Role          string
+	Provisioned   bool
+	TakesRuns     bool
+	WorkspaceID   pgtype.UUID
+	TakesA2aTasks bool
 }
 
 type ServiceAccountKey struct {
