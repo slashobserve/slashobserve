@@ -14,7 +14,10 @@ var (
 	ErrCannotDelete   = errors.New("only the author of a comment, or someone who manages its folder, can delete it; an agent's reply can be deleted only by someone who manages the folder")
 	ErrUnknownPanel   = errors.New("panel does not exist in that version")
 	ErrUnknownVersion = errors.New("version does not exist on this dashboard")
+	ErrTopLevel       = errors.New("an observation's page discussion is the top level of its conversation and is never resolved")
 )
+
+const CodeTopLevel = "top_level"
 
 var errInvalidMention = &InvalidInputError{Code: CodeInvalidMention, Message: "you can mention only your own connected agents and service accounts that take runs"}
 
@@ -64,4 +67,5 @@ const (
 	CodeClientIDReused  = "client_id_reused"
 	CodeInvalidTo       = "invalid_to"
 	CodeInvalidClientID = "invalid_client_id"
+	CodeWrongThread     = "invalid_thread"
 )

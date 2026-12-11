@@ -2,9 +2,6 @@ package tools_test
 
 import (
 	"testing"
-
-	"github.com/slashobserve/slashobserve/internal/agent/tools"
-	"github.com/slashobserve/slashobserve/internal/auth"
 )
 
 func TestTheModelToolsListTheCatalogueAndRunsTakeAModelAndEffortFromIt(t *testing.T) {
@@ -140,44 +137,5 @@ func TestRunToolsStartListAndControlARequestersRuns(t *testing.T) {
 	archived := w.ok(w.editor, "archive_run", map[string]any{"id": run})
 	if archived.body["archived"] != true {
 		t.Errorf("archive_run = %s", archived.raw)
-	}
-}
-
-func TestAChatAnswerIsPreviewedThenSharedOnceIntoItsDashboard(t *testing.T) {
-	t.Parallel()
-	w := newWorld(t, nil)
-	id := w.dashboard(w.editor, w.general, "Shop")
-	req := w.chatRun(w.editor).run
-	w.exec(`UPDATE runs SET dashboard_id = $1 WHERE id = $2`, id, req)
-	run := tools.Run{Mode: tools.ModeInvestigate, RequestID: req, DashboardID: id}
-	w.okIn(w.editor, run, "save_answer", map[string]any{"title": "Why", "markdown": "Checkout ran out of memory.", "evidence": []any{rawJSON(`{"type":"timeseries","title":"Up","datasource":"prom","queries":[{"query":"vector(1)"}]}`)},
-		"from": "2026-12-04T00:00:00Z", "to": "2026-12-04T01:00:00Z"})
-	wantCode(t, w.call(w.editor, "preview_share_answer", map[string]any{"run_id": req}), "no_answer")
-	wantCode(t, w.call(w.editor, "share_answer", map[string]any{"run_id": req}), "no_answer")
-	w.exec(`UPDATE runs SET state = 'succeeded', finished_at = now() WHERE id = $1`, req)
-
-	preview := w.ok(w.editor, "preview_share_answer", map[string]any{"run_id": req})
-	wantIn(t, preview, `"kind":"dashboard","id":"`+id+`","thread_id":null,"new_thread":true`, `"lead":"Checkout ran out of memory."`, `"not_shared":["chat","steps","ledger","unverified","usage"]`)
-	shared := w.ok(w.editor, "share_answer", map[string]any{"run_id": req, "note": "For the on-call"})
-	again := w.ok(w.editor, "share_answer", map[string]any{"run_id": req, "note": "For the on-call"})
-	if shared.body["replayed"] != false || again.body["replayed"] != true || again.str("thread_id") != shared.str("thread_id") {
-		t.Errorf("share_answer = %s then %s", shared.raw, again.raw)
-	}
-	wantIn(t, w.ok(w.viewer, "list_threads", map[string]any{"target": "dashboard:" + id}), `"body":"For the on-call\n\nwhy"`)
-
-	for _, tc := range []struct {
-		name, tool string
-		by         auth.Principal
-		input      map[string]any
-		code       string
-	}{
-		{"a preview after the share", "preview_share_answer", w.editor, map[string]any{"run_id": req}, "already_shared"},
-		{"a thread and an observation", "preview_share_answer", w.editor, map[string]any{"run_id": req, "thread_id": unknownID, "observation_id": unknownID}, "invalid_thread"},
-		{"another person's run", "preview_share_answer", w.viewer, map[string]any{"run_id": req}, "not_found"},
-		{"another person's share", "share_answer", w.viewer, map[string]any{"run_id": req}, "not_found"},
-		{"a run outside a chat", "share_answer", w.editor, map[string]any{"run_id": w.request(w.editor, "ask", nil)}, "not_shareable"},
-		{"a bad run id", "share_answer", w.editor, map[string]any{"run_id": "x"}, "invalid_request"},
-	} {
-		t.Run(tc.name, func(t *testing.T) { wantCode(t, w.call(tc.by, tc.tool, tc.input), tc.code) })
 	}
 }

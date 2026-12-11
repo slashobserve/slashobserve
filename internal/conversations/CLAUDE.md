@@ -47,11 +47,8 @@
 - Only an `@observer` (`builtin`) ask needs the model provider.
 - A message's `model` and `effort` are checked by `revisions.WithRequestedChoice` in the handler before anything is written, and only a built-in run records it.
 - A message's `context` is checked by `revisions.WithRequestedContext` in the same handler step and recorded on the run it starts, never parsed from the text.
-- `ShareRun` writes the question and the run's reply in one transaction and checks the evidence against the thread folder's placement rule.
-- `revisions.SharedPrivately` (a chat ask that is not an investigation, or a private investigation) is the one rule for which runs `ShareRun`, `ShareTargets` and a thread reader's run read take.
-- `Threads` serves `POST /observe/:id/share` and `GET /observe/:id/share-preview`; the preview body comes from a `SharePreviewer` that `internal/app` builds from the answers service, because conversations never imports answers.
+- `revisions.SharedPrivately` (a chat ask that is not an investigation, or a private investigation) is the one rule for which runs a thread reader's run read takes, for threads an earlier share opened.
 - `Runs` is the `revisions.Conversations` hook: `RunEnded` posts the reply, `RetryReplies` returns the runs whose reply is owed (paged by a cursor kept in memory) and `AbandonReplies` gives up on those past `revisions.ReplyRetryFor`.
-- A Home chat answer (no dashboard or subject observation) is shared only into an observation thread the requester can comment in (`shareTarget`), never onto the page; `PreviewShare` computes the same target and the Admins-only refusal without writing, and leaving restricted evidence out never lifts that refusal.
 - `ReadablePerson` and `ReadableAgent` (`contextrefs.go`) are how `revisions` resolves a `person` or `agent` context reference by the same rules as a mention: the person must view the thread's target, the agent follows the grant and service account rules above.
 - A grant mention must be the author's live connected agent, and a service account must take runs (`recordMentions`); a key author may not mention a grant.
 
