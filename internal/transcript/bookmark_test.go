@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/activity"
@@ -44,5 +45,58 @@ func TestARunWithNoAgentAndNoChatKeepsNoBookmark(t *testing.T) {
 	}
 	if b := bookmarkAt(Source{ConversationID: pgtype.UUID{Valid: true}}, KindSavedAgent, at); b != nil {
 		t.Errorf("an agent run with no agent row = %+v", b)
+	}
+}
+
+type recordedWrites struct{ moved []pgtype.UUID }
+
+func (r *recordedWrites) MoveAgentBookmark(_ context.Context, arg dbsqlc.MoveAgentBookmarkParams) error {
+	r.moved = append(r.moved, arg.ID)
+	return nil
+}
+
+func (r *recordedWrites) MoveConversationBookmark(_ context.Context, arg dbsqlc.MoveConversationBookmarkParams) error {
+	r.moved = append(r.moved, arg.ID)
+	return nil
+}
+
+func TestABookmarkMovesTheRowItNames(t *testing.T) {
+	t.Parallel()
+	id := "11111111-1111-4111-8111-111111111111"
+	w := &recordedWrites{}
+	for _, b := range []Bookmark{{Agent: id, Xid: 9}, {Conversation: id, Xid: 9}} {
+		if err := MoveBookmark(t.Context(), w, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(w.moved) != 2 || w.moved[0] != w.moved[1] || !w.moved[0].Valid {
+		t.Errorf("moved %v", w.moved)
+	}
+}
+
+type rowlessReads struct{ Reads }
+
+func (rowlessReads) GetAgentBookmark(context.Context, pgtype.UUID) (dbsqlc.GetAgentBookmarkRow, error) {
+	return dbsqlc.GetAgentBookmarkRow{}, pgx.ErrNoRows
+}
+
+func (rowlessReads) GetConversationBookmark(context.Context, pgtype.UUID) (dbsqlc.GetConversationBookmarkRow, error) {
+	return dbsqlc.GetConversationBookmarkRow{}, pgx.ErrNoRows
+}
+
+func (rowlessReads) GetTranscriptSubject(context.Context, pgtype.UUID) (dbsqlc.GetTranscriptSubjectRow, error) {
+	return dbsqlc.GetTranscriptSubjectRow{}, errRead
+}
+
+func TestARunWhoseBookmarkRowIsGoneReadsFromTheStartAndKeepsNone(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{KindObserver, KindSavedAgent} {
+		at, owned, err := bookmark(t.Context(), rowlessReads{}, Source{}, kind)
+		if err != nil || owned || at != (activity.Position{}) {
+			t.Errorf("%s: %+v, owned %v, %v", kind, at, owned, err)
+		}
+	}
+	if _, err := sharedChatAgent(t.Context(), rowlessReads{}, pgtype.UUID{}); !errors.Is(err, errRead) {
+		t.Errorf("a failed subject read: %v", err)
 	}
 }
