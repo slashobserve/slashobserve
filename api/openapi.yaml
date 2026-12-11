@@ -9243,7 +9243,7 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: The thread in the agent's shared chat, rooted at the wake message; null for a refused wake, which posts nothing.
+          description: The thread in the agent's shared chat, rooted at the wake message; null for a refused wake, which posts nothing, and for a wake from before chats that has no message.
         hop:
           type: integer
           minimum: 0
