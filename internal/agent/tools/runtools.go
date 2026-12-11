@@ -86,6 +86,7 @@ var leftOutOfRuns = map[string]string{
 	nameGetSavedAgent:           reasonSavedAgents,
 	nameCreateSavedAgent:        reasonSavedAgents,
 	nameUpdateSavedAgent:        reasonSavedAgents,
+	nameMergeAgentDraft:         reasonSavedAgents,
 	namePauseSavedAgent:         reasonSavedAgents,
 	nameResumeSavedAgent:        reasonSavedAgents,
 	nameRunSavedAgent:           reasonSavedAgents,

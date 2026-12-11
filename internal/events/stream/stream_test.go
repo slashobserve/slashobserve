@@ -604,8 +604,12 @@ func TestTheActivityStreamSendsWhatTheCallerMaySeeAndResumes(t *testing.T) {
 
 	log.fail(nil, nil, errors.New("relation activity: secret detail"))
 	e.dashboard(eddie, "Breaks", pgtype.UUID{})
-	if f := live.expect("closed"); f.data["reason"] != "read_failed" {
-		t.Errorf("failed read = %v", f.data)
+	closed := live.next()
+	for closed.event == "activity" {
+		closed = live.next()
+	}
+	if closed.event != "closed" || closed.data["reason"] != "read_failed" {
+		t.Errorf("failed read = %+v", closed)
 	}
 	for _, r := range e.logs.Records(t) {
 		if r["msg"] == "read activity stream" {
