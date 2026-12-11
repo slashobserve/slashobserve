@@ -46,10 +46,9 @@ type Service struct {
 	observations *observations.Service
 	proposals    *proposals.Service
 	panelSets    *panelCache
-	showAnswer   AnswerShower
-	hideAnswer   AnswerHider
 	answers      *answerReads
 	chats        ChatGate
+	a2a          A2AAgents
 	agentChats   AgentChatReader
 }
 
@@ -1069,6 +1068,11 @@ func checkBody(body string) (string, []Mention, error) {
 }
 
 func (s *Service) recordMentions(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, on Target, messageID pgtype.UUID, parsed, already []Mention) ([]Mention, error) {
+	rows, err := s.agentRowsOf(ctx, q, parsed)
+	if err != nil {
+		return nil, err
+	}
+	parsed = rows.resolve(parsed)
 	names, err := s.viewableUserNames(ctx, q, on, parsed)
 	if err != nil {
 		return nil, err
@@ -1079,29 +1083,12 @@ func (s *Service) recordMentions(ctx context.Context, q *dbsqlc.Queries, by auth
 		switch m.Kind() {
 		case mentionAgent:
 			params.Agent = pgtype.Text{String: m.Agent, Valid: true}
-		case mentionGrant:
-			name, err := mentionableGrant(ctx, q, by, m)
+		case mentionGrant, mentionServiceAccount, mentionA2A:
+			agent, err := s.agentMentionParams(ctx, q, by, m, &params)
 			if err != nil {
 				return nil, err
 			}
-			m.Name = cmp.Or(capName(name), m.Name)
-			params.AgentGrantID, params.Name = m.GrantID, m.Name
-			if err := mentionedAgent(ctx, q, revisions.AssignGrant, m.GrantID); err != nil {
-				return nil, err
-			}
-		case mentionServiceAccount:
-			name, err := q.MentionableServiceAccount(ctx, m.ServiceAccountID)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return nil, errInvalidMention
-			}
-			if err != nil {
-				return nil, fmt.Errorf("read mentioned service account: %w", err)
-			}
-			m.Name = capName(name)
-			params.AgentServiceAccountID, params.Name = m.ServiceAccountID, m.Name
-			if err := mentionedAgent(ctx, q, revisions.AssignServiceAccount, m.ServiceAccountID); err != nil {
-				return nil, err
-			}
+			m = agent
 		default:
 			name, ok := names[m.UserID]
 			if !ok {
@@ -1123,6 +1110,37 @@ func (s *Service) recordMentions(ctx context.Context, q *dbsqlc.Queries, by auth
 	}
 	sortMentions(recorded)
 	return recorded, nil
+}
+
+func (s *Service) agentMentionParams(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, m Mention, params *dbsqlc.InsertMentionParams) (Mention, error) {
+	switch m.Kind() {
+	case mentionGrant:
+		name, err := mentionableGrant(ctx, q, by, m)
+		if err != nil {
+			return m, err
+		}
+		m.Name = cmp.Or(capName(name), m.Name)
+		params.AgentGrantID, params.Name = m.GrantID, m.Name
+		return m, mentionedAgent(ctx, q, revisions.AssignGrant, m.GrantID)
+	case mentionServiceAccount:
+		name, err := q.MentionableServiceAccount(ctx, m.ServiceAccountID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return m, errInvalidMention
+		}
+		if err != nil {
+			return m, fmt.Errorf("read mentioned service account: %w", err)
+		}
+		m.Name = capName(name)
+		params.AgentServiceAccountID, params.Name = m.ServiceAccountID, m.Name
+		return m, mentionedAgent(ctx, q, revisions.AssignServiceAccount, m.ServiceAccountID)
+	}
+	name, err := s.mentionableA2A(ctx, q, by, m)
+	if err != nil {
+		return m, err
+	}
+	m.Name = cmp.Or(capName(name), m.Name)
+	params.A2aAgentID, params.Name = m.A2AAgentID, m.Name
+	return m, nil
 }
 
 func mentionedAgent(ctx context.Context, q *dbsqlc.Queries, kind revisions.AssigneeKind, id pgtype.UUID) error {
@@ -1197,7 +1215,7 @@ func (s *Service) mentionsByMessage(ctx context.Context, q *dbsqlc.Queries, mess
 	}
 	byMessage := make(map[pgtype.UUID][]Mention, len(messageIDs))
 	for _, r := range rows {
-		byMessage[r.MessageID] = append(byMessage[r.MessageID], Mention{UserID: r.UserID, Agent: r.Agent, GrantID: r.AgentGrantID, ServiceAccountID: r.AgentServiceAccountID, Name: r.Name})
+		byMessage[r.MessageID] = append(byMessage[r.MessageID], Mention{UserID: r.UserID, Agent: r.Agent, GrantID: r.AgentGrantID, ServiceAccountID: r.AgentServiceAccountID, A2AAgentID: r.A2aAgentID, Name: r.Name})
 	}
 	for _, mentions := range byMessage {
 		sortMentions(mentions)

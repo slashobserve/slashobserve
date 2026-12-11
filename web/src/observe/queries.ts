@@ -26,9 +26,6 @@ import {
   dashboardKeys,
   observationKeys,
   observeKeys,
-  sharePreviewKeys,
-  threadKeys,
-  type ShareTo,
 } from "@/api/keys"
 import type { components, paths } from "@/api/schema.gen"
 import type { StatusTone } from "@/components/status-label"
@@ -473,66 +470,6 @@ export function useSaveAnswer(id: string) {
       void queryClient.invalidateQueries({ queryKey: observeKeys.request(id) })
       void queryClient.invalidateQueries({ queryKey: observeKeys.mineAll() })
       void queryClient.invalidateQueries({ queryKey: observationKeys.lists() })
-    },
-  })
-}
-
-function shareBody(to: ShareTo) {
-  return {
-    ...(to.threadId === undefined ? {} : { thread_id: to.threadId }),
-    ...(to.observationId === undefined
-      ? {}
-      : { observation_id: to.observationId }),
-  }
-}
-
-export function sharePreviewQuery(id: string, to: ShareTo) {
-  return queryOptions({
-    queryKey: sharePreviewKeys.one(id, to),
-    queryFn: ({ signal }) =>
-      api
-        .GET("/observe/{id}/share-preview", {
-          params: { path: { id }, query: shareBody(to) },
-          signal,
-        })
-        .then(unwrap),
-    staleTime: 0,
-    gcTime: 0,
-    retry: false,
-  })
-}
-
-export type ShareInput = ShareTo & { note?: string }
-
-export function useShareAnswer(id: string, target: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ note, ...to }: ShareInput) =>
-      api
-        .POST("/observe/{id}/share", {
-          params: { path: { id } },
-          body: { ...shareBody(to), ...(note === undefined ? {} : { note }) },
-        })
-        .then(unwrap),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: threadKeys.list(target) })
-      void queryClient.invalidateQueries({ queryKey: observeKeys.request(id) })
-    },
-  })
-}
-
-export function useWithdrawShare(id: string, target: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (threadId: string) =>
-      api
-        .DELETE("/threads/{thread_id}/share", {
-          params: { path: { thread_id: threadId } },
-        })
-        .then(unwrap),
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: threadKeys.list(target) })
-      void queryClient.invalidateQueries({ queryKey: observeKeys.request(id) })
     },
   })
 }

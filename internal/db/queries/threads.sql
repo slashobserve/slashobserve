@@ -69,28 +69,6 @@ WHERE NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = @run_id::uuid AND
   AND NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = @run_id::uuid)
 RETURNING *;
 
--- name: ShareRunInThread :execrows
-UPDATE runs SET input = input || jsonb_build_object('thread_message_id', @thread_message_id::uuid)
-WHERE id = @id AND NOT input ? 'thread_message_id';
-
--- name: LockSharedRunsInThread :many
-SELECT r.id, r.conversation_id AS chat_id, (r.input ->> 'thread_message_id')::uuid AS thread_message_id, f.answer_id AS finding_id FROM runs r
-JOIN conversations cv ON cv.id = r.conversation_id AND cv.visibility = 'private'
-JOIN messages m ON m.id = (r.input ->> 'thread_message_id')::uuid
-LEFT JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL
-WHERE message_thread_id(m.id, m.conversation_id, m.thread_id) = @thread_id::uuid
-  AND r.requested_by_kind = @requested_by_kind AND r.requested_by_id = @requested_by_id
-ORDER BY r.id
-FOR UPDATE OF r;
-
--- name: WithdrawRunShares :exec
-UPDATE runs SET input = input - 'thread_message_id' WHERE id = ANY(@ids::uuid[]);
-
--- name: DeleteSharedMessages :many
-DELETE FROM thread_messages
-WHERE thread_id = @thread_id AND (id = ANY(@message_ids::uuid[]) OR run_id = ANY(@run_ids::uuid[]))
-RETURNING id;
-
 -- name: GetRunProposalTitle :one
 SELECT title FROM proposals WHERE run_id = @run_id ORDER BY created_at DESC, id LIMIT 1;
 
@@ -122,8 +100,8 @@ RETURNING *;
 DELETE FROM thread_mentions WHERE message_id = @message_id;
 
 -- name: InsertMention :exec
-INSERT INTO thread_mentions (message_id, user_id, agent, agent_grant_id, agent_service_account_id, name)
-VALUES (@message_id::uuid, sqlc.narg('user_id')::uuid, sqlc.narg('agent')::text, sqlc.narg('agent_grant_id')::uuid, sqlc.narg('agent_service_account_id')::uuid, @name::text);
+INSERT INTO thread_mentions (message_id, user_id, agent, agent_grant_id, agent_service_account_id, a2a_agent_id, name)
+VALUES (@message_id::uuid, sqlc.narg('user_id')::uuid, sqlc.narg('agent')::text, sqlc.narg('agent_grant_id')::uuid, sqlc.narg('agent_service_account_id')::uuid, sqlc.narg('a2a_agent_id')::uuid, @name::text);
 
 -- name: UserMentionNames :many
 SELECT u.id, u.name, u.email, coalesce(m.role, '')::text AS role, u.groups FROM users u
@@ -147,6 +125,10 @@ WHERE g.id = @id AND g.user_id = @user_id AND oauth_grant_live(g);
 
 -- name: MentionableServiceAccount :one
 SELECT name FROM service_accounts WHERE id = @id AND takes_runs;
+
+-- name: MentionableAgentRow :one
+SELECT a.name, (a.builtin AND a.owner_id IS NULL)::boolean AS observer, a.grant_id, a.service_account_id, (a.protocol = 'a2a')::boolean AS a2a
+FROM agents a WHERE a.id = @id;
 
 -- name: CountObservationMessages :many
 SELECT c.observation_id, count(m.id)::int AS messages
@@ -175,4 +157,3 @@ SELECT EXISTS (SELECT 1 FROM oauth_grants WHERE id = @id AND oauth_grant_live(oa
 
 -- name: ListAnsweredRuns :many
 SELECT agent_request_id::uuid FROM run_answers WHERE run_id = ANY(@run_ids::uuid[]) AND agent_request_id IS NOT NULL;
-
