@@ -3938,7 +3938,10 @@ export interface paths {
     };
     "/saved-agents/backtest": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description How far back to replay, from 3600 (1 hour) to 2592000 (30 days). Default 604800 (7 days). */
+                window_seconds?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3946,8 +3949,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Replay a trigger of an agent that is not saved yet over the last 7 days.
-         * @description The same replay as a saved agent's trigger backtest, for a draft that has no agent yet. Takes the draft's trigger, the datasources the draft reads and its per-run budget, and saves nothing and starts no run. A rule must name one of the given datasources. The caller is the owner: the reads are made as the caller, who must be able to create saved agents. `estimated_spend_usd` is always null, since a draft has no past runs; `upper_bound_spend_usd` is `would_wake` times the given per-run budget, or the default budget when none is given.
+         * Replay a trigger of an agent that is not saved yet over a past window.
+         * @description The same replay as a saved agent's trigger backtest, for a draft that has no agent yet, over the same `window_seconds`. Takes the draft's trigger, the datasources the draft reads and its per-run budget, and saves nothing and starts no run. A rule must name one of the given datasources. The caller is the owner: the reads are made as the caller, who must be able to create saved agents. `estimated_spend_usd` is always null, since a draft has no past runs; `upper_bound_spend_usd` is `would_wake` times the given per-run budget, or the default budget when none is given.
          */
         post: operations["backtestDraftSavedAgentTrigger"];
         delete?: never;
@@ -4142,7 +4145,10 @@ export interface paths {
     };
     "/saved-agents/{id}/triggers/backtest": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description How far back to replay, from 3600 (1 hour) to 2592000 (30 days). Default 604800 (7 days). */
+                window_seconds?: number;
+            };
             header?: never;
             path: {
                 id: string;
@@ -4152,8 +4158,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Replay a draft trigger over the last 7 days.
-         * @description Takes the body of a new trigger and saves nothing. A rule reads one bounded series of the last 7 days as the owner and replays its hold time and cooldown over it; an event trigger counts the matching events the owner can see (up to 1000, then `truncated`); a schedule is counted from its interval. `would_wake` is what the cooldown would have allowed. `estimated_spend_usd` is the average cost of the agent's last runs times `would_wake`, null when it has no priced run yet, and `upper_bound_spend_usd` is `would_wake` times the agent's per-run cost cap. Open to the owner and Admins.
+         * Replay a draft trigger over a past window.
+         * @description Takes the body of a new trigger and saves nothing. It replays the last `window_seconds`, 7 days unless given. A rule reads one bounded series of that window as the owner and replays its hold time and cooldown over it; an event trigger counts the matching events the owner can see (up to 1000, then `truncated`); a schedule is counted from its interval. `would_wake` is what the cooldown would have allowed. `from` is the start of the window, or where a rule's series starts when it starts later, as when the datasource keeps less than the window, or the oldest event counted when the count is `truncated`. A rule over more than 7 days reads coarser steps, so the series stays within 2100 points. `estimated_spend_usd` is the average cost of the agent's last runs times `would_wake`, null when it has no priced run yet, and `upper_bound_spend_usd` is `would_wake` times the agent's per-run cost cap. Open to the owner and Admins.
          */
         post: operations["backtestSavedAgentTrigger"];
         delete?: never;
@@ -10477,7 +10483,7 @@ export interface components {
             truncated: boolean;
             /** @description True when the datasource held no span metrics for a rule. */
             no_data: boolean;
-            /** @description The rule's series at 5 minute steps; empty for other kinds. */
+            /** @description The rule's series at 5 minute steps, coarser for a window over 7 days; empty for other kinds. */
             series: {
                 /** Format: date-time */
                 at: string;
@@ -22753,7 +22759,10 @@ export interface operations {
     };
     backtestDraftSavedAgentTrigger: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description How far back to replay, from 3600 (1 hour) to 2592000 (30 days). Default 604800 (7 days). */
+                window_seconds?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -23178,7 +23187,10 @@ export interface operations {
     };
     backtestSavedAgentTrigger: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description How far back to replay, from 3600 (1 hour) to 2592000 (30 days). Default 604800 (7 days). */
+                window_seconds?: number;
+            };
             header?: never;
             path: {
                 id: string;

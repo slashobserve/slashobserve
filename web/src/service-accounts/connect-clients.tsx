@@ -33,12 +33,7 @@ export function ConnectClients({ open }: { open: boolean }) {
           />
         ) : (
           <Tabs defaultValue="claude">
-            <TabsList
-              variant="line"
-              activateOnFocus
-              aria-label="Client"
-              className="mb-3 w-full border-b"
-            >
+            <TabsList activateOnFocus aria-label="Client" className="mb-3">
               <TabsTrigger value="claude">Claude Code</TabsTrigger>
               <TabsTrigger value="opencode">OpenCode</TabsTrigger>
               <TabsTrigger value="cli">observe CLI</TabsTrigger>

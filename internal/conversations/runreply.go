@@ -50,22 +50,9 @@ func replyForRun(ctx context.Context, q *dbsqlc.Queries, run revisions.Run, aske
 	if err != nil {
 		return err
 	}
-	columns, err := author.Columns()
-	if err != nil {
-		return err
-	}
-	message, err := q.InsertRunReply(ctx, dbsqlc.InsertRunReplyParams{
-		ThreadID:     thread.ID,
-		Body:         body,
-		AuthorKind:   columns.Kind,
-		AuthorID:     columns.ID,
-		AuthorName:   columns.Name,
-		Origin:       columns.Origin,
-		OriginClient: columns.Client,
-		RunID:        run.ID,
-
-		RunAssignedKind: run.AssignedKind,
-		RunFailed:       revisions.State(run.State) == revisions.StateFailed,
+	message, err := writeRunReply(ctx, q, runReply{
+		thread: thread, author: author, run: run.ID, body: body,
+		assignedKind: run.AssignedKind, failed: revisions.State(run.State) == revisions.StateFailed,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil

@@ -2260,7 +2260,7 @@ In these commands, replace `SAVED_AGENT_ID` with the ID of the saved agent.
   `--auth` with `--secret-stdin` reads its token, API key or OAuth client secret from standard input, and `--role`, `--write-mode` and `--allow-private` set how it acts.
 - `run <saved-agent-id>` starts an investigation as the agent's owner and prints the run's ID.
   It needs the owner or an Admin, and the agent must be active.
-- `triggers backtest` shows how often a trigger would have woken the agent over the last 7 days, so run it before `triggers create`.
+- `triggers backtest` shows how often a trigger would have woken the agent over the last 7 days, or the `--window` you give from `1h` to `30d`, so run it before `triggers create`.
 - `pause-all` and `resume-all` need an Admin key, and no agent or MCP tool can run them.
 
 [Agent Studio](studio.md) describes the triggers, the budgets and the states of a saved agent.
@@ -2883,7 +2883,7 @@ The following table lists the commands that manage folders, access, connections,
 | `agents create`, `agents update <saved-agent-id>` | `--name`, `--instructions`, `--instructions-file`, `--datasource`, `--folder`, `--tool`, `--tell-user`, `--tell-team`, `--model`, `--effort`, `--budget`, `--monthly-budget`; `create` adds `--triggers-file` and `--build-new` |
 | `agents draft <request>` | `--previous-file`, `--build-new` |
 | `agents triggers list <saved-agent-id>`, `agents triggers delete <saved-agent-id> <trigger-id>` | None. |
-| `agents triggers create <saved-agent-id>`, `agents triggers update <saved-agent-id> <trigger-id>`, `agents triggers backtest [<saved-agent-id>]` | `--kind`, `--event-type`, `--dashboard`, `--folder`, `--observation`, `--datasource`, `--signal`, `--service`, `--comparison`, `--threshold`, `--hold`, `--interval`, `--cooldown`, `--state`; `backtest` adds `--agent-datasource` and `--budget`, and `update` takes no `--kind` |
+| `agents triggers create <saved-agent-id>`, `agents triggers update <saved-agent-id> <trigger-id>`, `agents triggers backtest [<saved-agent-id>]` | `--kind`, `--event-type`, `--dashboard`, `--folder`, `--observation`, `--datasource`, `--signal`, `--service`, `--comparison`, `--threshold`, `--hold`, `--interval`, `--cooldown`, `--state`; `backtest` adds `--agent-datasource`, `--budget` and `--window`, and `update` takes no `--kind` |
 | `agents wakes <saved-agent-id>` | `--trigger`, `--limit` (50), `--cursor`, `--all` |
 | `agents versions <saved-agent-id>` | `--limit` (50), `--cursor`, `--page`, `--all` |
 | `webhooks add` | `--name`, `--url`, `--event`, `--format` (generic) |

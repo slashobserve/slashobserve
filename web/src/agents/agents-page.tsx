@@ -211,7 +211,7 @@ export function AgentsPage({
         onValueChange={(next: StudioTab) => onTabChange(next)}
         className="gap-4"
       >
-        <TabsList variant="filled" aria-label="Agent Studio">
+        <TabsList aria-label="Agent Studio">
           {studioTabsFor(studio).map((item) => (
             <TabsTrigger key={item.value} value={item.value}>
               {item.label}

@@ -303,7 +303,7 @@ SELECT s.id, w.seen_at AS worker_seen_at,
        ) AS worker_working,
        clock_timestamp()::timestamptz AS checked_at
 FROM service_accounts s
-LEFT JOIN agent_workers w ON w.id = 'service_account:' || s.id::text
+LEFT JOIN presence w ON w.kind = 'worker' AND w.id = 'service_account:' || s.id::text
 WHERE s.id = ANY($1::uuid[])
 `
 
