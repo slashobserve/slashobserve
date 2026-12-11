@@ -252,7 +252,7 @@ func (b *Builder) changes(ctx context.Context, q Reads, src Source, levels folde
 		in.Layers.Changes = append(in.Layers.Changes, g.line())
 	}
 	in.LeftOut.Changes = leftOutIf(summary.Cut)
-	in.Seen = summary.Position
+	in.Seen = bookmarkAt(src, in.Layers.Definition.Kind, summary.Position)
 	return nil
 }
 

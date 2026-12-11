@@ -133,12 +133,14 @@ func TestBuildAssemblesASavedAgentWakeFromEveryLayer(t *testing.T) {
 	if len(in.Layers.References) != 1 || in.Layers.References[0].ID != "d1" || in.LeftOut.References != 1 {
 		t.Errorf("references = %+v, left out %d", in.Layers.References, in.LeftOut.References)
 	}
-	if len(in.Layers.Changes) != 1 || !strings.Contains(in.Layers.Changes[0], "Checkout latency") || in.Seen == (activity.Position{}) {
+	if len(in.Layers.Changes) != 1 || !strings.Contains(in.Layers.Changes[0], "Checkout latency") || in.Seen == nil || in.Seen.Agent != e.agent || in.Seen.Conversation != "" || in.Seen.Xid == 0 {
 		t.Errorf("changes = %v, seen %+v", in.Layers.Changes, in.Seen)
 	}
 
-	if _, err := e.d.SQLDB(t).ExecContext(t.Context(), `UPDATE agents SET seen_xid = $2::text::xid8, seen_seq = $3 WHERE id = $1`,
-		e.agent, fmt.Sprint(in.Seen.Xid()), in.Seen.Seq()); err != nil {
+	if err := MoveBookmark(t.Context(), e.d.Queries(), *in.Seen); err != nil {
+		t.Fatal(err)
+	}
+	if err := MoveBookmark(t.Context(), e.d.Queries(), Bookmark{Agent: in.Seen.Agent, Xid: 1}); err != nil {
 		t.Fatal(err)
 	}
 	again, err := e.builder.Build(t.Context(), e.d.Queries(), e.source(t, own))
@@ -185,8 +187,8 @@ VALUES ($1, 'home', 'private', 'user', $2) RETURNING id::text`, workspaceID, e.a
 	if in.Run.Place.ThreadID != nil || in.Layers.Subject != nil || in.LeftOut.Subject != 0 {
 		t.Errorf("an inline Home ask = %+v, subject %+v", in.Run.Place, in.Layers.Subject)
 	}
-	if len(in.Layers.Changes) != 0 {
-		t.Errorf("the chat's bookmark is past every change, yet it saw %v", in.Layers.Changes)
+	if len(in.Layers.Changes) != 0 || in.Seen == nil || in.Seen.Conversation != home || in.Seen.Agent != "" {
+		t.Errorf("the chat's bookmark is past every change, yet it saw %v, seen %+v", in.Layers.Changes, in.Seen)
 	}
 
 	src.AgentID = pgtype.UUID{}

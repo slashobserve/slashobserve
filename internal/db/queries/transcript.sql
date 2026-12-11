@@ -99,3 +99,11 @@ SELECT a.seen_xid, a.seen_seq FROM agents a WHERE a.id = @id::uuid;
 
 -- name: GetConversationBookmark :one
 SELECT c.seen_xid, c.seen_seq FROM conversations c WHERE c.id = @id::uuid;
+
+-- name: MoveAgentBookmark :exec
+UPDATE agents SET seen_xid = @seen_xid::xid8, seen_seq = @seen_seq::bigint
+WHERE id = @id::uuid AND (seen_xid IS NULL OR (seen_xid, seen_seq) < (@seen_xid::xid8, @seen_seq::bigint));
+
+-- name: MoveConversationBookmark :exec
+UPDATE conversations SET seen_xid = @seen_xid::xid8, seen_seq = @seen_seq::bigint
+WHERE id = @id::uuid AND (seen_xid IS NULL OR (seen_xid, seen_seq) < (@seen_xid::xid8, @seen_seq::bigint));

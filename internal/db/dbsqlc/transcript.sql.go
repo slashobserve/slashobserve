@@ -553,3 +553,35 @@ func (q *Queries) ListWakeDigests(ctx context.Context, arg ListWakeDigestsParams
 	}
 	return items, nil
 }
+
+const moveAgentBookmark = `-- name: MoveAgentBookmark :exec
+UPDATE agents SET seen_xid = $1::xid8, seen_seq = $2::bigint
+WHERE id = $3::uuid AND (seen_xid IS NULL OR (seen_xid, seen_seq) < ($1::xid8, $2::bigint))
+`
+
+type MoveAgentBookmarkParams struct {
+	SeenXid pgtype.Uint64
+	SeenSeq int64
+	ID      pgtype.UUID
+}
+
+func (q *Queries) MoveAgentBookmark(ctx context.Context, arg MoveAgentBookmarkParams) error {
+	_, err := q.db.Exec(ctx, moveAgentBookmark, arg.SeenXid, arg.SeenSeq, arg.ID)
+	return err
+}
+
+const moveConversationBookmark = `-- name: MoveConversationBookmark :exec
+UPDATE conversations SET seen_xid = $1::xid8, seen_seq = $2::bigint
+WHERE id = $3::uuid AND (seen_xid IS NULL OR (seen_xid, seen_seq) < ($1::xid8, $2::bigint))
+`
+
+type MoveConversationBookmarkParams struct {
+	SeenXid pgtype.Uint64
+	SeenSeq int64
+	ID      pgtype.UUID
+}
+
+func (q *Queries) MoveConversationBookmark(ctx context.Context, arg MoveConversationBookmarkParams) error {
+	_, err := q.db.Exec(ctx, moveConversationBookmark, arg.SeenXid, arg.SeenSeq, arg.ID)
+	return err
+}

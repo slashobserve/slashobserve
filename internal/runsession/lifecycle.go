@@ -91,6 +91,9 @@ func (sess *session) finish(ctx context.Context, row revisions.Run, final revisi
 	if err != nil {
 		return err
 	}
+	if revisions.State(ended.State) != revisions.StateCanceled {
+		sess.seen = sess.state.Seen
+	}
 	sess.s.claims.DropTokens(ctx, row)
 	sess.markDone(ended, e)
 	return nil
@@ -353,8 +356,22 @@ func (s *Service) Brief(ctx context.Context, req revisions.Request, reason strin
 	}
 	if err == nil && answer.Brief != nil {
 		answer.Brief.RunInput = s.runInput(ctx, req, writes, access)
+		s.keepSeen(ctx, req, answer.Brief.RunInput)
 	}
 	return answer, err
+}
+
+func (s *Service) keepSeen(ctx context.Context, req revisions.Request, in *transcript.RunInput) {
+	if in == nil || in.Seen == nil {
+		return
+	}
+	err := s.with(ctx, req, func(_ context.Context, sess *session) error {
+		sess.state.Seen = in.Seen
+		return nil
+	})
+	if err != nil && !errors.Is(err, errRunNotRunning) {
+		s.failure(ctx, "run session could not keep what the run has seen", "run_seen_unkept", err, req)
+	}
 }
 
 func (s *Service) runInput(ctx context.Context, req revisions.Request, writes tools.RunWrites, access datasource.Access) *transcript.RunInput {
