@@ -21,27 +21,16 @@ SELECT
   unnest(@observation_ids::uuid[]) AS observation_id, unnest(@thread_ids::uuid[]) AS thread_id, unnest(@chat_ids::uuid[]) AS chat_id,
   unnest(@datasource_uids::text[]) AS datasource_uid, unnest(@data::jsonb[]) AS data, unnest(@activity_seqs::bigint[]) AS activity_seq,
   unnest(@server_ids::text[]) AS server_id, unnest(@server_versions::text[]) AS server_version
-), install AS (
-  INSERT INTO install_audit_events (id, occurred_at, category, action, outcome, reason, status, duration_ms, actor_kind, actor_id, actor_name, actor_role, initiator, agent_id, agent_name, run_id, auth_method, credential_id, origin,
-  origin_client, tool, client_ip, user_agent, request_id, trace_id, http_method, route, target_kind, target_id, target_name, folder_id, dashboard_id, observation_id, thread_id, chat_id, datasource_uid, data, activity_seq, server_id, server_version)
-  SELECT u.id, u.occurred_at, u.category, u.action, u.outcome, NULLIF(u.reason, ''),
-  NULLIF(u.status, -1), NULLIF(u.duration_ms, -1), u.actor_kind, u.actor_id, NULLIF(u.actor_name, ''), NULLIF(u.actor_role, ''), u.initiator, u.agent_id, NULLIF(u.agent_name, ''), u.run_id, NULLIF(u.auth_method, ''), NULLIF(u.credential_id, ''), u.origin, NULLIF(u.origin_client, ''),
-  NULLIF(u.tool, ''), NULLIF(u.client_ip, '')::inet, NULLIF(u.user_agent, ''), u.request_id, NULLIF(u.trace_id, ''), NULLIF(u.http_method, ''), NULLIF(u.route, ''), NULLIF(u.target_kind, ''), NULLIF(u.target_id, ''), NULLIF(u.target_name, ''), u.folder_id, u.dashboard_id, u.observation_id, u.thread_id, u.chat_id, NULLIF(u.datasource_uid, ''), u.data, NULLIF(u.activity_seq, -1), u.server_id, u.server_version
-  FROM u WHERE u.workspace_id IS NULL
 )
-INSERT INTO audit_events (workspace_id, id, occurred_at, category, action, outcome, reason, status, duration_ms, actor_kind, actor_id, actor_name, actor_role, initiator, agent_id, agent_name, run_id, auth_method, credential_id, origin,
+INSERT INTO audit_events (workspace_id, scope, id, occurred_at, category, action, outcome, reason, status, duration_ms, actor_kind, actor_id, actor_name, actor_role, initiator, agent_id, agent_name, run_id, auth_method, credential_id, origin,
   origin_client, tool, client_ip, user_agent, request_id, trace_id, http_method, route, target_kind, target_id, target_name, folder_id, dashboard_id, observation_id, thread_id, chat_id, datasource_uid, data, activity_seq, server_id, server_version)
-SELECT u.workspace_id, u.id, u.occurred_at, u.category, u.action, u.outcome, NULLIF(u.reason, ''),
+SELECT u.workspace_id, CASE WHEN u.workspace_id IS NULL THEN 'install' ELSE 'workspace' END, u.id, u.occurred_at, u.category, u.action, u.outcome, NULLIF(u.reason, ''),
   NULLIF(u.status, -1), NULLIF(u.duration_ms, -1), u.actor_kind, u.actor_id, NULLIF(u.actor_name, ''), NULLIF(u.actor_role, ''), u.initiator, u.agent_id, NULLIF(u.agent_name, ''), u.run_id, NULLIF(u.auth_method, ''), NULLIF(u.credential_id, ''), u.origin, NULLIF(u.origin_client, ''),
   NULLIF(u.tool, ''), NULLIF(u.client_ip, '')::inet, NULLIF(u.user_agent, ''), u.request_id, NULLIF(u.trace_id, ''), NULLIF(u.http_method, ''), NULLIF(u.route, ''), NULLIF(u.target_kind, ''), NULLIF(u.target_id, ''), NULLIF(u.target_name, ''), u.folder_id, u.dashboard_id, u.observation_id, u.thread_id, u.chat_id, NULLIF(u.datasource_uid, ''), u.data, NULLIF(u.activity_seq, -1), u.server_id, u.server_version
-FROM u WHERE u.workspace_id IS NOT NULL;
-
--- name: DeleteInstallAuditEventsBefore :execrows
-DELETE FROM install_audit_events WHERE occurred_at < @cutoff;
+FROM u;
 
 -- name: CountCommittedAuditEvents :one
-SELECT ((SELECT count(*) FROM audit_events a WHERE a.occurred_at = ANY(@occurred_at::timestamptz[]) AND a.id = ANY(@ids::uuid[]))
-  + (SELECT count(*) FROM install_audit_events i WHERE i.occurred_at = ANY(@occurred_at::timestamptz[]) AND i.id = ANY(@ids::uuid[])))::bigint AS committed;
+SELECT count(*)::bigint AS committed FROM audit_events a WHERE a.occurred_at = ANY(@occurred_at::timestamptz[]) AND a.id = ANY(@ids::uuid[]);
 
 -- name: SetAuditLockTimeout :exec
 SELECT set_config('lock_timeout', @timeout::text, true);
@@ -81,9 +70,9 @@ WHERE jobs.state->>'xid' IS NULL
 -- name: GetAuditExportLag :one
 SELECT COALESCE(GREATEST(EXTRACT(EPOCH FROM edge.newest - edge.exported), 0), 0)::float8 AS lag_seconds
 FROM (
-  SELECT (SELECT max(occurred_at) FROM audit_events) AS newest,
-         COALESCE((SELECT (state->>'occurred_at')::timestamptz FROM jobs WHERE name = @name), (SELECT min(occurred_at) FROM audit_events)) AS exported
+  SELECT (SELECT max(occurred_at) FROM audit_events WHERE scope = 'workspace') AS newest,
+         COALESCE((SELECT (state->>'occurred_at')::timestamptz FROM jobs WHERE name = @name), (SELECT min(occurred_at) FROM audit_events WHERE scope = 'workspace')) AS exported
 ) AS edge;
 
 -- name: GetOldestAuditEventAt :one
-SELECT min(occurred_at)::timestamptz AS oldest FROM audit_events;
+SELECT min(occurred_at)::timestamptz AS oldest FROM audit_events WHERE scope = 'workspace';

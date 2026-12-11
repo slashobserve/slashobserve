@@ -181,6 +181,7 @@ func TestAQueuedTurnStartsWhenTheChatsLastTurnEnds(t *testing.T) {
 	if got := w.want(ada, http.MethodDelete, path, nil, http.StatusNotFound); got["code"] != "not_found" {
 		t.Errorf("removing twice = %v", got)
 	}
+	w.want(ada, http.MethodPut, path, map[string]any{"prompt": "Then compare"}, http.StatusOK)
 	w.want(ada, http.MethodPut, path, map[string]any{"prompt": "Then compare to last week"}, http.StatusOK)
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -199,6 +200,11 @@ func TestAQueuedTurnStartsWhenTheChatsLastTurnEnds(t *testing.T) {
 	})
 	if next := turns[1].(map[string]any); next["prompt"] != "Then compare to last week" || next["state"] != "queued" {
 		t.Errorf("started turn = %v", next)
+	}
+	var leftover int
+	if err := w.d.SQLDB(t).QueryRow(`SELECT count(*) FROM messages WHERE conversation_id = $1 AND (state = 'queued' OR edited_at IS NOT NULL OR due_at IS NOT NULL
+		OR starting_until IS NOT NULL OR start_attempts <> 0 OR refs ? 'run_kind')`, chat).Scan(&leftover); err != nil || leftover != 0 {
+		t.Errorf("messages still carrying the queued turn's fields = %d %v", leftover, err)
 	}
 	if got := w.want(ada, http.MethodPut, path, map[string]any{"prompt": "x"}, http.StatusOK); got["queued_turn"] == nil {
 		t.Errorf("a turn queued behind the started one = %v", got)
@@ -275,6 +281,11 @@ func TestAQueuedTurnThatCannotStartBecomesAFailedTurn(t *testing.T) {
 	}
 	if state != "failed" || failure != string(FailureRequesterGone) {
 		t.Errorf("refused turn = %s %s", state, failure)
+	}
+	var leftover int
+	if err := w.d.SQLDB(t).QueryRow(`SELECT count(*) FROM messages WHERE conversation_id = $1 AND (state = 'queued' OR due_at IS NOT NULL
+		OR starting_until IS NOT NULL OR start_attempts <> 0 OR refs ? 'run_kind')`, chat).Scan(&leftover); err != nil || leftover != 0 {
+		t.Errorf("messages still carrying the refused turn's queued fields = %d %v", leftover, err)
 	}
 	grace := w.user("Grace", auth.RoleEditor)
 	other := w.start(grace, map[string]any{"prompt": "Another chat"})["chat_id"].(string)

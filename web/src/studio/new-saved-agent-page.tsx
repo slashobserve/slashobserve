@@ -135,6 +135,7 @@ export function NewSavedAgentPage() {
         void navigate({
           to: "/agents/saved/$savedAgentId",
           params: { savedAgentId: saved.id },
+          search: { tab: "setup" },
         }),
       onError: (error) =>
         setSaveProblem(problemText(error, savedAgentProblems)),

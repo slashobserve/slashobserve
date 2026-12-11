@@ -48,11 +48,7 @@ RETURNING *;
 SELECT id FROM conversations WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: ArchiveChat :one
-WITH unqueued AS (
-  DELETE FROM chat_queued_turns q
-  USING chats c
-  WHERE q.chat_id = c.id AND c.id = @id AND c.owner_kind = @owner_kind AND c.owner_id = @owner_id
-), unqueued_messages AS (
+WITH unqueued_messages AS (
   DELETE FROM messages m
   USING chats c
   WHERE m.conversation_id = c.id AND m.state = 'queued' AND c.id = @id AND c.owner_kind = @owner_kind AND c.owner_id = @owner_id
