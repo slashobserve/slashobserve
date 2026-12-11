@@ -335,7 +335,7 @@ func (d *Database) Exec(t testing.TB, sql string, args ...any) {
 
 func RequireMirrorAgrees(t testing.TB, d *Database) {
 	t.Helper()
-	ctx := t.Context()
+	ctx := context.WithoutCancel(t.Context())
 	conn, err := pgx.Connect(ctx, urlFor(d.name))
 	if err != nil {
 		t.Errorf("connect to check the thread mirror: %v", err)
