@@ -19,7 +19,7 @@ func TestAnAnswerMovedIntoAnObservationKeepsItsFindingsRowAndItsThreadsWhenItsDa
 	if err != nil {
 		t.Fatal(err)
 	}
-	finding := pgUUID(t, rawScalar[string](t, raw, `INSERT INTO findings (workspace_id, answer_id, agent_request_id, dashboard_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name)
+	finding := pgUUID(t, rawScalar[string](t, raw, `INSERT INTO findings (workspace_id, answer_id, agent_request_id, ask_dashboard_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name)
 		VALUES ($1, $2, $2, $3, 'Cause', 'text', now() - interval '1 hour', now(), 'user', $4, 'Ada') RETURNING id::text`, w.aID, run.ID, board.ID, w.user))
 	raw.Exec(t, dbtest.AnswersOfFindings)
 	raw.Exec(t, `INSERT INTO threads (workspace_id, finding_id) VALUES ($1, $2)`, w.aID, finding)
