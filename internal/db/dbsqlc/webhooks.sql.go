@@ -40,6 +40,27 @@ func (q *Queries) AdvanceWebhook(ctx context.Context, arg AdvanceWebhookParams) 
 	return result.RowsAffected(), nil
 }
 
+const assignedAgentExists = `-- name: AssignedAgentExists :one
+SELECT CASE $1::text
+  WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents WHERE id = $2::uuid)
+  WHEN 'grant' THEN EXISTS (SELECT 1 FROM oauth_grants WHERE id = $2::uuid)
+  WHEN 'service_account' THEN EXISTS (SELECT 1 FROM service_accounts WHERE id = $2::uuid)
+  ELSE false
+END::boolean AS found
+`
+
+type AssignedAgentExistsParams struct {
+	Kind    string
+	AgentID pgtype.UUID
+}
+
+func (q *Queries) AssignedAgentExists(ctx context.Context, arg AssignedAgentExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, assignedAgentExists, arg.Kind, arg.AgentID)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
 const claimWebhook = `-- name: ClaimWebhook :one
 UPDATE webhooks
 SET lease_id = gen_random_uuid(),

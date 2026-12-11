@@ -139,6 +139,14 @@ WHERE r.id = ANY(@run_ids::uuid[])
     WHEN 'service_account' THEN a.service_account_id = @agent_id::uuid
   END;
 
+-- name: AssignedAgentExists :one
+SELECT CASE @kind::text
+  WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents WHERE id = @agent_id::uuid)
+  WHEN 'grant' THEN EXISTS (SELECT 1 FROM oauth_grants WHERE id = @agent_id::uuid)
+  WHEN 'service_account' THEN EXISTS (SELECT 1 FROM service_accounts WHERE id = @agent_id::uuid)
+  ELSE false
+END::boolean AS found;
+
 -- name: InsertWebhookDelivery :one
 INSERT INTO webhook_deliveries (webhook_id, delivery_id, event_type, activity_seq, duration_ms, status_code, outcome, error_code)
 VALUES (@webhook_id, @delivery_id, @event_type, sqlc.narg('activity_seq'), @duration_ms, sqlc.narg('status_code'), @outcome, sqlc.narg('error_code'))

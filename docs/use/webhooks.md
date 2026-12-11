@@ -131,7 +131,9 @@ A run the Observer ran, which has no agent of its own, belongs to `agent:<the Ob
 
 With `assigned_to` set, the webhook sends no event that isn't a run event, even one of a chosen type, and it drops the run events of other agents.
 Events it drops are not recorded as attempts, and the webhook passes over them without waiting.
-A value that isn't of this form answers `400 invalid_request`, and the server doesn't check that the agent exists.
+A value that isn't of this form, or an ID that names no such agent, grant or service account in the workspace, answers `400 invalid_request`.
+If the agent is deleted later, the webhook stays and matches nothing.
+Changing `assigned_to` or `event_types` while a delivery is on its way stops that delivery pass, and the webhook carries on from where it was under the new settings.
 
 ```sh
 observe webhooks add --name "CI agent failures" --url https://hooks.example.com/slashobserve \

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"time"
 
@@ -209,6 +210,9 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Crea
 		if err := s.lockAllowedHost(ctx, q, clean.host); err != nil {
 			return err
 		}
+		if err := checkAssignedExists(ctx, q, clean.assignedTo); err != nil {
+			return err
+		}
 		if err := q.LockWebhooks(ctx, workspace.LockKey(ctx, "webhooks")); err != nil {
 			return err
 		}
@@ -292,29 +296,33 @@ type watching struct {
 	from               cursor
 }
 
-func (s *Service) pending(ctx context.Context, w watching, limit int) ([]activity.Event, error) {
+var pendingPages = 50
+
+func (s *Service) pending(ctx context.Context, w watching, limit int) (kept []activity.Event, capped bool, err error) {
 	owner, err := s.principals.Principal(ctx, auth.PrincipalKind(w.ownerKind), w.ownerID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	audience, err := s.source.audience(ctx, owner)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	readSize := limit
 	if w.assignedTo.Valid {
 		readSize = max(limit, pageSize)
 	}
-	kept := []activity.Event{}
 	from := w.from
-	for len(kept) < limit {
+	for pages := 0; len(kept) < limit; pages++ {
+		if pages == pendingPages {
+			return kept, true, nil
+		}
 		page, to, err := s.source.unexpired(ctx, audience, w.types, time.Now(), from, readSize)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		matching, err := keepAssigned(ctx, s.db.Queries(), w.assignedTo, page)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		kept = append(kept, matching...)
 		if len(page) < readSize {
@@ -322,15 +330,15 @@ func (s *Service) pending(ctx context.Context, w watching, limit int) ([]activit
 		}
 		from = to
 	}
-	return kept[:min(len(kept), limit)], nil
+	return kept[:min(len(kept), limit)], false, nil
 }
 
 func (s *Service) waiting(ctx context.Context, w watching) *Waiting {
-	page, err := s.pending(ctx, w, maxWaitingCount+1)
+	page, capped, err := s.pending(ctx, w, maxWaitingCount+1)
 	if err != nil {
 		return nil
 	}
-	return &Waiting{Count: min(len(page), maxWaitingCount), More: len(page) > maxWaitingCount}
+	return &Waiting{Count: min(len(page), maxWaitingCount), More: len(page) > maxWaitingCount || capped}
 }
 
 func skipRefusal(row dbsqlc.Webhook, leased bool) error {
@@ -356,7 +364,7 @@ func (s *Service) SkipEvent(ctx context.Context, by auth.Principal, id pgtype.UU
 		if err := skipRefusal(row, locked.Leased); err != nil {
 			return err
 		}
-		page, err := s.pending(ctx, watching{ownerKind: row.OwnerKind, ownerID: row.OwnerID.String(), types: row.EventTypes, assignedTo: row.AssignedTo, from: cursor{xid: row.CursorXid.Uint64, seq: row.CursorSeq}}, 1)
+		page, _, err := s.pending(ctx, watching{ownerKind: row.OwnerKind, ownerID: row.OwnerID.String(), types: row.EventTypes, assignedTo: row.AssignedTo, from: cursor{xid: row.CursorXid.Uint64, seq: row.CursorSeq}}, 1)
 		if errors.Is(err, auth.ErrPrincipalGone) || (err == nil && len(page) == 0) {
 			return ErrNothingToSkip
 		}
@@ -453,6 +461,9 @@ func (c cleanedPatch) apply(current dbsqlc.Webhook, ownerKind string, ownerID pg
 	if c.assignedTo != nil {
 		params.AssignedTo = *c.assignedTo
 	}
+	if !slices.Equal(params.EventTypes, current.EventTypes) || params.AssignedTo != current.AssignedTo {
+		params.DropsLease = true
+	}
 	enables := c.enabled != nil && *c.enabled
 	if enables || (c.address != "" && c.address != current.Url) {
 		params.ConsecutiveFailures, params.NextAttemptAt = 0, at
@@ -493,6 +504,11 @@ func (s *Service) Update(ctx context.Context, by auth.Principal, id pgtype.UUID,
 		}
 		params := cleaned.apply(current, ownerKind, ownerID, time.Now())
 		params.ID = id
+		if params.AssignedTo != current.AssignedTo {
+			if err := checkAssignedExists(ctx, q, params.AssignedTo); err != nil {
+				return err
+			}
+		}
 		row, err := q.UpdateWebhook(ctx, params)
 		if err != nil {
 			return err

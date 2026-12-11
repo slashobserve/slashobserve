@@ -10765,7 +10765,7 @@ export interface components {
             url: string;
             format: components["schemas"]["WebhookFormat"];
             event_types: components["schemas"]["ActivityType"][];
-            /** @description Limits the webhook to the `run.*` events of runs an agent took: `agent:<id>` for an agent, `grant:<id>` for a connected agent's grant or `service_account:<id>` for a service account. With it set, the webhook sends no other type of event. Null sends every chosen type. */
+            /** @description Limits the webhook to the `run.*` events of runs an agent took: `agent:<id>` for an agent, `grant:<id>` for a connected agent's grant or `service_account:<id>` for a service account. With it set, the webhook sends no other type of event. Null sends every chosen type, and a webhook whose agent was deleted matches nothing. */
             assigned_to: string | null;
             owner: components["schemas"]["Actor"];
             enabled: boolean;
@@ -11002,7 +11002,7 @@ export interface components {
             url: string;
             format?: components["schemas"]["WebhookFormat"];
             event_types: components["schemas"]["ActivityType"][];
-            /** @description Limits the webhook to the `run.*` events of runs an agent took: `agent:<id>` for an agent, `grant:<id>` for a connected agent's grant or `service_account:<id>` for a service account. With it set, the webhook sends no other type of event. Leave it out to send every chosen type. */
+            /** @description Limits the webhook to the `run.*` events of runs an agent took: `agent:<id>` for an agent, `grant:<id>` for a connected agent's grant or `service_account:<id>` for a service account. With it set, the webhook sends no other type of event. The id must exist in the workspace, or the request answers 400, and a webhook whose agent is deleted later matches nothing. Leave it out to send every chosen type. */
             assigned_to?: string;
         };
         UpdateWebhookRequest: {

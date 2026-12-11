@@ -225,3 +225,95 @@ func TestAnAssignmentChangedMidClaimStopsTheClaim(t *testing.T) {
 		t.Errorf("sent %d after the assignment changed", len(sent))
 	}
 }
+
+func TestChangingWhatAWebhookSendsMidClaimLosesNoEvent(t *testing.T) {
+	cases := []struct {
+		name   string
+		emit   func(e *env, a agents)
+		change func(e *env, hook string, a agents)
+		want   string
+	}{
+		{"assignment", func(e *env, a agents) { e.emit(activity.TypeRunFailed, e.runOf(a.other)) }, func(e *env, hook string, a agents) {
+			to := "agent:" + a.other
+			e.update(hook, Patch{AssignedTo: &to})
+		}, activity.TypeRunFailed},
+		{"event types", func(e *env, a agents) { e.emit(activity.TypeRunSucceeded, e.runOf(a.saved)) }, func(e *env, hook string, a agents) {
+			types := []string{activity.TypeRunFailed, activity.TypeRunSucceeded}
+			e.update(hook, Patch{EventTypes: &types})
+		}, activity.TypeRunSucceeded},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			a := e.agents()
+			hook := e.assigned("agent", "agent:"+a.saved, activity.TypeRunFailed)
+			tc.emit(e, a)
+			claimed, err := e.d.Queries().ClaimWebhook(t.Context(), dbsqlc.ClaimWebhookParams{
+				InstanceID: pgtype.Text{String: "test", Valid: true}, LeaseSeconds: 60, Done: []pgtype.UUID{},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.change(e, hook, a)
+			e.worker.serve(t.Context(), claimed)
+			if sent := e.recv.take(); len(sent) != 0 {
+				t.Fatalf("the stale claim sent %d", len(sent))
+			}
+			if got := e.runsSent(e.pass())[hook]; !slices.Equal(got, []string{tc.want}) {
+				t.Errorf("after the change the webhook sent %v, want %s once", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestTheWaitingCountStopsScanningAfterAFewPagesAndSaysThereIsMore(t *testing.T) {
+	e := newEnv(t)
+	a := e.agents()
+	e.assigned("agent", "agent:"+a.saved, activity.TypeRunFailed)
+	e.emit(activity.TypeRunFailed, e.runOf(a.saved))
+	e.recv.reply(http.StatusInternalServerError, 0, nil)
+	if sent := e.pass(); len(sent) != 1 {
+		t.Fatalf("sent %d", len(sent))
+	}
+	other := e.runOf(a.other)
+	for range 3 * (maxWaitingCount + 1) {
+		e.emit(activity.TypeRunFailed, other)
+	}
+	if list := e.do(e.router, http.MethodGet, "", ""); !strings.Contains(list.raw, `"waiting_events":{"count":1,"more":false}`) {
+		t.Fatalf("a short scan = %s", list.raw)
+	}
+	previous := pendingPages
+	pendingPages = 2
+	t.Cleanup(func() { pendingPages = previous })
+	if list := e.do(e.router, http.MethodGet, "", ""); !strings.Contains(list.raw, `"waiting_events":{"count":1,"more":true}`) {
+		t.Errorf("a capped scan = %s", list.raw)
+	}
+}
+
+func TestAnAssignedAgentMustExistWhenSetAndMatchesNothingOnceDeleted(t *testing.T) {
+	e := newEnv(t)
+	a := e.agents()
+	missing := "00000000-0000-4000-8000-000000000999"
+	for kind, noun := range map[string]string{"agent": "agent", "grant": "grant", "service_account": "service account"} {
+		body := fmt.Sprintf(`{"name":"x","url":%q,"event_types":["run.failed"],"assigned_to":"%s:%s"}`, hookURL, kind, missing)
+		if r := e.do(e.router, http.MethodPost, "", body); r.status != 400 || r.body["code"] != "invalid_request" || r.body["error"] != "assigned_to: no such "+noun+" in this workspace" {
+			t.Errorf("create with a missing %s = %d %s", kind, r.status, r.raw)
+		}
+	}
+	hook := e.assigned("agent", "grant:"+a.grantID, activity.TypeRunFailed)
+	if r := e.do(e.router, http.MethodPatch, "/"+hook, `{"assigned_to":"agent:`+missing+`"}`); r.status != 400 || r.body["error"] != "assigned_to: no such agent in this workspace" {
+		t.Errorf("update to a missing agent = %d %s", r.status, r.raw)
+	}
+	if r := e.do(e.router, http.MethodPatch, "/"+hook, `{"assigned_to":"service_account:`+a.accountID+`"}`); r.status != 200 {
+		t.Errorf("update to a service account = %d %s", r.status, r.raw)
+	}
+
+	e.d.Exec(t, `DELETE FROM service_accounts WHERE id = $1`, a.accountID)
+	e.emit(activity.TypeRunFailed, e.runOf(a.account))
+	if sent := e.pass(); len(sent) != 0 {
+		t.Errorf("a deleted service account still matched %d events", len(sent))
+	}
+	if r := e.do(e.router, http.MethodPatch, "/"+hook, `{"name":"renamed"}`); r.status != 200 {
+		t.Errorf("a change that leaves a deleted agent in place = %d %s", r.status, r.raw)
+	}
+}

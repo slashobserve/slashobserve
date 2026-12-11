@@ -38,6 +38,25 @@ func optionalAssignedTo(raw string) (pgtype.Text, error) {
 	return pgtype.Text{String: assignedTo, Valid: err == nil}, err
 }
 
+func checkAssignedExists(ctx context.Context, q *dbsqlc.Queries, assignedTo pgtype.Text) error {
+	if !assignedTo.Valid {
+		return nil
+	}
+	kind, id, _ := strings.Cut(assignedTo.String, ":")
+	agentID, err := db.ParseUUID(id)
+	if err != nil {
+		return fmt.Errorf("read assigned_to %q: %w", assignedTo.String, err)
+	}
+	found, err := q.AssignedAgentExists(ctx, dbsqlc.AssignedAgentExistsParams{Kind: kind, AgentID: agentID})
+	if err != nil {
+		return fmt.Errorf("look up the assigned agent: %w", err)
+	}
+	if !found {
+		return &InvalidError{Message: "assigned_to: no such " + strings.ReplaceAll(kind, "_", " ") + " in this workspace"}
+	}
+	return nil
+}
+
 func keepAssigned(ctx context.Context, q *dbsqlc.Queries, assignedTo pgtype.Text, page []activity.Event) ([]activity.Event, error) {
 	if !assignedTo.Valid {
 		return page, nil
