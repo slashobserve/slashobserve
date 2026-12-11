@@ -403,17 +403,19 @@ const listTriggerWakeDigests = `-- name: ListTriggerWakeDigests :many
 SELECT m.id, m.body, m.digest
 FROM agent_trigger_firings f
 JOIN messages m ON m.id = f.message_id
-WHERE f.trigger_id = $1::uuid AND m.conversation_id = $2::uuid AND m.thread_id IS NULL AND m.state = 'sent'
-  AND m.id IS DISTINCT FROM $3::uuid AND m.created_at < $4::timestamptz
-ORDER BY f.fired_at DESC, f.id DESC
-LIMIT $5::int
+WHERE f.trigger_id = $1::uuid AND f.message_id IS NOT NULL AND f.fired_at <= $2::timestamptz
+  AND m.conversation_id = $3::uuid AND m.thread_id IS NULL AND m.state = 'sent'
+  AND m.id IS DISTINCT FROM $4::uuid AND (m.created_at, m.id) < ($2::timestamptz, $5::uuid)
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT $6::int
 `
 
 type ListTriggerWakeDigestsParams struct {
 	TriggerID      pgtype.UUID
+	Before         pgtype.Timestamptz
 	ConversationID pgtype.UUID
 	ThreadID       pgtype.UUID
-	Before         pgtype.Timestamptz
+	BeforeID       pgtype.UUID
 	Most           int32
 }
 
@@ -426,9 +428,10 @@ type ListTriggerWakeDigestsRow struct {
 func (q *Queries) ListTriggerWakeDigests(ctx context.Context, arg ListTriggerWakeDigestsParams) ([]ListTriggerWakeDigestsRow, error) {
 	rows, err := q.db.Query(ctx, listTriggerWakeDigests,
 		arg.TriggerID,
+		arg.Before,
 		arg.ConversationID,
 		arg.ThreadID,
-		arg.Before,
+		arg.BeforeID,
 		arg.Most,
 	)
 	if err != nil {

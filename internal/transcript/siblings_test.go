@@ -168,3 +168,64 @@ func TestAFailedReadOfTheSiblingsIsAnError(t *testing.T) {
 		t.Errorf("no cutoff = %v, want ErrNoCutoff", err)
 	}
 }
+
+func TestTheEarlierWakesOfATriggerKeepTiesSkipRefusalsAndRepeatNoWake(t *testing.T) {
+	e := newCauseEnv(t)
+	wake := func(body string, minute int, id string) {
+		m := e.post(t, chatMessage{kind: "wake", body: body, at: at(minute)})
+		if id != "" {
+			if _, err := e.d.SQLDB(t).ExecContext(t.Context(), `UPDATE messages SET id = $1 WHERE id = $2`, id, m.String()); err != nil {
+				t.Fatal(err)
+			}
+			m = parse(t, id)
+		}
+		if _, err := e.d.SQLDB(t).ExecContext(t.Context(), `INSERT INTO agent_trigger_firings (workspace_id, agent_id, trigger_id, trigger_kind, fired_at, outcome, summary, hop, message_id)
+VALUES ($1, $2, $3, 'rule', $4, 'woke', $5, 0, $6)`, workspaceID, e.agent, e.trigger, at(minute), body, m.String()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refused := func(minute int) {
+		if _, err := e.d.SQLDB(t).ExecContext(t.Context(), `INSERT INTO agent_trigger_firings (workspace_id, agent_id, trigger_id, trigger_kind, fired_at, outcome, summary, hop)
+VALUES ($1, $2, $3, 'rule', $4, 'refused', 'refused', 0)`, workspaceID, e.agent, e.trigger, at(minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	trigger := parse(t, e.trigger)
+	wake("older", 0, "")
+	wake("tied, sorts first", 1, "00000000-0000-4000-8000-000000000001")
+	wake("tied, sorts last", 1, "ffffffff-0000-4000-8000-000000000001")
+	refused(2)
+	for i := range 4 {
+		wake(fmt.Sprintf("recent %d", i), 3+i, "")
+	}
+	refused(8)
+
+	few, err := ReadSiblings(t.Context(), e.d.Queries(), SiblingRequest{Place: PlaceRequest{ConversationID: e.conversationID(t), Before: at(1)}, TriggerID: trigger})
+	if err != nil || fmt.Sprint(texts(few)) != fmt.Sprint([]string{"older", "tied, sorts first", "tied, sorts last"}) {
+		t.Errorf("with fewer than five wakes = %v, %v, want each wake once", texts(few), err)
+	}
+	all, err := ReadSiblings(t.Context(), e.d.Queries(), SiblingRequest{Place: PlaceRequest{ConversationID: e.conversationID(t), Before: at(9)}, TriggerID: trigger})
+	want := []string{"older", "tied, sorts first", "tied, sorts last", "recent 0", "recent 1", "recent 2", "recent 3"}
+	if err != nil || fmt.Sprint(texts(all)) != fmt.Sprint(want) {
+		t.Errorf("siblings = %v, %v, want %v", texts(all), err, want)
+	}
+}
+
+func TestADashboardRunSeesOnlyItsOwnDashboardsDiscussion(t *testing.T) {
+	e := newCauseEnv(t)
+	folder := foldertest.Open(t, e.d, "Checkout")
+	discussion := func(title string) string {
+		var dashboard, shared string
+		mustScan(t, e.d, &dashboard, `INSERT INTO dashboards (workspace_id, folder_id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
+VALUES ($1, $2, $3, 1, 'user', gen_random_uuid(), 'Ada', 'direct') RETURNING id::text`, workspaceID, folder, title)
+		mustScan(t, e.d, &shared, `INSERT INTO conversations (workspace_id, subject_kind, dashboard_id, visibility) VALUES ($1, 'dashboard', $2, 'shared') RETURNING id::text`, workspaceID, dashboard)
+		e.postIn(t, shared, chatMessage{kind: "message", body: title, at: at(0), digest: fmt.Sprintf(`{"v":1,"root":%q}`, title)})
+		return shared
+	}
+	checkout := discussion("Checkout")
+	discussion("Payments")
+	got, err := ReadSiblings(t.Context(), e.d.Queries(), SiblingRequest{Place: PlaceRequest{ConversationID: parse(t, checkout), Before: at(5)}})
+	if err != nil || fmt.Sprint(texts(got)) != "[Checkout]" {
+		t.Errorf("siblings = %v, %v, want only the Checkout discussion", texts(got), err)
+	}
+}

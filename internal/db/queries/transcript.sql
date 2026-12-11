@@ -84,7 +84,8 @@ LIMIT @most::int;
 SELECT m.id, m.body, m.digest
 FROM agent_trigger_firings f
 JOIN messages m ON m.id = f.message_id
-WHERE f.trigger_id = @trigger_id::uuid AND m.conversation_id = @conversation_id::uuid AND m.thread_id IS NULL AND m.state = 'sent'
-  AND m.id IS DISTINCT FROM sqlc.narg('thread_id')::uuid AND m.created_at < @before::timestamptz
-ORDER BY f.fired_at DESC, f.id DESC
+WHERE f.trigger_id = @trigger_id::uuid AND f.message_id IS NOT NULL AND f.fired_at <= @before::timestamptz
+  AND m.conversation_id = @conversation_id::uuid AND m.thread_id IS NULL AND m.state = 'sent'
+  AND m.id IS DISTINCT FROM sqlc.narg('thread_id')::uuid AND (m.created_at, m.id) < (@before::timestamptz, @before_id::uuid)
+ORDER BY m.created_at DESC, m.id DESC
 LIMIT @most::int;

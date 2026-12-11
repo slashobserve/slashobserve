@@ -21,6 +21,8 @@ const (
 	triggerWakes = 5
 )
 
+var lastUUID = [16]byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}
+
 type SiblingReads interface {
 	GetSiblingChat(ctx context.Context, id pgtype.UUID) (dbsqlc.GetSiblingChatRow, error)
 	ListOpenThreadDigests(ctx context.Context, arg dbsqlc.ListOpenThreadDigestsParams) ([]dbsqlc.ListOpenThreadDigestsRow, error)
@@ -84,12 +86,12 @@ func readWakeSiblings(ctx context.Context, q SiblingReads, conversation pgtype.U
 		roots = append(roots, rootRow{ID: row.ID, Body: row.Body, Digest: row.Digest})
 	}
 	if in.TriggerID.Valid {
-		before := timestamp(in.Place.Before)
+		before, beforeID := timestamp(in.Place.Before), pgtype.UUID{Bytes: lastUUID, Valid: true}
 		if len(recent) == recentWakes {
-			before = recent[len(recent)-1].CreatedAt
+			before, beforeID = recent[len(recent)-1].CreatedAt, recent[len(recent)-1].ID
 		}
 		earlier, err := q.ListTriggerWakeDigests(ctx, dbsqlc.ListTriggerWakeDigestsParams{
-			TriggerID: in.TriggerID, ConversationID: conversation, ThreadID: in.Place.ThreadID, Before: before, Most: triggerWakes,
+			TriggerID: in.TriggerID, ConversationID: conversation, ThreadID: in.Place.ThreadID, Before: before, BeforeID: beforeID, Most: triggerWakes,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("read the earlier wakes of the trigger: %w", err)
