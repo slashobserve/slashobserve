@@ -62,6 +62,8 @@ func TestChatsAndRequests(t *testing.T) {
 		},
 		{name: "chats post --json prints the body", args: []string{"--json", "chats", "post", id1, "ok"}, calls: []call{{req: "POST chats/" + id1 + "/messages", body: `{"body":"ok"}`, status: 201, reply: `{"chat_id":"` + id1 + `","message_id":"` + id2 + `","thread_id":null,"to":"everyone","run":null,"run_refusal":null,"replayed":false}`}}, out: "{reply:0}\n"},
 		{name: "chats post needs a chat", args: []string{"chats", "post"}, code: 2, err: "observe chats post takes a chat id and the message text\n"},
+		{name: "chats post refuses a bad chat id", args: []string{"chats", "post", "x", "hi"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "chats post reports an unreadable reply", args: []string{"chats", "post", id1, "hi"}, calls: []call{{req: "POST chats/" + id1 + "/messages", body: `{"body":"hi"}`, status: 201, reply: `[]`, loose: true}}, code: 1, err: unreadableJSON},
 		{name: "chats post needs text", args: []string{"chats", "post", id1}, code: 2, err: "post needs text\n"},
 		{name: "chats post refuses a bad thread", args: []string{"chats", "post", "--thread", "t", id1, "hi"}, code: 2, err: "\"t\" is not a valid id\n"},
 		{name: "chats post reports a refusal", args: []string{"chats", "post", id1, "hi"}, calls: []call{{req: "POST chats/" + id1 + "/messages", body: `{"body":"hi"}`, status: 422, reply: `{"error":"no","code":"chat_not_postable"}`}}, code: 1, err: "no (chat_not_postable)\n"},
