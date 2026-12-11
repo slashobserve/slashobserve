@@ -154,3 +154,31 @@ func TestAPlainReplyFromSomeoneWhoMayNotRunTheA2AAgentLeavesItTheThreadsAgent(t 
 		t.Errorf("after the delete = %+v %+v", gone.Thread, gone.Message)
 	}
 }
+
+func TestAPostInASharedChatRecordsAndAsksAnA2AAgentByItsRow(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	admin := w.user(t, "ada", auth.RoleAdmin)
+	board := w.dashboard(t, admin, w.general, "Checkout")
+	triage := w.a2aAgent(t, admin, "Triage")
+	gate := &switchableA2A{}
+	gate.may.Store(true)
+	gate.active.Store(true)
+	w.svc.A2AAgentsWith(gate)
+	first := w.open(t, "ada", `{"target":"dashboard:`+board.String()+`","body":"Looks off"}`)
+	root := w.uuid(t, `SELECT message_id FROM thread_id_map WHERE thread_id = $1`, id(t, first.Thread.ID))
+	chat := w.uuid(t, `SELECT conversation_id FROM messages WHERE id = $1`, root).String()
+
+	rec := w.api.do(t, "ada", http.MethodPost, "/api/v1/chats/"+chat+"/messages", `{"body":"@[Triage](agent:`+triage.String()+`) look","thread_id":"`+root.String()+`"}`)
+	wantStatus(t, rec, http.StatusCreated)
+	posted := decode[postedBody](t, rec)
+	if posted.Run == nil || posted.RunRefusal != nil {
+		t.Fatalf("posted = %+v", posted)
+	}
+	if got := w.text(t, `SELECT assigned_kind FROM run_rows WHERE id = $1`, posted.Run.ID); got != "a2a" {
+		t.Errorf("assigned kind = %q", got)
+	}
+	if got := w.text(t, `SELECT string_agg(m ->> 'id', ',') FROM messages x, jsonb_array_elements(x.refs -> 'mentions') m WHERE x.id = $1`, posted.MessageID); got != triage.String() {
+		t.Errorf("recorded mentions = %q", got)
+	}
+}
