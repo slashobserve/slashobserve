@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
@@ -62,6 +63,7 @@ func (e *threadsEnv) findingIn(run, title string, noIncident bool, observation a
 	e.t.Helper()
 	e.scalar(`INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name, no_incident, observation_id)
 VALUES ($1, $2, $2, $3, 'Body', now() - interval '1 hour', now(), 'user', $4, 'Ed', $5, $6) RETURNING id::text`, workspace.DefaultID, run, title, e.people["Ed"].ID, noIncident, observation)
+	e.d.Exec(e.t, dbtest.AnswersOfFindings)
 }
 
 func (e *threadsEnv) refused(summary, reason, at string) string {

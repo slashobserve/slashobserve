@@ -603,7 +603,7 @@ The other 51 tools are left out of every run, each for a reason:
 - `claim_run`, `report_run`, `finish_run`, `release_run`, and `get_run_brief`: a run token works a run and never claims one.
 - `claim_draft` and `finish_draft`: only the server's own agent takes query drafts, over its claim connection.
 - `claim_model_list` and `finish_model_list`: only the server's own agent lists a provider's models, over its claim connection.
-- `open_thread`, `post_message`, `reply_to_comment`, `edit_comment`, `resolve_thread`, and `reopen_thread`: the server answers and resolves threads after a run.
+- `open_thread`, `post_message`, `edit_comment`, `resolve_thread`, and `reopen_thread`: the server answers and resolves threads after a run.
 - `start_run`, `retry_run`, `rerun_run`, `continue_run`, and `cancel_run`: a new run would escape the cost and call limits of this one.
 - `conclude_run`: concluding is the requester's control over a running investigation, and a run ends itself by saving its answer.
 - `set_chat_scope`: a chat's scope is its owner's choice for the turns to come, and a run that set it would widen what later runs read.
@@ -618,7 +618,7 @@ The other 51 tools are left out of every run, each for a reason:
 - `create_public_link` and `list_public_links`: a public link shows work to people outside the team, which a person decides, or a client acting for them; an agent in a run never does.
 - `list_models`: a run's model and effort are its requester's choice, and nothing in a run can change them.
 - `list_agents`: the list of every agent with its owner, last run and spend is for people and the clients acting for them, and a run works inside the scope its requester gave it.
-- `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent`, and `run_saved_agent`: saved agents are set up and run by people or by a client acting for them, and an agent in a run that created, changed or ran another agent would escape the limits of this run.
+- `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `merge_agent_draft`, `pause_saved_agent`, `resume_saved_agent`, and `run_saved_agent`: saved agents are set up and run by people or by a client acting for them, and an agent in a run that created, changed or ran another agent would escape the limits of this run.
 - `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger`, `list_agent_wakes`, and `list_agent_versions`: what wakes a saved agent is set by people or by a client acting for them, and an agent in a run that wired another agent to wake itself or its peers would escape the limits of this run.
 
 [MCP](../use/mcp.md) lists each with its role.
