@@ -308,6 +308,7 @@ An A2A agent holds at most 10 runs at once, and the next run waits until one of 
 When the server can't reach the agent, it moves the agent to `unreachable` and the run waits for it.
 The server reads the card of an unreachable agent about once a minute and moves the agent back to `active` once the card answers.
 A run that no agent takes within 10 minutes fails with `agent_unavailable`.
+Deleting an A2A agent fails its unfinished runs with `agent_unavailable`, or ends them `canceled` when someone already asked to cancel them, and the server asks the agent to cancel their tasks.
 While the built-in agent is off for the workspace, an A2A agent's runs are refused like every saved agent's.
 
 ## Agent versions

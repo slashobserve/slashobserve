@@ -25,6 +25,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/claims"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
+	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/egress"
@@ -826,6 +827,33 @@ func TestTheRunInputNamesWhereTheRunAnswersAndWhatEndsIt(t *testing.T) {
 	} {
 		if got := resultOf(c.req); got != c.want {
 			t.Errorf("result of %+v = %s, want %s", c.req, got, c.want)
+		}
+	}
+}
+
+func TestTheTasksOfADeletedAgentsRunsAreCanceled(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking}})
+	run, other := w.ask(w.owner, "Why is checkout slow?"), w.ask(w.owner, "What is failing?")
+	w.pass()
+	task := w.taskOf(run)
+	row := w.agentRow()
+	var ended []revisions.Run
+	if err := w.d.InTxWithSavepoints(t.Context(), func(q *dbsqlc.Queries, savepoint db.Savepoint) error {
+		var err error
+		ended, err = w.runs.EndRunsOfDeletedAgent(t.Context(), q, savepoint, row.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	w.d.Exec(t, `DELETE FROM agents WHERE id = $1`, row.ID)
+	w.disp.CancelTasks(t.Context(), row, ended)
+	if got, err := w.dialFake().Get(t.Context(), task); err != nil || got.State != a2a.StateCanceled {
+		t.Errorf("the deleted agent's task is %s, %v; want canceled", got.State, err)
+	}
+	for _, id := range []pgtype.UUID{run.ID, other.ID} {
+		if got := w.state(id); got.State != string(revisions.StateFailed) || got.Error.String != revisions.AgentDeletedMessage {
+			t.Errorf("run %v is %s %q", id, got.State, got.Error.String)
 		}
 	}
 }

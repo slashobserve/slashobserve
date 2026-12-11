@@ -770,3 +770,9 @@ WHERE id = @id AND claim_epoch = @claim_epoch;
 -- name: SetRunA2A :execrows
 UPDATE runs SET session = coalesce(session, '{}'::jsonb) || jsonb_build_object('a2a', @a2a::jsonb)
 WHERE id = @id AND claim_epoch = @claim_epoch AND state IN ('running', 'canceling');
+
+-- name: LockUnfinishedRunsOfAgent :many
+SELECT r.id, r.state, (r.cancel_requested_at IS NOT NULL)::boolean AS cancel_requested FROM runs r
+WHERE r.agent_id = @agent_id AND r.state IN ('queued', 'running', 'canceling')
+ORDER BY r.id
+FOR NO KEY UPDATE OF r;

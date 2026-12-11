@@ -708,6 +708,15 @@ func (q *Queries) LockSavedAgent(ctx context.Context, id pgtype.UUID) (Agent, er
 	return i, err
 }
 
+const lockSavedAgentAgainstNewRuns = `-- name: LockSavedAgentAgainstNewRuns :exec
+SELECT id FROM agents WHERE id = $1 AND owner_id IS NOT NULL FOR UPDATE
+`
+
+func (q *Queries) LockSavedAgentAgainstNewRuns(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, lockSavedAgentAgainstNewRuns, id)
+	return err
+}
+
 const moveSavedAgentsState = `-- name: MoveSavedAgentsState :many
 UPDATE agents SET state = $1, state_changed_at = clock_timestamp(), updated_at = clock_timestamp()
 WHERE owner_id IS NOT NULL AND state = ANY($2::text[])

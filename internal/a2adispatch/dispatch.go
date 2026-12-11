@@ -390,3 +390,20 @@ func transportFailed(err error) bool {
 func cut(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
+
+func (d *Dispatcher) CancelTasks(ctx context.Context, row dbsqlc.Agent, runs []revisions.Run) {
+	ctx = cleanup(ctx)
+	agent, err := d.dial(ctx, row)
+	if err != nil {
+		d.logger.DebugContext(ctx, "dial a deleted A2A agent to cancel its tasks", logattrs.Failure("a2a_dial_failed", err, slog.String("saved_agent_id", row.ID.String()))...)
+		return
+	}
+	_ = atOnce(ctx, len(runs), runsAtOnce, func(i int) error {
+		rec, err := d.taskOf(ctx, runs[i])
+		if err != nil {
+			return err
+		}
+		d.cancelTask(ctx, runs[i], agent, rec.TaskID)
+		return nil
+	})
+}

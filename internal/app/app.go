@@ -610,7 +610,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	revisionsService := revisions.NewService(database, logger, revisionOpts...)
 	savedAgentTools := &savedAgentTools{}
 	savedAgentsService := studio.New(studio.Config{
-		DB: database, Access: folderAccess, Observations: observationsService, Tools: savedAgentTools, Principals: authService, Runs: revisionsService,
+		DB: database, Access: folderAccess, Observations: observationsService, Tools: savedAgentTools, Principals: authService, Runs: revisionsService, AgentRuns: revisionsService,
 		DatasourceReadable: func(ctx context.Context, by auth.Principal, uid string) bool {
 			_, err := registry.Describe(datasource.WithAccess(ctx, datasource.Access{By: by}), uid)
 			return err == nil
@@ -738,6 +738,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	dispatcher := a2adispatch.New(a2adispatch.Config{
 		DB: database, Claims: claimsService, Runs: revisionsService, Agents: savedAgentsService, Finisher: runSessions, Egress: egressClient, Logger: logger,
 	})
+	savedAgentsService.A2ATasks = dispatcher
 	jobs.Register(a2adispatch.Job, a2adispatch.Every, dispatcher.InEveryWorkspace(served))
 	module.registerTriggerJob(jobs, served, savedAgentsService.EvaluateTriggers)
 	jobs.Register("query_terms_backfill", time.Minute, scheduler.PerWorkspace(served, func(ctx context.Context) error {

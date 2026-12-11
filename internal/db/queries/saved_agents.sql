@@ -138,3 +138,6 @@ WHERE e.target_kind = 'saved_agent' AND e.target_id = @agent_id::text AND e.acti
 
 -- name: ListA2AAgents :many
 SELECT * FROM agents WHERE protocol = 'a2a' ORDER BY id;
+
+-- name: LockSavedAgentAgainstNewRuns :exec
+SELECT id FROM agents WHERE id = @id AND owner_id IS NOT NULL FOR UPDATE;

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -90,6 +91,48 @@ func (s *Service) RefuseQueuedBuiltIn(ctx context.Context, q *dbsqlc.Queries, sa
 		}
 	}
 	return nil
+}
+
+const AgentDeletedMessage = "the agent this run was assigned to was deleted before the run finished"
+
+// EndRunsOfDeletedAgent ends every unfinished run of an agent about to be deleted, inside the delete's transaction, because the delete nulls agent_id and would make each one a built-in run.
+func (s *Service) EndRunsOfDeletedAgent(ctx context.Context, q *dbsqlc.Queries, savepoint db.Savepoint, agentID pgtype.UUID) ([]Run, error) {
+	if err := q.LockRunQueue(ctx, workspace.LockKey(ctx, "agent_requests:claim")); err != nil {
+		return nil, fmt.Errorf("lock agent request claims: %w", err)
+	}
+	rows, err := q.LockUnfinishedRunsOfAgent(ctx, agentID)
+	if err != nil {
+		return nil, fmt.Errorf("lock the unfinished runs of the agent: %w", err)
+	}
+	var canceling, failing []pgtype.UUID
+	for _, row := range rows {
+		state := State(row.State)
+		switch {
+		case (state == StateCanceling || row.CancelRequested) && slices.Contains(RunMachine.From(ActionSettle), row.State):
+			canceling = append(canceling, row.ID)
+		case slices.Contains(RunMachine.From(ActionExpire), row.State):
+			failing = append(failing, row.ID)
+		}
+	}
+	settled, err := endRuns(ctx, q, canceling, StateCanceled, CanceledMessage, FailureCanceled, nil)
+	if err != nil {
+		return nil, fmt.Errorf("settle the canceled runs of the agent: %w", err)
+	}
+	failed, err := endRuns(ctx, q, failing, StateFailed, AgentDeletedMessage, FailureAgentUnavailable, nil)
+	if err != nil {
+		return nil, fmt.Errorf("fail the runs of the agent: %w", err)
+	}
+	for _, group := range []struct {
+		rows   []Run
+		action Action
+	}{{settled, ActionSettle}, {failed, ActionExpire}} {
+		for _, row := range group.rows {
+			if err := s.recordEnded(ctx, q, savepoint, row, group.action); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return append(settled, failed...), nil
 }
 
 func (s *Service) retryThreadReplies(ctx context.Context, q *dbsqlc.Queries, savepoint db.Savepoint) error {

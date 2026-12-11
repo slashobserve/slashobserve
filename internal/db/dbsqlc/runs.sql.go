@@ -2483,6 +2483,39 @@ func (q *Queries) LockUnclaimedRuns(ctx context.Context, arg LockUnclaimedRunsPa
 	return items, nil
 }
 
+const lockUnfinishedRunsOfAgent = `-- name: LockUnfinishedRunsOfAgent :many
+SELECT r.id, r.state, (r.cancel_requested_at IS NOT NULL)::boolean AS cancel_requested FROM runs r
+WHERE r.agent_id = $1 AND r.state IN ('queued', 'running', 'canceling')
+ORDER BY r.id
+FOR NO KEY UPDATE OF r
+`
+
+type LockUnfinishedRunsOfAgentRow struct {
+	ID              pgtype.UUID
+	State           string
+	CancelRequested bool
+}
+
+func (q *Queries) LockUnfinishedRunsOfAgent(ctx context.Context, agentID pgtype.UUID) ([]LockUnfinishedRunsOfAgentRow, error) {
+	rows, err := q.db.Query(ctx, lockUnfinishedRunsOfAgent, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockUnfinishedRunsOfAgentRow
+	for rows.Next() {
+		var i LockUnfinishedRunsOfAgentRow
+		if err := rows.Scan(&i.ID, &i.State, &i.CancelRequested); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markRunReadRestricted = `-- name: MarkRunReadRestricted :exec
 UPDATE runs SET read_restricted = true WHERE id = $1 AND NOT read_restricted
 `
