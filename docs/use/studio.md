@@ -275,7 +275,7 @@ When the server can't use a card, the add answers 422 with one of these codes: `
 A change to `card_url`, `allow_private` or the credential, or `refresh_card`, fetches the card again.
 When the new card sends a stored credential to another host (its endpoint, or its token URL for OAuth), the change answers 422 `a2a_secret_needed` unless it carries the secret again or clears `auth_kind`.
 To rotate an OAuth secret, send only `secret`; the stored `client_id` is kept.
-This server doesn't hand runs to A2A agents yet, so **Run now** and a trigger's wake are refused with `a2a_runs_not_dispatched`.
+This server doesn't hand runs to A2A agents yet, so an A2A agent's `allowed_actions` leave out `run`, and **Run now** and a trigger's wake are refused with `a2a_runs_not_dispatched`.
 
 ## Agent versions
 
@@ -390,7 +390,7 @@ The [states reference](../reference/states.md) lists every move.
 Anyone with the Editor role can save an agent.
 The owner and Admins can change, pause, resume, run, and delete the agent, and add, change, and delete its triggers.
 Admins can run another person's agent, and the run still starts as its owner.
-Only Admins can add, change, pause, resume, run and delete an A2A agent.
+Only Admins can add, change, pause, resume and delete an A2A agent.
 Anyone who can view the agent's observation can read the agent, and only the owner and Admins see its last runs.
 
 ## See also

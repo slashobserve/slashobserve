@@ -43,7 +43,7 @@ function a2aAgent(patch: Record<string, unknown> = {}) {
     state: "active",
     state_changed_at: "2026-12-10T10:00:00Z",
     observation_id: null,
-    allowed_actions: ["update", "pause", "run", "delete"],
+    allowed_actions: ["update", "pause", "delete"],
     runs: null,
     protocol: "a2a",
     a2a: connection,
