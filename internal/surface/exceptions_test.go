@@ -136,6 +136,7 @@ var exceptions = map[string]missing{
 	"GET /public/{token}/variables/{name}/values":                     {mcp: publicRoutes, cli: publicRoutes},
 	"GET /repairs":                                                    {mcp: notBuilt, cli: notBuilt},
 	"GET /saved-agent-tools":                                          {mcp: notBuilt, cli: notBuilt},
+	"GET /saved-agents/{id}/threads":                                  {mcp: notBuilt, cli: notBuilt},
 	"GET /service-accounts":                                           {mcp: notBuilt, cli: keysCannotManageKeys},
 	"GET /service-accounts/{id}/keys":                                 {mcp: notBuilt, cli: keysCannotManageKeys},
 	"GET /signals/changed":                                            {mcp: notBuilt, cli: notBuilt},

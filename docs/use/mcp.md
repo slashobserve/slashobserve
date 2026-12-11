@@ -361,7 +361,7 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 - Search: `search_workspace` runs the workspace [search](search.md), and `find_existing` checks whether a dashboard or observation already covers a request before you build one.
 - Saved searches: `save_search`, `list_saved_searches` and `update_saved_search`.
 - Objects: `describe` reads the card of one dashboard, panel, observation, block, proposal, answer, saved search, datasource, service or saved agent; see [`describe`](#describe).
-- Agents: `list_agents` lists every agent you can see, with its kind, owner, state, last run and this month's spend, and takes `kind`, `owner` and `state` filters.
+- Agents: `list_agents` lists every agent you can see, with its kind, owner, state, last run and this month's spend, and takes `kind`, `owner`, `state` and `q` (text in the name) filters.
 - Saved agents: `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `merge_agent_draft`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent` manage the agents of the [Agent Studio](studio.md), `merge_agent_draft` takes a change that `draft_agent` drafted with `agent_id` and saves it as one version, and `create_saved_agent` can take a `triggers` list that is saved with the agent in one step; deleting one is for the web app, the API and the CLI.
 - Describe: `draft_agent` drafts a saved agent from a plain request and saves nothing; see [`draft_agent`](#draft_agent).
 - Agent triggers: `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger` and `list_agent_wakes` manage what wakes a saved agent (`backtest_agent_trigger` replays the last 7 days or `window_seconds`, up to 30 days, and also tests a trigger for an agent that is not saved yet, when sent `datasource_uids` and `cost_cap_usd` in place of `id`) and show when a wake was refused; deleting a trigger is for the web app, the API and the CLI.
@@ -1835,6 +1835,7 @@ Follow it with `get_run`.
   - `dashboard_id`, with `base_version` for a revise.
   - `observation_id`.
   - `chat_id`, one of your chats from `list_chats` whose next turn the run is.
+  - `thread_id`, a top-level message of one of your chats, to answer in its thread; `chat_id` defaults to its chat, and one naming another chat is refused.
   - `anchor`, the spot on the dashboard or observation the prompt is about, shaped as `list_threads` shows it.
   - `block_id`, a block of `observation_id`: the one the anchor sits on, or without an anchor the whole block the prompt is about.
   - `client_id`, `new_chat`, `applies_finding_id` and `as_of`.
@@ -1863,7 +1864,7 @@ Follow it with `get_run`.
   While a run applying it is queued or running, or after it succeeded, the call returns your run with `replayed: true`, or answers `already_applied` for someone else's.
 - Every run is a turn of a chat.
   Without `chat_id` a new chat starts, and a revise joins your latest chat on that dashboard unless `new_chat` is true.
-  `new_chat` always starts a new chat and is refused with `chat_id`.
+  `new_chat` always starts a new chat and is refused with `chat_id` or `thread_id`.
 - Send a new `client_id` (a UUID) with each question.
   A resend with the same one answers with the run it started and `replayed: true`, and one with another prompt answers `client_id_reused`.
   Without `client_id` every call queues another run, so read `get_run` or `list_activity` before asking again.

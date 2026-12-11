@@ -57,7 +57,7 @@ For more information, see [Start with no datasources](chat.md#start-with-no-data
 Home differs from the Ask page in three ways:
 
 - The top bar reads "Home" instead of "Chats / New chat", with no "Only you" mark, because no chat exists until you send.
-- The top bar has **New observation**.
+- The top bar has **New observation**, unless the built-in agent is off.
 - Home lists the sections in [See what needs you](#see-what-needs-you) below your recent chats.
 
 ## Start an observation
@@ -138,7 +138,7 @@ The following table lists the addresses that Home answers.
 | Address | Opens | Command palette entry |
 | --- | --- | --- |
 | `/` | Home. | **Ask Observer** |
-| `/?tab=observe` | Home with the **New observation** panel open. | **New observation** |
+| `/?tab=observe` | Home with the **New observation** panel open, or Home alone while the built-in agent is off. | **New observation** |
 | `/?tab=import` | [Import from Grafana](import-grafana.md) at `/import`. | **Import a dashboard** |
 
 An address of `/` with any other query string opens the chat at `/ask` with that query string.

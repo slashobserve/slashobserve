@@ -6,6 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/a2a"
+	"github.com/slashobserve/slashobserve/internal/a2a/a2atest"
 	"github.com/slashobserve/slashobserve/internal/folders"
 )
 
@@ -96,5 +100,41 @@ func TestATriggerMatchesItsStoredFormWhateverTheDraftLeftOut(t *testing.T) {
 	stray.Event = &EventFilter{Types: []string{"observation.created"}}
 	if p := base.Propose(withTriggers(Input{Name: "Checkout", Instructions: "Watch checkout.", DatasourceUIDs: []string{"prom"}}, upper, ruleInput("checkout", 5), stray)); !p.Change.Empty() {
 		t.Errorf("the stored triggers in another form proposed %+v", p)
+	}
+}
+
+func TestAChangeHasNoBaseForAMissingOrA2AAgent(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.service.ChangeBase(t.Context(), e.people["Ed"], e.id(Agent{ID: e.scalar(`SELECT gen_random_uuid()::text`)})); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a missing agent: %v", err)
+	}
+	fake := e.withA2A(a2atest.Script{Bearer: testSecret, Binding: a2a.BindingHTTPJSON})
+	remote := e.create("Ada", a2aInput(fake, a2a.AuthBearer, testSecret))
+	_, err := e.service.ChangeBase(t.Context(), e.people["Ada"], e.id(remote))
+	wantInvalid(t, err, CodeInvalid)
+}
+
+func TestAProposalNamesEveryFieldThatMoves(t *testing.T) {
+	folder := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}
+	base := Base{Agent: Agent{Name: "Checkout", Instructions: "Watch checkout.", DatasourceUIDs: []string{"prom"}, Tools: []string{"query"}, Version: 3}}
+	in := Input{Name: "Cart", Instructions: "Watch checkout.", DatasourceUIDs: []string{"loki"}, FolderIDs: []pgtype.UUID{folder}, Tools: []string{"query", "logs"}}
+	p := base.Propose(in)
+	if !slices.Equal(p.Fields, []string{"name", "datasources", "folders", "tools"}) || *p.Change.Patch.Name != "Cart" || p.Change.BaseVersion != 3 {
+		t.Fatalf("proposal %+v", p)
+	}
+	if !slices.Equal(*p.Change.Patch.DatasourceUIDs, in.DatasourceUIDs) || !slices.Equal(*p.Change.Patch.FolderIDs, in.FolderIDs) || !slices.Equal(*p.Change.Patch.Tools, in.Tools) {
+		t.Errorf("patch %+v", p.Change.Patch)
+	}
+
+	long := strings.Repeat("x", MaxNameRunes+1)
+	if p := base.Propose(Input{Name: long, Instructions: "Watch checkout.", DatasourceUIDs: []string{"prom"}, Tools: []string{"query"}}); !slices.Equal(p.Fields, []string{"name"}) || *p.Change.Patch.Name != long {
+		t.Errorf("a name the rules refuse is proposed as written, for the check to refuse: %+v", p)
+	}
+}
+
+func TestAnUnsetScheduleIntervalMatchesTheShortestOne(t *testing.T) {
+	unset, shortest := schedule(0), schedule(seconds(MinInterval))
+	if triggerKey(unset.Kind, unset.Event, unset.Rule, unset.Schedule, unset.CooldownSeconds) != triggerKey(shortest.Kind, shortest.Event, shortest.Rule, shortest.Schedule, shortest.CooldownSeconds) {
+		t.Error("an unset schedule interval does not match the shortest one")
 	}
 }

@@ -39,6 +39,7 @@ type Filter struct {
 	Kind  string
 	State string
 	Owner pgtype.UUID
+	Query string
 }
 
 func (f Filter) valid() bool {
@@ -84,6 +85,8 @@ type AgentJSON struct {
 	EndpointHost      *string       `json:"endpoint_host"`
 	WriteMode         *string       `json:"write_mode"`
 	ConnectedAt       *string       `json:"connected_at"`
+	GrantID           *string       `json:"grant_id"`
+	ServiceAccountID  *string       `json:"service_account_id"`
 	UpdatedAt         string        `json:"updated_at"`
 }
 
@@ -114,6 +117,7 @@ func (h *Handler) List(ctx context.Context, caller auth.Principal, f Filter, win
 		Kind:       optionalFilter(f.Kind),
 		State:      optionalFilter(f.State),
 		Owner:      f.Owner,
+		Q:          optionalFilter(f.Query),
 		ModuleOff:  h.observe.ModuleOn != nil && !h.observe.ModuleOn(ctx),
 	}
 	total, err := q.CountAgents(ctx, count)
@@ -122,7 +126,7 @@ func (h *Handler) List(ctx context.Context, caller auth.Principal, f Filter, win
 	}
 	rows, err := q.ListAgents(ctx, dbsqlc.ListAgentsParams{
 		CallerID: count.CallerID, CallerKind: count.CallerKind, SeesAll: count.SeesAll, Folders: count.Folders,
-		Kind: count.Kind, State: count.State, Owner: count.Owner, ModuleOff: count.ModuleOff,
+		Kind: count.Kind, State: count.State, Owner: count.Owner, Q: count.Q, ModuleOff: count.ModuleOff,
 		MonthStart: pgtype.Timestamptz{Time: monthStart(time.Now()), Valid: true},
 		RowLimit:   limit.Int32,
 		RowOffset:  offset,
@@ -165,7 +169,20 @@ func describeKind(out *AgentJSON, row dbsqlc.ListAgentsRow, seesAll bool) error 
 		at := httpapi.FormatTime(row.ConnectedAt.Time)
 		out.ConnectedAt = &at
 	}
+	out.GrantID, out.ServiceAccountID = pageIDs(row)
 	return nil
+}
+
+func pageIDs(row dbsqlc.ListAgentsRow) (grant, account *string) {
+	if row.Kind == KindMCP && row.GrantID.Valid {
+		id := row.GrantID.String()
+		grant = &id
+	}
+	if row.Kind == KindServiceAccount && row.ServiceAccountID.Valid {
+		id := row.ServiceAccountID.String()
+		account = &id
+	}
+	return grant, account
 }
 
 func lastResultKind(row dbsqlc.ListAgentsRow) string {
