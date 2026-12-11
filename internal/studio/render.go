@@ -178,6 +178,7 @@ func (s *Service) render(ctx context.Context, by auth.Principal, rows []dbsqlc.A
 			State:          State(row.State),
 			StateChangedAt: row.StateChangedAt.Time,
 			ObservationID:  row.ObservationID.String(),
+			Version:        int(row.Version),
 			CreatedAt:      row.CreatedAt.Time,
 			UpdatedAt:      row.UpdatedAt.Time,
 			AllowedActions: ownActions(Machine.Allowed(State(row.State), capabilities(by, row))),

@@ -67,6 +67,7 @@ type AgentJSON struct {
 	State          State      `json:"state"`
 	StateChangedAt string     `json:"state_changed_at"`
 	ObservationID  *string    `json:"observation_id"`
+	Version        int        `json:"version"`
 	AllowedActions []Action   `json:"allowed_actions"`
 	Runs           *[]runJSON `json:"runs"`
 	CreatedAt      string     `json:"created_at"`
@@ -119,6 +120,7 @@ func JSONOf(a Agent) AgentJSON {
 		State:          a.State,
 		StateChangedAt: httpapi.FormatTime(a.StateChangedAt),
 		ObservationID:  httpapi.OptionalString(a.ObservationID),
+		Version:        a.Version,
 		AllowedActions: a.AllowedActions,
 		CreatedAt:      httpapi.FormatTime(a.CreatedAt),
 		UpdatedAt:      httpapi.FormatTime(a.UpdatedAt),
@@ -194,6 +196,7 @@ func (h *Handler) Register(api auth.Routes) {
 	api.POST("/saved-agents/:id/pause", auth.RoleViewer, h.pause)
 	api.POST("/saved-agents/:id/resume", auth.RoleViewer, h.resume)
 	api.POST("/saved-agents/:id/run", auth.RoleViewer, h.run)
+	api.GET("/saved-agents/:id/versions", auth.RoleViewer, h.versions)
 	h.registerTriggers(api)
 }
 

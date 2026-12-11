@@ -404,7 +404,7 @@ func TestAnAdminConnectsGrafanaAndTheTokenNeverLeaves(t *testing.T) {
 		t.Errorf("after a move the outbound domains are %q", got)
 	}
 	var stored []byte
-	if err := e.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT token_ciphertext FROM grafana_connections WHERE id = $1`, id).Scan(&stored); err != nil {
+	if err := e.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT secrets FROM datasources WHERE id = $1 AND kind = 'import'`, id).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(stored), glsa) {
@@ -583,7 +583,7 @@ func TestEveryConnectionRouteRefusesABadRequestWithItsProblem(t *testing.T) {
 			t.Errorf("%s %s %.80s as %s = %d %s, want %d %s %q", tc.method, tc.path, tc.body, tc.caller.Name, r.status, r.raw, tc.status, tc.code, tc.message)
 		}
 	}
-	if got := e.one(`SELECT count(*) FROM grafana_connections`); got != "1" {
+	if got := e.one(`SELECT count(*) FROM datasources WHERE kind = 'import'`); got != "1" {
 		t.Errorf("refused requests left %s connections", got)
 	}
 	e.logs.AssertSafeFailure(t, e.logs.Find(t, "list grafana connections"), "internal", glsa)

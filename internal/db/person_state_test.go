@@ -122,7 +122,7 @@ func TestAccessRequestsTakeDatasourceRequestsBesideDashboardAndObservationOnes(t
 	t.Parallel()
 	datasource := func(extra string) string {
 		return `INSERT INTO access_requests (workspace_id, id, requester_kind, requester_id, requester_name, granters, target_kind, target_id` + extra + `)
-			VALUES ($1, gen_random_uuid(), 'user', ` + seededPerson + `, 'Seed', '{}', 'datasource', (SELECT id FROM datasources WHERE workspace_id = $1)`
+			VALUES ($1, gen_random_uuid(), 'user', ` + seededPerson + `, 'Seed', '{}', 'datasource', (SELECT id FROM datasources WHERE workspace_id = $1 AND kind = 'query')`
 	}
 	open := datasource("") + `)`
 	decided := datasource(", decision, decided_at") + `, 'declined', now())`

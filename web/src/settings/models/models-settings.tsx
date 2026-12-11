@@ -9,6 +9,7 @@ import {
 import { toast } from "sonner"
 
 import { loadProblemText } from "@/api/errors"
+import { useServerOffers } from "@/api/me"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -22,6 +23,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Switch } from "@/components/ui/switch"
 import { EveryonesAgentsCard } from "@/connected-agents/connected-agents-card"
 import { useAgentInfo } from "@/observe/queries"
 import { ApiKeysCard } from "@/settings/api-keys-card"
@@ -52,7 +54,38 @@ type Props = {
   onPanel: (panel: SettingsPanel | null) => void
 }
 
-export function ModelsSettings({ panelOpen, onPanel }: Props) {
+export function ModelsSettings(props: Props) {
+  const builtinAgent = useServerOffers().builtin_agent
+  return builtinAgent ? <AgentsAndModels {...props} /> : <AgentsOnly />
+}
+
+function AgentsOnly() {
+  return (
+    <SettingsSection
+      title="Agents"
+      description="Who may connect agents from outside the browser, and how long a run may take. The built-in agent is off on this server, so it has no models or spend limits to set."
+    >
+      <SettingsCard
+        title="Built-in agent"
+        hint="Observer and saved agents."
+        action={<EnvChip name="SLASHOBSERVE_BUILTIN_AGENT=off" />}
+      >
+        <SettingsRow label="Observer and saved agents">
+          <Switch
+            checked={false}
+            disabled
+            aria-label="Observer and saved agents"
+          />
+        </SettingsRow>
+      </SettingsCard>
+      <WorkspaceSettingsForm part="runs" />
+      <EveryonesAgentsCard />
+      <ApiKeysCard />
+    </SettingsSection>
+  )
+}
+
+function AgentsAndModels({ panelOpen, onPanel }: Props) {
   const query = useQuery(modelProvidersQuery())
   const [editingId, setEditingId] = useState<string | null>(null)
   const addButton = useRef<HTMLButtonElement>(null)

@@ -15,8 +15,8 @@ import (
 func (w *world) finding(run Run, change any) pgtype.UUID {
 	w.t.Helper()
 	var id pgtype.UUID
-	err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `INSERT INTO findings (workspace_id, agent_request_id, dashboard_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name, suggested_change)
-		VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'Slow checkout', 'Checkout is slow because the cache is cold.', now() - interval '1 hour', now(), 'user', $3, 'Ada', $4) RETURNING id`,
+	err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `INSERT INTO findings (workspace_id, answer_id, agent_request_id, dashboard_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name, suggested_change)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, $1, $2, 'Slow checkout', 'Checkout is slow because the cache is cold.', now() - interval '1 hour', now(), 'user', $3, 'Ada', $4) RETURNING id`,
 		run.ID, run.DashboardID, run.RequestedByID, change).Scan(&id)
 	if err != nil {
 		w.t.Fatal(err)

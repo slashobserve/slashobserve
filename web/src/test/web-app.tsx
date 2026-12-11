@@ -13,6 +13,7 @@ import { configure, render } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { vi } from "vitest"
 
+import { everythingOffered } from "@/api/me"
 import type { components } from "@/api/schema.gen"
 import { Toaster } from "@/components/ui/sonner"
 import { invalidateSession, leaveSession } from "@/lib/auth"
@@ -91,10 +92,10 @@ export function serve(routes: Routes, principal: Principal | null = ada) {
             : { authenticated: true, principal }
         )
       }
-      if (!known && call.base !== "" && key === "GET /me") {
+      if (!known && key === "GET /me") {
         return principal === null
           ? problem(401, "unauthorized", "Sign in")
-          : Response.json(principal)
+          : Response.json({ ...principal, ...everythingOffered })
       }
       if (!known) {
         return call.method === "GET"

@@ -1,7 +1,5 @@
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -30,14 +28,8 @@ import { useAnchorsModule, usePublished } from "@/panels/anchor-layout"
 import type { AnchorLayoutStore } from "@/panels/anchor-layout"
 
 import { askChips } from "./ask-spot"
-import { BoxResizeGrip } from "./canvas-box-grip"
-import {
-  boxStyle,
-  storeBoxSize,
-  storedBoxSize,
-  type BoxSize,
-  type CanvasBox,
-} from "./canvas-box-size"
+import { SizedPopup, useBoxSized } from "./canvas-box-grip"
+import type { CanvasBox } from "./canvas-box-size"
 import { spotTarget, usePanelZone, type CanvasSubject } from "./canvas-host"
 import {
   dragAnchor,
@@ -99,12 +91,6 @@ export function keepsTyping(reason: string, text: string): boolean {
 
 const clearOfChrome = { top: 8, right: 8, bottom: 72, left: 8 }
 
-const BoxSized = createContext(false)
-
-export function useBoxSized(): boolean {
-  return useContext(BoxSized)
-}
-
 type PopoverProps = {
   box: CanvasBox
   surfaceRef: RefObject<HTMLElement | null>
@@ -138,12 +124,6 @@ export function CanvasPopover({
   useLayoutEffect(() => {
     setBoundary(surfaceRef.current?.closest("main") ?? "clipping-ancestors")
   }, [surfaceRef])
-  const popup = useRef<HTMLDivElement | null>(null)
-  const [size, setSize] = useState<BoxSize | null>(() => storedBoxSize(box))
-  const measure = useCallback((): BoxSize => {
-    const shown = popup.current?.getBoundingClientRect()
-    return { width: shown?.width ?? 0, height: shown?.height ?? 0 }
-  }, [])
   return (
     <PopoverPrimitive.Root
       open
@@ -161,33 +141,21 @@ export function CanvasPopover({
           collisionPadding={clearOfChrome}
           className="isolate z-50"
         >
-          <PopoverPrimitive.Popup
-            ref={popup}
+          <SizedPopup
+            box={box}
             id={id}
             aria-label={label}
             initialFocus={initialFocus}
             finalFocus={finalFocus}
             data-opened-by={clicked ? "pointer" : "key"}
-            data-sized={size === null ? undefined : ""}
-            style={boxStyle(box, size)}
             className={cn(
-              "relative flex max-h-(--available-height) origin-(--transform-origin) flex-col rounded-card border border-border bg-popover text-popover-foreground outline-hidden",
-              size !== null && "overflow-hidden",
+              "origin-(--transform-origin)",
               clicked && clickedPopupClass,
               className
             )}
           >
-            <BoxSized value={size !== null}>{children}</BoxSized>
-            <BoxResizeGrip
-              measure={measure}
-              onResize={setSize}
-              onSettle={(settled) => storeBoxSize(box, settled)}
-              onReset={() => {
-                setSize(null)
-                storeBoxSize(box, null)
-              }}
-            />
-          </PopoverPrimitive.Popup>
+            {children}
+          </SizedPopup>
         </PopoverPrimitive.Positioner>
       </PopoverPrimitive.Portal>
     </PopoverPrimitive.Root>

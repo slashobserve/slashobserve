@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/egress"
@@ -142,7 +143,7 @@ type DatasourceMatch struct {
 }
 
 func (s *Service) sealToken(ctx context.Context, id pgtype.UUID, token string) ([]byte, error) {
-	ciphertext, err := s.key.Seal(ctx, sealed.PurposeGrafanaToken, id, []byte(token))
+	ciphertext, err := s.key.Seal(ctx, sealed.DatasourcePurpose(datasource.KindImport), id, []byte(token))
 	if errors.Is(err, sealed.ErrNoKey) {
 		return nil, ErrNoSecretKey
 	}
@@ -150,7 +151,7 @@ func (s *Service) sealToken(ctx context.Context, id pgtype.UUID, token string) (
 }
 
 func (s *Service) openToken(ctx context.Context, id pgtype.UUID, ciphertext []byte) (string, error) {
-	plain, err := s.key.Open(ctx, sealed.PurposeGrafanaToken, id, ciphertext)
+	plain, err := s.key.Open(ctx, sealed.DatasourcePurpose(datasource.KindImport), id, ciphertext)
 	switch {
 	case errors.Is(err, sealed.ErrNoKey):
 		return "", ErrNoSecretKey
@@ -273,7 +274,7 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Conn
 	if creator, err := db.ParseUUID(by.ID); err == nil {
 		params.CreatedBy = creator
 	}
-	var row dbsqlc.GrafanaConnection
+	var row dbsqlc.Datasource
 	err = s.saveOnAllowedHost(ctx, by, host, func(q *dbsqlc.Queries) (err error) {
 		if row, err = s.store.insert(ctx, q, params); err != nil {
 			return err
@@ -324,7 +325,7 @@ func (s *Service) Update(ctx context.Context, by auth.Principal, id pgtype.UUID,
 		}
 		params.ResetTest = true
 	}
-	var row dbsqlc.GrafanaConnection
+	var row dbsqlc.Datasource
 	save := func(q *dbsqlc.Queries) (err error) {
 		row, err = s.store.update(ctx, q, params, recordUpdated(by, id, params, p.Token != nil))
 		return err

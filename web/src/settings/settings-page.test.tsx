@@ -660,6 +660,82 @@ describe("Agent access", () => {
   })
 })
 
+describe("Settings with the built-in agent off", () => {
+  const off = {
+    "GET /me": fixture(componentSchemas.Me, {
+      ...asRole("admin"),
+      builtin_agent: false,
+      studio: false,
+    }),
+    "GET /grants": {
+      grants: [grant("g1", "Claude Code", "Grace Hopper")],
+      next_cursor: null,
+      total_count: 1,
+    },
+  }
+
+  it("shows Agents without providers, models or limits", async () => {
+    settings("/settings#agents-and-models", off)
+    expect(
+      await screen.findByRole("heading", { name: "Agents", level: 2 })
+    ).toBeInTheDocument()
+    const nav = screen.getByRole("navigation", { name: "Settings sections" })
+    expect(
+      await within(nav).findByRole("link", { name: "Agents" })
+    ).toHaveAttribute("aria-current", "page")
+    expect(
+      within(nav).queryByRole("link", { name: "Agents and models" })
+    ).not.toBeInTheDocument()
+    expect(
+      await screen.findByRole("grid", { name: "Everyone's connected agents" })
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Add provider" })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText("Added providers")).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("form", { name: "Agent limits" })
+    ).not.toBeInTheDocument()
+    const limits = await screen.findByRole("form", { name: "Run limits" })
+    expect(
+      within(limits)
+        .getAllByRole("textbox")
+        .map((box) => box.getAttribute("aria-label"))
+    ).toEqual(["Run time limit"])
+    expect(
+      within(limits).queryByRole("textbox", {
+        name: "Model calls an investigation may grow to",
+      })
+    ).not.toBeInTheDocument()
+  })
+
+  it("shows the built-in agent as off, read only, and set by the environment", async () => {
+    settings("/settings#agents-and-models", off)
+    const card = await screen.findByRole("region", { name: "Built-in agent" })
+    const toggle = within(card).getByRole("switch", {
+      name: "Observer and saved agents",
+    })
+    expect(toggle).toHaveAttribute("aria-disabled", "true")
+    expect(toggle).not.toBeChecked()
+    expect(
+      within(card).getByText("SLASHOBSERVE_BUILTIN_AGENT=off")
+    ).toBeInTheDocument()
+  })
+
+  it("keeps Agents and models when the built-in agent is on", async () => {
+    settings("/settings#agents-and-models", {
+      "GET /model-providers": modelProviders,
+      "GET /grants": { grants: [], next_cursor: null, total_count: 0 },
+    })
+    expect(
+      await screen.findByRole("heading", { name: "Agents and models" })
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByRole("button", { name: "Add provider" })
+    ).toBeInTheDocument()
+  })
+})
+
 describe("Outbound access", () => {
   const domains = {
     managed_by: "settings" as const,

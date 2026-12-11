@@ -284,8 +284,8 @@ func TestAnAnswerSavedWithoutARunHasASystemRunThatCountsNowhereAndCannotRunAgain
 	admin := w.user("Root", auth.RoleAdmin)
 	dash := w.dashboard("Checkout", pgtype.UUID{})
 	var finding pgtype.UUID
-	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO findings (workspace_id, dashboard_id, observation_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name)
-		VALUES ($1, $2, $3, 'Slow checkout', 'The cache is cold.', now() - interval '1 hour', now(), 'user', $4, 'Ada') RETURNING id`, workspace.DefaultID, dash, w.observation(pgtype.UUID{}, ada), ada.ID).Scan(&finding); err != nil {
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO findings (id, answer_id, workspace_id, dashboard_id, observation_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name)
+		SELECT n.id, n.id, $1, $2, $3, 'Slow checkout', 'The cache is cold.', now() - interval '1 hour', now(), 'user', $4, 'Ada' FROM (SELECT gen_random_uuid() AS id) n RETURNING id`, workspace.DefaultID, dash, w.observation(pgtype.UUID{}, ada), ada.ID).Scan(&finding); err != nil {
 		t.Fatal(err)
 	}
 	ctx := workspace.With(t.Context(), workspace.Default())
