@@ -19,13 +19,25 @@
   `POST /chats` opens a private chat through `Service.OpenChat` in `revisions`: it locks the subject, checks it with `ChatSubjectViewable` over the same visible folders, and writes `chat.create`; a proposal or saved agent subject sits in `conversations.proposal_id` or `agent_id` with no `chats` column.
 - A chat's `chats` row comes before its `conversations` row: `TouchChat`, `SetChatScope` and `UpdateRunListFields` all update chats first, and `takeChat` never takes the conversation lock before `TouchChat` does, because a chat turn and a title or scope edit would deadlock.
   `TestATurnOnAChatNeverDeadlocksWithAnotherWriterOfThatChat` runs them against each other; the one order for chats moves into `subject.Lock` when chats move onto conversations.
+- A health repair never opens a private chat: `repairs.Batch` opens the dashboard's shared conversation through `subject.OpenShared` (a lost race on `conversations_shared_subject_key` reads the winner's row), locks it in `subject.Lock`'s order, and starts the run with `revisions.WithPost` as a `system` thread in it, in the same transaction; a skipped dashboard rolls that back.
+  Any other run started without a chat opens a private Home chat for whoever it runs as, the person or the service account's agent row.
 - `client_id` is unique per author: a resend is `ON CONFLICT DO NOTHING`, re-reads the stored message with `replayed`, and starts nothing.
+- A thread's read mark is a `person_state` row of kind `read` on its root message, or on the conversation for an observation's page discussion, found through `thread_id_map`; `thread_reads` is no longer written.
 - An observation has one page thread (`threads_observation_page_idx`); `Asks.Open` turns a lost race for it into a reply.
 - Deleting a dashboard, observation or saved agent calls `subject.Deleting` first, in its transaction, which deletes the subject's shared conversations (a dashboard's proposals' too) with their messages, reactions and read marks, as v0.1.7 deleted their threads; private chats about the subject stay with the subject unlinked.
   An annotation's threads live in a conversation that stays, so `DeletingAnnotation` and `Done` delete only their messages and read marks.
 
+## Cards
+
+- `chat` (a conversation id) and `thread` (a thread root's message id, the one `IsThreadRootOf` accepts) are read straight from `conversations` and `messages`, never through `threads` or `chats`.
+- A private chat is read through the `ChatGate` (so an Admin reads another person's chat read only, and the read is audited as a chat view); a shared chat through its subject's `Access` (`subjectOf`), and a saved agent's through `ReadAgentChatsWith`, which `internal/app` wires to the saved agent's own read.
+- A thread is read as its chat, and its `State` actions come from `ThreadMachine` with the caller's abilities on the subject.
+- A card carries the subject's folder, so the restricted-titles rule in `internal/objects` applies to a chat or thread in an Admins-only folder.
+
 ## Asks
 
+- A top-level message in a saved agent's shared chat (`postAgentChat`) is an inline Ask by Observer as the writer: `revisions.Start` with `PostMessage` writes the message, the run answers inline with no thread (`place.For`), `agent_id` stays empty so it counts against Observer, and `transcript` takes layer 1 from the chat's agent (`definingAgent`).
+  The writer needs to own the agent, be an Admin or read the agent's observation; `to` everyone and replies in the agent's threads are refused.
 - `Asks` is the one place a message asks an agent, and `recipientOf` (`recipient.go`, checked against `spec/examples/threads/recipient-cases.json`) decides who is asked.
 - An ask runs `revisions.CheckRun` before the transaction and re-decides on the locked thread inside it.
 - The thread's agent moves only through `AgentMachine` (`agent_machine.go`).
@@ -44,6 +56,14 @@
 - A Home chat answer (no dashboard or subject observation) is shared only into an observation thread the requester can comment in (`shareTarget`), never onto the page; `PreviewShare` computes the same target and the Admins-only refusal without writing, and leaving restricted evidence out never lifts that refusal.
 - `ReadablePerson` and `ReadableAgent` (`contextrefs.go`) are how `revisions` resolves a `person` or `agent` context reference by the same rules as a mention: the person must view the thread's target, the agent follows the grant and service account rules above.
 - A grant mention must be the author's live connected agent, and a service account must take runs (`recordMentions`); a key author may not mention a grant.
+
+## Reactions
+
+- A reaction is one canonical emoji (`CanonicalEmoji`) per actor on one message, at most 20 different emoji a message; it starts no run, writes no audit row and notifies nobody, and a dashboard thread's reaction sends `comment.updated` with the actor's principal as author.
+- A person reacts as themselves where they read the thread; in a chat only the owner or an Admin, and only while the chat is open.
+- A service-account key or a connected agent reacts as its own agent row (`revisions.AgentOf`), never as the person it acts for.
+- A run reacts as its own agent (the run's agent, or the workspace's built-in one) only on a message of the run's own conversation (`outside_run` otherwise), and with no message id on the message that asked it; `runsession` keeps its limit.
+- A message of a saved agent's conversation (`subject_kind` `agent`) is reacted to by whoever can view the agent (its owner, an Admin and whoever views its observation), the readers `studio` gives the agent's Runs tab.
 
 ## Run replies
 

@@ -2,6 +2,7 @@
 
 Every call of a run token session, and a claimer's `report_run`, `finish_run` and `get_run_brief`, go through `runsession`.
 It holds the run's lifecycle (build, settle, usage, the single `Finish`) and none of the agent's guards; the harness owns guards, grounding, the sweep and routing.
+The one guard it keeps is the run's reaction limit: `admit` reserves one of `tools.MaxRunReactions` slots in `State.Reactions` under the session lock before a `react` runs, so parallel or batched calls cannot pass it, refuses the next with `reaction_limit` without dispatching it, and `settle` gives the slot back when the call failed or changed nothing; a later attempt starts from the last attempt's count, and a reaction never sets `Wrote`.
 The one thing it keeps for a refusal is the state a tool reads: `State.ExistingChecked` and `State.Existing`, set by a successful `find_existing`, which `Scope` hands to `tools.Run` so the tools refuse a create (`check_existing_first`) before the check; the refusal is the tool's and shows as a step with its code.
 
 - State lives in `runs.session` with the attempt it belongs to (`session->'attempt'`), so a restart or another replica resumes it; a later attempt replaces it.

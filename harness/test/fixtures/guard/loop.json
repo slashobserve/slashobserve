@@ -56,7 +56,7 @@
         {"check":{"limit":12}},
         {"turn":{"saves":0}},
         {"call":{"name":"list_metrics","input":{"n":13}},"expect":{"verdict":"refuse"},"result":{}},
-        {"end_turn":{"nudge":"","stop":{"failure":"no_progress","step":"Stopped: the model kept reading after 12 calls without a finding","message":""}}},
+        {"end_turn":{"nudge":"","stop":{"failure":"no_progress","step":"Stopped: the model kept reading after 12 calls without an answer","message":""}}},
         {"check":{"limit":12}}
       ]
     },
@@ -114,7 +114,7 @@
         {"check":{"limit":12}},
         {"turn":{"saves":0}},
         {"call":{"name":"list_metrics","input":{"n":13}},"expect":{"verdict":"refuse"},"result":{}},
-        {"end_turn":{"nudge":"","stop":{"failure":"call_ceiling","step":"Stopped: the model kept reading after 12 calls without a finding","message":""}}},
+        {"end_turn":{"nudge":"","stop":{"failure":"call_ceiling","step":"Stopped: the model kept reading after 12 calls without an answer","message":""}}},
         {"check":{"limit":12}}
       ]
     },
@@ -173,7 +173,7 @@
         {"check":{"limit":12}},
         {"turn":{"saves":0}},
         {"call":{"name":"list_metrics","input":{"n":13}},"expect":{"verdict":"refuse"},"result":{}},
-        {"end_turn":{"nudge":"","stop":{"failure":"no_progress","step":"Stopped: the model kept reading after 12 calls without a finding","message":""}}},
+        {"end_turn":{"nudge":"","stop":{"failure":"no_progress","step":"Stopped: the model kept reading after 12 calls without an answer","message":""}}},
         {"check":{"limit":12}}
       ]
     },
@@ -852,7 +852,7 @@
         {"call":{"name":"list_metrics","input":{"n":14}},"expect":{"verdict":"dispatch"},"result":{}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":0}},
-        {"call":{"name":"list_metrics","input":{"n":15}},"expect":{"verdict":"refuse","step":"Refused list_metrics: 15 model calls passed without a finding"},"result":{}},
+        {"call":{"name":"list_metrics","input":{"n":15}},"expect":{"verdict":"refuse","step":"Refused list_metrics: 15 model calls passed without an answer"},"result":{}},
         {"end_turn":{}},
         {"check":{"limit":15}}
       ]
@@ -952,7 +952,7 @@
         {"check":{"limit":15}},
         {"set":{"window_calls":14}},
         {"turn":{"saves":0}},
-        {"call":{"name":"list_metrics","input":{"q":"past"}},"expect":{"verdict":"refuse","message_has":"15 model calls without a finding"}}
+        {"call":{"name":"list_metrics","input":{"q":"past"}},"expect":{"verdict":"refuse","message_has":"15 model calls without an answer"}}
       ]
     },
     {

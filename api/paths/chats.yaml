@@ -255,7 +255,10 @@ chats-id-messages:
       Writing there needs Comment on the subject, and a subject you cannot read answers 404.
       `thread_id` names the root message of one of the chat's threads; any other id answers 422 `invalid_thread`.
       `kind` is refused in a shared chat, and `block_id` and `reply_to_id` in a private one, with 422 `field_not_allowed`; `to` has no effect in a private chat, where every message goes to its responder.
-      A saved agent's chat holds only its wakes and runs and answers 422 `chat_not_postable`.
+      In a saved agent's chat a message at the top level is a question for Observer: it runs as the person who posts, with the agent's instructions and scope as its definition, counts against Observer and not the agent's budget, answers inline in the chat and adds nothing to the person's Chats list.
+      The agent's owner, Admins and anyone who can read the agent's observation can post there, and the run needs Comment on that observation; anyone else gets 404.
+      `to` everyone, `thread_id`, `kind`, `block_id` and `reply_to_id` are refused there, and an A2A agent's chat answers 422 `chat_not_postable`.
+      With the built-in agent off the post is refused as a private chat's is, with `agent_unavailable`, and stores nothing.
       The body rules, mentions, `client_id`, `time_zone`, `model`, `effort` and `context` are those of `POST /threads/{thread_id}/messages`.
       The post is recorded as that route records it: a run queued in a private chat as `run.queue`, a shared chat's message as `thread.open` or `thread.message`.
     requestBody:
@@ -416,6 +419,10 @@ chats-id-queued-turn:
       Once every turn ended the question is `starting` and can no longer change: a call then answers 409 `queued_turn_starting`.
       A chat with no queued or running turn answers 409 `no_active_turn`, because the question can be sent as a turn at once.
       Archiving the chat removes it.
+      With `thread_id`, the question belongs to that thread of the chat: it waits only for the thread's turns (the thread's own first turn included), starts as the thread's next turn, and a thread with no queued or running turn answers 409 `no_active_turn` even when the chat is busy.
+      The chat and each of its threads hold one queued question each, so queueing in a thread never replaces the chat's.
+      The answer is the chat with `queued_turn` set to the question just queued, the thread's when `thread_id` is sent.
+      A `thread_id` that is not the id of a top-level message of this chat answers 400 `invalid_request`.
       Only the chat's owner may queue; an Admin who can read the chat gets 403 `chat_read_only`, anyone else, an archived chat and an unknown id 404.
       The prompt rules of `POST /observe` apply (400 `invalid_request` with a `reason`), and `kind` `revise` needs a chat about a dashboard (400 `invalid_request`).
       A `model` the server does not allow answers 400 `model_not_allowed`, naming the ones it does, and an `effort` its model does not take 400 `effort_not_allowed`.
@@ -455,6 +462,13 @@ chats-id-queued-turn:
     operationId: removeQueuedChatTurn
     x-audit: { action: chat.unqueue_turn, target: { kind: chat, id: path.id } }
     summary: Remove the question a chat would start as its next turn.
+    parameters:
+      - name: thread_id
+        in: query
+        description: Remove the question queued in this thread of the chat instead of the chat's own; the same rules as `thread_id` on the queueing call.
+        schema:
+          type: string
+          format: uuid
     description: >-
       Only the chat's owner may remove it, while it is `waiting`; an Admin who can read the chat gets 403 `chat_read_only`, anyone else, an archived chat and an unknown id 404.
       A chat with no queued question answers 404 `not_found`, and one whose question is already starting 409 `queued_turn_starting`.

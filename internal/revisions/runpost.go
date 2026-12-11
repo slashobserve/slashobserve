@@ -12,8 +12,9 @@ import (
 )
 
 const (
-	PostWake   = "wake"
-	PostSystem = "system"
+	PostWake    = "wake"
+	PostSystem  = "system"
+	PostMessage = "message"
 )
 
 type Post struct {
@@ -37,17 +38,9 @@ func postFrom(ctx context.Context) (Post, bool) {
 	return post, ok
 }
 
-func insertPost(ctx context.Context, q *dbsqlc.Queries, post Post, p newRun, origin string) (message, thread pgtype.UUID, err error) {
-	message = pgtype.UUID{Bytes: uuid.New(), Valid: true}
-	refs := post.Refs
-	if len(refs) == 0 {
-		refs = []byte("{}")
-	}
-	if err := q.InsertRunPost(ctx, dbsqlc.InsertRunPostParams{
-		ID: message, ConversationID: post.ConversationID, Kind: post.Kind,
-		AuthorKind: post.AuthorKind, AuthorID: post.AuthorID, AuthorName: post.AuthorName, Body: post.Body, Refs: refs,
-	}); err != nil {
-		return pgtype.UUID{}, pgtype.UUID{}, fmt.Errorf("post the run's message: %w", err)
+func insertPost(ctx context.Context, q *dbsqlc.Queries, post Post, p newRun, origin string, requesterID pgtype.UUID) (message, thread pgtype.UUID, err error) {
+	if message, err = writePost(ctx, q, post, p, requesterID); err != nil {
+		return pgtype.UUID{}, pgtype.UUID{}, err
 	}
 	at, err := place.For(place.Request{
 		Kind: place.Kind(p.kind), Intent: place.Intent(p.intent), Origin: postOrigin(post, origin), Visibility: place.Shared,
@@ -67,4 +60,31 @@ func postOrigin(post Post, origin string) place.Origin {
 		return place.OriginSystem
 	}
 	return place.Origin(origin)
+}
+
+func writePost(ctx context.Context, q *dbsqlc.Queries, post Post, p newRun, requesterID pgtype.UUID) (pgtype.UUID, error) {
+	id := pgtype.UUID{Bytes: uuid.New(), Valid: true}
+	if post.Kind == PostMessage {
+		asked := p
+		asked.chat = post.ConversationID
+		message, err := insertChatTurn(ctx, q, id, asked, requesterID)
+		if err != nil {
+			return pgtype.UUID{}, err
+		}
+		if err := q.TouchConversation(ctx, post.ConversationID); err != nil {
+			return pgtype.UUID{}, fmt.Errorf("mark the conversation as changed: %w", err)
+		}
+		return message, nil
+	}
+	refs := post.Refs
+	if len(refs) == 0 {
+		refs = []byte("{}")
+	}
+	if err := q.InsertRunPost(ctx, dbsqlc.InsertRunPostParams{
+		ID: id, ConversationID: post.ConversationID, Kind: post.Kind,
+		AuthorKind: post.AuthorKind, AuthorID: post.AuthorID, AuthorName: post.AuthorName, Body: post.Body, Refs: refs,
+	}); err != nil {
+		return pgtype.UUID{}, fmt.Errorf("post the run's message: %w", err)
+	}
+	return id, nil
 }

@@ -15,7 +15,7 @@ const (
 	requesterGoneMessage = "the person or key that asked for this run no longer exists"
 
 	noSuggestionMessage = "the agent did not propose a panel"
-	noFindingMessage    = "the agent finished without saving a finding"
+	noFindingMessage    = "the agent finished without saving an answer"
 )
 
 type admissionCheck string

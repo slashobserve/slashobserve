@@ -338,14 +338,11 @@ function Setup({ agent }: { agent: SavedAgent }) {
           <Chips
             items={agent.tools}
             mono
-            none="Only save_answer, note_hypotheses and list_more_tools"
+            none="Only save_answer, note_hypotheses, list_more_tools, react and unreact"
           />
         </CardRow>
         <CardRow label="Tell">
-          <Chips
-            items={tell}
-            none="Nobody. Findings stay in its observation."
-          />
+          <Chips items={tell} none="Nobody. Answers stay in its observation." />
         </CardRow>
         <CardRow label="Model">{modelText(agent)}</CardRow>
         <CardRow label="Budget">

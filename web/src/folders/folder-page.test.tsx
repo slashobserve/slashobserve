@@ -435,7 +435,7 @@ describe("Folder settings", () => {
     )
     expect(
       await within(dialog).findByText(
-        /still holds dashboards, findings or saved searches/
+        /still holds dashboards, answers or saved searches/
       )
     ).toBeInTheDocument()
   })

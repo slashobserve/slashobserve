@@ -117,7 +117,7 @@ function FindingTable({
   const nextSteps = finding.next_steps ?? []
   const confirmed = (finding.strength ?? 0) > 0
   return (
-    <dl aria-label="Finding" className="flex flex-col border-b">
+    <dl aria-label="Saved answer" className="flex flex-col border-b">
       {cause === null ? null : (
         <Row label="Cause">
           <strong className="font-semibold">{plain(cause.summary)}</strong>
@@ -216,7 +216,7 @@ function FindingMenu({
           <Button
             type="button"
             size="icon-sm"
-            aria-label="Finding actions"
+            aria-label="Answer actions"
             className="ml-auto text-muted-foreground hover:text-foreground narrow:w-11! narrow:flex-none!"
           />
         }
@@ -227,8 +227,8 @@ function FindingMenu({
         {actions}
         <DropdownMenuItem onClick={onWritten}>
           {written
-            ? "Hide the finding as written"
-            : "Show the finding as written"}
+            ? "Hide the answer as written"
+            : "Show the answer as written"}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => void copy()}>
           Copy answer
@@ -410,7 +410,7 @@ export function SavedAnswerCard({
       {inRun ? <PinStatus requestId={requestId} items={items} /> : null}
       {writtenShown && structured ? (
         <section
-          aria-label="The finding as written"
+          aria-label="The answer as written"
           className={cn("border-t pt-2", layout.text)}
         >
           {written}

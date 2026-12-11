@@ -17,6 +17,7 @@ func (e *SavedAgentRefusal) Error() string { return e.Message }
 
 type SavedAgents interface {
 	Admit(ctx context.Context, agentID string) error
+	RunEnded(ctx context.Context, q *dbsqlc.Queries, run Run) error
 }
 
 func (s *Service) SavedAgentsWith(g SavedAgents) {

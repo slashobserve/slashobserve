@@ -1,6 +1,7 @@
 package answers
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -324,14 +325,7 @@ func (s *Service) Read(ctx context.Context, by auth.Principal, id pgtype.UUID) (
 }
 
 func refusedReadTarget(loaded Answer, asked pgtype.UUID) audit.Target {
-	switch {
-	case loaded.ID == "":
-		return audit.Target{Kind: "finding", ID: asked.String()}
-	case loaded.AgentRequestID != "":
-		return audit.Target{Kind: "run", ID: loaded.ID}
-	default:
-		return audit.Target{Kind: "finding", ID: loaded.ID}
-	}
+	return audit.Target{Kind: "run", ID: cmp.Or(loaded.ID, asked.String())}
 }
 
 func (s *Service) recordRefusedRead(ctx context.Context, loaded Answer, asked pgtype.UUID) {
