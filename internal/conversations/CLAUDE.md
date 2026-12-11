@@ -12,8 +12,11 @@
 - A mention of a service account or connected agent gives it an agent row (`revisions.AgentOf`) inside the message's transaction, after the conversation locks, so `refs.mentions` carries its id; a mention whose agent has lost its grant or service account reads as no mention.
   Thread-root reads (`GetThread`, status, agent) still come from `threads` until they move too.
 - A new chat is opened through `revisions.Conversations.OpenChat`: `Runs.OpenChat` gives a service-account owner its agent row, inserts the chat's `conversations` row and `mirror.go` writes the `chats` row; the other chat writers (`TouchChat`, scope, title, archive, subject dashboard) still write both tables in one statement, each taking `chats` before `conversations`.
+- Every chat read (the list, a chat, its owner, subject, scope and archive checks) comes from `chat_rows`, which reads the private `conversations` row: a person's pin and archive from `person_state`, a service account's owner through its agent row and its pin and archive from the conversation's own `pinned_at` and `archived_at`, which only a chat an agent owns sets, and `last_turn_at` from `last_message_at`.
+  A chat whose service account is deleted is in no one's list; a subject dashboard is set only while both rows have no dashboard and no observation, checked on the rows being updated so a second attach after a lock wait does nothing.
+  `dbtest.RequireMirrorAgrees` also names any `chats` row that reads differently from its `chat_rows` row.
 - A chat's `chats` row comes before its `conversations` row: `TouchChat`, `SetChatScope` and `UpdateRunListFields` all update chats first, and `takeChat` never takes the conversation lock before `TouchChat` does, because a chat turn and a title or scope edit would deadlock.
-  `TestATurnOnAChatNeverDeadlocksWithItsScopeOrTitleBeingChanged` runs them against each other; the one order for chats moves into `subject.Lock` when chats move onto conversations.
+  `TestATurnOnAChatNeverDeadlocksWithAnotherWriterOfThatChat` runs them against each other; the one order for chats moves into `subject.Lock` when chats move onto conversations.
 - `client_id` is unique per author: a resend is `ON CONFLICT DO NOTHING`, re-reads the stored message with `replayed`, and starts nothing.
 - A thread's read mark is a `person_state` row of kind `read` on its root message, or on the conversation for an observation's page discussion, found through `thread_id_map`; `thread_reads` is no longer written.
 - An observation has one page thread (`threads_observation_page_idx`); `Asks.Open` turns a lost race for it into a reply.
@@ -22,6 +25,8 @@
 
 ## Asks
 
+- A top-level message in a saved agent's shared chat (`postAgentChat`) is an inline Ask by Observer as the writer: `revisions.Start` with `PostMessage` writes the message, the run answers inline with no thread (`place.For`), `agent_id` stays empty so it counts against Observer, and `transcript` takes layer 1 from the chat's agent (`definingAgent`).
+  The writer needs to own the agent, be an Admin or read the agent's observation; `to` everyone and replies in the agent's threads are refused.
 - `Asks` is the one place a message asks an agent, and `recipientOf` (`recipient.go`, checked against `spec/examples/threads/recipient-cases.json`) decides who is asked.
 - An ask runs `revisions.CheckRun` before the transaction and re-decides on the locked thread inside it.
 - The thread's agent moves only through `AgentMachine` (`agent_machine.go`).

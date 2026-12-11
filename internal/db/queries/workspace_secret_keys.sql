@@ -43,3 +43,9 @@ SELECT id, secret FROM agents WHERE secret IS NOT NULL ORDER BY id FOR UPDATE;
 
 -- name: ResealA2AAgentSecret :exec
 UPDATE agents SET secret = @secret WHERE id = @id;
+
+-- name: ListSealedA2APushConfigs :many
+SELECT id, push_config FROM runs WHERE push_config IS NOT NULL ORDER BY id FOR UPDATE;
+
+-- name: ResealA2APushConfig :exec
+UPDATE runs SET push_config = @push_config WHERE id = @id;

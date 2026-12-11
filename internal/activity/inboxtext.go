@@ -110,7 +110,7 @@ func (t inboxTexts) excerptOf(item InboxItem) string {
 		return Excerpt(t.closes[item.TargetID], inboxExcerptRunes)
 	case item.Reason == ReasonAccessRequest, item.Reason == ReasonDatasourceAccess:
 		return Excerpt(t.notes[item.TargetID], inboxExcerptRunes)
-	case item.Reason == ReasonSavedAgentWake:
+	case item.Reason == ReasonSavedAgentWake, item.Reason == ReasonSavedAgentFound:
 		return Excerpt(dataOf(item.Event).Text, inboxExcerptRunes)
 	}
 	return ""

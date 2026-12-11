@@ -145,7 +145,7 @@ func (ap *applying) record(q *dbsqlc.Queries, threadID pgtype.UUID, run revision
 	}
 	return audit.Record(ap.ctx, q, audit.Event{
 		Action: actionFindingApply,
-		Target: audit.Target{Kind: "finding", ID: ap.sg.finding.String(), DashboardID: uuid.NullUUID{UUID: run.DashboardID.Bytes, Valid: true}},
+		Target: audit.Target{Kind: "run", ID: ap.sg.answered.ID.String(), DashboardID: uuid.NullUUID{UUID: run.DashboardID.Bytes, Valid: true}},
 		Thread: uuid.NullUUID{UUID: threadID.Bytes, Valid: true},
 		Data:   map[string]any{"run_id": run.ID.String()},
 		By:     cols.AuditBy(),

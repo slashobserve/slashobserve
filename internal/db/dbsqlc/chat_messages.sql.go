@@ -58,6 +58,17 @@ func (q *Queries) GetPostConversation(ctx context.Context, id pgtype.UUID) (GetP
 	return i, err
 }
 
+const getThreadIDOfRoot = `-- name: GetThreadIDOfRoot :one
+SELECT thread_id FROM thread_id_map WHERE message_id = $1
+`
+
+func (q *Queries) GetThreadIDOfRoot(ctx context.Context, messageID pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, getThreadIDOfRoot, messageID)
+	var thread_id pgtype.UUID
+	err := row.Scan(&thread_id)
+	return thread_id, err
+}
+
 const isThreadRootOf = `-- name: IsThreadRootOf :one
 SELECT EXISTS (
   SELECT 1 FROM thread_id_map WHERE message_id = $1 AND conversation_id = $2
@@ -169,6 +180,53 @@ func (q *Queries) ListChatMessages(ctx context.Context, arg ListChatMessagesPara
 			&i.RunState,
 			&i.RunAssignedKind,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOneThreadMessageIDs = `-- name: ListOneThreadMessageIDs :many
+SELECT m.id, m.created_at
+FROM thread_message_ids($1::uuid) AS tm(id)
+JOIN messages m ON m.id = tm.id AND m.kind IN ('message', 'run') AND m.state = 'sent'
+WHERE $2::timestamptz IS NULL
+  OR (m.created_at, m.id) > ($2::timestamptz, $3::uuid)
+ORDER BY m.created_at, m.id
+LIMIT $4::int
+`
+
+type ListOneThreadMessageIDsParams struct {
+	ThreadID        pgtype.UUID
+	CursorCreatedAt pgtype.Timestamptz
+	CursorID        pgtype.UUID
+	RowLimit        int32
+}
+
+type ListOneThreadMessageIDsRow struct {
+	ID        pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) ListOneThreadMessageIDs(ctx context.Context, arg ListOneThreadMessageIDsParams) ([]ListOneThreadMessageIDsRow, error) {
+	rows, err := q.db.Query(ctx, listOneThreadMessageIDs,
+		arg.ThreadID,
+		arg.CursorCreatedAt,
+		arg.CursorID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOneThreadMessageIDsRow
+	for rows.Next() {
+		var i ListOneThreadMessageIDsRow
+		if err := rows.Scan(&i.ID, &i.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
