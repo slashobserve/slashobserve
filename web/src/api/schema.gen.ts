@@ -1644,7 +1644,7 @@ export interface paths {
         put?: never;
         /**
          * Resolve a thread.
-         * @description The path takes the thread's id or the id of any of its messages. The body is optional. `version` names the dashboard version that fixed the thread; it must be at least the version the thread is on (422 `invalid_version`) and at most the dashboard's latest version (422 `unknown_version`), and it is refused on a finding or an annotation. Resolving a thread that is already resolved answers 200 with the thread unchanged and records nothing. A real change is recorded as a `thread.resolved` activity event, and on a dashboard thread it sends `comment.updated` to the dashboard's event stream. Needs Comment on the thread's target, and a caller with only Comment resolves only a thread they started: for anyone else it answers 403 `not_starter`, and a caller who can edit resolves any thread.
+         * @description The path takes the thread's id or the id of any of its messages. The body is optional. `version` names the dashboard version that fixed the thread; it must be at least the version the thread is on (422 `invalid_version`) and at most the dashboard's latest version (422 `unknown_version`), and it is refused on a finding or an annotation. Resolving a thread that is already resolved answers 200 with the thread unchanged and records nothing. A real change is recorded as a `thread.resolved` activity event, and on a dashboard thread it sends `comment.updated` to the dashboard's event stream. Needs Comment on the thread's target, and a caller with only Comment resolves only a thread they started: for anyone else it answers 403 `not_starter`, and a caller who can edit resolves any thread. An observation's page discussion is the top level of the observation's conversation and is never resolved: it answers 409 `top_level`.
          */
         post: operations["resolveThread"];
         delete?: never;
@@ -2444,7 +2444,7 @@ export interface paths {
         put?: never;
         /**
          * Draft a saved agent from a plain request, saving nothing.
-         * @description The server lists the datasources, folders and tools the caller can use and asks the model once for an agent: a name, instructions, those datasources, triggers as real rules and both budgets. Anything the caller cannot use is dropped and named in `left_out`, every draft has both budgets, and the rest is checked the way a create is, with one more model call to correct a draft that fails the check, so a draft spends at most two model calls. Send `previous`, the draft returned before, with the request as a change; the next draft has the next `number` and `changed` names what moved. Nothing is saved and no run starts; the person saves a draft by sending its fields to `POST /api/v1/saved-agents`. When a saved agent the caller can view already has the same event or rule trigger on the same datasources, `existing` lists it and `draft` is null, unless `build_new` is true, which skips that check. The draft then carries `build_new: true`, so a revision of it skips the check too, and sending the draft's fields to `POST /api/v1/saved-agents` with `build_new` records the choice once, on the create event. The check runs after the model has drafted, so it costs that call. The limits of `draftQuery` apply: 3 drafts in flight for each caller, 10 for each server process, 60 drafts each clock hour counted with query drafts, and a 60 second deadline. Editors and above may call it, service-account keys included. Without a configured model it answers 503 `agent_unavailable`. With `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`.
+         * @description The server lists the datasources, folders and tools the caller can use and asks the model once for an agent: a name, instructions, those datasources, triggers as real rules and both budgets. Anything the caller cannot use is dropped and named in `left_out`, every draft has both budgets, and the rest is checked the way a create is, with one more model call to correct a draft that fails the check, so a draft spends at most two model calls. Send `previous`, the draft returned before, with the request as a change; the next draft has the next `number` and `changed` names what moved. Nothing is saved and no run starts; the person saves a draft by sending its fields to `POST /api/v1/saved-agents`. When a saved agent the caller can view already has the same event or rule trigger on the same datasources, `existing` lists it and `draft` is null, unless `build_new` is true, which skips that check. The draft then carries `build_new: true`, so a revision of it skips the check too, and sending the draft's fields to `POST /api/v1/saved-agents` with `build_new` records the choice once, on the create event. The check runs after the model has drafted, so it costs that call. Send `agent_id` to draft a change to a saved agent the caller may edit: the first draft starts from the agent, the duplicate check is skipped, and the draft's `change` names the fields that move, the triggers to add and the ids of the triggers to remove, against `base_version`. A revision of a change sends the earlier draft as `previous`, which carries the agent and the version, and with `base_version` older than the agent's current version it answers 409 `version_conflict`. A trigger whose filter or cooldown changes is removed and added again, a request that changes nothing answers 422 `cannot_draft`, and an A2A agent answers 422 `invalid`, because it is changed field by field. The limits of `draftQuery` apply: 3 drafts in flight for each caller, 10 for each server process, 60 drafts each clock hour counted with query drafts, and a 60 second deadline. Editors and above may call it, service-account keys included. Without a configured model it answers 503 `agent_unavailable`. With `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`.
          */
         post: operations["draftSavedAgent"];
         delete?: never;
@@ -2934,6 +2934,28 @@ export interface paths {
          * @description Only the chat's owner may archive it; an Admin who can read the chat gets 403 `chat_read_only`, anyone else gets 404, and nothing changes. The web app calls this action Delete; the rows are kept and marked archived, so `observe chats archive` and the audit trail's `chat.archive` event both name this archive. Its turns stay readable through `GET /observe/{id}`, and dashboards, versions and observations they made are kept. A new request with this `chat_id` answers 404 afterwards.
          */
         delete: operations["archiveChat"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chats/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Read one of your chats as messages, newest first, with each thread's reply count and digest.
+         * @description Lists the chat's top-level messages, newest first, so a client shows the latest and pages back with `next_cursor`. A thread's replies are not listed; `thread` gives how many there are, when the last came, whether it was resolved and its digest. `run` is the run that wrote the message, else the latest run the message started, with its kind and state. `limit` is 50 by default and at most 200; `total_count` counts every top-level message in the chat. The same people read it as `GET /chats/{id}`: the owner, or an Admin read only, when `read_only` is true. A chat of someone else's for anyone but an Admin, an archived chat or an unknown id answers 404. Every read is recorded in the audit trail as one `chat.view`, once per reader and chat in 10 minutes, as `GET /chats/{id}` records it.
+         */
+        get: operations["listChatMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4209,6 +4231,28 @@ export interface paths {
          * @description Newest first. A `woke` entry names the run; a `refused` entry carries the `reason` code and its `reason_text`, such as the agent being paused, over budget or stopped, a cooldown, a duplicate, or the hop limit of 3. A refusal is recorded at most once for a trigger in its cooldown (at least ten minutes), so a flood of events leaves one entry. A rule's entry gets `resolved_at` when the rule is back to `ok`, or when its trigger is resumed or its rule edited while it is still firing. Every entry is also in the activity log as `saved_agent.woke` or `saved_agent.wake_refused`.
          */
         get: operations["listSavedAgentWakes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/saved-agents/{id}/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List a saved agent's runs as the threads of its chat, with refused wakes.
+         * @description Newest first, for the agent page's Runs tab. Each wake and each Run now posts a root message in the agent's shared chat, and its run answers in a thread under it; a `thread` entry is that thread with its latest run, the run's finding and the number of replies. A refused wake posts nothing in the chat and is listed as `not_woken`, with its reason. `show` narrows the list: `findings` keeps threads whose run ended with a finding that reports something, `quiet` keeps threads whose run succeeded with nothing to report, and `not_woken` keeps refused wakes. Anyone who can view the agent can read the list.
+         */
+        get: operations["listSavedAgentRunThreads"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5598,7 +5642,7 @@ export interface paths {
         };
         /**
          * List every agent the signed-in person can see.
-         * @description `agents` is one list of every agent the caller can see, each with its `kind`, `owner`, `state`, `last_run` and this month's spend: Observer, saved agents, the caller's own connected agents, the service accounts that take runs and A2A agents. Observer is first, then agents by last change, newest first. Everyone sees Observer and the service accounts that take runs; a saved or A2A agent is seen by its owner, by an Admin and by anyone who can see its observation's folder; a connected agent is seen by the person who connected it. Each row also carries what Agent Studio's list shows for its kind: a saved or A2A agent's first three switched-on `triggers`, its `trigger_count` and `monthly_cap_usd`, a service account's or A2A agent's `role`, an A2A agent's `endpoint_host` and `write_mode`, a connected agent's `connected_at`, and the last run's `result_kind`. Filter with `kind`, `owner` (a person's or service account's id) and `state`; while the built-in agent is off for the workspace, saved agents read and filter as `paused_admin`, as in `GET /saved-agents`; `limit` is 50 by default, `total_count` counts every agent that matches, regardless of the page, and `cursor` carries only the next offset. `GET /agents/connected` and `GET /agents/service-accounts` still list those two kinds with their seven day numbers, and `GET /saved-agents` still lists saved agents with their definitions. `observe_agent` names the configured provider and model (never an address or a key); `provider` and `model` are null while the agent is off. `runtime` is always `sidecar`, the `harness` process. Its `last_7_days` covers every run a person or a mention started with Observer in the workspace for an Admin (`scope` is `workspace`) and only the caller's own for anyone else (`scope` is `you`); runs of saved agents, other agents and the server itself are not Observer's. `last_7_days` counts the runs created in the last seven days assigned to the agent: `failed` leaves out canceled runs, `cost_usd` is the sum of the recorded run costs and null when finished runs exist and none has one, `unpriced_runs` counts the finished runs without a recorded cost, which the sum leaves out because an unknown price is never counted as zero, and `median_queue_wait_seconds` is the median time from request to start over the runs that started, null when none did. `observe_agent` is the signed-in person's view and is null for a service-account key, which reads `agents` alone: a key sees the agents it may see, and the saved agents it owns.
+         * @description `agents` is one list of every agent the caller can see, each with its `kind`, `owner`, `state`, `last_run` and this month's spend: Observer, saved agents, the caller's own connected agents, the service accounts that take runs and A2A agents. Observer is first, then agents by last change, newest first. Everyone sees Observer and the service accounts that take runs; a saved or A2A agent is seen by its owner, by an Admin and by anyone who can see its observation's folder; a connected agent is seen by the person who connected it. Each row also carries what Agent Studio's list shows for its kind: a saved or A2A agent's first three switched-on `triggers`, its `trigger_count` and `monthly_cap_usd`, a service account's or A2A agent's `role`, an A2A agent's `endpoint_host` and `write_mode`, a connected agent's `connected_at` and `grant_id`, a service account's `service_account_id`, and the last run's `result_kind`. Filter with `kind`, `owner` (a person's or service account's id), `state` and `q`, text in the name; while the built-in agent is off for the workspace, saved agents read and filter as `paused_admin`, as in `GET /saved-agents`; `limit` is 50 by default, `total_count` counts every agent that matches, regardless of the page, and `cursor` carries only the next offset. `GET /agents/connected` and `GET /agents/service-accounts` still list those two kinds with their seven day numbers, and `GET /saved-agents` still lists saved agents with their definitions. `observe_agent` names the configured provider and model (never an address or a key); `provider` and `model` are null while the agent is off. `runtime` is always `sidecar`, the `harness` process. Its `last_7_days` covers every run a person or a mention started with Observer in the workspace for an Admin (`scope` is `workspace`) and only the caller's own for anyone else (`scope` is `you`); runs of saved agents, other agents and the server itself are not Observer's. `last_7_days` counts the runs created in the last seven days assigned to the agent: `failed` leaves out canceled runs, `cost_usd` is the sum of the recorded run costs and null when finished runs exist and none has one, `unpriced_runs` counts the finished runs without a recorded cost, which the sum leaves out because an unknown price is never counted as zero, and `median_queue_wait_seconds` is the median time from request to start over the runs that started, null when none did. `observe_agent` is the signed-in person's view and is null for a service-account key, which reads `agents` alone: a key sees the agents it may see, and the saved agents it owns.
          */
         get: operations["listAgents"];
         put?: never;
@@ -6332,6 +6376,16 @@ export interface components {
              * @description When the person connected an `mcp` agent; null for the other kinds.
              */
             connected_at: string | null;
+            /**
+             * Format: uuid
+             * @description An `mcp` agent's connection, the id `GET /agents/connected` lists; null for the other kinds.
+             */
+            grant_id: string | null;
+            /**
+             * Format: uuid
+             * @description A `service_account` agent's service account, the id `GET /agents/service-accounts` lists; null for the other kinds.
+             */
+            service_account_id: string | null;
             /**
              * @description Only for kinds `mcp` and `service_account`; null for the rest. See `GET /agents/connected`.
              * @enum {string|null}
@@ -9363,6 +9417,73 @@ export interface components {
             chat: components["schemas"]["Chat"];
             turns: components["schemas"]["AgentRequest"][];
         };
+        ChatMessages: {
+            /** Format: uuid */
+            chat_id: string;
+            /** @description True when the caller reads someone else's chat as an Admin. */
+            read_only: boolean;
+            /** @description The chat's top-level messages, newest first; a thread's replies are not listed. */
+            messages: components["schemas"]["ChatMessage"][];
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
+        };
+        ChatMessage: {
+            /** Format: uuid */
+            id: string;
+            /** @description `message` for a person's or agent's message, `run` for a reply a run wrote, `wake` for what woke a saved agent and `system` for a note from SlashObserve. */
+            kind: string;
+            body: string;
+            actor: components["schemas"]["Actor"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            edited_at: string | null;
+            /** @description The objects the message was sent with. */
+            context: components["schemas"]["ContextRef"][];
+            /** @description The run that wrote the message, else the latest run it started. */
+            run: components["schemas"]["ChatMessageRun"] | null;
+            /** @description The thread under the message, when it has replies, a digest or was resolved. */
+            thread: components["schemas"]["ChatMessageThread"] | null;
+        };
+        ChatMessageRun: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            state: string;
+        };
+        ChatMessageThread: {
+            replies: number;
+            /** Format: date-time */
+            last_reply_at: string | null;
+            /** Format: date-time */
+            resolved_at: string | null;
+            digest: components["schemas"]["ThreadDigest"] | null;
+        };
+        /** @description A short summary of a thread for its chat, kept as the thread changes. */
+        ThreadDigest: {
+            v: number;
+            root: string;
+            run?: {
+                id: string;
+                state: string;
+                result_kind: string;
+            };
+            answer?: {
+                title?: string;
+                leading_cause?: string;
+            };
+            proposal?: {
+                title: string;
+            };
+            refs?: components["schemas"]["ThreadDigestRef"][];
+            links?: components["schemas"]["ThreadDigestRef"][];
+            resolved?: boolean;
+        };
+        ThreadDigestRef: {
+            kind: string;
+            id: string;
+            parent?: string;
+        };
         RequestSummary: {
             /** Format: uuid */
             id: string;
@@ -10353,6 +10474,16 @@ export interface components {
             run_id: string;
             /** @enum {string} */
             state: "queued" | "running" | "canceling" | "succeeded" | "failed" | "canceled";
+            /**
+             * Format: uuid
+             * @description The agent's shared chat, where the run answers.
+             */
+            chat_id: string;
+            /**
+             * Format: uuid
+             * @description The thread the run answers in, rooted at the "Run now by" message.
+             */
+            thread_id: string;
         };
         SavedAgentTool: {
             name: string;
@@ -10416,11 +10547,70 @@ export interface components {
             summary: string;
             /** Format: uuid */
             run_id: string | null;
+            /**
+             * Format: uuid
+             * @description The thread in the agent's shared chat, rooted at the wake message; null for a refused wake, which posts nothing, and for a wake from before chats that has no message.
+             */
+            thread_id: string | null;
             /** @description How many agents woke agents on the way here; the limit is 3. */
             hop: number;
         };
         SavedAgentWakes: {
             wakes: components["schemas"]["SavedAgentWake"][];
+            next_cursor: string | null;
+        };
+        SavedAgentRunThread: {
+            /**
+             * @description `thread` is a wake or Run now with its run in a thread of the agent's chat; `not_woken` is a refused wake, which posts nothing in the chat.
+             * @enum {string}
+             */
+            kind: "thread" | "not_woken";
+            /**
+             * Format: uuid
+             * @description The thread's root message. Null for `not_woken`.
+             */
+            thread_id: string | null;
+            /**
+             * Format: uuid
+             * @description The refused wake, as in the wake list. Null for `thread`.
+             */
+            firing_id: string | null;
+            /**
+             * @description `wake` for a trigger, `system` for Run now.
+             * @enum {string}
+             */
+            root_kind: "wake" | "system";
+            /** Format: date-time */
+            at: string;
+            /** @description The root message, such as the trigger's summary or "Run now by" and the person's name, or the refused wake's summary. */
+            text: string;
+            /** @description Who posted the root message. Null for `not_woken`. */
+            by: string | null;
+            /**
+             * Format: uuid
+             * @description The trigger that woke the agent. Null for Run now.
+             */
+            trigger_id: string | null;
+            trigger_kind: string | null;
+            /** @description Why a `not_woken` wake was refused, as in the wake list. */
+            reason: string | null;
+            reason_text: string | null;
+            /** @description The thread's latest run; a retry answers in the same thread. */
+            run: {
+                /** Format: uuid */
+                id: string;
+                state: string;
+            } | null;
+            /** @description The run's finding. `no_incident` true means it found nothing wrong. */
+            finding: {
+                title: string;
+                no_incident: boolean;
+            } | null;
+            /** @description Messages in the thread under its root. */
+            replies: number;
+        };
+        SavedAgentRunThreads: {
+            threads: components["schemas"]["SavedAgentRunThread"][];
             next_cursor: string | null;
         };
         SavedAgentTrigger: {
@@ -11614,6 +11804,24 @@ export interface components {
             previous?: components["schemas"]["SavedAgentDraft"];
             /** @description Draft a new agent even when a saved agent already has the same rule on the same datasources. The draft then carries `build_new`, and so do its revisions. */
             build_new?: boolean;
+            /**
+             * Format: uuid
+             * @description A saved agent the caller may edit; the request then drafts a change to it.
+             */
+            agent_id?: string;
+            /** @description With `agent_id`, the agent's version the change starts from. */
+            base_version?: number;
+        };
+        SavedAgentChange: {
+            /** Format: uuid */
+            agent_id: string;
+            /** @description The agent's version the change was drafted from; applying it to a later version answers `version_conflict`. */
+            base_version: number;
+            /** @description What the change moves on the agent. */
+            fields: ("name" | "instructions" | "datasources" | "folders" | "tools" | "budget" | "triggers")[];
+            add_triggers: components["schemas"]["CreateSavedAgentTriggerRequest"][];
+            /** @description Ids of the agent's triggers the change takes away. */
+            remove_triggers: string[];
         };
         SavedAgentDraft: {
             /** @description True when the person chose to draft this agent although a saved agent already watches the same rule. Send it to `POST /saved-agents` as it is, so the create event records the choice. */
@@ -11636,10 +11844,11 @@ export interface components {
                 /** @description The agent's own observation, made when the draft is saved and named after the agent. */
                 observation_title: string;
             };
-            /** @description What this draft changed from `previous`; empty for the first draft. */
+            /** @description What this draft changed from `previous`; empty for the first draft of a new agent, and for the first draft of a change what it changed from the agent. */
             changed: ("name" | "instructions" | "datasources" | "folders" | "tools" | "triggers" | "budget")[];
             /** @description Picks the caller cannot use, which were dropped, such as `datasource loki`. */
             left_out: string[];
+            change?: components["schemas"]["SavedAgentChange"];
         };
         ExistingSavedAgent: {
             /** Format: uuid */
@@ -16721,6 +16930,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description The thread is an observation's page discussion, which is never resolved (`top_level`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             413: components["responses"]["TooLarge"];
             422: components["responses"]["ThreadRefused"];
             500: components["responses"]["Internal"];
@@ -19110,7 +19328,24 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            404: components["responses"]["AgentOffOrWorkspaceNotFound"];
+            /** @description The built-in agent is switched off (`agent_off`), the workspace is not found, or `agent_id` names no saved agent the caller can see (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The saved agent moved past `base_version` (`version_conflict`), or its state refuses a change. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             413: components["responses"]["TooLarge"];
             /** @description The request could not become an agent (`cannot_draft`, with `reason`), or the drafted agent still failed the create checks after one correction. */
             422: {
@@ -20276,6 +20511,36 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    listChatMessages: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the chat's messages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessages"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["Internal"];
         };
@@ -23328,6 +23593,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SavedAgentWakes"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    listSavedAgentRunThreads: {
+        parameters: {
+            query?: {
+                show?: "all" | "findings" | "quiet" | "not_woken";
+                limit?: number;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of threads and refused wakes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgentRunThreads"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -26536,6 +26832,8 @@ export interface operations {
                 /** @description Only agents this person or service account owns. */
                 owner?: string;
                 state?: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access" | "unreachable";
+                /** @description Case-insensitive text found in the agent's name; leading and trailing whitespace is ignored, and the rest must be 1 to 200 characters. */
+                q?: string;
                 /** @description The page size, 1 to 250. The route says its default. */
                 limit?: components["parameters"]["PageLimit"];
                 /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */

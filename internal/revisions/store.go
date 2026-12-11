@@ -174,6 +174,10 @@ func agentOfRun(ctx context.Context, q *dbsqlc.Queries, assignee Assignee, input
 	if assignee.builtin() {
 		return pgtype.UUID{}, nil
 	}
+	return AgentOf(ctx, q, assignee)
+}
+
+func AgentOf(ctx context.Context, q *dbsqlc.Queries, assignee Assignee) (pgtype.UUID, error) {
 	params := dbsqlc.AgentOfAssigneeParams{Kind: string(assignee.Kind), ID: assignee.ID}
 	id, err := q.AgentOfAssignee(ctx, params)
 	if err == nil {

@@ -555,6 +555,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	if err != nil {
 		return described("findings_setup_failed", err)
 	}
+	observationsService.ReadAnswersWith(findingsService.ForRequest)
 	publicLinks := public.New(database, folderAccess, dashboardsService, registry, linkBase, logger, public.WithRCAs(observationsService), public.WithVariableOptions(proxyHandler))
 	publicLinksHandler := public.NewHandler(publicLinks, folderAccess, served, logger)
 	const healthJob = "dashboard_health"
@@ -633,6 +634,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	)...)
 	revisionsService.ObjectsWith(objectKinds)
 	findingsService.RecordAnswerReadsWith(revisionsService.RecordAnswerRead)
+	threadsService.ReadChatsWith(revisionsService)
 	threadsService.ReadAnswersWith(revisionsService, threadAnswers{findings: findingsService, runs: revisionsService, url: findingURL})
 	revisionsService.ReadThreadsWith(func(ctx context.Context, by auth.Principal, messageID pgtype.UUID) error {
 		_, err := threadsService.ReadMessage(ctx, by, messageID)

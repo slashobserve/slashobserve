@@ -206,7 +206,11 @@ func (r *Recorder) anyCommitted(ctx context.Context, events []written) (bool, er
 		times[i] = pgtype.Timestamptz{Time: e.at, Valid: true}
 		ids[i] = pgtype.UUID{Bytes: e.id, Valid: true}
 	}
-	n, err := r.db.Queries().CountCommittedAuditEvents(ctx, dbsqlc.CountCommittedAuditEventsParams{OccurredAt: times, Ids: ids})
+	var n int64
+	err := r.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) (err error) {
+		n, err = q.CountCommittedAuditEvents(ctx, dbsqlc.CountCommittedAuditEventsParams{OccurredAt: times, Ids: ids})
+		return err
+	})
 	return n > 0, err
 }
 

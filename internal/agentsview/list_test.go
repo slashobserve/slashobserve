@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -65,7 +66,8 @@ func TestOneListHoldsAnAgentOfEachKindWithItsKind(t *testing.T) {
 	f := newFixture(t)
 	ada := f.user("ada", auth.RoleAdmin)
 	f.savedAgent(ada, "Nightly")
-	f.grantAgent("Claude", f.grant(ada, "Claude Code", true))
+	grant := f.grant(ada, "Claude Code", true)
+	f.grantAgent("Claude", grant)
 	f.accountAgent("ci", f.serviceAccount("ci", true))
 	f.a2aAgent(ada, "Remote")
 
@@ -111,7 +113,8 @@ func TestEachKindIsListedOnlyToThoseWhoMaySeeIt(t *testing.T) {
 	closed := foldertest.AdminsOnly(f.t, f.d, "Private")
 	f.savedAgentWatching(ada, "Ada's agent", open.String())
 	f.savedAgentWatching(ada, "Hidden agent", closed.String())
-	f.grantAgent("Claude", f.grant(ada, "Claude Code", true))
+	grant := f.grant(ada, "Claude Code", true)
+	f.grantAgent("Claude", grant)
 	f.grantAgent("Expired", f.grant(ada, "Expired", false))
 	f.accountAgent("ci", f.serviceAccount("ci", true))
 	f.accountAgent("idle", f.serviceAccount("idle", false))
@@ -165,6 +168,13 @@ func TestTheListFiltersByKindOwnerAndStateAndPagesByOffset(t *testing.T) {
 		t.Errorf("kind, owner and state together = %v", got)
 	}
 
+	if got := names(agentList(t, h, "?q=%20rAv%20")); !slices.Equal(got, []string{"Bravo"}) {
+		t.Errorf("q=rAv = %v", got)
+	}
+	if got := agentList(t, h, "?q=observ&limit=1"); !slices.Equal(names(got), []string{"Observer"}) || got.TotalCount != 1 {
+		t.Errorf("q=observ = %v, total %d", names(got), got.TotalCount)
+	}
+
 	first := agentList(t, h, "?limit=2")
 	if len(first.Agents) != 2 || first.Agents[0].Name != "Observer" || first.TotalCount != 4 || first.NextCursor == nil {
 		t.Fatalf("first page = %+v", first.Page)
@@ -182,7 +192,7 @@ func TestTheListRefusesAFilterItDoesNotKnow(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	h := router(f.d, f.user("ada", auth.RoleAdmin), Observe{})
-	for _, q := range []string{"?kind=robot", "?state=asleep", "?owner=ada"} {
+	for _, q := range []string{"?kind=robot", "?state=asleep", "?owner=ada", "?q=%20%20", "?q=" + strings.Repeat("a", 201)} {
 		var body map[string]any
 		if code := get(t, h, "/api/v1/agents"+q, &body); code != http.StatusBadRequest || body["code"] != "invalid_request" {
 			t.Errorf("GET /agents%s = %d %v, want 400 invalid_request", q, code, body)
@@ -324,7 +334,8 @@ func TestEachRowCarriesWhatItsKindShows(t *testing.T) {
 	f.d.Exec(t, `INSERT INTO agent_triggers (workspace_id, agent_id, kind, filter, cooldown_seconds, state, created_at) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'schedule', '{"interval_seconds": 60}', 0, 'paused', now() - interval '1 hour')`, saved)
 	remote := f.a2aAgent(ada, "Remote")
 	f.d.Exec(t, `UPDATE agents SET role = 'editor', write_mode = 'propose' WHERE id = $1`, remote)
-	f.grantAgent("Claude", f.grant(ada, "Claude Code", true))
+	grant := f.grant(ada, "Claude Code", true)
+	f.grantAgent("Claude", grant)
 	account := f.serviceAccount("ci", true)
 	f.accountAgent("ci", account)
 	f.d.Exec(t, `UPDATE service_accounts SET role = 'viewer' WHERE id = $1`, account)
@@ -342,7 +353,7 @@ func TestEachRowCarriesWhatItsKindShows(t *testing.T) {
 	if nightly.Triggers[1].Kind != "event" || string(nightly.Triggers[1].Event) != `{"types":["dashboard.version"]}` {
 		t.Errorf("the second trigger = %+v", nightly.Triggers[1])
 	}
-	if nightly.Role != nil || nightly.EndpointHost != nil || nightly.ConnectedAt != nil {
+	if nightly.Role != nil || nightly.EndpointHost != nil || nightly.ConnectedAt != nil || nightly.GrantID != nil || nightly.ServiceAccountID != nil {
 		t.Errorf("a saved agent carries no role, host or connection time: %+v", nightly)
 	}
 
@@ -350,11 +361,11 @@ func TestEachRowCarriesWhatItsKindShows(t *testing.T) {
 	if remoteRow.EndpointHost == nil || *remoteRow.EndpointHost != "agent.example" || remoteRow.WriteMode == nil || *remoteRow.WriteMode != "propose" || remoteRow.Role == nil || *remoteRow.Role != "editor" {
 		t.Errorf("an A2A agent's host, write mode and role = %v %v %v", remoteRow.EndpointHost, remoteRow.WriteMode, remoteRow.Role)
 	}
-	if ci := got["ci"]; ci.Role == nil || *ci.Role != "viewer" || ci.MonthlyCapUSD != nil || len(ci.Triggers) != 0 {
-		t.Errorf("a service account's role, cap and triggers = %v %v %v", ci.Role, ci.MonthlyCapUSD, ci.Triggers)
+	if ci := got["ci"]; ci.Role == nil || *ci.Role != "viewer" || ci.MonthlyCapUSD != nil || len(ci.Triggers) != 0 || ci.ServiceAccountID == nil || *ci.ServiceAccountID != account || ci.GrantID != nil {
+		t.Errorf("a service account's role, cap, triggers and ids = %v %v %v %v %v", ci.Role, ci.MonthlyCapUSD, ci.Triggers, ci.ServiceAccountID, ci.GrantID)
 	}
-	if claude := got["Claude"]; claude.ConnectedAt == nil || claude.Role != nil {
-		t.Errorf("a connected agent's connection time and role = %v %v", claude.ConnectedAt, claude.Role)
+	if claude := got["Claude"]; claude.ConnectedAt == nil || claude.Role != nil || claude.GrantID == nil || *claude.GrantID != grant || claude.ServiceAccountID != nil {
+		t.Errorf("a connected agent's connection time, role and ids = %v %v %v %v", claude.ConnectedAt, claude.Role, claude.GrantID, claude.ServiceAccountID)
 	}
 	bo := f.user("bo", auth.RoleEditor)
 	if ci := byName(agentList(t, router(f.d, bo, Observe{}), ""))["ci"]; ci.Role != nil {

@@ -6,7 +6,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
 func mirrorCreateThread(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.CreateThreadParams) (dbsqlc.Thread, error) {
@@ -17,16 +19,19 @@ func mirrorCreateThread(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.Cr
 	return row, nil
 }
 
-func mirrorCreateMessage(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.CreateMessageParams) (dbsqlc.ThreadMessage, error) {
-	return q.CreateMessage(ctx, params)
+func mirrorCreateMessage(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.CreateMessageParams) error {
+	_, err := q.CreateMessage(ctx, params)
+	return err
 }
 
-func mirrorRunReply(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.InsertRunReplyParams) (dbsqlc.ThreadMessage, error) {
-	return q.InsertRunReply(ctx, params)
+func mirrorRunReply(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.InsertRunReplyParams) error {
+	_, err := q.InsertRunReply(ctx, params)
+	return err
 }
 
-func mirrorEditMessage(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.EditMessageParams) (dbsqlc.ThreadMessage, error) {
-	return q.EditMessage(ctx, params)
+func mirrorEditMessage(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.EditMessageParams) error {
+	_, err := q.EditMessage(ctx, params)
+	return err
 }
 
 func mirrorSetStatus(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.SetThreadStatusParams) (dbsqlc.Thread, error) {
@@ -59,4 +64,28 @@ func mirrorDeleteMessage(ctx context.Context, q *dbsqlc.Queries, message pgtype.
 
 func mirrorDeleteShared(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.DeleteSharedMessagesParams) ([]pgtype.UUID, error) {
 	return q.DeleteSharedMessages(ctx, params)
+}
+
+func (r *Runs) OpenChat(ctx context.Context, q *dbsqlc.Queries, chat revisions.ChatOpening) error {
+	if chat.OwnerKind == string(auth.KindServiceAccount) {
+		if _, err := revisions.AgentOf(ctx, q, revisions.Assignee{Kind: revisions.AssignServiceAccount, ID: chat.OwnerID}); err != nil {
+			return fmt.Errorf("give the chat's owner an agent row: %w", err)
+		}
+	}
+	err := q.InsertChatConversation(ctx, dbsqlc.InsertChatConversationParams{
+		ID: chat.ID, OwnerKind: chat.OwnerKind, OwnerID: chat.OwnerID,
+		DashboardID: chat.DashboardID, ObservationID: chat.ObservationID, Scope: chat.Scope,
+	})
+	if err != nil {
+		return fmt.Errorf("create the chat's conversation: %w", err)
+	}
+	return mirrorCreateChat(ctx, q, dbsqlc.CreateChatParams{
+		ID: chat.ID, OwnerKind: chat.OwnerKind, OwnerID: chat.OwnerID,
+		DashboardID: chat.DashboardID, ObservationID: chat.ObservationID, Scope: chat.Scope,
+	})
+}
+
+func mirrorCreateChat(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.CreateChatParams) error {
+	_, err := q.CreateChat(ctx, params)
+	return err
 }

@@ -87,7 +87,7 @@ var (
 	callKeys          = []string{"host", "private", "tool", "arguments", "truncated"}
 	sharingKeys       = []string{"admins_only", "admins_only_before"}
 	gapKeys           = []string{"lost"}
-	pruneKeys         = []string{"partitions", "before", "install_events"}
+	pruneKeys         = []string{"partitions", "before"}
 	readKeys          = []string{"form", "since", "until", "query", "row_count"}
 	searchKeys        = []string{"view", "field"}
 	exportKeys        = []string{"format", "truncated"}

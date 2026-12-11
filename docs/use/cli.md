@@ -665,6 +665,7 @@ The table shows the id, whether it is pinned, the state of the last turn, the nu
 ```sh
 observe chats list --q checkout
 observe chats show CHAT_ID
+observe chats messages CHAT_ID
 observe chats pin CHAT_ID
 observe chats archive CHAT_ID --yes
 ```
@@ -681,7 +682,12 @@ A `points at` line follows a turn that pointed at a spot, an `is about block` li
 `observe status <request-id>` prints one turn in full.
 An Admin can show anyone's chat, read only.
 
-The server records every show in the audit trail as `chat.view` with the owner's id, and every list as `chat.list` with its scope, each once per reader in 10 minutes.
+`chats messages <chat-id>` prints the chat's messages, newest first, as the web app's chat shows them.
+Each row has the message id, when it was sent, who wrote it, the run it wrote or started with its state, how many replies its thread has and the first line of the message.
+A thread's replies are left out.
+It pages back with `--limit` (at most 200), `--cursor` and `--all`.
+
+The server records every show and every read of a chat's messages in the audit trail as `chat.view` with the owner's id, and every list as `chat.list` with its scope, each once per reader in 10 minutes.
 
 `chats pin <chat-id>` and `chats unpin <chat-id>` pin a chat of yours to the top of the list and take it back, as Pin and Unpin do on the Chats page.
 Pinning a pinned chat changes nothing, and only the chat's owner can do it.
@@ -2244,7 +2250,7 @@ Every command takes `--json` to print the API response, and needs an Admin key.
 ### Saved agents
 
 `observe agents` manages the saved agents of [Agent Studio](studio.md), which are standing instructions that Observer follows when someone runs them.
-`observe agents list` lists every agent you can see, not only saved ones, with its kind, owner, state, last run and this month's cost; `--kind`, `--owner` and `--state` narrow it.
+`observe agents list` lists every agent you can see, not only saved ones, with its kind, owner, state, last run and this month's cost; `--q` (text in the name), `--kind`, `--owner` and `--state` narrow it.
 The following commands draft an agent, save it, add a trigger and run it:
 
 ```sh
@@ -2617,6 +2623,7 @@ The commands that list rows in pages take `--limit`, `--cursor` and `--all`.
 | `o list`, `saved-searches list`, `proposals list` | 50 | 100 |
 | `requests list`, `health` | 50 | 100 |
 | `chats list` | 50 | 50 |
+| `chats messages` | 50 | 200 |
 | `audit search` | 50 | 1000 |
 | `search` | 20 | 50 |
 | `agents list` | 50 | 100 |
@@ -2882,7 +2889,7 @@ The following table lists the commands that manage folders, access, connections,
 | `mcp-sources add <uid>` | `--url`, `--name`, `--description`, `--audience`, `--secret-header`, `--secret-stdin` |
 | `mcp-sources edit <uid>` | `--url`, `--name`, `--description`, `--audience`, `--secret-header`, `--secret-stdin`, `--clear-secret` |
 | `mcp-sources approve <uid> [<tool>]` | `--all-read-only` |
-| `agents list` | `--kind`, `--owner`, `--state`, `--limit` (50), `--page`, `--cursor`, `--all` |
+| `agents list` | `--q`, `--kind`, `--owner`, `--state`, `--limit` (50), `--page`, `--cursor`, `--all` |
 | `agents get <saved-agent-id>`, `pause <saved-agent-id>`, `resume <saved-agent-id>`, `run <saved-agent-id>`, `delete <saved-agent-id>`, `pause-all`, `resume-all` | None. |
 | `agents create`, `agents update <saved-agent-id>` | `--name`, `--instructions`, `--instructions-file`, `--datasource`, `--folder`, `--tool`, `--tell-user`, `--tell-team`, `--model`, `--effort`, `--budget`, `--monthly-budget`; `create` adds `--triggers-file` and `--build-new` |
 | `agents draft <request>` | `--previous-file`, `--build-new` |
