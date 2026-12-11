@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useId, useState, type ReactNode } from "react"
+import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query"
 import { LoaderCircleIcon } from "lucide-react"
 
 import { loadProblemText } from "@/api/errors"
@@ -17,9 +17,14 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { datasourcesQuery } from "@/datasources/queries"
 import { foldersQuery } from "@/folders/queries"
+import { useNarrow } from "@/lib/use-narrow"
 import { SidePanel } from "@/shell/side-panel"
 
-import { BacktestChart, backtestSummary } from "./backtest-result"
+import {
+  BacktestChart,
+  BacktestNotes,
+  backtestSummary,
+} from "./backtest-result"
 import { draftBacktestQuery, type SavedAgentDraft } from "./queries"
 import { Muted } from "./section"
 import { usdText } from "./state"
@@ -74,29 +79,19 @@ function TriggerBacktest({
     <li className="flex flex-col gap-2 border-t pt-3 pb-1">
       <div className="flex flex-wrap items-baseline gap-x-2 text-13">
         <span className="min-w-0 flex-1">{label}</span>
-        {query.data === undefined ? null : (
-          <span className="text-xs whitespace-nowrap text-muted-foreground">
-            {backtestSummary(query.data)}
-          </span>
-        )}
+        <span
+          role="status"
+          className="text-xs whitespace-nowrap text-muted-foreground"
+        >
+          {query.data === undefined ? null : backtestSummary(query.data)}
+        </span>
       </div>
       {trigger.cooldown_seconds === undefined ? null : (
         <Muted>{cooldownText(trigger.cooldown_seconds)}</Muted>
       )}
       {query.data !== undefined ? (
         <>
-          {query.data.no_data ? (
-            <Muted>
-              The datasource held no span metrics for this service, so the rule
-              would never have fired.
-            </Muted>
-          ) : null}
-          {query.data.truncated ? (
-            <Muted>
-              There were more matching events than a replay counts, so this is a
-              lower bound.
-            </Muted>
-          ) : null}
+          <BacktestNotes result={query.data} />
           {query.data.kind === "rule" ? (
             <BacktestChart result={query.data} />
           ) : null}
@@ -122,14 +117,14 @@ function WakesOn({
   const queryClient = useQueryClient()
   const [picked, setPicked] = useState(defaultWindow)
   const [applied, setApplied] = useState(defaultWindow)
+  const replaying =
+    useIsFetching({ queryKey: savedAgentKeys.draftBacktests }) > 0
 
   function backtest() {
-    if (picked === applied) {
-      void queryClient.refetchQueries({
-        queryKey: savedAgentKeys.draftBacktests,
-      })
-      return
-    }
+    void queryClient.invalidateQueries({
+      queryKey: savedAgentKeys.draftBacktests,
+      refetchType: picked === applied ? "active" : "none",
+    })
     setApplied(picked)
   }
 
@@ -159,7 +154,12 @@ function WakesOn({
                 ))}
               </SelectContent>
             </Select>
-            <Button variant="outline" onClick={backtest}>
+            <Button
+              variant="outline"
+              disabled={replaying}
+              aria-busy={replaying}
+              onClick={backtest}
+            >
               Backtest
             </Button>
           </>
@@ -188,6 +188,7 @@ function WakesOn({
 
 type Props = {
   draft: SavedAgentDraft | null
+  drafting: boolean
   saving: boolean
   problem: string | null
   onSave: () => void
@@ -196,11 +197,14 @@ type Props = {
 
 export function DraftPanel({
   draft,
+  drafting,
   saving,
   problem,
   onSave,
   onDiscard,
 }: Props) {
+  const narrow = useNarrow()
+  const titleId = useId()
   const datasources = useQuery(datasourcesQuery()).data
   const folders = useQuery(foldersQuery()).data
   const datasourceName = (uid: string) =>
@@ -221,39 +225,34 @@ export function DraftPanel({
           })),
         ]
 
-  return (
-    <SidePanel
-      title={draft?.name ?? "New agent"}
-      panelKey="agent-draft"
-      kind="agent-draft"
-      initialWidth={600}
-      takesFocus={false}
-      description={
-        draft === null ? undefined : `Draft ${draft.number} · not saved`
-      }
-      controls={
-        <>
-          {draft === null ? null : (
-            <Button variant="ghost" disabled={saving} onClick={onDiscard}>
-              Discard
-            </Button>
-          )}
-          <Button
-            disabled={draft === null || saving}
-            aria-busy={saving}
-            onClick={onSave}
-          >
-            {saving ? (
-              <LoaderCircleIcon
-                aria-hidden="true"
-                className="motion-safe:animate-spin"
-              />
-            ) : null}
-            Save agent
-          </Button>
-        </>
-      }
-    >
+  const busy = saving || drafting
+  const title = draft?.name ?? "New agent"
+  const description =
+    draft === null ? undefined : `Draft ${draft.number} · not saved`
+  const controls = (
+    <>
+      {draft === null ? null : (
+        <Button variant="ghost" disabled={busy} onClick={onDiscard}>
+          Discard
+        </Button>
+      )}
+      <Button
+        disabled={draft === null || busy}
+        aria-busy={saving}
+        onClick={onSave}
+      >
+        {saving ? (
+          <LoaderCircleIcon
+            aria-hidden="true"
+            className="motion-safe:animate-spin"
+          />
+        ) : null}
+        Save agent
+      </Button>
+    </>
+  )
+  const body = (
+    <>
       {problem === null ? null : (
         <Alert variant="destructive">
           <AlertDescription>{problem}</AlertDescription>
@@ -319,6 +318,44 @@ export function DraftPanel({
           Left out, because you cannot use it: {draft.left_out.join(", ")}.
         </Muted>
       )}
+    </>
+  )
+
+  if (narrow) {
+    if (draft === null) return null
+    return (
+      <section
+        aria-labelledby={titleId}
+        className="flex flex-col gap-4 rounded-card border p-4"
+      >
+        <header className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h2
+              id={titleId}
+              className="text-[15px] font-semibold wrap-anywhere"
+            >
+              {title}
+            </h2>
+            <p className="text-13 text-muted-foreground">{description}</p>
+          </div>
+          <div className="flex items-center gap-1.5">{controls}</div>
+        </header>
+        {body}
+      </section>
+    )
+  }
+
+  return (
+    <SidePanel
+      title={title}
+      panelKey="agent-draft"
+      kind="agent-draft"
+      initialWidth={600}
+      takesFocus={false}
+      description={description}
+      controls={controls}
+    >
+      {body}
     </SidePanel>
   )
 }

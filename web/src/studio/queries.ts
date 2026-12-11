@@ -62,13 +62,13 @@ export function savedAgentQuery(id: string) {
   })
 }
 
-export function savedAgentToolsQuery(agentId?: string) {
+export function savedAgentToolsQuery(agentId: string) {
   return queryOptions({
     queryKey: savedAgentKeys.tools(agentId),
     queryFn: ({ signal }) =>
       api
         .GET("/saved-agent-tools", {
-          params: { query: agentId === undefined ? {} : { agent_id: agentId } },
+          params: { query: { agent_id: agentId } },
           signal,
         })
         .then(unwrap)

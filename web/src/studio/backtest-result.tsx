@@ -86,6 +86,25 @@ function spendText(result: TriggerBacktest): string {
   return `About ${usdText(result.estimated_spend_usd)} at the cost of its recent runs. ${bound}`
 }
 
+export function BacktestNotes({ result }: { result: TriggerBacktest }) {
+  return (
+    <>
+      {result.no_data ? (
+        <Muted>
+          The datasource held no span metrics for this service, so the rule
+          would never have fired.
+        </Muted>
+      ) : null}
+      {result.truncated ? (
+        <Muted>
+          There were more matching events than a replay counts, so this is a
+          lower bound.
+        </Muted>
+      ) : null}
+    </>
+  )
+}
+
 export function BacktestResult({ result }: { result: TriggerBacktest }) {
   return (
     <div
@@ -96,22 +115,11 @@ export function BacktestResult({ result }: { result: TriggerBacktest }) {
         Would have woken the agent {timesText(result.would_wake)} in{" "}
         {windowText(result)}.
       </p>
-      {result.no_data ? (
-        <Muted>
-          The datasource held no span metrics for this service, so the rule
-          would never have fired.
-        </Muted>
-      ) : null}
+      <BacktestNotes result={result} />
       {result.matching !== result.would_wake ? (
         <Muted>
           It matched {timesText(result.matching)}; the quiet time held the rest
           back.
-        </Muted>
-      ) : null}
-      {result.truncated ? (
-        <Muted>
-          There were more matching events than a replay counts, so this is a
-          lower bound.
         </Muted>
       ) : null}
       <Muted>{spendText(result)}</Muted>

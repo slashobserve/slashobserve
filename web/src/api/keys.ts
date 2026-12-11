@@ -608,8 +608,7 @@ export const savedAgentKeys = {
   list: () => ["saved-agents", "list"] as const,
   every: () => ["saved-agents", "list", "every"] as const,
   detail: (id: string) => ["saved-agents", "detail", id] as const,
-  tools: (agentId: string | undefined) =>
-    ["saved-agents", "tools", agentId ?? "mine"] as const,
+  tools: (agentId: string) => ["saved-agents", "tools", agentId] as const,
   triggers: (id: string) => ["saved-agents", "triggers", id] as const,
   wakes: (id: string) => ["saved-agents", "wakes", id] as const,
   draftBacktests: ["saved-agents", "draft-backtest"] as const,

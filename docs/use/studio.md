@@ -46,7 +46,7 @@ While Observer is the only agent listed, an Editor or an Admin sees an empty Stu
 It asks what your first agent should watch, offers three requests under **Try one** that fill the composer, and shows Observer under **Agents**.
 Sending the request from its composer opens **New agent** with the draft on its way.
 
-An agent's page shows the same fields, and it also shows the following:
+An agent's page shows its name, instructions, datasources, folders, tools, who it tells, model and effort, and budgets, and it also shows the following:
 
 - The agent's last runs.
 - Its triggers, with each one's last firing and why a wake was refused.
@@ -85,7 +85,8 @@ An agent that you connected over [MCP](mcp.md) keeps working.
 Describing is the only way to make an agent in the web app.
 **New agent** is a split page: your chat with Observer and its composer on the left, and the draft in a panel on the right.
 You write what to watch in the composer, such as "tell me when checkout errors pass 2%", or pick a request under **Try one**, and Observer returns a draft.
-Each row of the panel reads "Not set" until the first draft.
+Until the first draft, each row of the panel reads "Not set" and **Wakes on** reads "No triggers yet".
+On a narrow screen, the draft shows in the chat once Observer makes it.
 
 The draft panel shows the following:
 

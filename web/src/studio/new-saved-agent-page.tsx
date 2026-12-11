@@ -181,6 +181,19 @@ export function NewSavedAgentPage() {
             </>
           )}
           {handed === null ? null : <Request text={handed} />}
+          <DraftPanel
+            draft={latest}
+            drafting={session.pending}
+            saving={create.isPending}
+            problem={saveProblem}
+            onSave={() => {
+              if (latest !== null) save(latest)
+            }}
+            onDiscard={() => {
+              setSaveProblem(null)
+              session.discard()
+            }}
+          />
           {session.pending ? (
             <p role="status" className="text-13 text-muted-foreground">
               Observer is drafting the agent.
@@ -194,22 +207,13 @@ export function NewSavedAgentPage() {
             revising={latest !== null}
             pending={session.pending || create.isPending}
             problem={session.problem}
-            onSend={session.ask}
+            onSend={(request) => {
+              setSaveProblem(null)
+              return session.ask(request)
+            }}
           />
         </ComposerDock>
       </div>
-      <DraftPanel
-        draft={latest}
-        saving={create.isPending}
-        problem={saveProblem}
-        onSave={() => {
-          if (latest !== null) save(latest)
-        }}
-        onDiscard={() => {
-          setSaveProblem(null)
-          session.discard()
-        }}
-      />
     </>
   )
 }

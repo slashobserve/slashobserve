@@ -194,6 +194,19 @@ describe("Describe on the new agent page", () => {
         )
       ).toEqual(["604800", "2592000"])
     })
+    await waitFor(() => {
+      expect(
+        within(panel).getByRole("button", { name: "Backtest" })
+      ).toBeEnabled()
+    })
+    await user.click(within(panel).getByRole("button", { name: "Backtest" }))
+    await waitFor(() => {
+      expect(
+        calls("POST", "/saved-agents/backtest").map((c) =>
+          c.search.get("window_seconds")
+        )
+      ).toEqual(["604800", "2592000", "2592000"])
+    })
   })
 
   it("says so when a rule cannot be replayed", async () => {
