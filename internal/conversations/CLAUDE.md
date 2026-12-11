@@ -19,6 +19,13 @@
 - Deleting a dashboard, observation or saved agent calls `subject.Deleting` first, in its transaction, which deletes the subject's shared conversations (a dashboard's proposals' too) with their messages, reactions and read marks, as v0.1.7 deleted their threads; private chats about the subject stay with the subject unlinked.
   An annotation's threads live in a conversation that stays, so `DeletingAnnotation` and `Done` delete only their messages and read marks.
 
+## Cards
+
+- `chat` (a conversation id) and `thread` (a thread root's message id, the one `IsThreadRootOf` accepts) are read straight from `conversations` and `messages`, never through `threads` or `chats`.
+- A private chat is read through the `ChatGate` (so an Admin reads another person's chat read only, and the read is audited as a chat view); a shared chat through its subject's `Access` (`subjectOf`), and a saved agent's through `ReadAgentChatsWith`, which `internal/app` wires to the saved agent's own read.
+- A thread is read as its chat, and its `State` actions come from `ThreadMachine` with the caller's abilities on the subject.
+- A card carries the subject's folder, so the restricted-titles rule in `internal/objects` applies to a chat or thread in an Admins-only folder.
+
 ## Asks
 
 - `Asks` is the one place a message asks an agent, and `recipientOf` (`recipient.go`, checked against `spec/examples/threads/recipient-cases.json`) decides who is asked.
