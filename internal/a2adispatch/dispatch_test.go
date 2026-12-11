@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
@@ -132,6 +133,7 @@ type world struct {
 	onCall func()
 	refuse func(method string) bool
 	drops  []context.CancelFunc
+	broken func(http.ResponseWriter, *http.Request)
 
 	streamed []context.Context
 }
@@ -157,6 +159,13 @@ func newWorld(t *testing.T, script a2atest.Script, allow ...string) *world {
 			return
 		}
 		r = w.droppable(r)
+		w.mu.Lock()
+		broken := w.broken
+		w.mu.Unlock()
+		if r.URL.Path == a2atest.JSONRPCPath && broken != nil {
+			broken(rw, r)
+			return
+		}
 		w.mu.Lock()
 		hook := w.onCall
 		w.onCall = nil
@@ -659,6 +668,56 @@ func TestFollowingARunAnswersForTheTaskItKeeps(t *testing.T) {
 	}
 }
 
+func TestAHandoffThatFailsAfterTheAgentMayHaveTakenItIsNeverSentAgain(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name     string
+		received int
+		breaker   func(w *world) func(http.ResponseWriter, *http.Request)
+	}{
+		{"a gateway error", 0, func(*world) func(http.ResponseWriter, *http.Request) {
+			return func(rw http.ResponseWriter, _ *http.Request) { rw.WriteHeader(http.StatusBadGateway) }
+		}},
+		{"an answer cut off after the agent took the message", 1, func(w *world) func(http.ResponseWriter, *http.Request) {
+			return func(rw http.ResponseWriter, r *http.Request) {
+				w.fake.ServeHTTP(httptest.NewRecorder(), r)
+				conn, buf, err := rw.(http.Hijacker).Hijack()
+				if err != nil {
+					w.t.Error(err)
+					return
+				}
+				_, _ = buf.WriteString("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{")
+				_ = buf.Flush()
+				_ = conn.Close()
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking}})
+			run := w.ask(w.owner, "Why is checkout slow?")
+			w.mu.Lock()
+			w.broken = c.breaker(w)
+			w.mu.Unlock()
+			w.pass()
+			got := w.state(run.ID)
+			if got.State != string(revisions.StateFailed) || got.Error.String != messageNoAnswer || w.agentState() != string(studio.StateUnreachable) {
+				t.Errorf("run %s %q, agent %s; want the run ended without an answer and the agent unreachable", got.State, got.Error.String, w.agentState())
+			}
+			w.mu.Lock()
+			w.broken = nil
+			w.mu.Unlock()
+			for range 2 {
+				w.later()
+				w.pass()
+			}
+			if got := w.state(run.ID); got.State != string(revisions.StateFailed) || got.ClaimEpoch != 1 || len(w.fake.Received()) != c.received {
+				t.Errorf("run %s at epoch %d, %d messages; want it ended, never claimed again, %d messages", got.State, got.ClaimEpoch, len(w.fake.Received()), c.received)
+			}
+		})
+	}
+}
+
 func TestAHandoffThatGetsNoAnswerInTimeIsNeverSentAgain(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking}})
@@ -796,14 +855,12 @@ func TestAnAgentThatCannotBeDialedIsLoggedOnceAndADeletedAgentIsForgotten(t *tes
 	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking}})
 	w.pass()
 	w.d.Exec(t, `UPDATE agents SET card = '{}', updated_at = clock_timestamp() WHERE id = $1`, w.agent)
-	w.later()
-	w.pass()
-	if w.agentState() != string(studio.StateUnreachable) {
-		t.Errorf("an agent that cannot be dialed is %s, want unreachable", w.agentState())
-	}
-	for range 2 {
+	for range 3 {
 		w.later()
 		w.pass()
+	}
+	if w.agentState() != string(studio.StateActive) {
+		t.Errorf("an agent this server cannot dial is %s, want active: nothing was asked of the agent", w.agentState())
 	}
 	if got := strings.Count(w.logs.String(), "a2a_dial_failed"); got != 1 {
 		t.Errorf("a dial that keeps failing was logged %d times, want once", got)

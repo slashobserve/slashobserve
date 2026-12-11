@@ -263,9 +263,6 @@ func (d *Dispatcher) serve(ctx context.Context, row dbsqlc.Agent) error {
 		if k.dialFailed(row.ID) {
 			d.logger.WarnContext(ctx, "A2A agent cannot be called", logattrs.Failure("a2a_dial_failed", err, slog.String("saved_agent_id", row.ID.String()))...)
 		}
-		if ctx.Err() == nil {
-			d.reachable(ctx, row, false)
-		}
 		return nil
 	}
 	_ = atOnce(ctx, len(held), runsAtOnce, func(i int) error {

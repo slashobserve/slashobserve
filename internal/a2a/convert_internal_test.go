@@ -3,6 +3,7 @@ package a2a
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -60,6 +61,30 @@ func TestAgentErrorsBecomeOursWithoutTheAgentsText(t *testing.T) {
 	}
 	if got := classify(fmt.Errorf("send: %w", hostErr)); !errors.Is(got, egress.ErrBlockedAddress) {
 		t.Errorf("host error lost: %v", got)
+	}
+}
+
+func TestOnlyAFailureBeforeTheRequestWasWrittenIsNotSent(t *testing.T) {
+	t.Parallel()
+	post := func(err error) error { return &url.Error{Op: "Post", URL: "https://a.example/rpc", Err: err} }
+	for _, tc := range []struct {
+		name string
+		in   error
+		sent bool
+	}{
+		{"a refused dial", post(&net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}), false},
+		{"an address the egress refuses", fmt.Errorf("send: %w", &egress.HostError{Host: "a.example", Err: egress.ErrBlockedAddress}), false},
+		{"a certificate that cannot be verified", post(&tls.CertificateVerificationError{Err: errors.New("unknown authority")}), false},
+		{"a server that is not speaking TLS", post(tls.RecordHeaderError{Msg: "not a TLS handshake"}), false},
+		{"a gateway error", post(&statusError{status: 502}), true},
+		{"a body cut off", fmt.Errorf("decode: %w", io.ErrUnexpectedEOF), true},
+		{"a connection reset while reading", post(&net.OpError{Op: "read", Net: "tcp", Err: errors.New("connection reset by peer")}), true},
+		{"a connection broken while writing", post(&net.OpError{Op: "write", Net: "tcp", Err: errors.New("broken pipe")}), true},
+	} {
+		got := classify(tc.in)
+		if !errors.Is(got, ErrUnreachable) || errors.Is(got, ErrNotSent) == tc.sent {
+			t.Errorf("%s: %v, unreachable %v, not sent %v; want unreachable and not sent %v", tc.name, got, errors.Is(got, ErrUnreachable), errors.Is(got, ErrNotSent), !tc.sent)
+		}
 	}
 }
 

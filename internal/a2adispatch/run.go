@@ -108,16 +108,16 @@ func (d *Dispatcher) send(ctx context.Context, agent a2a.Agent, msg a2a.Message)
 
 func (d *Dispatcher) answered(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent, run revisions.Run, rec record, task a2a.Task, err error) (taking, following bool) {
 	switch {
-	case timedOut(ctx, err):
-		d.reachable(ctx, row, false)
-		d.end(ctx, run, revisions.FailureAgentFailed, messageNoAnswer)
-		return false
-	case cut(err):
-		d.end(ctx, run, revisions.FailureAgentFailed, messageNoAnswer)
-		return false, false
-	case transportFailed(err):
+	case errors.Is(err, a2a.ErrNotSent):
 		d.unsent(ctx, row, run)
 		d.reachable(ctx, row, false)
+		return false, false
+	case timedOut(ctx, err) || transportFailed(err):
+		d.reachable(ctx, row, false)
+		d.end(ctx, run, revisions.FailureAgentFailed, messageNoAnswer)
+		return false, false
+	case cut(err):
+		d.end(ctx, run, revisions.FailureAgentFailed, messageNoAnswer)
 		return false, false
 	case errors.Is(err, a2a.ErrUnauthenticated):
 		d.end(ctx, run, revisions.FailureA2AAuthRequired, messageAuthRefused)
