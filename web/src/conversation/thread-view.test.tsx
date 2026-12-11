@@ -310,7 +310,8 @@ describe("ThreadView", () => {
         finished_at: "2026-11-25T14:00:04Z",
       }),
       "GET /datasources": pageOf("datasources", []),
-      "GET /observe/f1/answer/panels/E1/data": showPanelResult.structuredContent.data,
+      "GET /observe/f1/answer/panels/E1/data":
+        showPanelResult.structuredContent.data,
     })
     const { user } = await view(
       entry([
@@ -360,7 +361,9 @@ describe("ThreadView", () => {
     await user.click(chip)
     expect(chip).toHaveAttribute("aria-pressed", "true")
     await waitFor(() =>
-      expect(api.sent("GET", "/observe/f1/answer/panels/E1/data")).toHaveLength(1)
+      expect(api.sent("GET", "/observe/f1/answer/panels/E1/data")).toHaveLength(
+        1
+      )
     )
     await user.click(chip)
     expect(chip).toHaveAttribute("aria-pressed", "false")

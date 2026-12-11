@@ -163,8 +163,7 @@ function Answer({ block }: { block: Block }) {
   const markdown = markdownOf(block)
   const agent = block.agent_text
   const fold = block.run_id === null ? null : foldAnswer(markdown)
-  if (fold === null)
-    return <AnswerMarkdown markdown={markdown} agent={agent} />
+  if (fold === null) return <AnswerMarkdown markdown={markdown} agent={agent} />
   return <FoldedAnswer opening={fold.opening} rest={fold.rest} agent={agent} />
 }
 

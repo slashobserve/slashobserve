@@ -80,7 +80,8 @@ describe("SavedAnswerCard", () => {
   it("shows claims, folds the evidence open and reads its data from the finding", async () => {
     const api = fakeApi({
       "GET /datasources": datasources,
-      "GET /observe/f1/answer/panels/E1/data": showPanelResult.structuredContent.data,
+      "GET /observe/f1/answer/panels/E1/data":
+        showPanelResult.structuredContent.data,
     })
     const { user } = await renderSignedIn(
       <SavedAnswerCard
@@ -106,7 +107,9 @@ describe("SavedAnswerCard", () => {
     await user.click(toggle)
     expect(toggle).toHaveAttribute("aria-expanded", "true")
     await waitFor(() =>
-      expect(api.sent("GET", "/observe/f1/answer/panels/E1/data")).not.toHaveLength(0)
+      expect(
+        api.sent("GET", "/observe/f1/answer/panels/E1/data")
+      ).not.toHaveLength(0)
     )
     expect(
       await screen.findByRole("link", { name: "Open in Explore" })
@@ -185,7 +188,10 @@ describe("SavedAnswerCard", () => {
       }),
     })
     const { user } = await renderSignedIn(
-      <SavedAnswerCard finding={finding({ observation_id: "o1" })} showOpenLink />
+      <SavedAnswerCard
+        finding={finding({ observation_id: "o1" })}
+        showOpenLink
+      />
     )
 
     expect(
@@ -317,7 +323,11 @@ describe("SavedAnswerCard", () => {
     fakeApi({
       "GET /observations/o1": observation(false),
       "GET /datasources": datasources,
-      "POST /observe/f1/answer/dashboard": problem(403, "forbidden", "not allowed"),
+      "POST /observe/f1/answer/dashboard": problem(
+        403,
+        "forbidden",
+        "not allowed"
+      ),
     })
     const { Toaster } = await import("@/components/ui/sonner")
     const { user } = await renderSignedIn(

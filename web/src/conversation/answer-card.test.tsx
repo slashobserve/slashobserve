@@ -147,13 +147,17 @@ describe("AnswerCard", () => {
 
     expect(screen.getByText("Errors rose after the deploy.")).toBeVisible()
     await waitFor(() =>
-      expect(api.sent("GET", "/observe/f1/answer/panels/E1/data")).toHaveLength(1)
+      expect(api.sent("GET", "/observe/f1/answer/panels/E1/data")).toHaveLength(
+        1
+      )
     )
     const toggle = screen.getByRole("button", { name: "2 evidence panels" })
     await user.click(toggle)
     expect(toggle).toHaveAttribute("aria-expanded", "true")
     await waitFor(() =>
-      expect(api.sent("GET", "/observe/f1/answer/panels/E2/data")).toHaveLength(1)
+      expect(api.sent("GET", "/observe/f1/answer/panels/E2/data")).toHaveLength(
+        1
+      )
     )
 
     await openMenu(user)
