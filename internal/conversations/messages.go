@@ -407,7 +407,7 @@ func readThreadMessages(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.Li
 	out := make([]listedMessage, 0, len(found))
 	for _, f := range found {
 		if row, ok := byID[f.MessageID]; ok {
-			out = append(out, listedMessage{ThreadMessage: row, Thread: f.Thread})
+			out = append(out, listedMessage{ThreadMessage: row, Thread: dbsqlc.Thread(f.ThreadRoot)})
 		}
 	}
 	return out, nil

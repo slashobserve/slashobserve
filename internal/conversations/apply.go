@@ -93,7 +93,7 @@ func (a *Asks) suggestionIn(ctx context.Context, thread dbsqlc.Thread, findingID
 	case !found.RunAnswer.AgentRequestID.Valid || !found.RequestThreadMessageID.Valid:
 		return suggestion{}, ErrAnswerNotHere
 	}
-	askedIn, err := q.GetThreadOfMessage(ctx, found.RequestThreadMessageID)
+	askedIn, err := getThreadOfMessage(ctx, q, found.RequestThreadMessageID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return suggestion{}, ErrAnswerNotHere

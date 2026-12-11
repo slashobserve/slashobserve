@@ -114,7 +114,7 @@ func TestPackagesKeepTheirImportBoundaries(t *testing.T) {
 
 var conversationLocks = []string{
 	"LockDashboardKeyShare", "LockDashboardKeyShareSkipLocked", "LockObservationKeyShare", "LockObservationKeyShareSkipLocked",
-	"LockAnnotationKeyShare", "LockProposalKeyShare", "LockConversation", "LockThreadRoot",
+	"LockAnnotationKeyShare", "LockProposalKeyShare", "LockConversation", "LockThreadRootMessage",
 }
 
 var oldThreadWrites = []string{
