@@ -50,6 +50,7 @@ type Service struct {
 	hideAnswer   AnswerHider
 	answers      *answerReads
 	chats        ChatGate
+	agentChats   AgentChatReader
 }
 
 func NewService(database *db.DB, access *folders.Access, dashboards *dashboards.Service, annotations *annotations.Service, observations *observations.Service, proposals *proposals.Service) *Service {
