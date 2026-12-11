@@ -11,7 +11,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
-const beforeThreadMirror = 82
+const beforeThreadMirror = 86
 
 func TestARunRefusalOfAThreadMessageMovesIntoItsMessageRefs(t *testing.T) {
 	t.Parallel()

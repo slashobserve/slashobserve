@@ -254,6 +254,12 @@ CREATE OR REPLACE FUNCTION schema_problems() RETURNS SETOF text
     FROM broken
     GROUP BY workspace_id, what
     UNION ALL
+    SELECT format('workspace %s holds %s runs whose thread_id names a message that is itself a reply', r.workspace_id, count(*))
+    FROM runs r
+    JOIN messages m ON m.workspace_id = r.workspace_id AND m.id = r.thread_id
+    WHERE m.thread_id IS NOT NULL
+    GROUP BY r.workspace_id
+    UNION ALL
     SELECT 'the audit export job state is behind audit_export_cursor'
     FROM audit_export_cursor c
     WHERE NOT EXISTS (
@@ -474,6 +480,12 @@ CREATE OR REPLACE FUNCTION schema_problems() RETURNS SETOF text
     SELECT format('workspace %s holds %s %s', workspace_id, count(*), what)
     FROM broken
     GROUP BY workspace_id, what
+    UNION ALL
+    SELECT format('workspace %s holds %s runs whose thread_id names a message that is itself a reply', r.workspace_id, count(*))
+    FROM runs r
+    JOIN messages m ON m.workspace_id = r.workspace_id AND m.id = r.thread_id
+    WHERE m.thread_id IS NOT NULL
+    GROUP BY r.workspace_id
     UNION ALL
     SELECT 'the audit export job state is behind audit_export_cursor'
     FROM audit_export_cursor c
