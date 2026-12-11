@@ -2214,6 +2214,7 @@ SELECT r.id FROM runs r
 WHERE r.state IN ('queued', 'running', 'canceling') AND r.state = ANY($1::text[])
   AND r.cancel_requested_at IS NOT NULL
   AND (r.state = 'queued' OR r.lease_until IS NULL OR r.lease_until < clock_timestamp())
+ORDER BY r.id
 FOR NO KEY UPDATE OF r
 `
 
@@ -2241,6 +2242,7 @@ const lockExhaustedRuns = `-- name: LockExhaustedRuns :many
 SELECT r.id FROM runs r
 WHERE r.state IN ('running', 'canceling') AND r.state = ANY($1::text[])
   AND r.lease_until < clock_timestamp() AND (r.attempt >= $2::integer OR run_saved(r.id))
+ORDER BY r.id
 FOR NO KEY UPDATE OF r
 `
 
@@ -2308,25 +2310,31 @@ func (q *Queries) LockHeldRunToSettle(ctx context.Context, arg LockHeldRunToSett
 }
 
 const lockQueuedBuiltInRuns = `-- name: LockQueuedBuiltInRuns :many
-SELECT r.id FROM runs r
+SELECT r.id, (r.cancel_requested_at IS NOT NULL)::boolean AS cancel_requested FROM runs r
 WHERE r.state = 'queued'
   AND (r.agent_id IS NULL OR EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id IS NULL AND a.service_account_id IS NULL))
+ORDER BY r.id
 FOR NO KEY UPDATE OF r
 `
 
-func (q *Queries) LockQueuedBuiltInRuns(ctx context.Context) ([]pgtype.UUID, error) {
+type LockQueuedBuiltInRunsRow struct {
+	ID              pgtype.UUID
+	CancelRequested bool
+}
+
+func (q *Queries) LockQueuedBuiltInRuns(ctx context.Context) ([]LockQueuedBuiltInRunsRow, error) {
 	rows, err := q.db.Query(ctx, lockQueuedBuiltInRuns)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []pgtype.UUID
+	var items []LockQueuedBuiltInRunsRow
 	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i LockQueuedBuiltInRunsRow
+		if err := rows.Scan(&i.ID, &i.CancelRequested); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -2412,6 +2420,7 @@ WHERE r.state IN ('queued', 'running', 'canceling')
   AND r.cancel_requested_at IS NULL
   AND (r.state = 'queued' OR r.lease_until < clock_timestamp())
   AND greatest(r.created_at, coalesce(r.lease_until, r.created_at)) < clock_timestamp() - make_interval(secs => $2::double precision)
+ORDER BY r.id
 FOR NO KEY UPDATE OF r
 `
 

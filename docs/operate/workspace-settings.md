@@ -80,6 +80,7 @@ The calls are `GET /api/v1/workspace/settings`, `PATCH /api/v1/workspace/setting
 Each call needs an Admin, either signed in or with an Admin service-account key.
 The server audits the changes as `workspace.settings_update`, which records the keys changed and never the values, and as `workspace.rename`.
 A change to `builtin_agent` is also audited as `agent_module.toggle`, which records whether the agent is now on.
+Turning `builtin_agent` off ends the workspace's queued built-in runs: one whose cancel was already asked for ends `canceled`, and the others fail with `agent_off`.
 No agent or MCP tool reads or changes workspace settings or limits.
 
 ## See also
