@@ -274,6 +274,17 @@ func (t *Tasks) Subscribe(ctx context.Context, taskID string) iter.Seq2[serve.Ev
 	}
 }
 
+func (t *Tasks) stillAllowed(ctx context.Context) error {
+	if t.allowed == nil {
+		return nil
+	}
+	on, err := t.allowed(ctx)
+	if err == nil && !on {
+		return serve.Forbidden("this caller no longer takes A2A tasks")
+	}
+	return err
+}
+
 func (t *Tasks) follow(ctx context.Context, last Run, wakes <-chan struct{}, yield func(serve.Event, error) bool) {
 	tick := time.NewTicker(t.poll)
 	defer tick.Stop()
@@ -283,15 +294,9 @@ func (t *Tasks) follow(ctx context.Context, last Run, wakes <-chan struct{}, yie
 			return
 		case <-wakes:
 		case <-tick.C:
-			if t.allowed != nil {
-				on, err := t.allowed(ctx)
-				if err == nil && !on {
-					err = serve.Forbidden("this caller no longer takes A2A tasks")
-				}
-				if err != nil {
-					yield(serve.Event{}, err)
-					return
-				}
+			if err := t.stillAllowed(ctx); err != nil {
+				yield(serve.Event{}, err)
+				return
 			}
 		}
 		run, err := t.runs.Get(ctx, last.ID, false)
