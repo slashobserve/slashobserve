@@ -4433,10 +4433,10 @@ components:
       properties:
         kind:
           type: string
-          enum: [user, agent, grant, service_account]
+          enum: [user, agent, grant, service_account, a2a]
         id:
           type: string
-          description: The user's id for a `user` mention, `observe` for the built-in agent, the connected agent's grant id for a `grant` mention and the service account's id for a `service_account` mention.
+          description: The user's id for a `user` mention, `observe` for the built-in agent, the connected agent's grant id for a `grant` mention, the service account's id for a `service_account` mention and the A2A agent's id for an `a2a` mention.
         name:
           type: string
           description: The name the mention showed when it was written.
@@ -4560,7 +4560,7 @@ components:
           properties:
             kind:
               type: string
-              enum: [builtin, grant, service_account]
+              enum: [builtin, grant, service_account, a2a]
             state:
               type: string
               enum: [following, off]
@@ -4569,7 +4569,7 @@ components:
               type: string
               format: uuid
               nullable: true
-              description: The grant or service account; null for the built-in agent.
+              description: The grant, service account or A2A agent; null for the built-in agent.
         agent_off:
           type: boolean
           description: True after a message was sent to everyone; plain replies then ask no agent until a message mentions one or is sent to the agent.

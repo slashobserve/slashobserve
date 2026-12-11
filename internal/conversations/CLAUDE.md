@@ -51,6 +51,8 @@
 - `Runs` is the `revisions.Conversations` hook: `RunEnded` posts the reply, `RetryReplies` returns the runs whose reply is owed (paged by a cursor kept in memory) and `AbandonReplies` gives up on those past `revisions.ReplyRetryFor`.
 - `ReadablePerson` and `ReadableAgent` (`contextrefs.go`) are how `revisions` resolves a `person` or `agent` context reference by the same rules as a mention: the person must view the thread's target, the agent follows the grant and service account rules above.
 - A grant mention must be the author's live connected agent, and a service account must take runs (`recordMentions`); a key author may not mention a grant.
+- `@[Name](agent:<id>)` names any `agents` row: `recordMentions` turns it into the mention of the row's own kind (Observer, a grant, a service account or an A2A agent) and refuses every other row, so a stored mention never carries `agent_row`. The recipient rule reads the mentions after that step, so `@observer` and the Observer's row, or a grant and its row, are one agent.
+  An A2A agent (`thread_mentions.a2a_agent_id`, thread agent kind `a2a`) is mentionable only while `A2AAgents.MayRunA2A` says the author may run it, and its run starts under the agent's `AgentScope` from `A2ARunScope`, which is also what refuses a paused or unreachable agent with `agent_unavailable`.
 
 ## Reactions
 
