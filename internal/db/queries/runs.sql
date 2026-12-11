@@ -156,6 +156,12 @@ WHERE r.state IN ('queued', 'running', 'canceling')
   AND greatest(r.created_at, coalesce(r.lease_until, r.created_at)) < clock_timestamp() - make_interval(secs => @unclaimed_seconds::double precision)
 FOR NO KEY UPDATE OF r;
 
+-- name: LockQueuedBuiltInRuns :many
+SELECT r.id FROM runs r
+WHERE r.state = 'queued'
+  AND (r.agent_id IS NULL OR EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id IS NULL AND a.service_account_id IS NULL))
+FOR NO KEY UPDATE OF r;
+
 -- name: EndRuns :many
 UPDATE runs r
 SET state = CASE WHEN s.kept THEN 'succeeded' ELSE @ended_state::text END,

@@ -208,6 +208,7 @@ func listablePersonTools(all []tools.Tool) mcpserver.ToolFilterFunc {
 	}
 }
 
+// The library also runs the filter on a one-tool list before each call; that call must still reach the registry, which answers unknown_tool.
 func withoutModuleTools(reg *tools.Registry) mcpserver.ToolFilterFunc {
 	module := map[string]bool{}
 	for _, t := range reg.List() {
@@ -216,7 +217,7 @@ func withoutModuleTools(reg *tools.Registry) mcpserver.ToolFilterFunc {
 		}
 	}
 	return func(ctx context.Context, listed []mcplib.Tool) []mcplib.Tool {
-		if !reg.ModuleOff(ctx) {
+		if len(listed) == 1 || !reg.ModuleOff(ctx) {
 			return listed
 		}
 		return slices.DeleteFunc(slices.Clone(listed), func(t mcplib.Tool) bool { return module[t.Name] })

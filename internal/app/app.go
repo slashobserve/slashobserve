@@ -622,6 +622,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Logger:              logger,
 	})
 	revisionsService.SavedAgentsWith(savedAgentsService)
+	workspaceSettings.WhenBuiltInAgentTurnedOff(revisionsService.RefuseQueuedBuiltIn)
 	objectKinds := objects.New(slices.Concat(
 		dashboardsService.Objects(), observationsService.Objects(), proposalsService.Objects(), findingsService.Objects(),
 		savedSearchesService.Objects(), registry.Objects(), signalsService.Objects(), savedAgentsService.Objects(),
@@ -636,7 +637,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	asks := conversations.NewAsks(threadsService, revisionsService)
 	claimsConfig := claims.Config{
 		DB: database, Runs: revisionsService, Listen: database.Listen, Served: served, Links: linkBase, InternalURL: sidecar.internalURL(),
-		InstanceID: serverID, Model: sidecar.modelSettings(cfg), Providers: providers, Agent: sidecar.agentSettings(cfg), Settings: workspaceSettings, Logger: logger,
+		InstanceID: serverID, Model: sidecar.modelSettings(cfg), Providers: providers, Agent: sidecar.agentSettings(cfg), Settings: workspaceSettings, BuiltIn: module.enabled, Logger: logger,
 	}
 	claimsService := claims.New(claimsConfig)
 	runSessions := runsession.New(runsession.Config{

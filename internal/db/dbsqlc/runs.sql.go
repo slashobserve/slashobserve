@@ -2307,6 +2307,33 @@ func (q *Queries) LockHeldRunToSettle(ctx context.Context, arg LockHeldRunToSett
 	return id, err
 }
 
+const lockQueuedBuiltInRuns = `-- name: LockQueuedBuiltInRuns :many
+SELECT r.id FROM runs r
+WHERE r.state = 'queued'
+  AND (r.agent_id IS NULL OR EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id IS NULL AND a.service_account_id IS NULL))
+FOR NO KEY UPDATE OF r
+`
+
+func (q *Queries) LockQueuedBuiltInRuns(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, lockQueuedBuiltInRuns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockRun = `-- name: LockRun :one
 SELECT id FROM runs WHERE id = $1 FOR NO KEY UPDATE
 `
