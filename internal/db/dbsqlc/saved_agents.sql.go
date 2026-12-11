@@ -372,6 +372,70 @@ func (q *Queries) InsertSavedAgent(ctx context.Context, arg InsertSavedAgentPara
 	return i, err
 }
 
+const listA2AAgents = `-- name: ListA2AAgents :many
+SELECT id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret FROM agents WHERE protocol = 'a2a' ORDER BY id
+`
+
+func (q *Queries) ListA2AAgents(ctx context.Context) ([]Agent, error) {
+	rows, err := q.db.Query(ctx, listA2AAgents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Agent
+	for rows.Next() {
+		var i Agent
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.Name,
+			&i.OwnerKind,
+			&i.OwnerID,
+			&i.Instructions,
+			&i.DatasourceUids,
+			&i.FolderIds,
+			&i.Tools,
+			&i.TellUserIds,
+			&i.TellTeamIds,
+			&i.Model,
+			&i.Effort,
+			&i.Activation,
+			&i.CostCapUsd,
+			&i.State,
+			&i.ObservationID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.MonthlyCapUsd,
+			&i.StateChangedAt,
+			&i.Version,
+			&i.SeenXid,
+			&i.SeenSeq,
+			&i.Protocol,
+			&i.Builtin,
+			&i.GrantID,
+			&i.ServiceAccountID,
+			&i.Role,
+			&i.WriteMode,
+			&i.AllowPrivate,
+			&i.CardUrl,
+			&i.Card,
+			&i.CardFetchedAt,
+			&i.Skills,
+			&i.Binding,
+			&i.EndpointUrl,
+			&i.AuthKind,
+			&i.Secret,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSavedAgentVersions = `-- name: ListSavedAgentVersions :many
 SELECT e.id, e.occurred_at, e.actor_kind, e.actor_id, e.actor_name, e.data
 FROM audit_events e
@@ -642,6 +706,15 @@ func (q *Queries) LockSavedAgent(ctx context.Context, id pgtype.UUID) (Agent, er
 		&i.Secret,
 	)
 	return i, err
+}
+
+const lockSavedAgentAgainstNewRuns = `-- name: LockSavedAgentAgainstNewRuns :exec
+SELECT id FROM agents WHERE id = $1 AND owner_id IS NOT NULL FOR UPDATE
+`
+
+func (q *Queries) LockSavedAgentAgainstNewRuns(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, lockSavedAgentAgainstNewRuns, id)
+	return err
 }
 
 const moveSavedAgentsState = `-- name: MoveSavedAgentsState :many

@@ -9,7 +9,7 @@
 
 ## The agent module
 
-The agent module is the built-in agent and Agent Studio: `harness`, `modelproviders`, `modellists`, `studio`, `drafts`, `drafthttp` and `draftbudget`.
+The agent module is the built-in agent and Agent Studio: `a2adispatch`, `harness`, `modelproviders`, `modellists`, `studio`, `drafts`, `drafthttp` and `draftbudget`.
 It is wired only in `internal/app`, so the server runs and serves the core with the agent off (`TestTheServerBootsWithTheBuiltInAgentOffAndServesTheCore`).
 
 ### The switch
@@ -52,7 +52,7 @@ It is wired only in `internal/app`, so the server runs and serves the core with 
 
 ### The import guard
 
-- `TestNoCorePackageImportsTheAgentModule` walks `cmd`, `internal` and `pkg` and fails when a package outside the module imports `harness`, `modelproviders`, `modellists`, `studio`, `drafts`, `drafthttp` or `draftbudget`; `agentModulePackages` is the list, and only `internal/app` and, for `studio` alone, `internal/agent/tools` may import them, because every tool is defined there.
+- `TestNoCorePackageImportsTheAgentModule` walks `cmd`, `internal` and `pkg` and fails when a package outside the module imports `a2adispatch`, `harness`, `modelproviders`, `modellists`, `studio`, `drafts`, `drafthttp` or `draftbudget`; `agentModulePackages` is the list, and only `internal/app` and, for `studio` alone, `internal/agent/tools` may import them, because every tool is defined there.
 - `TestPackagesKeepTheirImportBoundaries` (`internal/surface`) holds the same rule for the six packages without `studio`.
 - `internal/llm` (`pricing`, `catalogue`, `listing`) stays core, because token prices, the model catalogue and the cleaning of provider model lists serve agents outside the module and the budgets of every run.
 - Every contract row that needs no built-in agent runs with it on and off (`TestEveryContractRowRunsInBothModesUnlessItNeedsTheBuiltInAgent`).

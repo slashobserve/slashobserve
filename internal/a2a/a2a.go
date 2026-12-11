@@ -77,6 +77,7 @@ var (
 	ErrPushNotSupported   = errors.New("a2a: agent does not support push notifications")
 	ErrUnsupported        = errors.New("a2a: operation not supported by the agent")
 	ErrUnreachable        = errors.New("a2a: agent unreachable")
+	ErrNotSent            = errors.New("a2a: request not sent")
 	ErrFailed             = errors.New("a2a: agent call failed")
 	ErrInvalidPush        = errors.New("a2a: invalid push delivery")
 	ErrInsecureURL        = errors.New("a2a: credentials go over https unless the agent allows private addresses")

@@ -146,7 +146,11 @@ func (s *store) insertIn(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.I
 }
 
 func (s *store) locked(ctx context.Context, id pgtype.UUID, verify verifyFunc, write func(q *dbsqlc.Queries, current dbsqlc.Agent) error) error {
-	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+	return s.lockedWithSavepoints(ctx, id, verify, func(q *dbsqlc.Queries, _ db.Savepoint, current dbsqlc.Agent) error { return write(q, current) })
+}
+
+func (s *store) lockedWithSavepoints(ctx context.Context, id pgtype.UUID, verify verifyFunc, write func(q *dbsqlc.Queries, savepoint db.Savepoint, current dbsqlc.Agent) error) error {
+	err := s.db.InTxWithSavepoints(ctx, func(q *dbsqlc.Queries, savepoint db.Savepoint) error {
 		current, err := q.LockSavedAgent(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
@@ -157,7 +161,7 @@ func (s *store) locked(ctx context.Context, id pgtype.UUID, verify verifyFunc, w
 		if err := verify(current); err != nil {
 			return err
 		}
-		return write(q, current)
+		return write(q, savepoint, current)
 	})
 	var invalid *InvalidInputError
 	switch {
@@ -244,10 +248,13 @@ func (s *store) setState(ctx context.Context, id pgtype.UUID, to State, action a
 	return row, err
 }
 
-func (s *store) delete(ctx context.Context, id pgtype.UUID, verify verifyFunc) (dbsqlc.Agent, error) {
+func (s *store) delete(ctx context.Context, id pgtype.UUID, verify verifyFunc, before func(q *dbsqlc.Queries, savepoint db.Savepoint, current dbsqlc.Agent) error) (dbsqlc.Agent, error) {
 	var gone dbsqlc.Agent
-	err := s.locked(ctx, id, verify, func(q *dbsqlc.Queries, current dbsqlc.Agent) error {
+	err := s.lockedWithSavepoints(ctx, id, verify, func(q *dbsqlc.Queries, savepoint db.Savepoint, current dbsqlc.Agent) error {
 		gone = current
+		if err := before(q, savepoint, current); err != nil {
+			return err
+		}
 		if err := subject.Deleting(ctx, q, subject.Agent, id); err != nil {
 			return err
 		}

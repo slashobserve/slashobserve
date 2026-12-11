@@ -3,13 +3,14 @@ INSERT INTO run_tokens (token_hash, run_id, attempt, claim_epoch, expires_at, ti
 VALUES (@token_hash, @run_id::uuid, @attempt, @claim_epoch::integer, @expires_at, @time_limited);
 
 -- name: GetRunTokenRun :one
-SELECT sqlc.embed(r), t.expires_at AS token_expires_at, coalesce(g.mode, 'direct')::text AS grant_mode,
-  coalesce(c.name, s.name, '')::text AS assignee_name
+SELECT sqlc.embed(r), t.expires_at AS token_expires_at, coalesce(g.mode, x.write_mode, 'direct')::text AS grant_mode,
+  coalesce(c.name, s.name, x.name, '')::text AS assignee_name, coalesce(x.role, '')::text AS agent_role
 FROM run_tokens t
 JOIN run_rows r ON r.id = t.run_id
 LEFT JOIN oauth_grants g ON r.assigned_kind = 'grant' AND g.id = r.assigned_id
 LEFT JOIN oauth_clients c ON c.id = g.client_id
 LEFT JOIN service_accounts s ON r.assigned_kind = 'service_account' AND s.id = r.assigned_id
+LEFT JOIN agents x ON r.assigned_kind = 'a2a' AND x.id = r.assigned_id
 WHERE t.token_hash = @token_hash
   AND (r.assigned_kind <> 'grant' OR (g.id IS NOT NULL AND oauth_grant_live(g)))
   AND t.attempt = r.attempts
@@ -41,3 +42,6 @@ WHERE r.id = @id AND r.attempts = @attempts AND r.state <> 'queued'
 -- name: ListHeldRuns :many
 SELECT r.* FROM run_rows r
 WHERE r.state IN ('running', 'canceling') AND EXISTS (SELECT 1 FROM run_events e WHERE e.run_id = r.id AND e.kind = 'state' AND e.data ->> 'claimed_by' = @claimed_by::text AND (e.data ->> 'claim_epoch')::integer = r.claim_epoch);
+
+-- name: A2AAgentTakesRuns :one
+SELECT EXISTS (SELECT 1 FROM agents WHERE id = @id AND protocol = 'a2a' AND state <> 'unreachable')::boolean AS takes;

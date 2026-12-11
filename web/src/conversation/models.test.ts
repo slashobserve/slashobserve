@@ -560,6 +560,9 @@ describe("answers in threads", () => {
     expect(runSummaryText({ calls: 3, assigned_kind: "grant" })).toBe(
       "3 MCP calls · connected agent"
     )
+    expect(runSummaryText({ calls: 2, assigned_kind: "a2a" })).toBe(
+      "2 MCP calls · A2A agent"
+    )
     const tools = [
       { name: "query", source: null, calls: 1 },
       { name: "search", source: "github", calls: 1 },
