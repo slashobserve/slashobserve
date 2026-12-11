@@ -61,6 +61,7 @@ CREATE OR REPLACE FUNCTION inbox_reason(a activity, reader uuid, editable uuid[]
       (NOT (a.actor_kind = 'user' AND a.actor_id = reader) AND EXISTS (
         SELECT 1 FROM messages reply
         JOIN messages earlier ON earlier.conversation_id = reply.conversation_id AND earlier.created_at < reply.created_at
+          AND (earlier.thread_id IS NOT DISTINCT FROM reply.thread_id OR earlier.id = reply.thread_id)
         WHERE reply.id = (a.data->>'message_id')::uuid AND thread_holds_message(a.target_id, reply.id)
           AND earlier.author_kind = 'user' AND earlier.author_id = reader
           AND earlier.kind IN ('message', 'run') AND earlier.state = 'sent' AND thread_holds_message(a.target_id, earlier.id)
@@ -178,6 +179,8 @@ CREATE OR REPLACE FUNCTION inbox_reason(a activity, reader uuid, editable uuid[]
     ) THEN 'datasource_access'
     WHEN a.type IN ('saved_agent.woke', 'saved_agent.wake_refused') AND a.data->'notify' @> to_jsonb(reader::text)
     THEN 'saved_agent_wake'
+    WHEN a.type = 'saved_agent.found' AND a.data->'notify' @> to_jsonb(reader::text)
+    THEN 'saved_agent_finding'
   END
 $$;
 -- +goose StatementEnd

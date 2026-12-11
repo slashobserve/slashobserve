@@ -4,7 +4,9 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
@@ -29,6 +31,14 @@ func (m inboxMessages) message(conversation uuid.UUID, thread any, author uuid.U
 	execWithoutKeys(m.t, m.raw, map[string][]any{
 		`INSERT INTO messages (id, workspace_id, conversation_id, thread_id, run_id, kind, author_kind, author_id, author_name, body, created_at)
 		 VALUES ($1, $2, $3, $4, $5, CASE WHEN $5::uuid IS NULL THEN 'message' ELSE 'run' END, 'user', $6, 'Someone', 'hi', now() - make_interval(mins => $7))`: {id, workspace.DefaultID, conversation, thread, run, author, minutesAgo},
+	})
+	return id
+}
+
+func (m inboxMessages) answerRoot(conversation uuid.UUID) uuid.UUID {
+	id := m.message(conversation, nil, m.other, 6, nil)
+	execWithoutKeys(m.t, m.raw, map[string][]any{
+		`UPDATE messages SET refs = '{"anchor":{"kind":"answer","finding_id":"00000000-0000-0000-0000-000000000009"}}' WHERE id = $1`: {id},
 	})
 	return id
 }
@@ -128,5 +138,42 @@ func TestAReplyThatReportsAFailedRunSupersedesItsInboxItemOnlyForTheRunsRequeste
 	reply := m.message(conv, root, m.other, 1, failed)
 	if got := m.superseded(m.replied(thread, reply)); got {
 		t.Error("a failed run that a later run continues still supersedes its reply")
+	}
+}
+
+func TestAnAnswerThreadsTextIsHiddenFromEveryoneButAdmins(t *testing.T) {
+	t.Parallel()
+	m := inboxMessages{t: t, raw: dbtest.New(t), reader: uuid.New(), other: uuid.New()}
+	conv := m.conversation()
+	plainRoot := m.message(conv, nil, m.other, 9, nil)
+	m.thread(uuid.New(), conv, plainRoot)
+	plainReply := m.message(conv, plainRoot, m.other, 8, nil)
+	answerRoot := m.answerRoot(conv)
+	m.thread(uuid.New(), conv, answerRoot)
+	answerReply := m.message(conv, answerRoot, m.other, 5, nil)
+
+	q := m.raw.Queries()
+	ctx := workspace.With(t.Context(), workspace.Default())
+	general := pgUUID(t, rawScalar[string](t, m.raw, `SELECT id::text FROM folders WHERE general`))
+	texts := func(admin bool) map[uuid.UUID]bool {
+		rows, err := q.InboxThreadTexts(ctx, dbsqlc.InboxThreadTextsParams{
+			Ids:     []pgtype.UUID{pgUUID(t, plainRoot.String()), pgUUID(t, plainReply.String()), pgUUID(t, answerRoot.String()), pgUUID(t, answerReply.String())},
+			Admin:   admin,
+			Folders: []pgtype.UUID{general},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[uuid.UUID]bool{}
+		for _, r := range rows {
+			got[uuid.UUID(r.ID.Bytes)] = true
+		}
+		return got
+	}
+	if got := texts(false); !got[plainRoot] || !got[plainReply] || got[answerRoot] || got[answerReply] {
+		t.Errorf("a reader of the folder gets texts for %v, want the plain thread only", got)
+	}
+	if got := texts(true); len(got) != 4 {
+		t.Errorf("an admin gets texts for %v, want all four messages", got)
 	}
 }

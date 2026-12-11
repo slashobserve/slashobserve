@@ -63,13 +63,16 @@ WHERE p.id = ANY(@proposal_ids::uuid[]) AND (@admin::boolean OR d.folder_id = AN
 SELECT m.id, m.body, q.body AS question
 FROM messages m
 JOIN conversations c ON c.id = m.conversation_id
+LEFT JOIN messages root ON root.id = coalesce(m.thread_id, m.id)
 LEFT JOIN run_rows r ON r.id = m.run_id
 LEFT JOIN messages q ON q.id = r.thread_message_id AND q.conversation_id = m.conversation_id
   AND (q.thread_id IS NOT DISTINCT FROM m.thread_id OR q.id = m.thread_id OR q.thread_id = m.id)
 WHERE m.id = ANY(@ids::uuid[])
   AND m.kind IN ('message', 'run') AND m.state = 'sent'
   AND message_thread_id(m.id, m.conversation_id, m.thread_id) IS NOT NULL
-  AND (@admin::boolean OR (c.visibility = 'shared' AND coalesce(
+  AND (@admin::boolean OR (c.visibility = 'shared'
+    AND coalesce(root.refs #>> '{anchor,kind}', '') <> 'answer' AND root.refs #> '{anchor,finding_id}' IS NULL
+    AND coalesce(
     (SELECT d.folder_id FROM dashboards d WHERE d.id = c.dashboard_id),
     (SELECT o.folder_id FROM observations o WHERE o.id = c.observation_id),
     (SELECT d.folder_id FROM proposals p JOIN dashboards d ON d.id = p.dashboard_id WHERE p.id = c.proposal_id),
