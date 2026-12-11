@@ -113,6 +113,9 @@ The draft picks only datasources, folders, and tools that you can use, and it al
 The panel drops a pick that you can't use and lists it.
 To change an agent's model, effort, or who it tells, edit it after you save it.
 
+Over the API, send the draft's `run_id` as `draft_run_id` to `POST /api/v1/saved-agents`, and nothing else, to create the agent from the stored draft with any edit you made to it.
+The server checks it like any create, and only the person who drafted it can use it.
+
 When an agent that you can view already watches the same rule on the same datasources, the chat shows that agent instead of a new draft.
 **Build a new one anyway** drafts a new agent regardless.
 The choice stays with the draft and its changes, so the server doesn't check them again.

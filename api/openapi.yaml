@@ -9313,6 +9313,10 @@ components:
         build_new:
           type: boolean
           description: Set when the agent comes from a draft made with `build_new`, so the choice to skip the check for an existing agent is recorded once, on the create event.
+        draft_run_id:
+          type: string
+          format: uuid
+          description: The `run_id` of a draft of a new agent that the caller drafted. The agent is created from the stored draft, with any edit made to it, and checked like any create; send it alone, and a `run_id` that is not the caller's draft answers 404.
     UpdateSavedAgentRequest:
       type: object
       additionalProperties: false

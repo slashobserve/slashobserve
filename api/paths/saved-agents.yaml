@@ -55,6 +55,7 @@ saved-agents:
       A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`.
       `triggers` saves the agent's triggers in the same transaction: each is checked like `POST /saved-agents/{id}/triggers`, and one that is refused saves neither the agent nor its observation (422 `invalid_trigger`, `scope_not_readable` or `trigger_limit`).
       `build_new` true records, in the `saved_agent.create` event, that the person built the agent although a saved agent already watched the same rule; a draft made with `build_new` carries it.
+      `draft_run_id`, sent alone, creates the agent from the stored draft of a new agent that the caller drafted, with any edit made to it, and every check above applies; a draft of a change to an agent answers 400, and a run that is not the caller's draft answers 404.
       The agent starts `active` with the activation `manual`: it runs only when someone presses Run now.
       With `protocol` `a2a` the caller adds an outside agent from its card instead, which needs the Admin role.
       The server fetches the card through the outbound allowlist, keeps the first interface over JSONRPC or HTTP+JSON, and seals `secret` with the workspace's data key; the secret is never returned or logged.
