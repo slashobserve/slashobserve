@@ -34,7 +34,7 @@ VALUES ('link', @observation_id, sqlc.narg('block_id')::uuid, @dashboard_id, @cr
 -- name: GetObservationRunDashboard :one
 SELECT r.dashboard_id
 FROM observations o
-JOIN agent_requests r ON r.id = o.run_id
+JOIN runs r ON r.id = o.run_id
 WHERE o.id = @id;
 
 -- name: ListObservationPinAnnotations :many

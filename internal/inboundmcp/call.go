@@ -2,6 +2,7 @@ package inboundmcp
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -141,15 +142,14 @@ func argumentsOf(schema json.RawMessage) string {
 	for name := range parsed.Properties {
 		names = append(names, name)
 	}
-	slices.SortFunc(names, func(a, b string) int {
-		ra, rb := slices.Contains(parsed.Required, a), slices.Contains(parsed.Required, b)
-		switch {
-		case ra && !rb:
-			return -1
-		case rb && !ra:
-			return 1
+	requiredFirst := func(name string) int {
+		if slices.Contains(parsed.Required, name) {
+			return 0
 		}
-		return strings.Compare(a, b)
+		return 1
+	}
+	slices.SortFunc(names, func(a, b string) int {
+		return cmp.Or(cmp.Compare(requiredFirst(a), requiredFirst(b)), strings.Compare(a, b))
 	})
 	more := len(names) - maxOfferedArguments
 	if more > 0 {
@@ -177,7 +177,7 @@ func argumentsOf(schema json.RawMessage) string {
 type callAttempt struct {
 	uid       string
 	tool      string
-	row       dbsqlc.McpSource
+	row       sourceRow
 	known     bool
 	arguments map[string]any
 	result    tools.ContextResult
@@ -233,17 +233,17 @@ func reachabilityOf(err error) reachability {
 	return reachability{}
 }
 
-func (r reachability) changes(row dbsqlc.McpSource) bool {
+func (r reachability) changes(row sourceRow) bool {
 	return r.seen && row.CheckedAt.Valid && row.Failure.String != r.failure
 }
 
-func (s *Service) noteReachability(ctx context.Context, row dbsqlc.McpSource, seen reachability) {
+func (s *Service) noteReachability(ctx context.Context, row sourceRow, seen reachability) {
 	if !seen.changes(row) {
 		return
 	}
 	err := s.db.Queries().NoteMCPSourceReachability(context.WithoutCancel(ctx), dbsqlc.NoteMCPSourceReachabilityParams{ID: row.ID, Failure: text(seen.failure)})
 	if err != nil {
-		s.logger.WarnContext(ctx, "MCP source reachability not recorded", logattrs.Failure("mcp_source_reachability_failed", err, slog.String("uid", row.Uid))...)
+		s.logger.WarnContext(ctx, "MCP source reachability not recorded", logattrs.Failure("mcp_source_reachability_failed", err, slog.String("uid", row.UID))...)
 	}
 }
 
@@ -253,7 +253,7 @@ func (s *Service) dispatch(ctx context.Context, access datasource.Access, attemp
 	if err := readable(access, audience, attempt.uid); err != nil {
 		return tools.ContextResult{}, err
 	}
-	pinned, err := approvedTool(row.Uid, stored, attempt.tool)
+	pinned, err := approvedTool(row.UID, stored, attempt.tool)
 	if err != nil {
 		return tools.ContextResult{}, err
 	}
@@ -262,17 +262,17 @@ func (s *Service) dispatch(ctx context.Context, access datasource.Access, attemp
 		return tools.ContextResult{}, err
 	}
 	attempt.arguments = loggedArguments(pinned.Pinned.InputSchema, arguments)
-	release, ok := s.gate.acquire(row.Uid, s.limits.InFlight)
+	release, ok := s.gate.acquire(row.UID, s.limits.InFlight)
 	if !ok {
-		return tools.ContextResult{}, &tools.ContextFailure{Code: tools.ContextCodeSourceBusy, Message: fmt.Sprintf("the MCP source %s already has %d calls in flight from this server; wait for them or go on without it", row.Uid, s.limits.InFlight)}
+		return tools.ContextResult{}, &tools.ContextFailure{Code: tools.ContextCodeSourceBusy, Message: fmt.Sprintf("the MCP source %s already has %d calls in flight from this server; wait for them or go on without it", row.UID, s.limits.InFlight)}
 	}
 	defer release()
 	secret, failure, err := s.open(ctx, row)
 	if err != nil {
-		return tools.ContextResult{}, down(row.Uid, FailureKeyLookup, s.limits.Timeout)
+		return tools.ContextResult{}, down(row.UID, FailureKeyLookup, s.limits.Timeout)
 	}
 	if failure != "" {
-		return tools.ContextResult{}, down(row.Uid, failure, s.limits.Timeout)
+		return tools.ContextResult{}, down(row.UID, failure, s.limits.Timeout)
 	}
 	callCtx, cancel := context.WithTimeout(ctx, s.limits.Timeout)
 	defer cancel()
@@ -281,7 +281,7 @@ func (s *Service) dispatch(ctx context.Context, access datasource.Access, attemp
 		return tools.ContextResult{}, ctx.Err()
 	}
 	if err != nil {
-		return tools.ContextResult{}, down(row.Uid, failureCode(err), s.limits.Timeout)
+		return tools.ContextResult{}, down(row.UID, failureCode(err), s.limits.Timeout)
 	}
 	datasource.NoteRead(ctx, audience)
 	text, cut := cutText(called.Text, s.limits.ResultBytes)
@@ -415,7 +415,7 @@ func callEvent(attempt callAttempt, err error, took time.Duration) audit.Event {
 	data := map[string]any{"tool": queryproxy.ClipBytes(attempt.tool, maxToolNameBytes)}
 	if attempt.known {
 		e.Target = targetOf(attempt.row)
-		data["host"] = hostOfURL(attempt.row.Url)
+		data["host"] = hostOfURL(attempt.row.URL)
 		if attempt.row.AllowPrivate {
 			data["private"] = true
 		}

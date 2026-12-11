@@ -33,7 +33,7 @@ func TestTheRegistryRefusesCallsItCannotRunWithAFixedCode(t *testing.T) {
 		{"agent-only tool over MCP", "save_finding", nil, w.editor, map[string]any{"markdown": "x"}, "not_in_this_run", "create_observation"},
 		{"agent-only read over MCP", "list_more_tools", nil, w.editor, nil, "not_in_this_run", "MCP clients cannot call it"},
 		{"investigation writing a Spec", "create_dashboard", &inv, w.editor, map[string]any{"spec": rawJSON(promSpec("X"))}, "not_in_this_run", "investigate run never edits"},
-		{"comment write in a run", "create_comment", &inv, w.editor, map[string]any{"target": unknownID, "body": "hi"}, "invalid_request", "comment writes are for MCP clients"},
+		{"comment write in a run", "open_thread", &inv, w.editor, map[string]any{"target": unknownID, "body": "hi"}, "invalid_request", "comment writes are for MCP clients"},
 		{"reply in a run", "reply_to_comment", &inv, w.editor, map[string]any{"comment_id": unknownID, "body": "hi"}, "invalid_request", "comment writes are for MCP clients"},
 		{"ledger off", "note_hypotheses", &inv, w.editor, map[string]any{"hypotheses": []any{}}, "unknown_tool", "note_hypotheses"},
 	} {
@@ -192,8 +192,10 @@ type chatRun struct{ chat, run string }
 func (w *world) chatRun(by auth.Principal) chatRun {
 	w.t.Helper()
 	chat := w.text(`INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2) RETURNING id::text`, string(by.Kind), by.ID)
+	w.exec(`INSERT INTO conversations (id, workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES ($1, '00000000-0000-0000-0000-000000000001', 'home', 'private', 'person', $2)`, chat, by.ID)
 	run := w.request(by, "ask", nil)
-	w.exec(`UPDATE agent_requests SET chat_id = $1 WHERE id = $2`, chat, run)
+	w.exec(`INSERT INTO messages (id, workspace_id, conversation_id, author_kind, author_id, author_name, body) VALUES ($1, '00000000-0000-0000-0000-000000000001', $2, $3, $4, $5, 'why')`, run, chat, string(by.Kind), by.ID, by.Name)
+	w.exec(`UPDATE runs SET conversation_id = $1, message_id = id, input = input - 'prompt' WHERE id = $2`, chat, run)
 	return chatRun{chat: chat, run: run}
 }
 

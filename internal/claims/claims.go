@@ -11,7 +11,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/db"
@@ -162,10 +161,6 @@ func (s *Service) eligible(ctx context.Context, c Claimer) error {
 		return err
 	}
 	return ErrNotAWorker
-}
-
-func textOf(s string) pgtype.Text {
-	return pgtype.Text{String: s, Valid: true}
 }
 
 func CleanText(s string, maxRunes int) string {

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/health/repairprompt"
 )
 
@@ -134,8 +135,12 @@ func TestAHealthRepairRecordsHowManyNamedPanelsItRepaired(t *testing.T) {
 	id := w.start(ada, map[string]any{"prompt": prompt, "kind": "revise", "dashboard_id": dash.String()})["id"].(string)
 	held := w.claim(builtin)
 	v2 := `{"title":"Checkout fixed","panels":[{"id":"p1","type":"stat","datasource":"ch","queries":[{"query":"a2"}]},{"id":"p2","type":"stat","datasource":"ch","queries":[{"query":"b2"}]},{"id":"p3","type":"stat","datasource":"ch","queries":[{"query":"c"}]}]}`
-	w.d.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name, agent_request_id, unverified)
-		VALUES ('00000000-0000-0000-0000-000000000001', $1, 2, 1, $2, 'Repaired', 'user', $3, 'Ada', $4, '{"panels":[{"panel_id":"p2"}]}')`, dash, v2, mustUUID(t, ada.ID), held.Row.ID)
+	if _, err := w.d.Queries().InsertDashboardVersion(t.Context(), dbsqlc.InsertDashboardVersionParams{
+		DashboardID: dash, Version: 2, ParentVersion: pgtype.Int4{Int32: 1, Valid: true}, Spec: []byte(v2), Summary: "Repaired",
+		AuthorKind: "user", AuthorID: mustUUID(t, ada.ID), AuthorName: "Ada", RunID: held.Row.ID, Unverified: []byte(`{"panels":[{"panel_id":"p2"}]}`),
+	}); err != nil {
+		t.Fatal(err)
+	}
 	w.d.Exec(t, `UPDATE dashboards SET latest_version = 2 WHERE id = $1`, dash)
 	ended, err := w.svc.End(t.Context(), held.Row, Ending{})
 	if err != nil || ended.State != "succeeded" || ended.ResultVersion.Int32 != 2 {

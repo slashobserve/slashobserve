@@ -15,8 +15,8 @@ import (
 func (w *world) finding(run Run, change any) pgtype.UUID {
 	w.t.Helper()
 	var id pgtype.UUID
-	err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `INSERT INTO findings (workspace_id, agent_request_id, dashboard_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name, suggested_change)
-		VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'Slow checkout', 'Checkout is slow because the cache is cold.', now() - interval '1 hour', now(), 'user', $3, 'Ada', $4) RETURNING id`,
+	err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `INSERT INTO findings (workspace_id, answer_id, agent_request_id, dashboard_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name, suggested_change)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, $1, $2, 'Slow checkout', 'Checkout is slow because the cache is cold.', now() - interval '1 hour', now(), 'user', $3, 'Ada', $4) RETURNING id`,
 		run.ID, run.DashboardID, run.RequestedByID, change).Scan(&id)
 	if err != nil {
 		w.t.Fatal(err)
@@ -119,7 +119,7 @@ func TestAnAnswersSuggestedChangeIsAppliedOnceAsARevision(t *testing.T) {
 	}
 
 	next := w.ask(ada, "And the database?")
-	w.d.Exec(t, `UPDATE agent_requests SET chat_id = $1 WHERE id = $2`, run.ChatID, mustUUID(t, next))
+	w.d.Exec(t, `UPDATE runs SET conversation_id = $1 WHERE id = $2`, run.ChatID, mustUUID(t, next))
 	w.want(ada, http.MethodPost, "/observe/"+applied["id"].(string)+"/cancel", nil, http.StatusOK)
 	w.want(grace, http.MethodPost, "/observe/"+started.ID.String()+"/cancel", nil, http.StatusOK)
 	held := w.claim(builtin)

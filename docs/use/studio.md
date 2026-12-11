@@ -51,6 +51,30 @@ An agent's page shows the same fields, and it also shows the following:
 The triggers section adds, edits, pauses, resumes, and deletes triggers, and runs a backtest before you save one.
 **Edit**, **Pause**, **Resume**, **Run now**, and **Delete** appear only where the server allows them for you.
 
+## When the built-in agent is off
+
+The person who runs the server can switch the built-in agent off with `SLASHOBSERVE_BUILTIN_AGENT=off`.
+For that person, [Turn the built-in agent off](../connect/llm-providers.md#turn-the-built-in-agent-off) lists what the server stops doing.
+This section is for everyone else, who sees these changes in the app, the CLI and the API.
+
+In the web app:
+
+- Agent Studio has only the **Connected agents** and **Service accounts** tabs, because saved agents and Observer need the built-in agent.
+  A link to **Saved agents** or **Observer**, and the pages for a new, an open or an edited saved agent, open **Connected agents** instead.
+- **Settings** calls the **Agents and models** section **Agents**.
+  It keeps everyone's connected agents, the API keys and the run time limit, and it has no providers, models or spend limits.
+- The model picker next to a message box is gone, and `@observer` isn't offered when you mention an agent.
+- Where Home would offer a message box, it says "The built-in agent is off." with a **Connect an agent** link.
+  **Settings > Agents** shows the built-in agent as off, with its switch read only and the name of the variable that set it.
+
+In the CLI, `observe agents draft`, `observe models`, `observe models providers` and a prompt that asks for a query with `--ask` print `The built-in agent is off on this server.`
+`observe doctor` has a `builtin_agent` row that says `off`, and it skips the `model` check, because there is no model to check.
+
+In the API, `GET /api/v1/me` answers `builtin_agent: false` and `studio: false`.
+The routes that need the built-in agent answer `404 agent_off`.
+That differs from `503 agent_unavailable`, which means the agent is on but has no model.
+An agent that you connected over [MCP](mcp.md) keeps working.
+
 ## Describe
 
 **New agent** has two modes behind a toggle, **Describe** and **Manual**.
@@ -129,7 +153,7 @@ The default is 30 minutes, and none for a schedule.
 ### What a wake does
 
 A wake starts an ordinary run as the owner, the same as **Run now**.
-The run's `trigger` reads `person`, as it does for **Run now**, and the trigger's wake history names the run.
+The run's `trigger` reads the kind of the trigger that woke it (`schedule`, `event` or `rule`), where **Run now** reads `person`, and the trigger's wake history names the run.
 The server checks the following, in order:
 
 1. The chain of agents waking agents is at most 3 deep, counted from the first wake (`hop_limit`).
@@ -221,6 +245,22 @@ The server writes both actions to the audit trail as `saved_agent.pause_all` and
 A run on a paused agent starts nothing and says why.
 The 409 names the state and the reason, whether the agent is paused, over its monthly budget, paused by an Admin, or stopped.
 
+## Agent versions
+
+A saved agent has a version.
+It starts at 1, and it rises by one each time someone changes the agent's definition: its name, instructions, scope, tools, who it tells, model and effort, or either budget, or when a trigger is added or removed.
+Pausing, resuming, running and switching a trigger on or off don't change it.
+
+`GET /api/v1/saved-agents/{id}/versions`, the `list_agent_versions` tool and `observe agents versions` list the changes, newest first.
+Each one names who made it and when, which fields changed, and the whole definition before and after, with its triggers.
+Anyone who can see the agent can read them, and anyone else gets 404.
+The list pages by offset and reports `total_count`.
+Versions are listed by their number, newest first.
+Two edits at once to different fields both apply, and each is its own version; the same edit twice at once is one version.
+
+The server reads the list from the `saved_agent.update` events of the [audit trail](../reference/audit-queries.md), so a change goes when the audit retention removes its event.
+A change made before versions were kept still shows, with its changed fields but without a version number, a before, or an after.
+
 ## Manage agents from the API, MCP, and the CLI
 
 The API is `/api/v1/saved-agents`: list, create, read, change, pause, resume, run, and delete.
@@ -230,6 +270,7 @@ When an Admin edits someone else's agent, `?agent_id=` gives the list of that ag
 `list_saved_agents` takes `state`, `limit` and `cursor`, and answers `next_cursor` and `total_count`, the number of agents that match.
 The MCP tools for agents are `list_saved_agents`, `get_saved_agent`, `draft_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent`, and `run_saved_agent`.
 The MCP tools for triggers are `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger`, and `list_agent_wakes`.
+The MCP tool for versions is `list_agent_versions`.
 No MCP tool deletes, and an agent inside a run can't call any of them.
 
 The trigger routes are:
@@ -239,6 +280,7 @@ The trigger routes are:
 - `POST /api/v1/saved-agents/backtest`, for an agent that isn't saved yet.
 - `PATCH` and `DELETE .../triggers/{trigger_id}`.
 - `GET .../wakes`.
+- `GET /api/v1/saved-agents/{id}/versions`.
 
 The CLI has the following commands:
 
@@ -247,6 +289,7 @@ The CLI has the following commands:
 - `observe agents triggers` with `list`, `create`, `update`, `backtest`, and `delete`.
   For an agent that isn't saved yet, run `backtest` without an id and with `--agent-datasource` and `--budget`.
 - `observe agents wakes`, which lists when triggers woke the agent and why a wake was refused.
+- `observe agents versions`, which lists the changes made to the agent's definition.
 
 The following example adds a rule:
 

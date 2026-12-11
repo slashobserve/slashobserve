@@ -684,7 +684,7 @@ func (s *Service) latestRevisions(ctx context.Context, commentIDs []string) (map
 		}
 		ids[i] = id
 	}
-	rows, err := s.db.Queries().LatestAgentRequestsForComments(ctx, ids)
+	rows, err := s.db.Queries().LatestRunsForComments(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("latest agent requests for comments: %w", err)
 	}

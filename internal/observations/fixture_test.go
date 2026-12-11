@@ -227,8 +227,24 @@ func (w *world) dashboard(t *testing.T, by auth.Principal, folder pgtype.UUID, t
 
 func (w *world) run(t *testing.T, by auth.Principal, dashboard any, prompt string) pgtype.UUID {
 	t.Helper()
-	return w.uuid(t, `INSERT INTO agent_requests (workspace_id, dashboard_id, prompt, base_version, requested_by_kind, requested_by_id, requested_by_name, intent)
-		VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, CASE WHEN $1::uuid IS NULL THEN NULL ELSE 1 END, $3, $4, $5, CASE WHEN $1::uuid IS NULL THEN 'ask' ELSE 'apply' END) RETURNING id`, dashboard, prompt, string(by.Kind), by.ID, by.Name)
+	return w.uuid(t, `INSERT INTO runs (workspace_id, dashboard_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, CASE WHEN $1::uuid IS NULL THEN 'ask' ELSE 'revise' END, CASE WHEN $1::uuid IS NULL THEN 'ask' ELSE 'apply' END,
+			jsonb_build_object('prompt', $2::text) || CASE WHEN $1::uuid IS NULL THEN '{}' ELSE '{"base_version": 1}' END::jsonb, $3, $4, $5, 'person') RETURNING id`, dashboard, prompt, string(by.Kind), by.ID, by.Name)
+}
+
+func (w *world) chatOf(t *testing.T, run pgtype.UUID) {
+	t.Helper()
+	w.db.Exec(t, `INSERT INTO chats (workspace_id, id, owner_kind, owner_id) SELECT workspace_id, id, requested_by_kind, requested_by_id FROM runs WHERE id = $1`, run)
+	w.db.Exec(t, `INSERT INTO conversations (workspace_id, id, subject_kind, visibility, owner_kind, owner_id) SELECT workspace_id, id, 'home', 'private', 'person', requested_by_id FROM runs WHERE id = $1`, run)
+	w.db.Exec(t, `INSERT INTO messages (workspace_id, id, conversation_id, author_kind, author_id, author_name, body)
+		SELECT workspace_id, id, id, requested_by_kind, requested_by_id, requested_by_name, input->>'prompt' FROM runs WHERE id = $1`, run)
+	w.db.Exec(t, `UPDATE runs SET conversation_id = id, message_id = id, input = input - 'prompt' WHERE id = $1`, run)
+}
+
+func (w *world) runOn(t *testing.T, run pgtype.UUID, observation any) {
+	t.Helper()
+	w.db.Exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body)
+		SELECT workspace_id, id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $1), 'block', 'observation', $2::uuid, '{}' FROM runs WHERE id = $1`, run, observation)
 }
 
 func ctxAs(t *testing.T, p auth.Principal) context.Context {

@@ -121,17 +121,15 @@ func (s *Service) Pin(ctx context.Context, by auth.Principal, chatID pgtype.UUID
 		if target.Title, err = targetTitle(ctx, q, target, userID, levels.Visible()); err != nil {
 			return err
 		}
-		params := dbsqlc.InsertEvidencePinParams{ChatID: chatID, AgentRequestID: in.RequestID, EvidenceID: in.EvidenceID, PinnedByID: userID}
+		params := dbsqlc.InsertPlacementPinParams{RunID: in.RequestID, EvidenceID: in.EvidenceID, PlacedByID: userID, RefKind: target.Kind, RefID: target.ID}
 		if target.Kind == KindDashboard {
-			params.DashboardID = target.ID
-			params.DashboardVersion = pgtype.Int4{Int32: target.Version, Valid: true}
+			params.RefVersion = pgtype.Int4{Int32: target.Version, Valid: true}
 		} else {
-			params.ObservationID = target.ID
 			params.BlockID = target.BlockID
 		}
-		row, err := q.InsertEvidencePin(ctx, params)
-		if db.IsForeignKeyViolation(err) {
-			return ErrTargetNotFound
+		row, err := q.InsertPlacementPin(ctx, params)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
 		}
 		if err != nil {
 			return fmt.Errorf("insert pin: %w", err)
@@ -182,7 +180,7 @@ func (s *Service) List(ctx context.Context, by auth.Principal, chatID pgtype.UUI
 	case err != nil:
 		return nil, fmt.Errorf("pin folders: %w", err)
 	}
-	rows, err := q.ListChatEvidencePins(ctx, dbsqlc.ListChatEvidencePinsParams{
+	rows, err := q.ListChatPins(ctx, dbsqlc.ListChatPinsParams{
 		Folders: levels.Visible(), ChatID: chatID, UserID: userID, Editable: editable(levels), RowLimit: maxListed,
 	})
 	if err != nil {
@@ -205,13 +203,13 @@ func editable(levels folders.Levels) []pgtype.UUID {
 	return out
 }
 
-func pinOf(r dbsqlc.ListChatEvidencePinsRow) Pin {
+func pinOf(r dbsqlc.ListChatPinsRow) Pin {
 	target := Target{Kind: KindObservation, ID: r.ObservationID, BlockID: r.BlockID, Title: r.TargetTitle}
 	if r.DashboardID.Valid {
 		target = Target{Kind: KindDashboard, ID: r.DashboardID, Version: r.DashboardVersion.Int32, Title: r.TargetTitle}
 	}
 	return Pin{
-		ID: r.ID.String(), RequestID: r.AgentRequestID.String(), EvidenceID: r.EvidenceID, Target: target,
+		ID: r.ID.String(), RequestID: r.RunID.String(), EvidenceID: r.EvidenceID, Target: target,
 		PinnedBy: Person{ID: r.PinnedByID.String(), Name: r.PinnedByName}, PinnedAt: r.PinnedAt.Time.UTC(),
 	}
 }

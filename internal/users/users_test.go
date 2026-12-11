@@ -13,9 +13,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/workspace"
@@ -370,6 +372,35 @@ func TestInvitesAreSavedOncePerEmailAndRefusedForMembersAndDisallowedDomains(t *
 	want := []string{"user.invited", "user.invite_updated", "user.invited", "user.invite_withdrawn"}
 	if got := e.activity(); !slices.Equal(got, want) {
 		t.Errorf("activity = %v, want %v", got, want)
+	}
+}
+
+func TestAnInviteIsNotAMemberInAnyCountOrList(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	root := e.person("root", auth.RoleAdmin)
+	if code, _ := e.do(root, http.MethodPost, "/api/v1/invites", `{"email":"vera@example.com","role":"viewer"}`); code != http.StatusCreated {
+		t.Fatalf("invite = %d", code)
+	}
+	ctx := t.Context()
+	q := e.d.Queries()
+	if n, err := q.CountUsers(ctx); err != nil || n != 1 {
+		t.Errorf("CountUsers = %d, %v, want the one signed-in person", n, err)
+	}
+	if n, err := q.CountWorkspaceMembers(ctx); err != nil || n != 1 {
+		t.Errorf("CountWorkspaceMembers = %d, %v", n, err)
+	}
+	if rows, err := q.ListWorkspaceMembers(ctx, dbsqlc.ListWorkspaceMembersParams{RowLimit: 10}); err != nil || len(rows) != 1 {
+		t.Errorf("ListWorkspaceMembers = %d rows, %v", len(rows), err)
+	}
+	if rows, err := q.ListUsers(ctx, dbsqlc.ListUsersParams{RowLimit: 10}); err != nil || len(rows) != 1 {
+		t.Errorf("ListUsers = %d rows, %v", len(rows), err)
+	}
+	if row, err := q.GetWorkspaceForAdmin(ctx, pgtype.UUID{Bytes: workspace.Default().ID, Valid: true}); err != nil || row.MemberCount != 1 {
+		t.Errorf("member_count = %d, %v", row.MemberCount, err)
+	}
+	if n, err := q.CountInvites(ctx); err != nil || n != 1 {
+		t.Errorf("CountInvites = %d, %v", n, err)
 	}
 }
 

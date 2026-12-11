@@ -71,7 +71,7 @@ type share struct {
 }
 
 func (s *Service) shareableRun(ctx context.Context, by auth.Principal, id pgtype.UUID) (revisions.Run, error) {
-	run, err := revisions.RunResult(s.db.Queries().GetAgentRequestByID(ctx, id))
+	run, err := revisions.RunResult(s.db.Queries().GetRun(ctx, id))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return revisions.Run{}, ErrRunNotFound
@@ -99,7 +99,7 @@ func (s *Service) ShareRun(ctx context.Context, by auth.Principal, in ShareInput
 	}
 	w, err := s.postShare(ctx, sh, in.ThreadID)
 	if errors.Is(err, errAlreadyShared) {
-		if run, err = revisions.RunResult(s.db.Queries().GetAgentRequestByID(ctx, in.RunID)); err != nil {
+		if run, err = revisions.RunResult(s.db.Queries().GetRun(ctx, in.RunID)); err != nil {
 			return Shared{}, fmt.Errorf("read agent request: %w", err)
 		}
 		return s.sharedBefore(ctx, by, run)

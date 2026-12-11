@@ -9,8 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/threads"
 	"github.com/slashobserve/slashobserve/pkg/spec"
@@ -18,7 +18,7 @@ import (
 
 func evidenceOn(t *testing.T, datasource string) []spec.Panel {
 	t.Helper()
-	d, err := findings.EvidenceSpecWith("e", from, to, []json.RawMessage{json.RawMessage(`{"type":"timeseries","title":"Errors","datasource":"` + datasource + `","queries":[{"query":"vector(1)"}]}`)}, nil)
+	d, err := answers.EvidenceSpecWith("e", from, to, []json.RawMessage{json.RawMessage(`{"type":"timeseries","title":"Errors","datasource":"` + datasource + `","queries":[{"query":"vector(1)"}]}`)}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,14 +28,18 @@ func evidenceOn(t *testing.T, datasource string) []spec.Panel {
 func (w *world) chatAsk(t *testing.T, by auth.Principal, dashboard, subject any) pgtype.UUID {
 	t.Helper()
 	chat := w.uuid(t, `INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2) RETURNING id`, string(by.Kind), by.ID)
-	return w.uuid(t, `INSERT INTO agent_requests (workspace_id, dashboard_id, subject_observation_id, chat_id, prompt, requested_by_kind, requested_by_id, requested_by_name, intent, kind)
-		VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, $3, 'Why did checkout fail?', $4, $5, $6, 'ask', 'investigate') RETURNING id`, dashboard, subject, chat, string(by.Kind), by.ID, by.Name)
+	w.exec(t, `INSERT INTO conversations (id, workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES ($1, '00000000-0000-0000-0000-000000000001', 'home', 'private', 'person', $2)`, chat, by.ID)
+	run := w.uuid(t, `INSERT INTO runs (workspace_id, dashboard_id, conversation_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, $3, 'ask', 'ask', jsonb_strip_nulls(jsonb_build_object('subject_observation_id', $2::uuid)), $4, $5, $6, 'person') RETURNING id`, dashboard, subject, chat, string(by.Kind), by.ID, by.Name)
+	w.exec(t, `INSERT INTO messages (id, workspace_id, conversation_id, author_kind, author_id, author_name, body) VALUES ($1, '00000000-0000-0000-0000-000000000001', $2, $3, $4, $5, 'Why did checkout fail?')`, run, chat, string(by.Kind), by.ID, by.Name)
+	w.exec(t, `UPDATE runs SET message_id = id WHERE id = $1`, run)
+	return run
 }
 
-func (w *world) answered(t *testing.T, by auth.Principal, run pgtype.UUID, dashboard pgtype.UUID, evidence []spec.Panel) findings.Finding {
+func (w *world) answered(t *testing.T, by auth.Principal, run pgtype.UUID, dashboard pgtype.UUID, evidence []spec.Panel) answers.Answer {
 	t.Helper()
-	w.exec(t, `UPDATE agent_requests SET state = 'succeeded', status = 'succeeded', result_kind = 'observation' WHERE id = $1`, run)
-	f, _, err := w.answers.Save(ctxAs(t, by), by, findings.SaveInput{AgentRequestID: run, AskDashboardID: dashboard, Title: "Cache", Markdown: "The cache is cold.", From: from, To: to, Evidence: evidence})
+	w.exec(t, `UPDATE runs SET state = 'succeeded' WHERE id = $1`, run)
+	f, _, err := w.answers.Save(ctxAs(t, by), by, answers.SaveInput{AgentRequestID: run, AskDashboardID: dashboard, Title: "Cache", Markdown: "The cache is cold.", From: from, To: to, Evidence: evidence})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +84,7 @@ func TestAChatAnswerAboutADashboardIsSharedIntoANewThreadThereOnce(t *testing.T)
 	if n := w.count(t, `SELECT count(*) FROM threads`); n != 0 {
 		t.Errorf("the withdraw left the thread it opened")
 	}
-	if n := w.count(t, `SELECT count(*) FROM agent_requests WHERE id = $1 AND thread_message_id IS NULL`, run); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM run_rows WHERE id = $1 AND thread_message_id IS NULL`, run); n != 1 {
 		t.Error("the run still names the withdrawn message")
 	}
 	if n := w.count(t, `SELECT count(*) FROM audit_events WHERE action = 'run.withdraw'`); n != 1 {
@@ -138,9 +142,9 @@ func TestAShareIsRefusedForTheWrongRunOrTarget(t *testing.T) {
 	w.answered(t, ed, home, pgtype.UUID{}, nil)
 	queued := w.chatAsk(t, ed, board, nil)
 	unanswered := w.chatAsk(t, ed, board, nil)
-	w.exec(t, `UPDATE agent_requests SET state = 'succeeded', status = 'succeeded' WHERE id = $1`, unanswered)
-	notChat := w.uuid(t, `INSERT INTO agent_requests (workspace_id, dashboard_id, prompt, base_version, requested_by_kind, requested_by_id, requested_by_name, intent)
-		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'x', 1, 'user', $2, 'ed', 'apply') RETURNING id`, board, ed.ID)
+	w.exec(t, `UPDATE runs SET state = 'succeeded' WHERE id = $1`, unanswered)
+	notChat := w.uuid(t, `INSERT INTO runs (workspace_id, dashboard_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'revise', 'apply', '{"prompt": "x", "base_version": 1}', 'user', $2, 'ed', 'person') RETURNING id`, board, ed.ID)
 	others := w.chatAsk(t, other, board, nil)
 
 	for _, tc := range []struct {
@@ -230,7 +234,7 @@ func TestAnAnswerOnlyAdminsMayReadIsNotSharedWhereOthersRead(t *testing.T) {
 	th := w.open(t, "co", `{"target":"dashboard:`+board.String()+`","body":"Anyone?"}`)
 	run := w.chatAsk(t, ad, board, nil)
 	w.answered(t, ad, run, board, evidenceOn(t, "audit"))
-	w.exec(t, `UPDATE agent_requests SET read_restricted = true WHERE id = $1`, run)
+	w.exec(t, `UPDATE runs SET read_restricted = true WHERE id = $1`, run)
 
 	preview, err := w.svc.PreviewShare(ctxAs(t, ad), ad, threads.ShareInput{RunID: run, ThreadID: id(t, th.Thread.ID)})
 
@@ -247,7 +251,7 @@ func TestAnAnswerOnlyAdminsMayReadIsNotSharedWhereOthersRead(t *testing.T) {
 	}
 	readOnly := w.chatAsk(t, ad, board, nil)
 	w.answered(t, ad, readOnly, board, evidenceOn(t, "prom"))
-	w.exec(t, `UPDATE agent_requests SET read_restricted = true WHERE id = $1`, readOnly)
+	w.exec(t, `UPDATE runs SET read_restricted = true WHERE id = $1`, readOnly)
 	if _, err := w.svc.ShareRun(ctxAs(t, ad), ad, threads.ShareInput{RunID: readOnly, ThreadID: id(t, th.Thread.ID)}); !errors.Is(err, folders.ErrRestrictedAnswer) {
 		t.Errorf("share of a run that read audit = %v, want ErrRestrictedAnswer", err)
 	}

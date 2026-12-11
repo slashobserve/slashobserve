@@ -1,6 +1,7 @@
 package revisions
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -47,13 +48,14 @@ type Run struct {
 	RetriesID              pgtype.UUID
 	RerunOf                pgtype.UUID
 	AppliesFindingID       pgtype.UUID
+	AppliesRunID           pgtype.UUID
 	Title                  pgtype.Text
 	PinnedAt               pgtype.Timestamptz
 	ArchivedAt             pgtype.Timestamptz
 	Trigger                string
 	AssignedKind           string
 	AssignedID             pgtype.UUID
-	ClaimedBy              pgtype.Text
+	AgentID                pgtype.UUID
 	ClaimEpoch             int32
 	ObservationID          pgtype.UUID
 	ThreadMessageID        pgtype.UUID
@@ -62,17 +64,28 @@ type Run struct {
 	ThreadReplyAbandonedAt pgtype.Timestamptz
 	ChatID                 pgtype.UUID
 	ClientID               pgtype.UUID
+	ConversationID         pgtype.UUID
+	MessageID              pgtype.UUID
 	Intent                 string
 	Kind                   string
+	RunKind                string
+	RunOrigin              string
 	Investigation          bool
 	ReadRestricted         bool
+	HasFinding             bool
 	Model                  pgtype.Text
 	Effort                 pgtype.Text
 	Input                  Input
-	steps                  []byte
 }
 
-func RunOf(row dbsqlc.AgentRequest) Run {
+func RunOf(row dbsqlc.RunRow) (Run, error) {
+	var input Input
+	if len(row.Input) > 0 {
+		if err := json.Unmarshal(row.Input, &input); err != nil {
+			return Run{}, fmt.Errorf("decode the input of run %s: %w", row.ID, err)
+		}
+	}
+	input.Prompt, input.SubjectObservationID = row.Prompt, row.SubjectObservationID
 	return Run{
 		ID: row.ID, WorkspaceID: row.WorkspaceID, DashboardID: row.DashboardID, CommentID: row.CommentID,
 		Status: row.Status, State: row.State, Attempts: row.Attempts, CheckFailures: row.CheckFailures, LeaseUntil: row.LeaseUntil,
@@ -84,37 +97,43 @@ func RunOf(row dbsqlc.AgentRequest) Run {
 		RunUsage: row.RunUsage, Draft: row.Draft, Suggestion: row.Suggestion,
 		CancelRequestedAt: row.CancelRequestedAt, CanceledByKind: row.CanceledByKind, CanceledByID: row.CanceledByID, CanceledByName: row.CanceledByName,
 		ConcludeRequestedAt: row.ConcludeRequestedAt,
-		ContinuesID:         row.ContinuesID, RetriesID: row.RetriesID, RerunOf: row.RerunOf, AppliesFindingID: row.AppliesFindingID,
+		ContinuesID:         row.ContinuesID, RetriesID: row.RetriesID, RerunOf: row.RerunOf,
+		AppliesFindingID: row.AppliesFindingID, AppliesRunID: row.AppliesRunID,
 		Title: row.Title, PinnedAt: row.PinnedAt, ArchivedAt: row.ArchivedAt, Trigger: row.Trigger,
-		AssignedKind: row.AssignedKind, AssignedID: row.AssignedID, ClaimedBy: row.ClaimedBy, ClaimEpoch: row.ClaimEpoch,
+		AssignedKind: row.AssignedKind, AssignedID: row.AssignedID, AgentID: row.AgentID, ClaimEpoch: row.ClaimEpoch,
 		ObservationID: row.ObservationID, ThreadMessageID: row.ThreadMessageID, ThreadContext: row.ThreadContext,
 		ThreadRepliedAt: row.ThreadRepliedAt, ThreadReplyAbandonedAt: row.ThreadReplyAbandonedAt,
-		ChatID: row.ChatID, ClientID: row.ClientID, Intent: row.Intent, Kind: row.Kind,
-		Investigation: row.Investigation, ReadRestricted: row.ReadRestricted, Model: row.Model, Effort: row.Effort,
-		Input: Input{
-			Prompt: row.Prompt, Origin: row.Origin, OriginClient: row.OriginClient, TimeZone: row.TimeZone, AsOf: row.AsOf,
-			ContextFrom: row.ContextFrom, ContextTo: row.ContextTo, Scope: row.Scope, Context: row.Context,
-			PanelID: row.PanelID, Anchor: row.Anchor, BlockID: row.BlockID, BaseVersion: row.BaseVersion,
-			SubjectObservationID: row.SubjectObservationID, ContinueNote: row.ContinueNote, ExtraCalls: row.ExtraCalls, BuildNew: row.BuildNew,
-		},
-		steps: row.Steps,
+		ChatID: row.ChatID, ClientID: row.ClientID, ConversationID: row.ConversationID, MessageID: row.MessageID,
+		Intent: row.Intent, Kind: row.Kind, RunKind: row.RunKind, RunOrigin: row.RunOrigin, Investigation: row.Investigation, ReadRestricted: row.ReadRestricted, HasFinding: row.HasFinding,
+		Model: row.Model, Effort: row.Effort,
+		Input: input,
+	}, nil
+}
+
+func RunResult(row dbsqlc.RunRow, err error) (Run, error) {
+	if err != nil {
+		return Run{}, err
 	}
+	return RunOf(row)
 }
 
-func RunResult(row dbsqlc.AgentRequest, err error) (Run, error) {
-	return RunOf(row), err
+func RunsResult(rows []dbsqlc.RunRow, err error) ([]Run, error) {
+	if err != nil {
+		return nil, err
+	}
+	return RunsOf(rows)
 }
 
-func RunsResult(rows []dbsqlc.AgentRequest, err error) ([]Run, error) {
-	return RunsOf(rows), err
-}
-
-func RunsOf(rows []dbsqlc.AgentRequest) []Run {
+func RunsOf(rows []dbsqlc.RunRow) ([]Run, error) {
 	runs := make([]Run, len(rows))
 	for i, row := range rows {
-		runs[i] = RunOf(row)
+		run, err := RunOf(row)
+		if err != nil {
+			return nil, err
+		}
+		runs[i] = run
 	}
-	return runs
+	return runs, nil
 }
 
 const stepEvent = "step"
@@ -127,31 +146,14 @@ type Event struct {
 	At     time.Time
 }
 
-func (r Run) Events() ([]Event, error) {
-	if len(r.steps) == 0 {
-		return nil, nil
+func (r Run) Events(ctx context.Context, q *dbsqlc.Queries) ([]Event, error) {
+	rows, err := q.ListRunEvents(ctx, r.ID)
+	if err != nil {
+		return nil, fmt.Errorf("read the events of a run: %w", err)
 	}
-	var recorded []map[string]json.RawMessage
-	if err := json.Unmarshal(r.steps, &recorded); err != nil {
-		return nil, fmt.Errorf("decode the steps of a run: %w", err)
-	}
-	events := make([]Event, len(recorded))
-	for i, step := range recorded {
-		event := Event{Kind: stepEvent}
-		for key, target := range map[string]any{"tool": &event.Tool, "status": &event.Status, "at": &event.At} {
-			if raw, ok := step[key]; ok {
-				if err := json.Unmarshal(raw, target); err != nil {
-					return nil, fmt.Errorf("decode the %s of step %d: %w", key, i+1, err)
-				}
-				delete(step, key)
-			}
-		}
-		data, err := json.Marshal(step)
-		if err != nil {
-			return nil, fmt.Errorf("encode step %d: %w", i+1, err)
-		}
-		event.Data = data
-		events[i] = event
+	events := make([]Event, len(rows))
+	for i, row := range rows {
+		events[i] = Event{Kind: row.Kind, Tool: row.Tool, Status: row.Status, Data: row.Data, At: row.At.Time}
 	}
 	return events, nil
 }
@@ -165,11 +167,15 @@ func (e Event) Step() (Step, error) {
 	return step, nil
 }
 
-func (r Run) Steps() ([]Step, error) {
-	events, err := r.Events()
+func (r Run) Steps(ctx context.Context, q *dbsqlc.Queries) ([]Step, error) {
+	events, err := r.Events(ctx, q)
 	if err != nil {
 		return nil, err
 	}
+	return StepsOf(events)
+}
+
+func StepsOf(events []Event) ([]Step, error) {
 	steps := make([]Step, 0, len(events))
 	for _, event := range events {
 		if event.Kind != stepEvent {
@@ -181,5 +187,64 @@ func (r Run) Steps() ([]Step, error) {
 		}
 		steps = append(steps, step)
 	}
-	return steps, nil
+	return latestStepsOfEachAttempt(steps, MaxSteps), nil
+}
+
+func latestStepsOfEachAttempt(steps []Step, limit int) []Step {
+	seen := map[int]int{}
+	keep := make([]bool, len(steps))
+	for i := len(steps) - 1; i >= 0; i-- {
+		attempt := steps[i].Attempt
+		if seen[attempt] < limit {
+			seen[attempt]++
+			keep[i] = true
+		}
+	}
+	kept := steps[:0:0]
+	for i, step := range steps {
+		if keep[i] {
+			kept = append(kept, step)
+		}
+	}
+	return kept
+}
+
+type stepColumns struct {
+	tool   pgtype.Text
+	status pgtype.Text
+	data   []byte
+}
+
+func stepEventOf(st Step) (stepColumns, error) {
+	encoded, err := json.Marshal(st)
+	if err != nil {
+		return stepColumns{}, fmt.Errorf("encode a step: %w", err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &fields); err != nil {
+		return stepColumns{}, fmt.Errorf("encode a step: %w", err)
+	}
+	delete(fields, "tool")
+	delete(fields, "status")
+	delete(fields, "at")
+	data, err := json.Marshal(fields)
+	if err != nil {
+		return stepColumns{}, fmt.Errorf("encode a step: %w", err)
+	}
+	return stepColumns{
+		tool:   pgtype.Text{String: st.Tool, Valid: st.Tool != ""},
+		status: pgtype.Text{String: st.Status, Valid: st.Status != ""},
+		data:   data,
+	}, nil
+}
+
+func seedStep(ctx context.Context, q *dbsqlc.Queries, run pgtype.UUID, st Step) error {
+	columns, err := stepEventOf(st)
+	if err != nil {
+		return err
+	}
+	if _, err := q.SeedRunStep(ctx, dbsqlc.SeedRunStepParams{ID: run, Tool: columns.tool, Status: columns.status, Data: columns.data}); err != nil {
+		return fmt.Errorf("seed a step: %w", err)
+	}
+	return nil
 }

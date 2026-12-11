@@ -190,7 +190,7 @@ describe("settings sections", () => {
     ["webhooks", "webhooks"],
     ["nonsense", "general"],
   ])("selects %j as %s for an Admin", (hash, id) => {
-    expect(selectedSection(settingsGroups("admin"), hash).id).toBe(id)
+    expect(selectedSection(settingsGroups("admin", true), hash).id).toBe(id)
   })
 
   it.each([
@@ -199,12 +199,12 @@ describe("settings sections", () => {
     ["viewer", "webhooks", "sign-in"],
     ["editor", "outbound-access", "outbound-access"],
   ] as const)("as %s selects %j as %s", (role, hash, id) => {
-    expect(selectedSection(settingsGroups(role), hash).id).toBe(id)
+    expect(selectedSection(settingsGroups(role, true), hash).id).toBe(id)
   })
 
   it("shows a member only Sign-in and About this server", () => {
     expect(
-      settingsGroups("viewer").flatMap((group) =>
+      settingsGroups("viewer", true).flatMap((group) =>
         group.sections.map((section) => section.label)
       )
     ).toEqual(["Sign-in", "About this server"])
@@ -221,8 +221,29 @@ describe("settings sections", () => {
     ["viewer", "server", null],
     ["viewer", "outbound-access", { hash: "outbound-access", adminOnly: true }],
   ] as const)("as %s notices #%s", (role, hash, notice) => {
-    expect(sectionNotice(settingsGroups(role), hash)).toEqual(notice)
+    expect(sectionNotice(settingsGroups(role, true), hash)).toEqual(notice)
   })
+
+  it("calls Agents and models just Agents for an Admin when the built-in agent is off", () => {
+    const sections = settingsGroups("admin", false).flatMap(
+      (group) => group.sections
+    )
+    expect(sections.find((s) => s.id === "agents-and-models")?.label).toBe(
+      "Agents"
+    )
+    expect(sections).toHaveLength(
+      settingsGroups("admin", true).flatMap((group) => group.sections).length
+    )
+  })
+
+  it.each(["models", "agent", "agents-and-models"])(
+    "still opens #%s when the built-in agent is off",
+    (hash) => {
+      const groups = settingsGroups("admin", false)
+      expect(selectedSection(groups, hash).id).toBe("agents-and-models")
+      expect(sectionNotice(groups, hash)).toBeNull()
+    }
+  )
 
   it.each([
     ["grafana", { panel: "grafana-add" }, { kind: "grafana-add" }],

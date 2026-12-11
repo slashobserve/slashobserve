@@ -62,7 +62,7 @@ func (q *Queries) DashboardFolder(ctx context.Context, id pgtype.UUID) (pgtype.U
 
 const dashboardManagersAmong = `-- name: DashboardManagersAmong :many
 SELECT d.id,
-  EXISTS (SELECT 1 FROM starter_content s WHERE s.ref = d.id)::boolean AS provisioned,
+  (d.created_via = 'starter')::boolean AS provisioned,
   EXISTS (SELECT 1 FROM provisioned_files p WHERE p.dashboard_id = d.id AND p.kind = 'provisioned')::boolean AS from_file,
   EXISTS (SELECT 1 FROM provisioned_files a WHERE a.dashboard_id = d.id AND a.kind = 'applied')::boolean AS applied
 FROM dashboards d WHERE d.id = ANY($1::uuid[])
@@ -102,7 +102,7 @@ func (q *Queries) DashboardManagersAmong(ctx context.Context, ids []pgtype.UUID)
 
 const dashboardPlacement = `-- name: DashboardPlacement :one
 SELECT d.folder_id,
-  EXISTS (SELECT 1 FROM starter_content s WHERE s.ref = d.id)::boolean AS provisioned,
+  (d.created_via = 'starter')::boolean AS provisioned,
   EXISTS (SELECT 1 FROM provisioned_files p WHERE p.dashboard_id = d.id AND p.kind = 'provisioned')::boolean AS from_file,
   EXISTS (SELECT 1 FROM provisioned_files a WHERE a.dashboard_id = d.id AND a.kind = 'applied')::boolean AS applied
 FROM dashboards d WHERE d.id = $1
@@ -406,7 +406,7 @@ SELECT p.user_id, p.group_name, p.level,
   END::integer AS member_count
 FROM folder_permissions p
 LEFT JOIN users u ON u.id = p.user_id
-LEFT JOIN workspace_members wm ON wm.user_id = u.id AND wm.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+LEFT JOIN workspace_members wm ON wm.user_id = u.id AND wm.state = 'active' AND wm.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE p.folder_id = $1
 ORDER BY (p.group_name IS NOT NULL), lower(coalesce(nullif(u.name, ''), u.email, p.group_name)), p.created_at
 `

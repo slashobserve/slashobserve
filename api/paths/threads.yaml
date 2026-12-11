@@ -3,8 +3,8 @@ threads:
     operationId: listThreads
     x-audit: { none: "list read; lists are not recorded" }
     x-surfaces:
-      mcp: [list_comments]
-      cli: [observe comments list]
+      mcp: [list_threads]
+      cli: [observe threads list]
     summary: List the comment threads on a dashboard, an annotation, an observation or a proposal.
     description: >-
       Pages through the messages of the target's threads, oldest first, and returns each message with the thread it belongs to.
@@ -68,8 +68,8 @@ threads:
     operationId: openThread
     x-audit: { action: thread.open, target: { kind: thread } }
     x-surfaces:
-      mcp: [create_comment]
-      cli: [observe comments add]
+      mcp: [open_thread]
+      cli: [observe threads open]
     summary: Start a thread on a dashboard, an annotation, an observation or a proposal.
     description: >-
       The first message of a thread has the id of the thread, so either id names it.
@@ -202,7 +202,7 @@ threads-threadid-messages:
     x-audit: { action: thread.message, target: { kind: thread, id: path.thread_id } }
     x-surfaces:
       mcp: [reply_to_comment]
-      cli: [observe comments reply]
+      cli: [observe threads reply]
     summary: Add a message to a thread.
     description: >-
       The path takes the thread's id or the id of any of its messages.
@@ -299,8 +299,8 @@ threads-threadid-resolve:
     operationId: resolveThread
     x-audit: { action: thread.resolve, target: { kind: thread, id: path.thread_id } }
     x-surfaces:
-      mcp: [resolve_comment]
-      cli: [observe comments resolve]
+      mcp: [resolve_thread]
+      cli: [observe threads resolve]
     summary: Resolve a thread.
     description: >-
       The path takes the thread's id or the id of any of its messages.
@@ -355,8 +355,8 @@ threads-threadid-reopen:
     operationId: reopenThread
     x-audit: { action: thread.reopen, target: { kind: thread, id: path.thread_id } }
     x-surfaces:
-      mcp: [reopen_comment]
-      cli: [observe comments reopen]
+      mcp: [reopen_thread]
+      cli: [observe threads reopen]
     summary: Reopen a resolved thread.
     description: >-
       The path takes the thread's id or the id of any of its messages, and the request has no body.
@@ -425,7 +425,7 @@ threads-threadid-share:
     operationId: withdrawSharedAnswer
     x-audit: { action: run.withdraw, target: { kind: run } }
     x-surfaces:
-      cli: [observe comments withdraw]
+      cli: [observe threads withdraw]
     summary: Withdraw a shared answer back to only you.
     description: >-
       Undoes `POST /observe/{id}/share` for the caller's own private questions shared in this thread and makes each of those runs a private question again, read only by its requester and Admins.
@@ -469,7 +469,7 @@ threads-threadid-apply:
     x-audit: { action: finding.apply, target: { kind: finding } }
     x-surfaces:
       mcp: [apply_suggested_change]
-      cli: [observe comments apply]
+      cli: [observe threads apply]
     summary: Ask the agent to make the change an answer in this thread suggests.
     description: >-
       An answer to a question about a dashboard may carry `suggested_change`, one sentence on the change the person asked for or the nearest safe one; the question's run never changes the dashboard itself.
@@ -550,7 +550,7 @@ threads-mentionable:
     x-audit: { none: "list read; lists are not recorded" }
     x-surfaces:
       mcp: [list_mentionable_people]
-      cli: [observe comments people]
+      cli: [observe threads people]
     summary: List the people who can be mentioned on a target.
     description: >-
       Returns the people, other than the caller, who can see the target and whose name or email contains `q`, ordered by name, at most `limit` of them, with `more` true when others match too.
@@ -613,7 +613,7 @@ messages-messageid:
     x-audit: { action: thread.message_edit, target: { kind: message, id: path.message_id } }
     x-surfaces:
       mcp: [edit_comment]
-      cli: [observe comments edit]
+      cli: [observe threads edit]
     summary: Edit the body of your own message.
     description: >-
       Only the message's author may edit it, and only while the author can still comment on the thread's target; another caller who can see the thread gets 403 `not_author`.
@@ -662,7 +662,7 @@ messages-messageid:
     operationId: deleteMessage
     x-audit: { action: thread.message_delete, target: { kind: message, id: path.message_id } }
     x-surfaces:
-      cli: [observe comments delete]
+      cli: [observe threads delete]
     summary: Delete a message from a thread.
     description: >-
       The message's author may delete it while they can still comment on the thread's target, and anyone who manages the target's folder may delete any message, including a reply an agent run wrote.

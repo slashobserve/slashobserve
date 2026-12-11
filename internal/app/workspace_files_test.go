@@ -125,7 +125,7 @@ func TestEachServedWorkspaceProvisionsFromItsOwnFolder(t *testing.T) {
 	if got := namesIn(t, d, accounts, workspace.Default().ID); len(got) != 0 {
 		t.Errorf("the first workspace received %v", got)
 	}
-	sources := `SELECT uid FROM mcp_sources WHERE workspace_id = $1`
+	sources := `SELECT uid FROM datasources WHERE kind = 'tools' AND workspace_id = $1`
 	if got := namesIn(t, d, sources, acme.ID); !slices.Equal(got, []string{"acme-code"}) {
 		t.Errorf("acme MCP sources = %v", got)
 	}

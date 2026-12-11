@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	appliesFindingIndex = "agent_requests_applies_finding_idx"
+	appliesFindingIndex = "runs_applies_run_key"
 	CodeAlreadyApplied  = "already_applied"
 )
 

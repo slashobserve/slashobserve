@@ -5,7 +5,7 @@ It takes builds through its `Builds` interface (`buildStore` in `internal/app/ap
 
 ## One type for a run
 
-- Every caller holds a `Run`, never a `dbsqlc.AgentRequest`: `RunOf` and `RunResult` are the one mapping from a stored row, and a package outside `revisions` that runs a query itself wraps the result there.
+- Every caller holds a `Run`, never a `dbsqlc.RunRow`: `RunOf` and `RunResult` are the one mapping from a stored row, and a package outside `revisions` that runs a query itself wraps the result there.
 - What a requester sent is `Run.Input` (`Input` has one field per `runs.input` key, reads as the backfills wrote it, refuses an unknown key and checks every limit in `Validate`); never read the stored JSON elsewhere.
 - A run's steps are read through `Run.Events` (`kind`, `tool`, `status`, `data`, `at`) or `Run.Steps`, which decodes on the call and returns the error, so a list of rows decodes nothing it does not show.
 - `placement` sits below `revisions`, so `placement.InheritRestricted` takes a `RunSource` and `revisions.InheritRestricted` is what callers use.
@@ -16,7 +16,7 @@ It takes builds through its `Builds` interface (`buildStore` in `internal/app/ap
 - Every claim names a `Claimant` and takes only rows of its assignee under the claim lock, which is per workspace (`workspace.LockKey`).
 - `Service.admit` is the one place a claimed run is checked.
 - The daily checks (`spend.go`) run only in `admit`, at a built-in run's first claim (`checksDailySpend`), because a release would skip them at the next claim.
-  The daily spend limit is checked first, against `BuiltinSpendSince` from midnight UTC: the cost of finished built-in runs plus each running one's live session cost (`run_sessions.state->'live'`, current attempt); over it the run fails with `daily_spend_limit` and no steps.
+  The daily spend limit is checked first, against `BuiltinSpendSince` from midnight UTC: the cost of finished built-in runs plus each running one's live session cost (`runs.session->'live'`, current attempt); over it the run fails with `daily_spend_limit` and no steps.
   The workspace's agent runs a day limit (`limit.agent_runs_per_day`) is checked next: `CountBuiltinRunsStartedSince` counts the built-in runs started since midnight UTC, this one included and the ones this gate refused left out, and a count above the limit fails the run as `daily_run_limit`; two claims racing at the limit can both be refused, never both let through.
   Both limits are the workspace's own settings (`workspacesettings`, read at the claim) and the sums read the rows of the context's workspace under row-level security.
   A spend or count that cannot be read fails the run as `daily_spend_unread`, never lets it through; a limit that cannot be read releases the run to be claimed again, since it cannot be known that a limit exists.
@@ -35,12 +35,14 @@ It takes builds through its `Builds` interface (`buildStore` in `internal/app/ap
 
 ## Saved version wins
 
-- A commit (`CommitBuild` or its proposal path) and a run's `findings.Save` end their transaction with an epoch-fenced marker (`MarkAgentRequestCommitted`, `MarkAgentRequestFindingCommitted`); 0 rows rolls back as `ErrBuildLost` or `findings.ErrRunLost`.
-- The version insert takes only `KEY SHARE` on the run row, so terminal queries rely on the marker's row lock to wait.
+- A commit (`CommitBuild` or its proposal path) and a run's `findings.Save` end their transaction with an epoch-fenced marker (`MarkRunCommitted`, `MarkRunFindingCommitted`); 0 rows rolls back as `ErrBuildLost` or `findings.ErrRunLost`.
+- The version insert locks the run row only to number its output, so terminal queries still rely on the marker's row lock to wait for the commit's end.
   They read `coalesce(saved.<x>, r.committed_<x>)` from the re-read locking row, never from a self-join, which sees the old row.
 - The marker never sets `dashboard_id`, `result_version` or the state.
+- A run's `version` and `proposal` outputs are written only by the insert that carries its `run_id` (`InsertDashboardVersion`, `InsertProposal`), in the same statement, so a run that saved reads its result however it ends; the marker, the success and `KeepBuild` write none (`KeepBuild` only marks the version output partial).
+- Every `run_outputs` writer takes its `seq` from `UPDATE runs SET last_output_seq = last_output_seq + 1 ... RETURNING` in the same statement, as steps take `last_event_seq`, so the run row lock serializes writers; never compute `max(seq) + 1` (`TestOutputWritersOnOneRunTakeTheirTurnsAndDistinctSeqs`).
 - A marked run is final: never claimed or requeued again, and settled as succeeded once its lease expires (`TestACommittedRunIsNeverHandedOutAgainAndSettlesAsSucceeded`).
-- `dashboard_versions.agent_request_id` is unique: a request commits at most one version.
+- `dashboard_versions.run_id` is unique (`dashboard_versions_run_id_key`): a run commits at most one version.
 - A run proposal counts as saved: the run succeeds with `result_kind = 'proposal'` and no `result_version`, and `proposal_id` with its `proposal_state`, merged version and `proposal_withdrawn` is read in `ListAgentRequestBuildState` (its latest proposal by `run_id`), never stored on the run.
 
 ## Who may act
@@ -83,7 +85,7 @@ It takes builds through its `Builds` interface (`buildStore` in `internal/app/ap
 - The canceled outcome is recorded after the saved-version check (`endingOutcome`), so a version saved first still succeeds the run.
 - Conclude (`POST /observe/{id}/conclude`) only sets `conclude_requested_at` on a running investigation of its requester; the lease renewal returns it and every later report answers `conclude: true`, and the agent, not the server, stops reading and saves the finding.
   On an investigation failed with a code in `moreCallsFailures` it is a continue (`continueInvestigation`) whose successor is inserted with `conclude_requested_at` set and `ConcludeExtraCalls`; `concludable` (`machine.go`) decides both cases.
-- A run has one successor, held by the unique `agent_requests_successor_key` over `coalesce(retries_id, continues_id)` (`TestARunTakesOneSuccessorWhetherItWasRetriedOrContinued`).
+- A run has one successor, held by the unique `runs_successor_key` over `coalesce(continues_id, rerun_of)` for a continue or a retry (a retry is `rerun_of` with `input.retry`) (`TestARunTakesOneSuccessorWhetherItWasRetriedOrContinued`).
 - Retry is open to anyone who can see the run and may start that kind, and the new run is the caller's.
 - Continue moves the stopped build with `MoveAgentRequestBuild` in the insert's transaction; the stopped request stays `failed`, so its epoch never moves and `succeeded` always means the agent finished.
   The build row keeps Continue and save exclusive: `MoveAgentRequestBuild` needs `build_saved_at IS NULL` and `SaveStoppedBuild` needs its delete to remove exactly one row.
@@ -101,7 +103,7 @@ It takes builds through its `Builds` interface (`buildStore` in `internal/app/ap
   Every server also polls `ClaimDueChatQueuedTurns` (also a turn whose chat has no active run, for a queue that raced the end) under a `starting_until` lease, and starts it through `Start` as the chat's owner with the row's `client_id`, so a start retried after a crash replays instead of adding a turn.
   A refusal `queuedRefusalOf` names becomes a failed turn (`InsertRefusedChatTurn`) in the transaction that deletes the queued row; any other error retries until `MaxQueuedTurnAttempts`, then fails the turn `internal`.
   Once due or claimed it no longer changes (409 `queued_turn_starting`), and archiving the chat deletes it.
-- `sweep` retries missing thread replies for `ReplyRetryFor` (`ListRunsAwaitingReply`), and `MarkRunReplied` sets `thread_replied_at` in the reply's transaction.
+- `sweep` retries missing thread replies for `ReplyRetryFor` (`ListRunsAwaitingReply`); a run counts as replied once its reply is a `thread_messages` row with its `run_id`, and an abandoned reply is a `note` event.
 - No run resolves a thread, and without an LLM provider comments do not enqueue, so turning an agent on never replays old comments.
 
 ## Reads

@@ -119,7 +119,7 @@ func (r *RunDesk) listBody(ctx context.Context, caller auth.Principal, filter Li
 			if err != nil {
 				return requestListJSON{}, fmt.Errorf("check who may keep a listed agent request's build: %w", err)
 			}
-			facts := newFacts(State(row.State), listedSource(row), row.DashboardID, row.BuildSavedAt.Valid, states[row.ID], mine, mayStart, mayEdit, asOfBars(row.AsOf, caller))
+			facts := newFacts(State(row.State), listedSource(row), row.DashboardID, row.BuildSavedAt.Valid, states[row.ID], mine, mayStart, mayEdit, asOfBars(row.Input.AsOf, caller))
 			facts.concluding = row.ConcludeRequestedAt.Valid
 			facts.failure = FailureCode(row.FailureCode.String)
 			facts.inChat = row.ChatID.Valid
@@ -275,7 +275,7 @@ func (s *Service) settled(ctx context.Context, row Run) (*string, error) {
 	if !holdsSession(State(row.State)) {
 		return nil, nil
 	}
-	kind, err := s.db.Queries().GetRunSessionSettled(ctx, dbsqlc.GetRunSessionSettledParams{AgentRequestID: row.ID, Attempt: row.Attempts, ClaimEpoch: row.ClaimEpoch})
+	kind, err := s.db.Queries().GetRunSessionSettled(ctx, dbsqlc.GetRunSessionSettledParams{ID: row.ID, Attempt: row.Attempts, ClaimEpoch: row.ClaimEpoch})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("read what a running agent request already settled: %w", err)
 	}
@@ -429,7 +429,7 @@ func (r *RunDesk) view(ctx context.Context, row Run, caller auth.Principal, stat
 		n := int(row.ResultVersion.Int32)
 		out.ResultVersion = &n
 	}
-	steps, err := row.Steps()
+	steps, err := row.Steps(ctx, r.service.db.Queries())
 	if err != nil {
 		r.service.logger.ErrorContext(ctx, "decode agent request steps", logattrs.Failure("agent_request_steps_decode_failed", err, slog.String("agent_request_id", out.ID))...)
 		steps = []Step{}
@@ -535,7 +535,7 @@ func (s *Service) liveUsage(ctx context.Context, row Run) *Usage {
 	if len(row.RunUsage) > 0 || !holdsSession(State(row.State)) {
 		return nil
 	}
-	live, err := s.db.Queries().GetRunSessionLive(ctx, dbsqlc.GetRunSessionLiveParams{AgentRequestID: row.ID, Attempt: row.Attempts, ClaimEpoch: row.ClaimEpoch})
+	live, err := s.db.Queries().GetRunSessionLive(ctx, dbsqlc.GetRunSessionLiveParams{ID: row.ID, Attempt: row.Attempts, ClaimEpoch: row.ClaimEpoch})
 	if err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			s.logger.WarnContext(ctx, "read a running agent request's usage", logattrs.Failure("agent_request_live_usage_failed", err, slog.String("agent_request_id", row.ID.String()))...)
@@ -585,7 +585,7 @@ func (r *RunDesk) liveText(ctx context.Context, row Run) *string {
 	return &text
 }
 
-func (r *RunDesk) summary(ctx context.Context, row dbsqlc.ListAgentRequestsByRow, caller auth.Principal, state buildState, allowed []Action) requestSummaryJSON {
+func (r *RunDesk) summary(ctx context.Context, row ListedRun, caller auth.Principal, state buildState, allowed []Action) requestSummaryJSON {
 	out := requestSummaryJSON{
 		ID:            row.ID.String(),
 		Kind:          Kind(listedSource(row)),
@@ -598,12 +598,12 @@ func (r *RunDesk) summary(ctx context.Context, row dbsqlc.ListAgentRequestsByRow
 		Status:        State(row.State).Status(),
 		State:         State(row.State),
 		ResultKind:    ReportedResultKind(row.ResultKind, row.ObservationID),
-		PanelID:       optionalText(row.PanelID),
-		BaseVersion:   optionalInt(row.BaseVersion),
+		PanelID:       optionalText(row.Input.PanelID),
+		BaseVersion:   optionalInt(row.Input.BaseVersion),
 		CommentID:     optionalUUID(row.CommentID),
 		Error:         httpapi.OptionalString(row.Error.String),
-		Origin:        httpapi.OptionalString(row.Origin.String),
-		OriginClient:  httpapi.OptionalString(row.OriginClient.String),
+		Origin:        httpapi.OptionalString(row.Input.Origin.String),
+		OriginClient:  httpapi.OptionalString(row.Input.OriginClient.String),
 		CreatedAt:     httpapi.FormatTime(row.CreatedAt.Time),
 		StartedAt:     httpapi.FormatOptionalTime(optionalTime(row.StartedAt)),
 		FinishedAt:    httpapi.FormatOptionalTime(optionalTime(row.FinishedAt)),
@@ -617,7 +617,7 @@ func (r *RunDesk) summary(ctx context.Context, row dbsqlc.ListAgentRequestsByRow
 		ContinuedBy:  state.continuedBy,
 		RetriedBy:    state.retriedBy,
 		ProposalID:   state.proposalID,
-		ContinueNote: httpapi.OptionalString(row.ContinueNote.String),
+		ContinueNote: httpapi.OptionalString(row.Input.ContinueNote.String),
 
 		ProposalState:         state.proposal.state,
 		ProposalMergedVersion: state.proposal.mergedVersion,
@@ -628,7 +628,7 @@ func (r *RunDesk) summary(ctx context.Context, row dbsqlc.ListAgentRequestsByRow
 		ChatID:           optionalUUID(row.ChatID),
 		AllowedActions:   actionStrings(allowed),
 	}
-	out.Anchor, out.BlockID = pointShownTo(row.RequestedByKind, row.RequestedByID, row.Anchor, row.BlockID, caller)
+	out.Anchor, out.BlockID = pointShownTo(row.RequestedByKind, row.RequestedByID, row.Input.Anchor, row.Input.BlockID, caller)
 	if row.DashboardID.Valid {
 		id := row.DashboardID.String()
 		out.DashboardID = &id
@@ -652,7 +652,7 @@ func (r *RunDesk) summary(ctx context.Context, row dbsqlc.ListAgentRequestsByRow
 	return out
 }
 
-func visibleObservationID(row dbsqlc.ListAgentRequestsByRow) *string {
+func visibleObservationID(row ListedRun) *string {
 	if !row.ObservationTitle.Valid {
 		return nil
 	}

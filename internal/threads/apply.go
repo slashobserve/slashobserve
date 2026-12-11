@@ -103,7 +103,7 @@ func (a *Asks) suggestionIn(ctx context.Context, thread dbsqlc.Thread, findingID
 	case !found.Finding.SuggestedChange.Valid:
 		return suggestion{}, errNoSuggestedChange
 	}
-	answered, err := revisions.RunResult(q.GetAgentRequestByID(ctx, found.Finding.AgentRequestID))
+	answered, err := revisions.RunResult(q.GetRun(ctx, found.Finding.AgentRequestID))
 	if err != nil {
 		return suggestion{}, fmt.Errorf("read the run that answered: %w", err)
 	}

@@ -18,6 +18,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/config"
+	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders"
@@ -273,7 +274,7 @@ func TestAReportRenewsTheLeaseUntilTheRunIsCanceledOrEnded(t *testing.T) {
 	if err != nil || answer.State != "running" || answer.Stop || answer.LeaseUntil == nil || answer.ServerTime == nil {
 		t.Fatalf("report = %+v, %v", answer, err)
 	}
-	recorded, err := w.state(row.ID).Steps()
+	recorded, err := w.state(row.ID).Steps(t.Context(), w.d.Queries())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -409,7 +410,7 @@ func TestAReportUsesTheTimeLimitTheAttemptWasOfferedWith(t *testing.T) {
 	if answer, err := w.svc.Report(t.Context(), me, in); err != nil || answer.State != "running" {
 		t.Fatalf("report with unreadable settings = %+v, %v", answer, err)
 	}
-	w.d.Exec(t, `UPDATE run_tokens SET expires_at = now() - interval '1 second' WHERE agent_request_id = $1`, row.ID)
+	w.d.Exec(t, `UPDATE run_tokens SET expires_at = now() - interval '1 second' WHERE run_id = $1`, row.ID)
 	changed = fixedSettings{}
 	settings.current.Store(&changed)
 	if answer, err := w.svc.Report(t.Context(), me, in); err != nil || answer.State != "failed" || !answer.Stop {
@@ -428,13 +429,13 @@ func TestAReportRenewsTheTokensOfAnAttemptOfferedWithoutATimeLimit(t *testing.T)
 	w.offer(me)
 	var later Settings = fixedSettings{AgentRunTimeout: time.Hour}
 	settings.current.Store(&later)
-	w.d.Exec(t, `UPDATE run_tokens SET expires_at = now() - interval '1 second' WHERE agent_request_id = $1`, row.ID)
+	w.d.Exec(t, `UPDATE run_tokens SET expires_at = now() - interval '1 second' WHERE run_id = $1`, row.ID)
 	in := ReportInput{RunID: row.ID.String(), Attempt: 1, ClaimEpoch: 1}
 	if answer, err := w.svc.Report(t.Context(), me, in); err != nil || answer.State != "running" {
 		t.Fatalf("report = %+v, %v", answer, err)
 	}
 	var live int
-	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM run_tokens WHERE agent_request_id = $1 AND expires_at > now()`, row.ID).Scan(&live); err != nil || live != 1 {
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM run_tokens WHERE run_id = $1 AND expires_at > now()`, row.ID).Scan(&live); err != nil || live != 1 {
 		t.Errorf("live tokens = %d, %v", live, err)
 	}
 }
@@ -454,7 +455,7 @@ func TestARunPastItsTimeLimitFailsAtItsNextReport(t *testing.T) {
 	if answer, err := w.svc.Report(t.Context(), me, in); err != nil || answer.State != "running" {
 		t.Fatalf("report = %+v, %v", answer, err)
 	}
-	w.d.Exec(t, `UPDATE run_tokens SET expires_at = now() - interval '1 second' WHERE agent_request_id = $1`, row.ID)
+	w.d.Exec(t, `UPDATE run_tokens SET expires_at = now() - interval '1 second' WHERE run_id = $1`, row.ID)
 	answer, err := w.svc.Report(t.Context(), me, in)
 	if err != nil || answer.State != "failed" || !answer.Stop {
 		t.Fatalf("report past the limit = %+v, %v", answer, err)
@@ -463,13 +464,13 @@ func TestARunPastItsTimeLimitFailsAtItsNextReport(t *testing.T) {
 		t.Errorf("ended = %s %q", ended.FailureCode.String, ended.Error.String)
 	}
 	var tokens int
-	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM run_tokens WHERE agent_request_id = $1`, row.ID).Scan(&tokens); err != nil || tokens != 0 {
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM run_tokens WHERE run_id = $1`, row.ID).Scan(&tokens); err != nil || tokens != 0 {
 		t.Errorf("tokens left = %d, %v", tokens, err)
 	}
 
 	other := w.ask(ada, prompt("Why is search slow?"))
 	w.offer(me)
-	w.d.Exec(t, `DELETE FROM run_tokens WHERE agent_request_id = $1`, other.ID)
+	w.d.Exec(t, `DELETE FROM run_tokens WHERE run_id = $1`, other.ID)
 	if answer, err := w.svc.Report(t.Context(), me, ReportInput{RunID: other.ID.String(), Attempt: 1, ClaimEpoch: 1}); err != nil || answer.State != "failed" {
 		t.Errorf("a run with no token = %+v, %v", answer, err)
 	}
@@ -486,7 +487,7 @@ func TestPruneDropsExpiredTokensAndGoneWorkers(t *testing.T) {
 		w.svc.touch(t.Context(), Claimer{Kind: revisions.AssignServiceAccount, ID: id.String()})
 	}
 	w.d.Exec(t, `DELETE FROM service_accounts WHERE id = $1`, gone)
-	w.d.Exec(t, `UPDATE run_tokens SET expires_at = now() - interval '1 second' WHERE agent_request_id = $1`, row.ID)
+	w.d.Exec(t, `UPDATE run_tokens SET expires_at = now() - interval '1 second' WHERE run_id = $1`, row.ID)
 	if err := PruneJob(w.d.DB)(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -542,7 +543,7 @@ func TestPruneWorkersKeepsTheWorkersOfAnotherWorkspacesGrantsAndAccounts(t *test
 	}
 }
 
-func TestARunAssignedToAGrantItsWorkspaceCannotSeeIsRefused(t *testing.T) {
+func TestARunCannotBeAssignedToAGrantItsWorkspaceCannotSee(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, nil)
 	b := uuid.New()
@@ -560,10 +561,12 @@ func TestARunAssignedToAGrantItsWorkspaceCannotSeeIsRefused(t *testing.T) {
 	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at) VALUES ($1, $2, $3, 'r', now() + interval '1 day') RETURNING id::text`, b, client, user.ID).Scan(&grant); err != nil {
 		t.Fatal(err)
 	}
-	w.d.Exec(t, `UPDATE agent_requests SET assigned_kind = 'grant', assigned_id = $2::uuid WHERE id = $1`, row.ID, grant)
-
-	if _, found, err := w.svc.Authenticate(t.Context(), "Bearer "+offer.Session.Token); err != nil || found {
-		t.Errorf("a token of a run assigned to a grant that its workspace cannot see = %v, %v", found, err)
+	_, err := w.d.SQLDB(t).ExecContext(t.Context(), `INSERT INTO agents (workspace_id, name, owner_kind, cost_cap_usd, grant_id) SELECT workspace_id, 'Elsewhere', 'user', 1, $2::uuid FROM runs WHERE id = $1`, row.ID, grant)
+	if !db.IsForeignKeyViolation(err) {
+		t.Errorf("an agent of a grant in another workspace = %v, want a foreign key violation", err)
+	}
+	if _, found, err := w.svc.Authenticate(t.Context(), "Bearer "+offer.Session.Token); err != nil || !found {
+		t.Errorf("the run's own token after the refused assignment = %v, %v", found, err)
 	}
 }
 
@@ -858,7 +861,7 @@ func TestARunWhoseProviderIsUnavailableFailsWithThePlainReason(t *testing.T) {
 		t.Fatalf("claim = %+v %v, want an empty offer", offer, err)
 	}
 	var state, failure, message string
-	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT state, coalesce(failure_code, ''), coalesce(error, '') FROM agent_requests WHERE id = $1`, row.ID).Scan(&state, &failure, &message); err != nil {
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT state, coalesce(failure_code, ''), coalesce(error, '') FROM runs WHERE id = $1`, row.ID).Scan(&state, &failure, &message); err != nil {
 		t.Fatal(err)
 	}
 	if state != "failed" || failure != string(revisions.FailureProviderError) || message != "vllm.example.com is not on the outbound allowlist" {
@@ -882,7 +885,7 @@ func TestARunIsReleasedWhenTheProviderLookupFailsForAnotherReason(t *testing.T) 
 		t.Fatal("claim succeeded")
 	}
 	var state string
-	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT state FROM agent_requests WHERE id = $1`, row.ID).Scan(&state); err != nil || state != "queued" {
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT state FROM runs WHERE id = $1`, row.ID).Scan(&state); err != nil || state != "queued" {
 		t.Errorf("run = %s %v, want queued again", state, err)
 	}
 }

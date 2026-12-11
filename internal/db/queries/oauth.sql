@@ -141,8 +141,8 @@ SELECT g.id, g.client_id, c.name AS client_name, c.redirect_uris AS client_redir
        g.mode, g.revoked_at, g.revoked_reason,
        w.seen_at AS worker_seen_at,
        EXISTS (
-         SELECT 1 FROM agent_requests r
-         WHERE r.status = 'running' AND r.claimed_by = 'grant:' || g.id::text AND r.lease_until > clock_timestamp()
+         SELECT 1 FROM runs r JOIN agents ra ON ra.id = r.agent_id
+         WHERE r.state IN ('running', 'canceling') AND ra.grant_id = g.id AND r.lease_until > clock_timestamp()
        ) AS worker_working,
        clock_timestamp()::timestamptz AS checked_at
 FROM oauth_grants g
@@ -173,8 +173,8 @@ SELECT g.id, g.client_id, c.name AS client_name, c.redirect_uris AS client_redir
        g.mode, g.revoked_at, g.revoked_reason,
        w.seen_at AS worker_seen_at,
        EXISTS (
-         SELECT 1 FROM agent_requests r
-         WHERE r.status = 'running' AND r.claimed_by = 'grant:' || g.id::text AND r.lease_until > clock_timestamp()
+         SELECT 1 FROM runs r JOIN agents ra ON ra.id = r.agent_id
+         WHERE r.state IN ('running', 'canceling') AND ra.grant_id = g.id AND r.lease_until > clock_timestamp()
        ) AS worker_working,
        clock_timestamp()::timestamptz AS checked_at
 FROM g
@@ -189,8 +189,8 @@ SELECT g.id, g.client_id, c.name AS client_name, c.redirect_uris AS client_redir
        g.mode, g.revoked_at, g.revoked_reason,
        w.seen_at AS worker_seen_at,
        EXISTS (
-         SELECT 1 FROM agent_requests r
-         WHERE r.status = 'running' AND r.claimed_by = 'grant:' || g.id::text AND r.lease_until > clock_timestamp()
+         SELECT 1 FROM runs r JOIN agents ra ON ra.id = r.agent_id
+         WHERE r.state IN ('running', 'canceling') AND ra.grant_id = g.id AND r.lease_until > clock_timestamp()
        ) AS worker_working,
        clock_timestamp()::timestamptz AS checked_at
 FROM oauth_grants g

@@ -148,7 +148,7 @@ func (s *Service) ReleaseHeld(ctx context.Context, c Claimer) error {
 }
 
 func (s *Service) releaseHeldIn(ctx context.Context, c Claimer) error {
-	held, err := revisions.RunsResult(s.db.Queries().ListHeldAgentRequests(ctx, textOf(c.claimant().Key())))
+	held, err := revisions.RunsResult(s.db.Queries().ListHeldRuns(ctx, c.claimant().Key()))
 	if err != nil {
 		return fmt.Errorf("list the runs a claimer holds: %w", err)
 	}

@@ -39,12 +39,12 @@ JOIN users u ON u.deactivated_at IS NULL AND (
     WHERE p.folder_id = f.id AND p.level = 'admin' AND (p.user_id = u.id OR p.group_name = ANY(u.groups))
   )
 )
-JOIN workspace_members m ON m.user_id = u.id AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+JOIN workspace_members m ON m.user_id = u.id AND m.state = 'active' AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 WHERE f.id = @folder_id AND NOT f.personal
 ORDER BY u.id;
 
 -- name: ActiveAdminIDs :many
-SELECT m.user_id FROM workspace_members m JOIN users u ON u.id = m.user_id
+SELECT m.user_id FROM workspace_members m JOIN users u ON u.id = m.user_id AND m.state = 'active'
 WHERE m.workspace_id = current_setting('slashobserve.workspace_id')::uuid AND m.role = 'admin' AND u.deactivated_at IS NULL ORDER BY m.user_id;
 
 -- name: InsertAccessRequest :one
@@ -83,7 +83,7 @@ LEFT JOIN dashboards d ON r.target_kind = 'dashboard' AND d.id = r.target_id
 LEFT JOIN observations o ON r.target_kind = 'observation' AND o.id = r.target_id
 JOIN folders f ON f.id = coalesce(d.folder_id, o.folder_id)
 LEFT JOIN users u ON r.requester_kind = 'user' AND u.id = r.requester_id AND u.deactivated_at IS NULL
-LEFT JOIN workspace_members um ON um.user_id = u.id AND um.workspace_id = current_setting('slashobserve.workspace_id')::uuid
+LEFT JOIN workspace_members um ON um.user_id = u.id AND um.state = 'active' AND um.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 LEFT JOIN service_accounts sa ON r.requester_kind = 'service_account' AND sa.id = r.requester_id
 WHERE access_request_open(r)
   AND (sqlc.narg('folder_id')::uuid IS NULL OR f.id = sqlc.narg('folder_id')::uuid)

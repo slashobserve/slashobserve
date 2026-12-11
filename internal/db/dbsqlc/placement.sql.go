@@ -65,16 +65,16 @@ func (q *Queries) DashboardKeptWithAdmins(ctx context.Context, id pgtype.UUID) (
 }
 
 const dashboardRestrictedRun = `-- name: DashboardRestrictedRun :one
-SELECT r.id, r.prompt, r.requested_by_kind, r.requested_by_id FROM agent_requests r
+SELECT r.id, r.prompt, r.requested_by_kind, r.requested_by_id FROM run_rows r
 WHERE r.id IN (
-    SELECT v.agent_request_id FROM dashboard_versions v WHERE v.dashboard_id = $1::uuid
+    SELECT v.run_id FROM dashboard_versions v WHERE v.dashboard_id = $1::uuid
     UNION SELECT d.created_run_id FROM dashboards d WHERE d.id = $1::uuid
     UNION SELECT f.agent_request_id FROM findings f WHERE f.dashboard_id = $1::uuid AND f.annotation_id IS NOT NULL
     UNION SELECT p.run_id FROM proposals p WHERE p.dashboard_id = $1::uuid
     UNION SELECT m.run_id FROM threads t JOIN thread_messages m ON m.thread_id = t.id WHERE t.dashboard_id = $1::uuid
     UNION SELECT m.run_id FROM annotations n JOIN threads t ON t.annotation_id = n.id JOIN thread_messages m ON m.thread_id = t.id WHERE n.dashboard_id = $1::uuid
     UNION SELECT m.run_id FROM proposals p JOIN threads t ON t.proposal_id = p.id JOIN thread_messages m ON m.thread_id = t.id WHERE p.dashboard_id = $1::uuid
-    UNION SELECT a.id FROM agent_requests a WHERE a.dashboard_id = $1::uuid)
+    UNION SELECT a.id FROM run_rows a WHERE a.dashboard_id = $1::uuid)
   AND run_answer_kept_with_admins(r.id, ARRAY[$1::uuid])
 ORDER BY r.created_at, r.id LIMIT 1
 `
@@ -159,12 +159,12 @@ func (q *Queries) ObservationKeptWithAdmins(ctx context.Context, id pgtype.UUID)
 }
 
 const observationRestrictedRun = `-- name: ObservationRestrictedRun :one
-SELECT r.id, r.prompt, r.requested_by_kind, r.requested_by_id FROM agent_requests r
+SELECT r.id, r.prompt, r.requested_by_kind, r.requested_by_id FROM run_rows r
 WHERE r.id IN (
     SELECT b.run_id FROM observation_blocks b WHERE b.observation_id = $1::uuid
     UNION SELECT f.agent_request_id FROM findings f WHERE f.observation_id = $1::uuid
     UNION SELECT m.run_id FROM threads t JOIN thread_messages m ON m.thread_id = t.id WHERE t.observation_id = $1::uuid
-    UNION SELECT a.id FROM agent_requests a WHERE a.observation_id = $1::uuid OR a.subject_observation_id = $1::uuid)
+    UNION SELECT a.id FROM run_rows a WHERE a.observation_id = $1::uuid OR a.subject_observation_id = $1::uuid)
   AND run_answer_kept_with_admins(r.id, ARRAY[$1::uuid])
 ORDER BY r.created_at, r.id LIMIT 1
 `
@@ -532,7 +532,7 @@ func (q *Queries) PlacementSavedSearches(ctx context.Context, arg PlacementSaved
 
 const restrictedAnswerFolder = `-- name: RestrictedAnswerFolder :one
 SELECT COALESCE(
-  (SELECT f.id FROM agent_requests r
+  (SELECT f.id FROM run_rows r
     CROSS JOIN LATERAL (VALUES
       (1, (SELECT d.folder_id FROM dashboards d WHERE d.id = r.dashboard_id)),
       (2, (SELECT o.folder_id FROM observations o WHERE o.id = r.observation_id)),
@@ -540,17 +540,17 @@ SELECT COALESCE(
     JOIN folders f ON f.id = subject.folder_id
     WHERE r.id = $1 AND f.admins_only
     ORDER BY subject.rank LIMIT 1),
-  (SELECT f.id FROM starter_content s JOIN folders f ON f.id = s.ref WHERE s.key = $2 AND f.admins_only)
+  (SELECT f.id FROM folders f WHERE f.id = $2::uuid AND f.admins_only)
 )::uuid AS folder_id
 `
 
 type RestrictedAnswerFolderParams struct {
-	RunID          pgtype.UUID
-	AuditFolderKey string
+	RunID         pgtype.UUID
+	AuditFolderID pgtype.UUID
 }
 
 func (q *Queries) RestrictedAnswerFolder(ctx context.Context, arg RestrictedAnswerFolderParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, restrictedAnswerFolder, arg.RunID, arg.AuditFolderKey)
+	row := q.db.QueryRow(ctx, restrictedAnswerFolder, arg.RunID, arg.AuditFolderID)
 	var folder_id pgtype.UUID
 	err := row.Scan(&folder_id)
 	return folder_id, err
@@ -607,7 +607,7 @@ func (q *Queries) RestrictedAnswerHolders(ctx context.Context, arg RestrictedAns
 }
 
 const runAnswerKeptWithAdmins = `-- name: RunAnswerKeptWithAdmins :one
-SELECT run_answer_kept_with_admins(r.id, '{}')::boolean FROM agent_requests r WHERE r.id = $1
+SELECT run_answer_kept_with_admins(r.id, '{}')::boolean FROM runs r WHERE r.id = $1
 `
 
 func (q *Queries) RunAnswerKeptWithAdmins(ctx context.Context, id pgtype.UUID) (bool, error) {

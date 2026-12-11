@@ -24,11 +24,11 @@ DELETE FROM outbound_domains WHERE domain = @domain AND for_connection;
 -- name: ListOutboundUsers :many
 SELECT 'webhook'::text AS kind, name, url FROM webhooks
 UNION ALL
-SELECT 'grafana_connection'::text AS kind, name, url FROM grafana_connections
+SELECT 'grafana_connection'::text AS kind, name, config->>'url' AS url FROM datasources WHERE kind = 'import'
 UNION ALL
 SELECT 'datasource'::text AS kind, name, CASE WHEN type = 'clickhouse' THEN 'tcp://' || (config->>'address') ELSE config->>'address' END AS url FROM datasources WHERE kind = 'query'
 UNION ALL
-SELECT 'mcp_source'::text AS kind, name, url FROM mcp_sources
+SELECT 'mcp_source'::text AS kind, name, config->>'url' AS url FROM datasources WHERE kind = 'tools'
 UNION ALL
 SELECT 'model_provider'::text AS kind, label AS name, base_url AS url FROM model_providers WHERE base_url IS NOT NULL
 ORDER BY kind, name;

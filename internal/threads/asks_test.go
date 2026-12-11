@@ -37,7 +37,7 @@ func TestAskingTheBuiltInAgentWithoutAModelProviderSavesTheMessageWithARefusal(t
 	if reply.Message.RunRefusal == nil || reply.Message.RunRefusal.Code != "agent_unavailable" {
 		t.Errorf("reply to the agent = %+v", reply.Message)
 	}
-	if n := w.count(t, `SELECT count(*) FROM agent_requests`); n != 0 {
+	if n := w.count(t, `SELECT count(*) FROM runs`); n != 0 {
 		t.Errorf("runs = %d", n)
 	}
 	if n := w.count(t, `SELECT count(*) FROM thread_messages WHERE run_refusal_code = 'agent_unavailable'`); n != 2 {
@@ -61,7 +61,7 @@ func TestAMentionStartsARunAndTheThreadFollowsItsAgentUntilAMessageGoesToEveryon
 		t.Errorf("agent = %+v", a)
 	}
 	run := first.Message.Run.ID
-	if got := w.text(t, `SELECT concat_ws('|', prompt, intent, trigger, panel_id, model, effort, thread_message_id::text, coalesce(thread_context, '-')) FROM agent_requests WHERE id = $1`, run); got != "why is it slow?|ask|mention|note|model-b|high|"+first.Message.ID+"|-" {
+	if got := w.text(t, `SELECT concat_ws('|', prompt, intent, trigger, input->>'panel_id', model, effort, thread_message_id::text, coalesce(thread_context, '-')) FROM run_rows WHERE id = $1`, run); got != "why is it slow?|ask|mention|note|model-b|high|"+first.Message.ID+"|-" {
 		t.Errorf("run = %q", got)
 	}
 	if n := w.count(t, `SELECT count(*) FROM audit_events WHERE action = 'thread.agent_set'`); n != 1 {
@@ -72,7 +72,7 @@ func TestAMentionStartsARunAndTheThreadFollowsItsAgentUntilAMessageGoesToEveryon
 	if plain.To != "agent" || plain.Message.Run == nil {
 		t.Fatalf("a plain reply did not ask the thread's agent: %+v", plain)
 	}
-	if ctx := w.text(t, `SELECT thread_context FROM agent_requests WHERE id = $1`, plain.Message.Run.ID); ctx != "co: @observe why is it slow?" {
+	if ctx := w.text(t, `SELECT thread_context FROM run_rows WHERE id = $1`, plain.Message.Run.ID); ctx != "co: @observe why is it slow?" {
 		t.Errorf("thread_context = %q", ctx)
 	}
 
@@ -88,7 +88,7 @@ func TestAMentionStartsARunAndTheThreadFollowsItsAgentUntilAMessageGoesToEveryon
 	if back.Message.Run == nil || back.Thread.AgentOff || back.Thread.Agent.State != "following" {
 		t.Errorf("to agent = %+v %+v", back.Thread, back.Message)
 	}
-	if n := w.count(t, `SELECT count(*) FROM agent_requests`); n != 3 {
+	if n := w.count(t, `SELECT count(*) FROM runs`); n != 3 {
 		t.Errorf("runs = %d", n)
 	}
 	listed := w.list(t, "co", "target=dashboard:"+board.String())
@@ -109,7 +109,7 @@ func TestAMentionOnAnObservationAsksAboutItAndOtherTargetsCannotAsk(t *testing.T
 	if on.Message.Run == nil {
 		t.Fatalf("observation ask = %+v", on.Message)
 	}
-	if got := w.text(t, `SELECT concat_ws('|', subject_observation_id::text, coalesce(observation_id::text, '-'), investigation) FROM agent_requests WHERE id = $1`, on.Message.Run.ID); got != obs.String()+"|-|f" {
+	if got := w.text(t, `SELECT concat_ws('|', subject_observation_id::text, coalesce(observation_id::text, '-'), investigation) FROM run_rows WHERE id = $1`, on.Message.Run.ID); got != obs.String()+"|-|f" {
 		t.Errorf("run = %q", got)
 	}
 	for _, target := range []string{"annotation:" + w.annotation(t, ed, board).String(), "proposal:" + w.proposal(t, ed, board).String()} {
@@ -142,7 +142,7 @@ func TestAPersonAsksOnlyTheirOwnConnectedAgent(t *testing.T) {
 	if a := first.Thread.Agent; a == nil || a.Kind != "grant" || a.ID == nil || *a.ID != grant.String() {
 		t.Errorf("agent = %+v", a)
 	}
-	if got := w.text(t, `SELECT prompt FROM agent_requests WHERE id = $1`, first.Message.Run.ID); got != "check the errors" {
+	if got := w.text(t, `SELECT prompt FROM run_rows WHERE id = $1`, first.Message.Run.ID); got != "check the errors" {
 		t.Errorf("prompt = %q", got)
 	}
 
@@ -161,7 +161,7 @@ func TestAPersonAsksOnlyTheirOwnConnectedAgent(t *testing.T) {
 		gone.Message.RunRefusal.Message != revisions.ErrAssigneeUnavailable.Error() || gone.Thread.Agent != nil {
 		t.Errorf("after the revoke = %+v %+v", gone.Thread, gone.Message)
 	}
-	if n := w.count(t, `SELECT count(*) FROM agent_requests`); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM runs`); n != 1 {
 		t.Errorf("runs = %d", n)
 	}
 }
@@ -201,10 +201,10 @@ func TestAnAskCarriesTheSendersTimeZoneAndIgnoresAnUnknownOne(t *testing.T) {
 	th := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","time_zone":"Asia/Kolkata","body":"@observe why"}`)
 	reply := w.reply(t, "ed", th.Thread.ID, `{"time_zone":"Mars/Olympus","body":"and now?"}`)
 
-	if got := w.text(t, `SELECT coalesce(time_zone, '-') FROM agent_requests WHERE id = $1`, th.Message.Run.ID); got != "Asia/Kolkata" {
+	if got := w.text(t, `SELECT coalesce(input->>'time_zone', '-') FROM runs WHERE id = $1`, th.Message.Run.ID); got != "Asia/Kolkata" {
 		t.Errorf("time zone = %q", got)
 	}
-	if got := w.text(t, `SELECT coalesce(time_zone, '-') FROM agent_requests WHERE id = $1`, reply.Message.Run.ID); got != "-" {
+	if got := w.text(t, `SELECT coalesce(input->>'time_zone', '-') FROM runs WHERE id = $1`, reply.Message.Run.ID); got != "-" {
 		t.Errorf("unknown time zone = %q", got)
 	}
 	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"model":"model-z","body":"@observe x"}`), http.StatusBadRequest, "model_not_allowed", "")
@@ -233,15 +233,15 @@ func TestAnAskCarriesItsContextAndLeavesOutAReferenceTheAskerCannotRead(t *testi
 	board := w.dashboard(t, ed, w.general, "Checkout")
 
 	th := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"@observe why","context":[{"kind":"service","id":"cart"},{"kind":"service","id":"cart"}]}`)
-	if got := w.text(t, `SELECT context::text FROM agent_requests WHERE id = $1`, th.Message.Run.ID); !strings.Contains(got, `"id": "cart"`) || strings.Count(got, "kind") != 1 {
+	if got := w.text(t, `SELECT (input->'context')::text FROM runs WHERE id = $1`, th.Message.Run.ID); !strings.Contains(got, `"id": "cart"`) || strings.Count(got, "kind") != 1 {
 		t.Errorf("the opening ask stored %q", got)
 	}
 	reply := w.reply(t, "ed", th.Thread.ID, `{"to":"agent","body":"and now?","context":[{"kind":"dashboard","id":"`+board.String()+`"}]}`)
-	if got := w.text(t, `SELECT context::text FROM agent_requests WHERE id = $1`, reply.Message.Run.ID); !strings.Contains(got, "Checkout") {
+	if got := w.text(t, `SELECT (input->'context')::text FROM runs WHERE id = $1`, reply.Message.Run.ID); !strings.Contains(got, "Checkout") {
 		t.Errorf("the reply stored %q", got)
 	}
 	plain := w.reply(t, "ed", th.Thread.ID, `{"to":"agent","body":"once more"}`)
-	if got := w.text(t, `SELECT coalesce(context::text, '-') FROM agent_requests WHERE id = $1`, plain.Message.Run.ID); got != "-" {
+	if got := w.text(t, `SELECT coalesce((input->'context')::text, '-') FROM runs WHERE id = $1`, plain.Message.Run.ID); got != "-" {
 		t.Errorf("a reply with no context stored %q", got)
 	}
 	wantLeftOut(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"body":"@observe x","context":[{"kind":"dashboard","id":"00000000-0000-0000-0000-000000000000"}]}`), 1)
@@ -262,7 +262,7 @@ func TestAnAskKeepsAPersonOrAnAgentOnlyWhenTheAskerMayMentionThem(t *testing.T) 
 		return `{"target":"dashboard:` + board.String() + `","body":"@observe who knows?","context":` + refs + `}`
 	}
 	th := w.open(t, "ed", body(`[{"kind":"person","id":"`+ann.ID+`"},{"kind":"agent","id":"observe"},{"kind":"agent","id":"`+bot.ID+`"}]`))
-	stored := w.text(t, `SELECT context::text FROM agent_requests WHERE id = $1`, th.Message.Run.ID)
+	stored := w.text(t, `SELECT (input->'context')::text FROM runs WHERE id = $1`, th.Message.Run.ID)
 	for _, want := range []string{`"kind": "person"`, `"name": "ann"`, `"name": "Observer"`, `"name": "bot"`} {
 		if !strings.Contains(stored, want) {
 			t.Errorf("the ask stored %q, want %s", stored, want)

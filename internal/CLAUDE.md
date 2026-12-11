@@ -17,6 +17,7 @@ Packages with their own guide are left out below, and so are those whose name sa
   `egress/allowlist/` holds the outbound domain table and the `SLASHOBSERVE_OUTBOUND_DOMAINS` lock.
   `Client.PrivateCallTripper` allows `http` and private addresses, and only an MCP source provisioned with `allowPrivate` reaches it, never the API, CLI or web.
   `egress.MetadataOrLinkLocal` is the one list of link-local and cloud metadata addresses; every dialer refuses it, `datasource.NewDialer` included.
+- `a2a`: the only A2A client, behind its own `Agent`, `Task` and `Event` types; a card is fetched through `egress.Client.FetchAuthorized` and calls go through `CallTripper`, or `PrivateCallTripper` only for an agent that allows private addresses; gRPC interfaces are refused; `a2atest` is the scripted fake agent for tests; `a2a/serve` is the only A2A server, our own `a2asrv.RequestHandler` over a `Tasks` port (a message with `taskId` is `Continue`, SSE is `Subscribe`), with no database, runs or auth; a `Tasks` implementation honours ctx in `Subscribe`, redacts secrets in `GetPush` and `ListPush` for anyone but the creator, and refuses with `serve.Invalid`, `Forbidden` or `Unsupported`, whose public text is all a caller sees, while any other error is logged by type only.
 - `sealed`: the only place a stored secret is sealed or opened, with one HKDF purpose per kind and the owning row's id as additional data; a `Key` is the install key (`SLASHOBSERVE_SECRET_KEY`), a `DataKey` a workspace's.
 - `drafthttp`: `POST /datasources/{uid}/draft-query`, the HTTP face of `tools.Registry.DraftQuery`; drafts are synchronous, stored nowhere, capped in process and by `draftbudget`, which counts per workspace under the bare principal key.
 - `drafts` and `modellists`: in-memory queues whose turns and provider model lists the harness answers (`claim_draft`, `claim_model_list`); the server never calls a provider, and with no listening harness a draft answers `agent_unavailable` and a list `listing.ErrUnavailable`.
@@ -24,16 +25,16 @@ Packages with their own guide are left out below, and so are those whose name sa
 - `lifecycle`: `Machine[S, A]`; a refused move answers 409 `invalid_transition` with `state` and `allowed_actions` (`AbortRefusal`); `TestStatesReferenceIsCurrent` keeps `docs/reference/states.md` rendered.
 - `proposals`: the one writer of `proposals` and `proposal_revisions`, moved only through `ProposalMachine`; `Merge` saves through `dashboards.Service.Save`.
   `awaits` (`requester` or `editors`) decides whose inbox an open proposal is in (`inbox_reason`); access to merge or discard never reads it.
-- `agentsview`: `GET /agents`, `GET /agents/connected` and `GET /agents/service-accounts` (the last two on the one paging contract), read only; `run_usage->>'cost_usd'` is the only cost source and an unpriced run counts in `unpriced_runs`, never as zero.
+- `agentsview`: `GET /agents`, `GET /agents/connected` and `GET /agents/service-accounts` (the last two on the one paging contract), read only; `runs.usage->>'cost_usd'` is the only cost source and an unpriced run counts in `unpriced_runs`, never as zero.
 - `search`: one ranked full-text query with visibility joined in the same statement; no service writes for search.
   `Existing` is the one read behind `find_existing`: candidates by an OR of the ask's words and an overlap with `query_terms`, visibility first, then the pure `Ask.Grade` decides `same`, `related` or none; `same` needs a data panel, which an observation has through its panel blocks, and a datasource type that never meets caps the grade at `related`.
 - `webhooks`: the one writer of `webhooks` and `webhook_deliveries`; `Worker` delivers from a per-webhook `(cursor_xid, cursor_seq)` through `activity.Store.Next` as the owner, so nothing is written in a change's transaction.
   A request goes through `egress.Client.Send`; never log or store its URL, headers, body or the response, only status, error code and duration.
-- `grafanaconn`: imports are `grafana_syncs` rows moved only by `SyncMachine`, held by a 60 s lease renewed every 10 s; a second lease expiry fails the import.
+- `grafanaconn`: the one writer of the `datasources` rows of kind `import` (type `grafana`, uid `grafana-<id without dashes>`, `config.url`, the token in `secrets` sealed under `sealed.DatasourcePurpose(datasource.KindImport)`, the last test in `checked_at`, `check_ok`, `check_message` and `check_failure_kind`); imports are `grafana_syncs` rows moved only by `SyncMachine`, held by a 60 s lease renewed every 10 s; a second lease expiry fails the import.
 - `datasourceadmin` (`access.go`): the one writer of `access_requests` rows of `target_kind` `datasource`; only a signed-in person asks (`auth.RequireUser`), one open request per person and datasource, and only an Admin grants or declines.
   A datasource has no per-person access, so a grant goes through `Service.Update` to the `everyone` audience, and every audience change from `admins` to `everyone` grants the datasource's open requests in its transaction (`settleAccessRequests`).
 - `stars`: starred dashboards; keys get 403 `user_session_required`.
-- `pins`: the one writer of `evidence_pins`, a person's record that a chat's evidence went into a dashboard version or an observation block they added; `List` returns only pins whose target the reader can view, and keys get 403 (`RequireUser`).
+- `pins`: the one writer of the `placement` rows of `run_outputs` (`ref_kind` dashboard or observation; `body.pin_id` is the pin's stable id), a person's record that a chat's evidence went into a dashboard version or an observation block they added; `List` returns only pins whose target the reader can view, and keys get 403 (`RequireUser`).
 - `schemacheck`: the one read of the upgrade's checks, `schema_problems()` (the SQL the last migration of the v0.1.8 backfill runs and stops on) plus the datasource secrets `secretkeys.UnreadableDatasourceSecrets` cannot open; `schema_notes()` counts what the upgrade left out on purpose (a `notes` list that never fails the check), `GET /workspace/schema-check` (Admin) is the `observe doctor` `schema` row, and the server runs the secret check at start and refuses to serve when one fails.
 - `savedsearches`: the one writer of `saved_searches`; it never runs a query.
 - `objects`: the one registry of object kinds, each described by the package that owns it (`Objects()`) and registered in `internal/app/app.go`; a card is read with the same access check as the object's own route, answers `ErrNotFound` alike for a hidden, unknown or malformed id, and is cut to the caller's budget by the registry.
@@ -43,8 +44,9 @@ Packages with their own guide are left out below, and so are those whose name sa
 
 `TestPackagesKeepTheirImportBoundaries` (in `internal/surface`, which has tests only) holds these:
 
-- `revisions` never imports `dashboards`, `findings`, `observations` or `threads`; it takes them through interfaces and `ObserveOptions` funcs adapted in `internal/app/app.go`.
-- `threads` and `search` never import `findings`; `auth` never imports `mcpauth`; `public` never imports `queryproxy/proxyhttp`.
+- `revisions` never imports `dashboards`, `answers`, `observations` or `threads`; it takes them through interfaces and `ObserveOptions` funcs adapted in `internal/app/app.go`.
+- `threads` and `search` never import `answers`; `auth` never imports `mcpauth`; `public` never imports `queryproxy/proxyhttp`.
+- `a2aproject/a2a-go` is imported only under `internal/a2a`, which never imports `runs`, `conversations` or `revisions`.
 - `mark3labs/mcp-go` is a server only in `internal/server/mcp`, `internal/mcpauth` (the protected-resource metadata) and `tools/codeserver`, and a client only in `internal/inboundmcp`.
 
 ## HTTP and access
@@ -66,7 +68,7 @@ Packages with their own guide are left out below, and so are those whose name sa
 - Versions are immutable and linear; the conditional `latest_version` update is the concurrency check (409 `version_conflict`).
 - A change sends one notification inside its transaction, and `events.Notify` is the only sender on `events.Channel`; payloads carry ids and capped names, never comment text, to stay under the 8000-byte `pg_notify` limit (`TestCommentEventStaysUnderNotifyLimit`).
 - Every payload on `slashobserve_events`, `slashobserve_agent_requests` and `slashobserve_run_text` names its `workspace`; a listener admits it through `workspace.Served.Admit`, which drops a workspace this server does not serve and reads a payload without one, from a server before workspaces, as the default workspace's.
-- A run's cost is `cost_usd` inside `run_usage`, computed once by `runsession`; never add a cost column.
+- A run's cost is `cost_usd` inside `runs.usage`, computed once by `runsession`; never add a cost column.
 
 ## Secrets and logging
 

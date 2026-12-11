@@ -21,8 +21,8 @@ RETURNING id, name, description, created_by, created_at, role, provisioned, take
 -- name: ListServiceAccountPresence :many
 SELECT s.id, w.seen_at AS worker_seen_at,
        EXISTS (
-         SELECT 1 FROM agent_requests r
-         WHERE r.status = 'running' AND r.claimed_by = 'service_account:' || s.id::text AND r.lease_until > clock_timestamp()
+         SELECT 1 FROM runs r JOIN agents ra ON ra.id = r.agent_id
+         WHERE r.state IN ('running', 'canceling') AND ra.service_account_id = s.id AND r.lease_until > clock_timestamp()
        ) AS worker_working,
        clock_timestamp()::timestamptz AS checked_at
 FROM service_accounts s

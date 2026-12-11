@@ -138,9 +138,9 @@ The panel's menu and the toolbar above a selected panel have the same two action
 
 Each box resizes on a narrow screen and by hand:
 
-- The composer and the ask box fit the window on a narrow screen.
+- The composer, the ask box and a thread opened from its pin fit the window on a narrow screen.
 - To resize, drag the handle in the bottom right corner of the box, or focus the handle and press the arrow keys (`Shift` for larger steps).
-- Each box opens at the size that you last gave it in this browser, and a double-click on the handle returns it to its default size.
+- Each kind of box opens at the size that you last gave it in this browser, and a double-click on the handle returns it to its default size.
 
 ## Comment pins
 
@@ -235,9 +235,9 @@ The following table lists what the main kinds need.
 | `value` | nothing, and optionally `series` |
 | `position`, `title` | nothing |
 
-Over MCP, `start_run` and `create_comment` take the anchor as `anchor`, and `list_comments`, `list_runs`, and `get_run` give it back.
+Over MCP, `start_run` and `open_thread` take the anchor as `anchor`, and `list_threads`, `list_runs`, and `get_run` give it back.
 [MCP](mcp.md) lists the tools.
-In the CLI, `--at` takes the anchor on [`observe` with a prompt](cli.md#send-a-prompt), on `observe investigate`, and on [`observe comments add`](cli.md#comments).
+In the CLI, `--at` takes the anchor on [`observe` with a prompt](cli.md#send-a-prompt), on `observe investigate`, and on [`observe threads open`](cli.md#comments) (observe v0.1.8 or later).
 The CLI also takes short forms such as `row:service=payments,span=authorize_card` and `range:23:50Z..23:58Z` in place of the JSON.
 
 ## See also

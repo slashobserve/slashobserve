@@ -173,7 +173,7 @@ func TestARequestQueuesOneRepairPerDashboardAndSaysWhyItSkipsTheRest(t *testing.
 	e := newEnv(t, revisions.WithBuiltInAgent())
 	starter := e.dashboard(t, e.editor, e.general, "Starter")
 	e.unverify(t, starter)
-	e.db.Exec(t, `INSERT INTO starter_content (workspace_id, key, ref) VALUES ('00000000-0000-0000-0000-000000000001', 'starter', $1)`, starter)
+	e.db.Exec(t, `UPDATE dashboards SET created_via = 'starter' WHERE id = $1`, starter)
 	ids := []string{e.broken.String(), e.broken.String(), e.fine.String(), e.hidden.String(), unknownID, starter.String()}
 	got := e.request(t, "editor", `{"dashboard_ids":["`+strings.Join(ids, `","`)+`"]}`)
 	if len(got.Queued) != 1 || got.Queued[0].DashboardID != e.broken.String() {
@@ -186,7 +186,7 @@ func TestARequestQueuesOneRepairPerDashboardAndSaysWhyItSkipsTheRest(t *testing.
 	if strings.Join(skipped, ",") != "nothing_to_repair,not_found,not_found,provisioned" {
 		t.Errorf("skipped = %+v", got.Skipped)
 	}
-	if n := e.count(t, `SELECT count(*) FROM agent_requests WHERE id = $1 AND dashboard_id = $2 AND prompt = $3 AND base_version = 1 AND requested_by_id = $4`, got.Queued[0].RequestID, e.broken, repairs.Prompt, e.editor.ID); n != 1 {
+	if n := e.count(t, `SELECT count(*) FROM run_rows WHERE id = $1 AND dashboard_id = $2 AND prompt = $3 AND base_version = 1 AND requested_by_id = $4`, got.Queued[0].RequestID, e.broken, repairs.Prompt, e.editor.ID); n != 1 {
 		t.Errorf("agent requests = %d", n)
 	}
 	again := e.request(t, "editor", `{"dashboard_ids":["`+e.broken.String()+`"]}`)
@@ -247,7 +247,7 @@ func TestWithoutAnAgentNothingIsQueued(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	wantError(t, e.api.do(t, "editor", http.MethodPost, "/api/v1/repairs", `{"all":true}`), 503, "agent_unavailable", "no agent is configured")
-	if n := e.count(t, `SELECT count(*) FROM agent_requests`); n != 0 {
+	if n := e.count(t, `SELECT count(*) FROM runs`); n != 0 {
 		t.Errorf("agent requests = %d", n)
 	}
 }
@@ -255,7 +255,7 @@ func TestWithoutAnAgentNothingIsQueued(t *testing.T) {
 func TestAStoreFailureAnswersInternal(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, revisions.WithBuiltInAgent())
-	e.db.Exec(t, `ALTER TABLE starter_content RENAME TO starter_content_gone`)
+	e.db.Exec(t, `ALTER TABLE dashboards RENAME TO dashboards_gone`)
 	wantError(t, e.api.do(t, "editor", http.MethodGet, "/api/v1/repairs", ""), 500, "internal", "internal error")
 	wantError(t, e.api.do(t, "editor", http.MethodPost, "/api/v1/repairs", `{"all":true}`), 500, "internal", "internal error")
 	wantError(t, e.api.do(t, "editor", http.MethodPost, "/api/v1/repairs", `{"dashboard_ids":["`+e.broken.String()+`"]}`), 500, "internal", "internal error")

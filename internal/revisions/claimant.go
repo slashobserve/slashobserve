@@ -59,10 +59,6 @@ type Assignee struct {
 	ID   pgtype.UUID
 }
 
-func (a Assignee) kindText() pgtype.Text {
-	return pgtype.Text{String: string(a.Kind), Valid: a.Kind != ""}
-}
-
 func (a Assignee) builtin() bool {
 	return a.Kind == "" || a.Kind == AssignBuiltin
 }

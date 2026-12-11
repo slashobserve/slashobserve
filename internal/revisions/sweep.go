@@ -12,17 +12,25 @@ import (
 )
 
 func (s *Service) sweep(ctx context.Context, q *dbsqlc.Queries, savepoint db.Savepoint) error {
-	exhausted, err := RunsResult(q.FailExhaustedAgentRequests(ctx, dbsqlc.FailExhaustedAgentRequestsParams{FromStates: RunMachine.From(ActionExhaust), MaxAttempts: MaxAttempts}))
+	ids, err := q.LockExhaustedRuns(ctx, dbsqlc.LockExhaustedRunsParams{FromStates: RunMachine.From(ActionExhaust), MaxAttempts: MaxAttempts})
+	if err != nil {
+		return fmt.Errorf("lock exhausted agent requests: %w", err)
+	}
+	exhausted, err := endRuns(ctx, q, ids, StateFailed, ExhaustedMessage, FailureLeaseExpired, nil)
 	if err != nil {
 		return fmt.Errorf("fail exhausted agent requests: %w", err)
 	}
-	settled, err := RunsResult(q.SettleCanceledAgentRequests(ctx, dbsqlc.SettleCanceledAgentRequestsParams{FromStates: RunMachine.From(ActionSettle), Message: CanceledMessage}))
+	if ids, err = q.LockCanceledRuns(ctx, RunMachine.From(ActionSettle)); err != nil {
+		return fmt.Errorf("lock canceled agent requests: %w", err)
+	}
+	settled, err := endRuns(ctx, q, ids, StateCanceled, CanceledMessage, FailureCanceled, nil)
 	if err != nil {
 		return fmt.Errorf("settle canceled agent requests: %w", err)
 	}
-	expired, err := RunsResult(q.ExpireUnclaimedAgentRequests(ctx, dbsqlc.ExpireUnclaimedAgentRequestsParams{
-		FromStates: RunMachine.From(ActionExpire), Message: UnclaimedMessage, UnclaimedSeconds: UnclaimedFor.Seconds(),
-	}))
+	if ids, err = q.LockUnclaimedRuns(ctx, dbsqlc.LockUnclaimedRunsParams{FromStates: RunMachine.From(ActionExpire), UnclaimedSeconds: UnclaimedFor.Seconds()}); err != nil {
+		return fmt.Errorf("lock unclaimed agent requests: %w", err)
+	}
+	expired, err := endRuns(ctx, q, ids, StateFailed, UnclaimedMessage, FailureAgentUnavailable, nil)
 	if err != nil {
 		return fmt.Errorf("expire unclaimed agent requests: %w", err)
 	}
@@ -87,7 +95,7 @@ func (s *Service) Sweep(ctx context.Context) error {
 	started := time.Now()
 	var abandoned int64
 	err := s.db.InTxWithSavepoints(ctx, func(q *dbsqlc.Queries, savepoint db.Savepoint) error {
-		if err := q.LockAgentRequestClaims(ctx, workspace.LockKey(ctx, "agent_requests:claim")); err != nil {
+		if err := q.LockRunQueue(ctx, workspace.LockKey(ctx, "agent_requests:claim")); err != nil {
 			return fmt.Errorf("lock agent request claims: %w", err)
 		}
 		if err := s.sweep(ctx, q, savepoint); err != nil {

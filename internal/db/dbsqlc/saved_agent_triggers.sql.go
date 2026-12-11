@@ -53,8 +53,9 @@ func (q *Queries) AgentOfEpisodeBlock(ctx context.Context, blockID pgtype.UUID) 
 }
 
 const agentOfRun = `-- name: AgentOfRun :one
-SELECT coalesce(scope #>> '{agent,id}', '')::text AS agent_id, coalesce((scope #>> '{agent,hop}')::int, 0)::int AS hop
-FROM agent_requests WHERE id = $1
+SELECT coalesce(r.input #>> '{scope,agent,id}', CASE WHEN a.owner_id IS NOT NULL THEN a.id::text END, '')::text AS agent_id,
+  coalesce((r.input #>> '{scope,agent,hop}')::int, 0)::int AS hop
+FROM runs r LEFT JOIN agents a ON a.id = r.agent_id WHERE r.id = $1
 `
 
 type AgentOfRunRow struct {
@@ -71,13 +72,13 @@ func (q *Queries) AgentOfRun(ctx context.Context, id pgtype.UUID) (AgentOfRunRow
 
 const agentRunCosts = `-- name: AgentRunCosts :many
 SELECT (r.run_usage->>'cost_usd')::float8 AS cost_usd
-FROM agent_requests r
-WHERE r.scope #>> '{agent,id}' = $1::text AND r.run_usage->>'cost_usd' IS NOT NULL
+FROM run_rows r
+WHERE r.agent_id = $1::uuid AND r.run_usage->>'cost_usd' IS NOT NULL
 ORDER BY r.created_at DESC
 LIMIT 10
 `
 
-func (q *Queries) AgentRunCosts(ctx context.Context, agentID string) ([]float64, error) {
+func (q *Queries) AgentRunCosts(ctx context.Context, agentID pgtype.UUID) ([]float64, error) {
 	rows, err := q.db.Query(ctx, agentRunCosts, agentID)
 	if err != nil {
 		return nil, err

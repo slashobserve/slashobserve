@@ -71,7 +71,7 @@ func TestResendingWithTheSameClientIDStoresNothingNewAndStartsNothing(t *testing
 	if reused.status != 422 || reused.json(t)["code"] != "client_id_reused" {
 		t.Errorf("a client_id reused for another ask = %s", statusText(reused))
 	}
-	if n := s.one(`SELECT count(*) FROM agent_requests`); n != int64(1) {
+	if n := s.one(`SELECT count(*) FROM runs`); n != int64(1) {
 		t.Errorf("%v runs after a resend", n)
 	}
 
@@ -86,7 +86,7 @@ func TestResendingWithTheSameClientIDStoresNothingNewAndStartsNothing(t *testing
 	if n := s.one(`SELECT count(*) FROM thread_messages`); n != int64(1) {
 		t.Errorf("%v messages after a resend", n)
 	}
-	if n := s.one(`SELECT count(*) FROM agent_requests`); n != int64(2) {
+	if n := s.one(`SELECT count(*) FROM runs`); n != int64(2) {
 		t.Errorf("%v runs after a resent mention", n)
 	}
 }

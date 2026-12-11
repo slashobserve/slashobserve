@@ -86,7 +86,7 @@ WHERE d.folder_id = ANY($1::uuid[])
     WHERE s.id = d.id AND (health_problem_matches($10::text, s.query_failed, s.no_data,
       s.variable_failed, s.duplicate_title, s.last_viewed_at, s.created_at, $11::timestamptz)
       OR ($10::text = 'any' AND s.outdated AND (s.old_check_problems OR EXISTS (
-        SELECT 1 FROM agent_requests a
+        SELECT 1 FROM run_rows a
         WHERE a.dashboard_id = d.id AND a.intent = 'apply' AND a.base_version IS NOT NULL AND starts_with(a.prompt, $12::text)))))))
   AND ($13::text IS NULL
     OR strpos(lower(d.title), lower($13::text)) > 0
@@ -238,8 +238,8 @@ DELETE FROM dashboards d
 WHERE d.id = $1
   AND NOT EXISTS (
     SELECT 1 FROM dashboard_versions v
-    JOIN agent_requests r ON r.id = v.agent_request_id
-    WHERE v.dashboard_id = d.id AND r.base_version IS NULL AND r.intent <> 'suggest' AND r.status IN ('queued', 'running')
+    JOIN runs r ON r.id = v.run_id
+    WHERE v.dashboard_id = d.id AND NOT r.input ? 'base_version' AND r.intent <> 'suggest' AND r.state IN ('queued', 'running', 'canceling')
   )
 `
 
@@ -462,16 +462,31 @@ func (q *Queries) GetRunProposal(ctx context.Context, runID pgtype.UUID) (GetRun
 }
 
 const insertDashboardVersion = `-- name: InsertDashboardVersion :one
-INSERT INTO dashboard_versions (
-  dashboard_id, version, parent_version, restored_from, spec, summary,
-  author_kind, author_id, author_name, author_email, agent_request_id, origin, origin_client, unverified, merged_proposal_id
-) VALUES (
-  $1, $2, $3, $4, $5, $6,
-  $7, $8, $9, $10, $11,
-  $12::text, $13::text, $14::jsonb, $15::uuid
+WITH saved AS (
+  INSERT INTO dashboard_versions (
+    dashboard_id, version, parent_version, restored_from, spec, summary,
+    author_kind, author_id, author_name, author_email, run_id, origin, origin_client, unverified, merged_proposal_id
+  ) VALUES (
+    $1, $2, $3, $4, $5, $6,
+    $7, $8, $9, $10, $11::uuid,
+    $12::text, $13::text, $14::jsonb, $15::uuid
+  )
+  RETURNING dashboard_id, version, parent_version, restored_from, summary,
+    author_kind, author_id, author_name, author_email, origin, origin_client, run_id, merged_proposal_id, created_at
+), next AS (
+  UPDATE runs r SET last_output_seq = r.last_output_seq + 1
+  FROM saved v
+  WHERE r.id = v.run_id
+  RETURNING r.id, r.last_output_seq
+), output AS (
+  INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body)
+  SELECT n.id, n.last_output_seq, 'version', 'dashboard', v.dashboard_id, v.version, '{}'::jsonb
+  FROM next n
+  JOIN saved v ON v.run_id = n.id
 )
-RETURNING dashboard_id, version, parent_version, restored_from, summary,
-  author_kind, author_id, author_name, author_email, origin, origin_client, agent_request_id, merged_proposal_id, created_at
+SELECT dashboard_id, version, parent_version, restored_from, summary,
+  author_kind, author_id, author_name, author_email, origin, origin_client, run_id, merged_proposal_id, created_at
+FROM saved
 `
 
 type InsertDashboardVersionParams struct {
@@ -485,7 +500,7 @@ type InsertDashboardVersionParams struct {
 	AuthorID         pgtype.UUID
 	AuthorName       string
 	AuthorEmail      pgtype.Text
-	AgentRequestID   pgtype.UUID
+	RunID            pgtype.UUID
 	Origin           pgtype.Text
 	OriginClient     pgtype.Text
 	Unverified       []byte
@@ -504,7 +519,7 @@ type InsertDashboardVersionRow struct {
 	AuthorEmail      pgtype.Text
 	Origin           pgtype.Text
 	OriginClient     pgtype.Text
-	AgentRequestID   pgtype.UUID
+	RunID            pgtype.UUID
 	MergedProposalID pgtype.UUID
 	CreatedAt        pgtype.Timestamptz
 }
@@ -521,7 +536,7 @@ func (q *Queries) InsertDashboardVersion(ctx context.Context, arg InsertDashboar
 		arg.AuthorID,
 		arg.AuthorName,
 		arg.AuthorEmail,
-		arg.AgentRequestID,
+		arg.RunID,
 		arg.Origin,
 		arg.OriginClient,
 		arg.Unverified,
@@ -540,7 +555,7 @@ func (q *Queries) InsertDashboardVersion(ctx context.Context, arg InsertDashboar
 		&i.AuthorEmail,
 		&i.Origin,
 		&i.OriginClient,
-		&i.AgentRequestID,
+		&i.RunID,
 		&i.MergedProposalID,
 		&i.CreatedAt,
 	)
@@ -584,7 +599,7 @@ func (q *Queries) ListDashboardTags(ctx context.Context, folders []pgtype.UUID) 
 
 const listDashboardVersions = `-- name: ListDashboardVersions :many
 SELECT dashboard_id, version, parent_version, restored_from, summary,
-  author_kind, author_id, author_name, author_email, origin, origin_client, agent_request_id, merged_proposal_id, created_at
+  author_kind, author_id, author_name, author_email, origin, origin_client, run_id, merged_proposal_id, created_at
 FROM dashboard_versions
 WHERE dashboard_id = $1 AND ($2::int IS NULL OR version < $2::int)
 ORDER BY version DESC
@@ -610,7 +625,7 @@ type ListDashboardVersionsRow struct {
 	AuthorEmail      pgtype.Text
 	Origin           pgtype.Text
 	OriginClient     pgtype.Text
-	AgentRequestID   pgtype.UUID
+	RunID            pgtype.UUID
 	MergedProposalID pgtype.UUID
 	CreatedAt        pgtype.Timestamptz
 }
@@ -641,7 +656,7 @@ func (q *Queries) ListDashboardVersions(ctx context.Context, arg ListDashboardVe
 			&i.AuthorEmail,
 			&i.Origin,
 			&i.OriginClient,
-			&i.AgentRequestID,
+			&i.RunID,
 			&i.MergedProposalID,
 			&i.CreatedAt,
 		); err != nil {
@@ -686,7 +701,7 @@ WHERE ($2::timestamptz IS NULL
     WHERE s.id = d.id AND (health_problem_matches($13::text, s.query_failed, s.no_data,
       s.variable_failed, s.duplicate_title, s.last_viewed_at, s.created_at, $14::timestamptz)
       OR ($13::text = 'any' AND s.outdated AND (s.old_check_problems OR EXISTS (
-        SELECT 1 FROM agent_requests a
+        SELECT 1 FROM run_rows a
         WHERE a.dashboard_id = d.id AND a.intent = 'apply' AND a.base_version IS NOT NULL AND starts_with(a.prompt, $15::text)))))))
   AND ($16::text IS NULL
     OR strpos(lower(d.title), lower($16::text)) > 0
@@ -838,7 +853,7 @@ WHERE ($2::uuid IS NULL
     WHERE s.id = d.id AND (health_problem_matches($17::text, s.query_failed, s.no_data,
       s.variable_failed, s.duplicate_title, s.last_viewed_at, s.created_at, $18::timestamptz)
       OR ($17::text = 'any' AND s.outdated AND (s.old_check_problems OR EXISTS (
-        SELECT 1 FROM agent_requests a
+        SELECT 1 FROM run_rows a
         WHERE a.dashboard_id = d.id AND a.intent = 'apply' AND a.base_version IS NOT NULL AND starts_with(a.prompt, $19::text)))))))
   AND ($20::text IS NULL
     OR strpos(lower(d.title), lower($20::text)) > 0
@@ -996,7 +1011,7 @@ WHERE ($2::text IS NULL
     WHERE s.id = d.id AND (health_problem_matches($13::text, s.query_failed, s.no_data,
       s.variable_failed, s.duplicate_title, s.last_viewed_at, s.created_at, $14::timestamptz)
       OR ($13::text = 'any' AND s.outdated AND (s.old_check_problems OR EXISTS (
-        SELECT 1 FROM agent_requests a
+        SELECT 1 FROM run_rows a
         WHERE a.dashboard_id = d.id AND a.intent = 'apply' AND a.base_version IS NOT NULL AND starts_with(a.prompt, $15::text)))))))
   AND ($16::text IS NULL
     OR strpos(lower(d.title), lower($16::text)) > 0
@@ -1149,7 +1164,7 @@ WHERE ($2::integer IS NULL
     WHERE s.id = d.id AND (health_problem_matches($14::text, s.query_failed, s.no_data,
       s.variable_failed, s.duplicate_title, s.last_viewed_at, s.created_at, $15::timestamptz)
       OR ($14::text = 'any' AND s.outdated AND (s.old_check_problems OR EXISTS (
-        SELECT 1 FROM agent_requests a
+        SELECT 1 FROM run_rows a
         WHERE a.dashboard_id = d.id AND a.intent = 'apply' AND a.base_version IS NOT NULL AND starts_with(a.prompt, $16::text)))))))
   AND ($17::text IS NULL
     OR strpos(lower(d.title), lower($17::text)) > 0

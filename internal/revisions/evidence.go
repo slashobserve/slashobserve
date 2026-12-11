@@ -2,12 +2,8 @@ package revisions
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"log/slog"
 	"strings"
-
-	"github.com/jackc/pgx/v5"
 
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
@@ -68,26 +64,32 @@ func (s *Steps) LinkEvidence(ctx context.Context, req Request, evidence []Eviden
 	defer cancel()
 	epoch := httpapi.Int32(req.ClaimEpoch)
 	err = s.db.InTx(writeCtx, func(q *dbsqlc.Queries) error {
-		raw, err := q.GetAgentRequestStepsForUpdate(writeCtx, dbsqlc.GetAgentRequestStepsForUpdateParams{ID: id, ClaimEpoch: epoch})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
+		rows, err := q.ListRunStepsForUpdate(writeCtx, dbsqlc.ListRunStepsForUpdateParams{ID: id, ClaimEpoch: epoch})
 		if err != nil {
 			return err
 		}
-		var steps []Step
-		if err := json.Unmarshal(raw, &steps); err != nil {
-			return err
+		steps := make([]Step, len(rows))
+		for i, row := range rows {
+			if steps[i], err = (Event{Tool: row.Tool.String, Status: row.Status.String, Data: row.Data, At: row.At.Time}).Step(); err != nil {
+				return err
+			}
 		}
 		if !LinkEvidence(steps, evidence) {
 			return nil
 		}
-		payload, err := json.Marshal(steps)
-		if err != nil {
-			return err
+		for i, row := range rows {
+			if steps[i].Query == nil || steps[i].Query.EvidenceID == "" {
+				continue
+			}
+			columns, err := stepEventOf(steps[i])
+			if err != nil {
+				return err
+			}
+			if _, err := q.SetRunStepData(writeCtx, dbsqlc.SetRunStepDataParams{ID: id, Seq: row.Seq, At: row.At, ClaimEpoch: epoch, Data: columns.data}); err != nil {
+				return err
+			}
 		}
-		_, err = q.SetAgentRequestSteps(writeCtx, dbsqlc.SetAgentRequestStepsParams{ID: id, ClaimEpoch: epoch, Steps: payload})
-		return err
+		return nil
 	})
 	if err != nil {
 		s.logger.WarnContext(ctx, "link agent request steps to evidence", logattrs.Failure("agent_step_link_failed", err, slog.String("agent_request_id", req.ID))...)

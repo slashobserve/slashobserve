@@ -225,10 +225,10 @@ func withChatTranscript(ctx context.Context, q *dbsqlc.Queries, row Run) (Run, e
 		return row, err
 	}
 	stored := pgtype.Text{String: transcript, Valid: true}
-	if err := q.SetRequestThreadContext(ctx, dbsqlc.SetRequestThreadContextParams{ID: row.ID, ThreadContext: stored}); err != nil {
+	if err := q.SetRunThreadContext(ctx, dbsqlc.SetRunThreadContextParams{ID: row.ID, ThreadContext: transcript}); err != nil {
 		return row, fmt.Errorf("store the chat transcript: %w", err)
 	}
-	row.ThreadContext = stored
+	row.ThreadContext, row.Input.ThreadContext = stored, stored
 	return row, nil
 }
 

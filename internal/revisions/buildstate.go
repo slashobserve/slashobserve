@@ -160,7 +160,7 @@ func (h *ObserveHandler) buildRefusal(ctx context.Context, row Run, caller auth.
 	if _, refused := buildRefusalFor(err, BuildNone, nil); !refused || !row.ID.Valid || !isRequester(row, caller) {
 		return buildRefusalJSON{}, false
 	}
-	current, readErr := RunResult(h.service.db.Queries().GetAgentRequestByID(ctx, row.ID))
+	current, readErr := getRun(ctx, h.service.db.Queries(), row.ID)
 	if readErr != nil {
 		return buildRefusalJSON{}, false
 	}

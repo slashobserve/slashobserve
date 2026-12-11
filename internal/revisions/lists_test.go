@@ -95,7 +95,7 @@ func TestTheAgentShowsSpendOnlyToAdminsAndTheDailyLimitStopsNewRuns(t *testing.T
 		t.Errorf("the requester reads the limit as %v", limit)
 	}
 
-	if err := w.exec(`ALTER TABLE agent_requests RENAME COLUMN run_usage TO run_usage_gone`); err != nil {
+	if err := w.exec(`ALTER TABLE runs RENAME COLUMN usage TO usage_gone`); err != nil {
 		t.Fatal(err)
 	}
 	if got := w.want(root, http.MethodGet, "/agent", nil, http.StatusInternalServerError); got["code"] != "internal" {

@@ -18,7 +18,7 @@ CROSS JOIN LATERAL (
 ) c
 LEFT JOIN dashboard_versions iv ON iv.dashboard_id = d.id AND iv.version = (d.import->>'version')::integer
 LEFT JOIN LATERAL (
-  SELECT a.id, a.status, a.finished_at FROM agent_requests a
+  SELECT a.id, a.status, a.finished_at FROM run_rows a
   WHERE a.dashboard_id = d.id AND a.intent = 'apply' AND a.base_version IS NOT NULL AND a.prompt = @repair_prompt::text
   ORDER BY a.created_at DESC, a.id DESC
   LIMIT 1
@@ -26,7 +26,7 @@ LEFT JOIN LATERAL (
 WHERE d.folder_id = ANY(@folders::uuid[])
   AND (sqlc.narg('folder')::uuid IS NULL OR d.folder_id = sqlc.narg('folder')::uuid)
   AND c.unverified_panels + c.unverified_variables + c.placeholder_panels > 0
-  AND NOT EXISTS (SELECT 1 FROM starter_content s WHERE s.ref = d.id)
+  AND d.created_via <> 'starter'
   AND (sqlc.narg('cursor_updated_at')::timestamptz IS NULL
     OR (d.updated_at, d.id) < (sqlc.narg('cursor_updated_at')::timestamptz, sqlc.narg('cursor_id')::uuid))
 ORDER BY d.updated_at DESC, d.id DESC
@@ -46,11 +46,11 @@ CROSS JOIN LATERAL (
 WHERE d.folder_id = ANY(@folders::uuid[])
   AND (sqlc.narg('folder')::uuid IS NULL OR d.folder_id = sqlc.narg('folder')::uuid)
   AND c.unverified_panels + c.unverified_variables + c.placeholder_panels > 0
-  AND NOT EXISTS (SELECT 1 FROM starter_content s WHERE s.ref = d.id);
+  AND d.created_via <> 'starter';
 
 -- name: RepairTarget :one
 SELECT d.folder_id, d.latest_version, v.unverified,
-  EXISTS (SELECT 1 FROM starter_content s WHERE s.ref = d.id)::boolean AS provisioned
+  (d.created_via = 'starter')::boolean AS provisioned
 FROM dashboards d
 JOIN dashboard_versions v ON v.dashboard_id = d.id AND v.version = d.latest_version
 WHERE d.id = @dashboard_id;

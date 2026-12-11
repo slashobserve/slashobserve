@@ -78,10 +78,6 @@ func TestEveryPersonStateAndWorkspaceMergeRuleNamesWhatIsMissing(t *testing.T) {
 	raw := dbtest.New(t)
 	ws, user, dash, obs := workspace.DefaultID, uuid.New(), uuid.New(), uuid.New()
 	execWithoutKeys(t, raw, map[string][]any{
-		`INSERT INTO dashboard_stars (workspace_id, user_id, dashboard_id) VALUES ($1, $2, $3)`:                                                                                                                      {ws, user, dash},
-		`INSERT INTO home_dashboards (workspace_id, user_id, dashboard_id) VALUES ($1, $2, $3)`:                                                                                                                      {ws, user, dash},
-		`INSERT INTO inbox_item_states (workspace_id, user_id, seq, unread) VALUES ($1, $2, 1, true)`:                                                                                                                {ws, user},
-		`INSERT INTO inbox_cursors (workspace_id, user_id, read_xid, read_seq) VALUES ($1, $2, '1'::xid8, 1)`:                                                                                                        {ws, user},
 		`INSERT INTO observation_pins (workspace_id, observation_id, dashboard_id, annotation_id) VALUES ($1, $2, $3, gen_random_uuid())`:                                                                            {ws, obs, dash},
 		`INSERT INTO observation_dashboards (workspace_id, observation_id, dashboard_id, created_by_kind, created_by_id) VALUES ($1, $2, $3, 'user', $4)`:                                                            {ws, obs, dash, user},
 		`INSERT INTO datasource_access_requests (id, workspace_id, datasource_id, requester_id, requester_name, activity_seq) VALUES (gen_random_uuid(), $1, gen_random_uuid(), $2, 'Ada', 1)`:                       {ws, user},
@@ -90,10 +86,6 @@ func TestEveryPersonStateAndWorkspaceMergeRuleNamesWhatIsMissing(t *testing.T) {
 
 	got := schemaProblems(t, raw)
 	for _, want := range []string{
-		"person_state star rows and dashboard_stars differ in workspace " + ws + ": 0 in the new table, 1 in the old one",
-		"person_state home rows and home_dashboards differ",
-		"person_state inbox_item rows and inbox_item_states differ",
-		"person_state inbox_cursor rows and inbox_cursors differ",
 		"observation_links pin rows and observation_pins differ",
 		"observation_links link rows and observation_dashboards differ",
 		"datasource access requests in access_requests and datasource_access_requests differ",
@@ -106,23 +98,28 @@ func TestEveryPersonStateAndWorkspaceMergeRuleNamesWhatIsMissing(t *testing.T) {
 	}
 
 	execWithoutKeys(t, raw, map[string][]any{
-		`INSERT INTO person_state (workspace_id, user_id, kind, target_kind, target_id) VALUES ($1, $2, 'star', 'dashboard', $3)`:  {ws, user, dash},
 		`UPDATE access_requests SET target_kind = 'dashboard', target_id = dashboard_id, decision = 'expired', decided_at = now()`: {},
 	})
 	got = schemaProblems(t, raw)
-	for _, gone := range []string{"person_state star rows", "without their target_kind", "no longer open"} {
+	for _, gone := range []string{"without their target_kind", "no longer open"} {
 		if strings.Contains(got, gone) {
 			t.Errorf("the problems still hold %q after the repair:\n%s", gone, got)
 		}
 	}
-	if !strings.Contains(got, "person_state home rows") {
+	if !strings.Contains(got, "observation_links pin rows") {
 		t.Errorf("a rule that was not repaired disappeared:\n%s", got)
 	}
 }
 
+const beforeToolsAndSyncsRequireDatasources = 73
+
 func TestEveryDatasourceAndProvisionedFileMergeRuleNamesWhatIsMissing(t *testing.T) {
 	t.Parallel()
-	raw := dbtest.New(t)
+	raw := dbtest.NewUnmigrated(t)
+	d := open(t, db.Config{URL: raw.URL()})
+	if err := db.MigrateTo(t.Context(), d, beforeToolsAndSyncsRequireDatasources); err != nil {
+		t.Fatal(err)
+	}
 	ws, src, conn, sync1, sync2, user, dash := workspace.DefaultID, uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	tool := func(name string) string {
 		return `INSERT INTO mcp_source_tools (workspace_id, source_id, name, state, description, input_schema, hash) VALUES ($1, $2, '` + name + `', 'offered', '', '{}', repeat('a', 64))`
@@ -341,7 +338,7 @@ func TestADevelopmentDatabaseContinuesOnlyWhenTheCheckIsSetToWarn(t *testing.T) 
 	}
 	ws, user, dash := workspace.DefaultID, uuid.New(), uuid.New()
 	execWithoutKeys(t, raw, map[string][]any{`INSERT INTO dashboard_stars (workspace_id, user_id, dashboard_id) VALUES ($1, $2, $3)`: {ws, user, dash}})
-	if _, err := d.Migrate(t.Context()); err != nil {
+	if err := db.MigrateTo(t.Context(), d, lastBackfill); err != nil {
 		t.Fatalf("migrating with the check set to warn: %v", err)
 	}
 	if got := schemaProblems(t, raw); !strings.Contains(got, staleStar) {
@@ -432,5 +429,34 @@ func TestEveryDashboardRecordMessageSessionAndAgentRuleNamesWhatIsMissing(t *tes
 				t.Errorf("the problems lack %q:\n%s", c.want, got)
 			}
 		})
+	}
+}
+
+func TestStarsHomesInboxMarksAndCursorsMadeAfterTheUpgradeAreNoProblem(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	ws := workspace.DefaultID
+	user := rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name) VALUES ('https://idp.example', 'ada', 'ada@example.com', 'Ada') RETURNING id::text`)
+	dash := rawScalar[string](t, raw, `INSERT INTO dashboards (workspace_id, title, folder_id, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
+		VALUES ($1, 'Board', (SELECT id FROM folders WHERE general), 1, 'user', $2, 'Ada', 'direct') RETURNING id::text`, ws, user)
+	seq := rawScalar[int64](t, raw, `INSERT INTO activity (workspace_id, type, target_kind, target_id, actor_kind, actor_id, actor_name)
+		VALUES ($1, 'dashboard.created', 'dashboard', $2, 'user', $3, 'Ada') RETURNING seq`, ws, dash, user)
+
+	raw.Exec(t, `INSERT INTO person_state (workspace_id, user_id, kind, target_kind, target_id) VALUES ($1, $2, 'star', 'dashboard', $3)`, ws, user, dash)
+	raw.Exec(t, `INSERT INTO person_state (workspace_id, user_id, kind, target_kind, target_id) VALUES ($1, $2, 'home', 'dashboard', $3)`, ws, user, dash)
+	raw.Exec(t, `INSERT INTO person_state (workspace_id, user_id, kind, seq, unread, done) VALUES ($1, $2, 'inbox_item', $3, false, true)`, ws, user, seq)
+	raw.Exec(t, `INSERT INTO person_state (workspace_id, user_id, kind, read_xid, read_seq) VALUES ($1, $2, 'inbox_cursor', pg_current_xact_id(), $3)`, ws, user, seq)
+
+	if got := schemaProblems(t, raw); got != "" {
+		t.Errorf("a star, home, Inbox mark and cursor written only to person_state are problems:\n%s", got)
+	}
+}
+
+func TestAServiceAccountThatTakesRunsButHasNotRunYetIsNoProblem(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	raw.Exec(t, `INSERT INTO service_accounts (workspace_id, name, takes_runs) VALUES ($1, 'runner', true)`, workspace.DefaultID)
+	if got := schemaProblems(t, raw); got != "" {
+		t.Errorf("a service account with no agent row before its first run is a problem:\n%s", got)
 	}
 }

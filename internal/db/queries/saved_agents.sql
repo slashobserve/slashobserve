@@ -10,7 +10,7 @@ RETURNING *;
 SELECT * FROM agents WHERE id = @id AND owner_id IS NOT NULL;
 
 -- name: LockSavedAgent :one
-SELECT * FROM agents WHERE id = @id AND owner_id IS NOT NULL FOR UPDATE;
+SELECT * FROM agents WHERE id = @id AND owner_id IS NOT NULL FOR NO KEY UPDATE;
 
 -- name: SavedAgentNameTaken :one
 SELECT EXISTS (SELECT 1 FROM agents WHERE lower(name) = lower(@name::text) AND id IS DISTINCT FROM sqlc.narg('except_id')::uuid);
@@ -42,9 +42,12 @@ UPDATE agents
 SET name = @name, instructions = @instructions, datasource_uids = @datasource_uids::text[], folder_ids = @folder_ids::uuid[],
     tools = @tools::text[], tell_user_ids = @tell_user_ids::uuid[], tell_team_ids = @tell_team_ids::uuid[],
     model = sqlc.narg('model')::text, effort = sqlc.narg('effort')::text, cost_cap_usd = @cost_cap_usd, monthly_cap_usd = @monthly_cap_usd,
-    updated_at = clock_timestamp()
+    version = version + 1, updated_at = clock_timestamp()
 WHERE id = @id AND owner_id IS NOT NULL
 RETURNING *;
+
+-- name: BumpSavedAgentVersion :one
+UPDATE agents SET version = version + 1, updated_at = clock_timestamp() WHERE id = @id AND owner_id IS NOT NULL RETURNING *;
 
 -- name: SetSavedAgentState :one
 UPDATE agents SET state = @state, state_changed_at = clock_timestamp(), updated_at = clock_timestamp() WHERE id = @id AND owner_id IS NOT NULL RETURNING *;
@@ -79,18 +82,30 @@ SELECT a.id AS agent_id,
   coalesce(sum(CASE
     WHEN r.run_usage IS NOT NULL THEN
       CASE WHEN r.finished_at >= @since THEN coalesce((r.run_usage->>'cost_usd')::float8,
-        CASE WHEN coalesce((r.run_usage->>'model_calls')::int, 0) > 0 THEN coalesce((r.scope #>> '{agent,cost_cap_usd}')::float8, a.cost_cap_usd) END, 0)
+        CASE WHEN coalesce((r.run_usage->>'model_calls')::int, 0) > 0 THEN coalesce(((r.input #>> '{scope,agent,cost_cap_usd}'))::float8, a.cost_cap_usd) END, 0)
       ELSE 0 END
     WHEN r.status IN ('queued', 'running') THEN coalesce((s.state->'live'->>'cost_usd')::float8,
-      CASE WHEN coalesce((s.state->'live'->>'model_calls')::int, 0) > 0 THEN coalesce((r.scope #>> '{agent,cost_cap_usd}')::float8, a.cost_cap_usd) END, 0)
+      CASE WHEN coalesce((s.state->'live'->>'model_calls')::int, 0) > 0 THEN coalesce(((r.input #>> '{scope,agent,cost_cap_usd}'))::float8, a.cost_cap_usd) END, 0)
     ELSE 0 END), 0)::float8 AS cost_usd,
   coalesce(sum(CASE
     WHEN r.run_usage IS NULL AND r.status IN ('queued', 'running')
       AND (s.state->'live'->>'cost_usd') IS NULL AND coalesce((s.state->'live'->>'model_calls')::int, 0) = 0
-    THEN coalesce((r.scope #>> '{agent,cost_cap_usd}')::float8, a.cost_cap_usd)
+    THEN coalesce(((r.input #>> '{scope,agent,cost_cap_usd}'))::float8, a.cost_cap_usd)
     ELSE 0 END), 0)::float8 AS held_usd
 FROM agents a
-LEFT JOIN agent_requests r ON r.scope #>> '{agent,id}' = a.id::text AND r.created_at >= @created_since
-LEFT JOIN run_sessions s ON s.agent_request_id = r.id AND s.attempt = r.attempts AND r.run_usage IS NULL AND r.status = 'running'
+LEFT JOIN run_rows r ON r.agent_id = a.id AND r.created_at >= @created_since
+LEFT JOIN LATERAL (SELECT q.session AS state FROM runs q
+  WHERE q.id = r.id AND (q.session ->> 'attempt')::integer = q.attempt AND q.usage IS NULL AND q.state IN ('running', 'canceling')) s ON true
 WHERE a.id = ANY(@agent_ids::uuid[])
 GROUP BY a.id;
+
+-- name: ListSavedAgentVersions :many
+SELECT e.id, e.occurred_at, e.actor_kind, e.actor_id, e.actor_name, e.data
+FROM audit_events e
+WHERE e.target_kind = 'saved_agent' AND e.target_id = @agent_id::text AND e.action = 'saved_agent.update' AND e.outcome = 'success'
+ORDER BY (e.data->>'version')::int DESC NULLS LAST, e.occurred_at DESC, e.id DESC
+LIMIT sqlc.narg('lim')::int OFFSET @row_offset::int;
+
+-- name: CountSavedAgentVersions :one
+SELECT count(*)::integer FROM audit_events e
+WHERE e.target_kind = 'saved_agent' AND e.target_id = @agent_id::text AND e.action = 'saved_agent.update' AND e.outcome = 'success';

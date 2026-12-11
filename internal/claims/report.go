@@ -125,9 +125,9 @@ func (s *Service) claimedRun(ctx context.Context, c Claimer, runID string, attem
 	if err != nil || attempt < 1 || attempt > math.MaxInt32 || claimEpoch < 0 || claimEpoch > math.MaxInt32 {
 		return ctx, revisions.Run{}, ErrNotYourRun
 	}
-	params := dbsqlc.GetClaimedAgentRequestParams{ID: id, Attempts: int32(attempt), ClaimedBy: textOf(c.claimant().Key()), ClaimEpoch: int32(claimEpoch)}
+	params := dbsqlc.GetClaimedRunParams{ID: id, Attempts: int32(attempt), ClaimedBy: c.claimant().Key(), ClaimEpoch: int32(claimEpoch)}
 	walk := firstFound(s.logger, "claimed_run_lookup_failed", s.placesOf(ctx, c, id), func(in context.Context) (revisions.Run, bool, error) {
-		row, err := revisions.RunResult(s.db.Queries().GetClaimedAgentRequest(in, params))
+		row, err := revisions.RunResult(s.db.Queries().GetClaimedRun(in, params))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return row, false, nil
 		}
@@ -153,7 +153,7 @@ func (d runDeadline) passed() bool {
 }
 
 func (s *Service) runDeadline(ctx context.Context, row revisions.Run) (runDeadline, error) {
-	got, err := s.db.Queries().GetRunTokenDeadline(ctx, dbsqlc.GetRunTokenDeadlineParams{AgentRequestID: row.ID, Attempt: row.Attempts, ClaimEpoch: row.ClaimEpoch})
+	got, err := s.db.Queries().GetRunTokenDeadline(ctx, dbsqlc.GetRunTokenDeadlineParams{RunID: row.ID, Attempt: row.Attempts, ClaimEpoch: row.ClaimEpoch})
 	if err != nil {
 		return runDeadline{}, err
 	}
@@ -162,7 +162,7 @@ func (s *Service) runDeadline(ctx context.Context, row revisions.Run) (runDeadli
 
 func (s *Service) renewTokens(ctx context.Context, row revisions.Run) error {
 	return s.db.Queries().RenewRunTokens(ctx, dbsqlc.RenewRunTokensParams{
-		AgentRequestID: row.ID, Attempt: row.Attempts, ClaimEpoch: row.ClaimEpoch, ExpiresAt: pgtype.Timestamptz{Time: tokenExpiry(0), Valid: true},
+		RunID: row.ID, Attempt: row.Attempts, ClaimEpoch: row.ClaimEpoch, ExpiresAt: pgtype.Timestamptz{Time: tokenExpiry(0), Valid: true},
 	})
 }
 

@@ -336,6 +336,9 @@ func (s *Service) registerUser(ctx context.Context, id identity) (dbsqlc.UpsertU
 func (s *Service) joinWorkspace(ctx context.Context, q *dbsqlc.Queries, user dbsqlc.UpsertUserRow, id identity) error {
 	if id.EmailVerified && (user.Inserted || s.cfg.Multi) {
 		manual, err := q.AcceptInvite(ctx, dbsqlc.AcceptInviteParams{ID: user.ID, Email: id.Email})
+		if errors.Is(err, pgx.ErrNoRows) {
+			manual, err = q.AcceptInviteOfMember(ctx, dbsqlc.AcceptInviteOfMemberParams{ID: user.ID, Email: id.Email})
+		}
 		switch {
 		case err == nil:
 			s.logger.InfoContext(ctx, "invite accepted", slog.String("user_id", user.ID.String()), slog.String("role", manual.String))
@@ -442,9 +445,15 @@ func (s *Service) session(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"authenticated": true, "principal": p})
 }
 
+type meResponse struct {
+	Principal
+	BuiltinAgent bool `json:"builtin_agent"`
+	Studio       bool `json:"studio"`
+}
+
 func (s *Service) me(c *gin.Context) {
 	p, _ := FromContext(c.Request.Context())
-	c.JSON(http.StatusOK, p)
+	c.JSON(http.StatusOK, meResponse{Principal: p, BuiltinAgent: s.cfg.BuiltinAgent, Studio: s.cfg.BuiltinAgent})
 }
 
 func (s *Service) setCookie(c *gin.Context, name, value string, maxAge int) {

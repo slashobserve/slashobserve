@@ -82,7 +82,7 @@ func (q *Queries) DashboardsDueForHealth(ctx context.Context, arg DashboardsDueF
 
 const healthRepairTarget = `-- name: HealthRepairTarget :one
 SELECT d.folder_id, d.latest_version, coalesce((d.health->>'version')::integer, 0)::integer AS checked_version, coalesce(d.health->'issues', '[]'::jsonb)::jsonb AS issues,
-  EXISTS (SELECT 1 FROM starter_content s WHERE s.ref = d.id)::boolean AS provisioned
+  (d.created_via = 'starter')::boolean AS provisioned
 FROM dashboards d
 WHERE d.id = $1
 `
@@ -113,7 +113,7 @@ SELECT
   count(*) FILTER (WHERE health_problem_matches('any', s.query_failed, s.no_data, s.variable_failed, s.duplicate_title,
     s.last_viewed_at, s.created_at, $1::timestamptz)
     OR (s.outdated AND (s.old_check_problems OR EXISTS (
-      SELECT 1 FROM agent_requests a
+      SELECT 1 FROM run_rows a
       WHERE a.dashboard_id = s.id AND a.intent = 'apply' AND a.base_version IS NOT NULL AND starts_with(a.prompt, $2::text))))) AS dashboards,
   count(*) FILTER (WHERE s.query_failed OR s.variable_failed) AS failing,
   count(*) FILTER (WHERE s.query_failed) AS query_failed,
@@ -168,7 +168,7 @@ SELECT r.id, r.title, r.created_at, r.folder_id, r.folder_title, r.folder_genera
   r.checked_version, r.checked_at, r.skipped, r.issues, r.last_viewed_at, r.duplicate_title,
   r.rank::integer AS rank, r.seen_at::timestamptz AS seen_at,
   dd.latest_version AS latest_version,
-  EXISTS (SELECT 1 FROM starter_content s WHERE s.ref = r.id)::boolean AS provisioned,
+  EXISTS (SELECT 1 FROM dashboards sd WHERE sd.id = r.id AND sd.created_via = 'starter')::boolean AS provisioned,
   rep.id AS repair_id, coalesce(rep.status, '')::text AS repair_status, coalesce(rep.state, '')::text AS repair_state,
   rep.result_version AS repair_version, coalesce(rep.result_kind, '')::text AS repair_result_kind,
   coalesce(rep.error, '')::text AS repair_error, rep.updated_at AS repair_updated_at
@@ -183,7 +183,7 @@ FROM (
   FROM dashboard_health_status s
   CROSS JOIN LATERAL (
     SELECT s.outdated AND (s.old_check_problems OR EXISTS (
-      SELECT 1 FROM agent_requests a
+      SELECT 1 FROM run_rows a
       WHERE a.dashboard_id = s.id AND a.intent = 'apply' AND a.base_version IS NOT NULL AND starts_with(a.prompt, $2::text)
     )) AS awaits_recheck
   ) w
@@ -198,7 +198,7 @@ JOIN dashboards dd ON dd.id = r.id
 LEFT JOIN LATERAL (
   SELECT a.id, a.status, a.state, a.result_version, a.result_kind, a.error,
     coalesce(a.finished_at, a.started_at, a.created_at) AS updated_at
-  FROM agent_requests a
+  FROM run_rows a
   WHERE a.dashboard_id = r.id AND a.intent = 'apply' AND a.base_version IS NOT NULL AND starts_with(a.prompt, $2::text)
   ORDER BY a.created_at DESC, a.id DESC
   LIMIT 1

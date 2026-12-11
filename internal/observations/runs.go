@@ -14,9 +14,9 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/actor"
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
-	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/placement"
@@ -38,7 +38,7 @@ type conclusion struct {
 	title    string
 	markdown string
 	evidence []json.RawMessage
-	windows  []findings.Window
+	windows  []answers.Window
 	from, to time.Time
 }
 
@@ -280,7 +280,7 @@ func conclusionPosition(ctx context.Context, q *dbsqlc.Queries, observationID, r
 	if !runID.Valid {
 		return nil, nil
 	}
-	run, err := revisions.RunResult(q.GetAgentRequestByID(ctx, runID))
+	run, err := revisions.RunResult(q.GetRun(ctx, runID))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil, nil
