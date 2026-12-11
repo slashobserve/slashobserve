@@ -8,7 +8,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
-import { loadProblemText } from "@/api/errors"
+import { loadProblemText, problemText } from "@/api/errors"
 import { useServerOffers } from "@/api/me"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import {
@@ -37,6 +37,11 @@ import {
 import { SettingsSection } from "@/settings/settings-section"
 import type { SettingsPanel } from "@/settings/sections"
 import { WorkspaceSettingsForm } from "@/settings/workspace-section"
+import {
+  useSaveWorkspaceSettings,
+  workspaceSettingsProblems,
+  workspaceSettingsQuery,
+} from "@/settings/workspace-settings"
 
 import { FetchedModels } from "./fetched-models"
 import { ProviderPanel } from "./provider-panel"
@@ -59,25 +64,54 @@ export function ModelsSettings(props: Props) {
   return builtinAgent ? <AgentsAndModels {...props} /> : <AgentsOnly />
 }
 
+function BuiltinAgentCard() {
+  const settings = useQuery(workspaceSettingsQuery())
+  const save = useSaveWorkspaceSettings()
+  const entry = settings.data?.settings.find(
+    (one) => one.key === "builtin_agent"
+  )
+  const locked = entry?.source === "environment"
+  const on = entry?.value === "on"
+  return (
+    <SettingsCard
+      title="Built-in agent"
+      hint="Observer and saved agents, for this workspace."
+      action={
+        locked && entry.environment !== null ? (
+          <EnvChip name={`${entry.environment}=off`} />
+        ) : null
+      }
+    >
+      <SettingsRow label="Observer and saved agents">
+        <Switch
+          checked={on}
+          disabled={entry === undefined || locked || save.isPending}
+          aria-label="Observer and saved agents"
+          onCheckedChange={(checked) =>
+            save.mutate(
+              {
+                name: null,
+                settings: { builtin_agent: checked ? "on" : "off" },
+              },
+              {
+                onError: (error) =>
+                  toast.error(problemText(error, workspaceSettingsProblems)),
+              }
+            )
+          }
+        />
+      </SettingsRow>
+    </SettingsCard>
+  )
+}
+
 function AgentsOnly() {
   return (
     <SettingsSection
       title="Agents"
-      description="Who may connect agents from outside the browser, and how long a run may take. The built-in agent is off on this server, so it has no models or spend limits to set."
+      description="Who may connect agents from outside the browser, and how long a run may take. The built-in agent is off, so it has no models or spend limits to set."
     >
-      <SettingsCard
-        title="Built-in agent"
-        hint="Observer and saved agents."
-        action={<EnvChip name="SLASHOBSERVE_BUILTIN_AGENT=off" />}
-      >
-        <SettingsRow label="Observer and saved agents">
-          <Switch
-            checked={false}
-            disabled
-            aria-label="Observer and saved agents"
-          />
-        </SettingsRow>
-      </SettingsCard>
+      <BuiltinAgentCard />
       <WorkspaceSettingsForm part="runs" />
       <EveryonesAgentsCard />
       <ApiKeysCard />
@@ -117,6 +151,7 @@ function AgentsAndModels({ panelOpen, onPanel }: Props) {
         </div>
       }
     >
+      <BuiltinAgentCard />
       {query.isError && query.data === undefined ? (
         <SettingsCard
           title="Providers"

@@ -8,6 +8,7 @@ import { api } from "@/api/client"
 import { type ProblemTexts, unwrap } from "@/api/errors"
 import {
   instanceKeys,
+  meKeys,
   myWorkspaceKeys,
   workspaceSettingsKeys,
 } from "@/api/keys"
@@ -53,6 +54,7 @@ export function useSaveWorkspaceSettings() {
           queryKey: workspaceSettingsKeys.detail(),
         }),
         queryClient.invalidateQueries({ queryKey: instanceKeys.info() }),
+        queryClient.invalidateQueries({ queryKey: meKeys.current() }),
         queryClient.invalidateQueries({ queryKey: myWorkspaceKeys.list() }),
       ]),
   })
