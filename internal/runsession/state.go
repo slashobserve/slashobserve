@@ -7,6 +7,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/agent/route"
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/transcript"
 )
 
 type SettledKind string
@@ -45,9 +46,11 @@ type State struct {
 	Task     route.Task `json:"task,omitempty"`
 	AllTools bool       `json:"all_tools,omitempty"`
 
-	ExistingChecked bool                  `json:"existing_checked,omitempty"`
-	Existing        []tools.ExistingMatch `json:"existing,omitempty"`
-	SkippedCheck    bool                  `json:"skipped_check,omitempty"`
+	ExistingChecked bool `json:"existing_checked,omitempty"`
+
+	Seen         *transcript.Bookmark  `json:"seen,omitempty"`
+	Existing     []tools.ExistingMatch `json:"existing,omitempty"`
+	SkippedCheck bool                  `json:"skipped_check,omitempty"`
 
 	Reactions int `json:"reactions,omitempty"`
 

@@ -197,7 +197,7 @@ claude mcp add --transport http --scope project slashobserve https://observe.exa
 Prefer `.mcp.json`.
 
 The **API keys** page's Claude Code snippet also appends one line to your project's `CLAUDE.md`, only if the file does not already contain `For SlashObserve dashboards`.
-The line tells Claude Code to read open comments with `list_threads`, fix them with `update_dashboard`, reply to each with `reply_to_comment` and resolve it with `resolve_thread`, passing the version that fixed it.
+The line tells Claude Code to read open comments with `list_threads`, fix them with `update_dashboard`, reply to each in its thread with `post_message` and resolve it with `resolve_thread`, passing the version that fixed it.
 
 ### OpenCode with a key
 
@@ -329,7 +329,7 @@ An Editor reviews it:
 3. `merge_proposal` saves it as a new version, or `discard_proposal` closes it.
 
 Comments work the same way over MCP as in the web app.
-Open comments on a dashboard can be read with `list_threads`, answered with `reply_to_comment` and resolved with `resolve_thread`, passing the version that fixed the comment.
+Open comments on a dashboard can be read with `list_threads`, answered with `post_message` and resolved with `resolve_thread`, passing the version that fixed the comment.
 A dashboard that Claude Code built can then be reviewed by the team without a model on the server.
 `open_thread` opens a thread, and a comment can ask an agent to answer with `to: agent`; [Comments](#comment-tools) has the rules.
 
@@ -433,7 +433,9 @@ The loop of an agent that takes runs:
    The server answers in the thread when the run ends, so do not reply there yourself.
 3. Read the `observe` prompt with that `kind`; it is the system text SlashObserve's own agent works from for that kind of run.
    `get_run_brief` returns the run's request, dashboard version, build and datasources as fields, and is optional.
-   For a run that answers in a chat it also returns `run_input` (`run_input.v1`): who the agent is, what started the run, its subject, the thread and chat around it, the chat's other threads, the objects it refers to, and what changed lately in the folders it reads.
+   For a run that answers in a chat it also returns `run_input` (`run_input.v1`): who the agent is, what started the run, its subject, the thread and chat around it, the chat's other threads, the objects it refers to, and what changed in the folders it reads.
+   Changes start where an earlier brief of the same agent stopped reading, or of the same private chat for SlashObserve's own agent, once that run succeeded or failed through `finish_run`.
+   A run for someone other than the agent's owner, or in a shared chat, reads the last 7 days and moves nothing.
    Each layer is cut to fit, `left_out` counts what was cut, and `finish` names the tool that ends the run.
    `run_input` is `null` for a suggestion, a run that answers in no chat, or a run whose input could not be built, so work from the request fields then.
 4. Open a second MCP connection to the session `url` with the token as the Bearer, and work with the tools it lists.
@@ -734,7 +736,6 @@ The server uses the role of the key's service account, or of the person for an O
 | `rename_run` | Viewer |
 | `reopen_observation` | Viewer |
 | `reopen_thread` | Viewer |
-| `reply_to_comment` | Viewer |
 | `report_run` | Viewer |
 | `request_comment_access` | Viewer |
 | `rerun_run` | Viewer |
@@ -780,6 +781,7 @@ A save from a Commenter becomes a [proposal](../concepts/proposals.md).
 
 A tool renamed in v0.1.8 still answers to its v0.1.7 name until v0.1.9, with the same arguments and the same result, except `save_finding`, which answers with `finding_id` where `save_answer` answers with `answer_id`; both carry the run id.
 `tools/list` shows the old name with a description that starts "Deprecated" and names the new tool, and the audit log records the name the client called.
+`reply_to_comment` takes `comment_id` as `post_message` takes `thread_id` and answers with the result of `post_message`.
 Run sessions never list an old name, and the roles table above lists only the current names; an old name needs the same role as its new one.
 
 | Old name | Use instead |
@@ -787,6 +789,7 @@ Run sessions never list an old name, and the roles table above lists only the cu
 | `create_comment` | `open_thread` |
 | `list_comments` | `list_threads` |
 | `reopen_comment` | `reopen_thread` |
+| `reply_to_comment` | `post_message` |
 | `resolve_comment` | `resolve_thread` |
 | `save_finding` | `save_answer` |
 
@@ -1622,16 +1625,6 @@ Opens a thread on a `target`.
   Sending the same call again returns the message already posted with `replayed` true, and starts nothing.
   It carries the same `run` or `run_refusal` as the first answer, so a retry of an ask that was refused still says no run started.
 
-#### `reply_to_comment`
-
-Replies to a thread.
-It works on any thread.
-
-- It takes `comment_id`, `body`, and optionally `to`, `client_id`, `block_id` and `reply_to_id`.
-- `reply_to_id` is a message of the same thread that the reply answers, which the web app shows quoted.
-- On an observation it takes `block_id` as `open_thread` does.
-- `client_id` works as in `open_thread`.
-
 #### `resolve_thread`
 
 Resolves a thread.
@@ -2024,9 +2017,9 @@ Reads one chat as its messages, newest first, as `GET /api/v1/chats/{id}/message
 Posts a message in a chat, at its top level or in one of its threads, as `POST /api/v1/chats/{id}/messages` does.
 
 - It takes `body` and `chat_id`, `thread_id` or both, and optionally `kind`, `to`, `client_id`, `block_id` and `reply_to_id`.
-- `thread_id` is the root message of one of the chat's threads, from `read_chat`; with it, `chat_id` may be left out.
+- `thread_id` is the root message of one of the chat's threads, from `read_chat`, or the id of any message of that thread; with it, `chat_id` may be left out.
 - In one of your private chats the message is a new turn for the chat's responder, and `kind` picks `ask`, the default, or `investigate`.
-- In a dashboard's, observation's or proposal's shared chat the message starts a thread, or replies in the one `thread_id` names, and `to`, mentions, `block_id` and `reply_to_id` work as in `open_thread` and `reply_to_comment`.
+- In a dashboard's, observation's or proposal's shared chat the message starts a thread, or replies in the one `thread_id` names, and `to`, mentions, `block_id` and `reply_to_id` work as in `open_thread`.
 - `kind` is refused in a shared chat and `block_id` and `reply_to_id` in a private one with `field_not_allowed`.
 - In a saved agent's chat a message at the top level is a question that Observer answers inline as you, with that agent's instructions and scope; `thread_id`, `kind` and `to` everyone are refused there.
 - The answer has `chat_id`, `message_id`, `thread_id`, `to`, and the `run` the message started or the `run_refusal` that says why none did.
