@@ -295,10 +295,7 @@ func TestASavedAgentsChatIsReactedToByWhoeverViewsTheAgent(t *testing.T) {
 	if _, err := w.svc.React(ctxAs(t, outsider), outsider, conversations.Reactor{}, kept, "👀"); !errors.Is(err, conversations.ErrNotFound) {
 		t.Errorf("an outsider = %v", err)
 	}
-	if _, err := w.svc.React(ctxAs(t, viewer), viewer, conversations.Reactor{}, reply, "👀"); !errors.Is(err, conversations.ErrNotFound) {
-		t.Errorf("a viewer on a run's reply = %v", err)
-	}
-	for _, p := range []auth.Principal{ada, ad} {
+	for _, p := range []auth.Principal{viewer, ad} {
 		if _, err := w.svc.React(ctxAs(t, p), p, conversations.Reactor{}, reply, "👀"); err != nil {
 			t.Errorf("%s on a run's reply = %v", p.Name, err)
 		}

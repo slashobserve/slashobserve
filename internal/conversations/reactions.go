@@ -225,7 +225,7 @@ func (s *Service) readsAgentChat(ctx context.Context, by auth.Principal, row dbs
 	if by.Role.AtLeast(auth.RoleAdmin) || row.AgentOwnerKind.String == string(by.Kind) && row.AgentOwnerID.String() == by.ID {
 		return nil
 	}
-	if row.Kind != "wake" && row.Kind != "system" || !row.AgentObservationID.Valid {
+	if !row.AgentObservationID.Valid {
 		return ErrNotFound
 	}
 	if _, err := s.scopeOf(ctx, by, Target{Kind: KindObservation, ID: row.AgentObservationID}); errors.Is(err, ErrTargetNotFound) {

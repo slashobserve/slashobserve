@@ -1,5 +1,5 @@
 -- name: GetMessageForReaction :one
-SELECT m.id, m.conversation_id, m.thread_id, m.kind,
+SELECT m.id, m.conversation_id, m.thread_id,
   EXISTS (SELECT 1 FROM thread_messages tm WHERE tm.id = m.id)::boolean AS in_thread,
   ch.owner_kind AS chat_owner_kind, ch.owner_id AS chat_owner_id,
   (ch.id IS NOT NULL AND ch.archived_at IS NULL)::boolean AS open_chat,

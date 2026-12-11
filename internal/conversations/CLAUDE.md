@@ -42,7 +42,7 @@
 - A person reacts as themselves where they read the thread; in a chat only the owner or an Admin, and only while the chat is open.
 - A service-account key or a connected agent reacts as its own agent row (`revisions.AgentOf`), never as the person it acts for.
 - A run reacts as its own agent (the run's agent, or the workspace's built-in one) only on a message of the run's own conversation (`outside_run` otherwise), and with no message id on the message that asked it; `runsession` keeps its limit.
-- A message of a saved agent's conversation (`subject_kind` `agent`) is reacted to by the agent's owner and an Admin, and a wake or system post also by whoever views its observation, as `studio` shows the agent to them but its runs only to the owner and Admins.
+- A message of a saved agent's conversation (`subject_kind` `agent`) is reacted to by whoever can view the agent (its owner, an Admin and whoever views its observation), the readers `studio` gives the agent's Runs tab.
 
 ## Run replies
 
