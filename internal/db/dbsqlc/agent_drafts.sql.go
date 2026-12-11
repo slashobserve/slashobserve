@@ -12,9 +12,10 @@ import (
 )
 
 const deleteAgentDrafts = `-- name: DeleteAgentDrafts :execrows
-DELETE FROM runs r
-WHERE r.kind = 'draft'
-  AND EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND o.kind = 'draft' AND o.ref_kind = 'saved_agent' AND o.ref_id = $1::uuid)
+DELETE FROM run_outputs o
+USING runs r
+WHERE r.id = o.run_id AND r.kind = 'draft'
+  AND o.kind = 'draft' AND o.ref_kind = 'saved_agent' AND o.ref_id = $1::uuid
 `
 
 func (q *Queries) DeleteAgentDrafts(ctx context.Context, agentID pgtype.UUID) (int64, error) {

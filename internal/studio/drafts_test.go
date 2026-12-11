@@ -95,7 +95,7 @@ func TestAnEditOfADraftThatChangedMeanwhileIsRefused(t *testing.T) {
 	}
 }
 
-func TestADraftIsDeletedWithItsAgent(t *testing.T) {
+func TestADraftIsDeletedWithItsAgentButItsSpendStays(t *testing.T) {
 	e := newEnv(t)
 	agent := e.create("Ed", basic("Checkout"))
 	other := e.create("Ed", basic("Payments"))
@@ -103,6 +103,11 @@ func TestADraftIsDeletedWithItsAgent(t *testing.T) {
 	theirs := e.record("Ed", &other, `{"agent":{"number":1}}`)
 	fresh := e.record("Ed", nil, `{"agent":{"number":1}}`)
 
+	since := pgtype.Timestamptz{Time: time.Now().Add(-time.Hour), Valid: true}
+	before, err := e.d.DB.Queries().BuiltinSpendSince(t.Context(), since)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := e.service.Delete(t.Context(), e.people["Ed"], e.id(agent)); err != nil {
 		t.Fatal(err)
 	}
@@ -114,8 +119,11 @@ func TestADraftIsDeletedWithItsAgent(t *testing.T) {
 			t.Errorf("%s draft after the delete: %v, want kept", name, err)
 		}
 	}
-	if got := e.scalar(`SELECT count(*)::text FROM runs WHERE kind = 'draft'`); got != "2" {
-		t.Errorf("%s draft runs after the delete, want 2", got)
+	if got := e.scalar(`SELECT count(*)::text FROM runs WHERE kind = 'draft'`); got != "3" {
+		t.Errorf("%s draft runs after the delete, want all 3 kept for the spend", got)
+	}
+	if after, err := e.d.DB.Queries().BuiltinSpendSince(t.Context(), since); err != nil || after != before || before == 0 {
+		t.Errorf("the built-in spend went from %v to %v, %v, want the deleted agent's draft usage kept", before, after, err)
 	}
 }
 
