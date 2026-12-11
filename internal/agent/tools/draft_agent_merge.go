@@ -19,7 +19,7 @@ const (
 	nameMergeAgentDraft = "merge_agent_draft"
 
 	descMergeAgentDraft = "Merge a drafted change into its saved agent, as one new version: the fields the draft moves, the triggers it adds and the triggers it removes, all or nothing. " +
-		"Send run_id, the id draft_agent returned with the draft, to merge the draft the server stored on that run, with any edit a person made to it; add base_version to refuse a draft made from another version of the agent. " +
+		"Send run_id, the id the drafted change carries, to merge the draft the server stored on that run, with any edit a person made to it; add base_version to refuse a draft made from another version of the agent. " +
 		"Or send the draft itself, as it was drafted for this agent or as edited, with every field, since one left out would clear it, and name in change.remove_triggers every existing trigger the draft leaves out. " +
 		"Send either run_id or draft, not both. The server compares the draft with the agent again and checks everything the way update_saved_agent and create_agent_trigger do. " +
 		"When the agent or one of its triggers moved after the draft was made it answers version_conflict and changes nothing; draft the change again. " +
@@ -27,7 +27,7 @@ const (
 
 	schemaMergeAgentDraft = `{"type":"object","properties":{` +
 		`"agent_id":{"type":"string","format":"uuid","description":"The saved agent the draft changes."},` +
-		`"run_id":{"type":"string","format":"uuid","description":"The run_id of a draft that draft_agent returned for this agent; send it instead of draft."},` +
+		`"run_id":{"type":"string","format":"uuid","description":"The run_id a drafted change for this agent carries; send it instead of draft."},` +
 		`"base_version":{"type":"integer","minimum":1,"description":"With run_id, the agent version the draft was made from; a draft made from another version answers version_conflict."},` +
 		`"draft":{"type":"object","description":"A draft that carries a change for this agent; send it instead of run_id."}},` +
 		`"required":["agent_id"],"additionalProperties":false}`
