@@ -2,14 +2,38 @@ agents:
   get:
     operationId: listAgents
     x-audit: { none: "list read; lists are not recorded" }
-    summary: Read Observer for the signed-in person.
+    summary: List every agent the signed-in person can see.
     description: >-
-      Reads Observer, the built-in agent; the person's connected agents and the service accounts that take runs are listed by `GET /agents/connected` and `GET /agents/service-accounts`.
+      `agents` is one list of every agent the caller can see, each with its `kind`, `owner`, `state`, `last_run` and this month's spend: Observer, saved agents, the caller's own connected agents, the service accounts that take runs and A2A agents.
+      Observer is first, then agents by last change, newest first.
+      Everyone sees Observer and the service accounts that take runs; a saved or A2A agent is seen by its owner, by an Admin and by anyone who can see its observation's folder; a connected agent is seen by the person who connected it.
+      Filter with `kind`, `owner` (a person's or service account's id) and `state`; `limit` is 50 by default, `total_count` counts every agent that matches, regardless of the page, and `cursor` carries only the next offset.
+      `GET /agents/connected` and `GET /agents/service-accounts` still list those two kinds with their seven day numbers, and `GET /saved-agents` still lists saved agents with their definitions.
       `observe_agent` names the configured provider and model (never an address or a key); `provider` and `model` are null while the agent is off.
       `runtime` is always `sidecar`, the `harness` process.
-      Its `last_7_days` covers every built-in run of the workspace for an Admin (`scope` is `workspace`) and only the caller's own runs for anyone else (`scope` is `you`).
+      Its `last_7_days` covers every run a person or a mention started with Observer in the workspace for an Admin (`scope` is `workspace`) and only the caller's own for anyone else (`scope` is `you`); runs of saved agents, other agents and the server itself are not Observer's.
       `last_7_days` counts the runs created in the last seven days assigned to the agent: `failed` leaves out canceled runs, `cost_usd` is the sum of the recorded run costs and null when finished runs exist and none has one, `unpriced_runs` counts the finished runs without a recorded cost, which the sum leaves out because an unknown price is never counted as zero, and `median_queue_wait_seconds` is the median time from request to start over the runs that started, null when none did.
-      Only signed-in people may call it: a service-account key gets 403 `user_session_required`.
+      `observe_agent` is the signed-in person's view and is null for a service-account key, which reads `agents` alone: a key sees the agents it may see, and the saved agents it owns.
+    parameters:
+      - name: kind
+        in: query
+        schema:
+          type: string
+          enum: [builtin, saved, mcp, service_account, a2a]
+      - name: owner
+        in: query
+        description: Only agents this person or service account owns.
+        schema:
+          type: string
+          format: uuid
+      - name: state
+        in: query
+        schema:
+          type: string
+          enum: [active, paused, paused_budget, paused_admin, stopped_lost_access]
+      - $ref: "../openapi.yaml#/components/parameters/PageLimit"
+      - $ref: "../openapi.yaml#/components/parameters/PageOffset"
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
     responses:
       "200":
         description: The agents.
@@ -21,12 +45,6 @@ agents:
         $ref: "../openapi.yaml#/components/responses/BadRequest"
       "401":
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
-      "403":
-        description: The caller is not a signed-in person (`user_session_required`).
-        content:
-          application/json:
-            schema:
-              $ref: "../openapi.yaml#/components/schemas/Error"
       "404":
         $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
       "500":

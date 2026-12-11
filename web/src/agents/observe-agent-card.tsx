@@ -6,7 +6,7 @@ import { StatusLabel } from "@/components/status-label"
 import { observeAgentMark } from "@/lib/author"
 
 import { agentLink } from "./agent-ref"
-import type { AgentsOverview } from "./queries"
+import type { ObserveAgent } from "./queries"
 import { scopeLine, statCells } from "./stats"
 
 export function PowerState({ enabled }: { enabled: boolean }) {
@@ -19,17 +19,13 @@ export function PowerState({ enabled }: { enabled: boolean }) {
   )
 }
 
-function modelLine(agent: AgentsOverview["observe_agent"]): string {
+function modelLine(agent: ObserveAgent): string {
   return agent.model === null
     ? "No model configured"
     : [agent.provider, agent.model].filter(Boolean).join(" ")
 }
 
-export function ObserveAgentCard({
-  agent,
-}: {
-  agent: AgentsOverview["observe_agent"]
-}) {
+export function ObserveAgentCard({ agent }: { agent: ObserveAgent }) {
   const headingId = useId()
   return (
     <section

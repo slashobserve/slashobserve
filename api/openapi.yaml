@@ -1498,11 +1498,22 @@ components:
     AgentsOverview:
       type: object
       additionalProperties: false
-      required: [observe_agent]
+      required: [observe_agent, agents, next_cursor, total_count]
       properties:
+        agents:
+          type: array
+          maxItems: 250
+          items:
+            $ref: "#/components/schemas/AgentListItem"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
         observe_agent:
           type: object
           additionalProperties: false
+          nullable: true
+          description: Null for a service-account key.
           required: [enabled, provider, model, runtime, scope, last_7_days]
           properties:
             enabled:
@@ -1521,6 +1532,73 @@ components:
               enum: [workspace, you]
             last_7_days:
               $ref: "#/components/schemas/AgentRunStats"
+    AgentListItem:
+      type: object
+      additionalProperties: false
+      required: [id, kind, name, state, owner, last_run, month_cost_usd, month_unpriced_runs, presence, last_seen_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [builtin, saved, mcp, service_account, a2a]
+          description: "`builtin` is Observer, `saved` a saved agent, `mcp` an agent a person connected, `service_account` a service account that takes runs and `a2a` an A2A agent."
+        name:
+          type: string
+        state:
+          type: string
+          enum: [active, paused, paused_budget, paused_admin, stopped_lost_access]
+        owner:
+          type: object
+          additionalProperties: false
+          nullable: true
+          required: [kind, id, name]
+          description: Null for Observer and for a service account, which owns itself. A connected agent's owner is the person who connected it.
+          properties:
+            kind:
+              type: string
+              enum: [user, service_account]
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+        last_run:
+          type: object
+          additionalProperties: false
+          nullable: true
+          required: [id, state, created_at]
+          description: The newest run of the agent, left out when there is none. For Observer it is the newest run a person or a mention started, the caller's own unless they are an Admin, and for a service account it is shown to an Admin only.
+          properties:
+            id:
+              type: string
+              format: uuid
+            state:
+              $ref: "#/components/schemas/RunState"
+            created_at:
+              type: string
+              format: date-time
+        month_cost_usd:
+          type: number
+          nullable: true
+          description: The recorded cost of the agent's runs in the current calendar month (UTC), counted as for `last_run`. Null when finished runs exist and none has a recorded cost, because an unknown price is never counted as zero.
+        month_unpriced_runs:
+          type: integer
+          description: How many finished runs of the month have no recorded cost, not counted in `month_cost_usd`.
+        presence:
+          type: string
+          enum: [working, listening, offline]
+          nullable: true
+          description: Only for kinds `mcp` and `service_account`; null for the rest. See `GET /agents/connected`.
+        last_seen_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the agent last asked for work, for kinds `mcp` and `service_account`.
+        updated_at:
+          type: string
+          format: date-time
     AgentConnectedList:
       type: object
       additionalProperties: false

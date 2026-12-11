@@ -80,7 +80,17 @@ func seedsForTablesThatExist(t testing.TB, d *Database) []Seed {
 	for _, table := range publicTables(t, d) {
 		exists[table.name] = true
 	}
-	return slices.DeleteFunc(slices.Clone(coreSeeds), func(seed Seed) bool { return !exists[seed.Table] })
+	seeds := slices.DeleteFunc(slices.Clone(coreSeeds), func(seed Seed) bool { return !exists[seed.Table] })
+	for _, older := range seedsBeforeAColumn {
+		var has bool
+		if err := d.SQLDB(t).QueryRowContext(t.Context(), `SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2)`, older.table, older.column).Scan(&has); err != nil {
+			t.Fatal(err)
+		}
+		if i := slices.IndexFunc(seeds, func(seed Seed) bool { return seed.Table == older.table }); i >= 0 && !has {
+			seeds[i].SQL = older.sql
+		}
+	}
+	return seeds
 }
 
 func seedWorkspace(t testing.TB, d *Database, id uuid.UUID, seeds []Seed) {

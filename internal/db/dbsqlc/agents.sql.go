@@ -15,8 +15,8 @@ const agentRunStats = `-- name: AgentRunStats :one
 SELECT count(*)::int AS runs,
        (count(*) FILTER (WHERE r.state = 'failed'))::int AS failed,
        coalesce(sum((r.run_usage->>'cost_usd')::float8), 0)::float8 AS cost_usd,
-       (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed') AND (r.run_usage->>'cost_usd') IS NULL))::int AS unpriced,
-       (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed') AND (r.run_usage->>'cost_usd') IS NOT NULL))::int AS priced,
+       (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed', 'canceled') AND r.run_usage IS NOT NULL AND (r.run_usage->>'cost_usd') IS NULL AND coalesce((r.run_usage->>'model_calls')::int, 0) > 0))::int AS unpriced,
+       (count(*) FILTER (WHERE (r.run_usage->>'cost_usd') IS NOT NULL))::int AS priced,
        (count(*) FILTER (WHERE r.started_at IS NOT NULL))::int AS started,
        coalesce(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM r.started_at - r.created_at)) FILTER (WHERE r.started_at IS NOT NULL), 0)::float8 AS median_queue_wait_seconds
 FROM run_rows r
@@ -123,6 +123,54 @@ func (q *Queries) ConnectedGrantsOf(ctx context.Context, arg ConnectedGrantsOfPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const countAgents = `-- name: CountAgents :one
+SELECT count(*)::int
+FROM (SELECT x.id, x.workspace_id, x.name, x.owner_kind, x.owner_id, x.instructions, x.datasource_uids, x.folder_ids, x.tools, x.tell_user_ids, x.tell_team_ids, x.model, x.effort, x.activation, x.cost_cap_usd, x.state, x.observation_id, x.created_at, x.updated_at, x.monthly_cap_usd, x.state_changed_at, x.version, x.seen_xid, x.seen_seq, x.protocol, x.builtin, x.grant_id, x.service_account_id, x.role, x.write_mode, x.allow_private, x.card_url, x.card, x.card_fetched_at, x.skills, x.binding, x.endpoint_url, x.auth_kind, x.secret, CASE
+        WHEN x.protocol = 'a2a' THEN 'a2a'
+        WHEN x.grant_id IS NOT NULL THEN 'mcp'
+        WHEN x.service_account_id IS NOT NULL THEN 'service_account'
+        WHEN x.builtin AND x.owner_id IS NULL THEN 'builtin'
+        WHEN x.owner_id IS NOT NULL THEN 'saved'
+        ELSE 'mcp' END::text AS kind FROM agents x) a
+  LEFT JOIN observations o ON o.id = a.observation_id
+  LEFT JOIN oauth_grants g ON g.id = a.grant_id
+  LEFT JOIN service_accounts sa ON sa.id = a.service_account_id
+  WHERE (a.kind = 'builtin'
+      OR (a.kind = 'service_account' AND sa.takes_runs)
+      OR (a.kind = 'mcp' AND g.user_id = $1::uuid AND oauth_grant_live(g))
+      OR (a.kind IN ('saved', 'a2a') AND ($2::boolean
+        OR (a.owner_kind = $3::text AND a.owner_id = $1::uuid)
+        OR o.folder_id = ANY($4::uuid[]))))
+    AND ($5::text IS NULL OR a.kind = $5::text)
+    AND ($6::text IS NULL OR a.state = $6::text)
+    AND ($7::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = $7::uuid)
+`
+
+type CountAgentsParams struct {
+	CallerID   pgtype.UUID
+	SeesAll    bool
+	CallerKind string
+	Folders    []pgtype.UUID
+	Kind       pgtype.Text
+	State      pgtype.Text
+	Owner      pgtype.UUID
+}
+
+func (q *Queries) CountAgents(ctx context.Context, arg CountAgentsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countAgents,
+		arg.CallerID,
+		arg.SeesAll,
+		arg.CallerKind,
+		arg.Folders,
+		arg.Kind,
+		arg.State,
+		arg.Owner,
+	)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const countRunTakingServiceAccounts = `-- name: CountRunTakingServiceAccounts :one
@@ -271,6 +319,157 @@ func (q *Queries) ListAgentRuns(ctx context.Context, arg ListAgentRunsParams) ([
 			&i.CommittedDashboardTitle,
 			&i.VisibleObservationID,
 			&i.ObservationTitle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAgents = `-- name: ListAgents :many
+WITH listed AS (
+  SELECT a.id, a.name, a.kind, a.state, a.updated_at, a.grant_id, a.service_account_id,
+         coalesce(a.owner_id, g.user_id) AS owner_id,
+         (CASE WHEN a.owner_id IS NOT NULL THEN a.owner_kind WHEN g.user_id IS NOT NULL THEN 'user' END)::text AS owner_kind
+  FROM (SELECT x.id, x.workspace_id, x.name, x.owner_kind, x.owner_id, x.instructions, x.datasource_uids, x.folder_ids, x.tools, x.tell_user_ids, x.tell_team_ids, x.model, x.effort, x.activation, x.cost_cap_usd, x.state, x.observation_id, x.created_at, x.updated_at, x.monthly_cap_usd, x.state_changed_at, x.version, x.seen_xid, x.seen_seq, x.protocol, x.builtin, x.grant_id, x.service_account_id, x.role, x.write_mode, x.allow_private, x.card_url, x.card, x.card_fetched_at, x.skills, x.binding, x.endpoint_url, x.auth_kind, x.secret, CASE
+        WHEN x.protocol = 'a2a' THEN 'a2a'
+        WHEN x.grant_id IS NOT NULL THEN 'mcp'
+        WHEN x.service_account_id IS NOT NULL THEN 'service_account'
+        WHEN x.builtin AND x.owner_id IS NULL THEN 'builtin'
+        WHEN x.owner_id IS NOT NULL THEN 'saved'
+        ELSE 'mcp' END::text AS kind FROM agents x) a
+  LEFT JOIN observations o ON o.id = a.observation_id
+  LEFT JOIN oauth_grants g ON g.id = a.grant_id
+  LEFT JOIN service_accounts sa ON sa.id = a.service_account_id
+  WHERE (a.kind = 'builtin'
+      OR (a.kind = 'service_account' AND sa.takes_runs)
+      OR (a.kind = 'mcp' AND g.user_id = $3::uuid AND oauth_grant_live(g))
+      OR (a.kind IN ('saved', 'a2a') AND ($1::boolean
+        OR (a.owner_kind = $2::text AND a.owner_id = $3::uuid)
+        OR o.folder_id = ANY($5::uuid[]))))
+    AND ($6::text IS NULL OR a.kind = $6::text)
+    AND ($7::text IS NULL OR a.state = $7::text)
+    AND ($8::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = $8::uuid)
+  ORDER BY (a.kind = 'builtin') DESC, a.updated_at DESC, a.id DESC
+  LIMIT $10 OFFSET $9
+)
+SELECT l.id, l.name, l.kind, l.state, l.updated_at, l.owner_id, coalesce(l.owner_kind, '')::text AS owner_kind,
+       coalesce(nullif(ou.name, ''), ou.email, osa.name, '')::text AS owner_name,
+       lr.id AS last_run_id, coalesce(lr.state, '')::text AS last_run_state, lr.created_at AS last_run_created_at,
+       coalesce(sp.cost_usd, 0)::float8 AS month_cost_usd,
+       coalesce(sp.unpriced, 0)::int AS month_unpriced,
+       coalesce(sp.priced, 0)::int AS month_priced,
+       w.seen_at AS worker_seen_at,
+       EXISTS (
+         SELECT 1 FROM runs r
+         WHERE r.state IN ('running', 'canceling') AND r.agent_id = l.id AND r.lease_until > clock_timestamp()
+       ) AS worker_working,
+       clock_timestamp()::timestamptz AS checked_at
+FROM listed l
+LEFT JOIN users ou ON ou.id = l.owner_id AND l.owner_kind = 'user'
+LEFT JOIN service_accounts osa ON osa.id = l.owner_id AND l.owner_kind = 'service_account'
+LEFT JOIN agent_workers w ON w.id = CASE l.kind
+  WHEN 'mcp' THEN 'grant:' || l.grant_id::text
+  WHEN 'service_account' THEN 'service_account:' || l.service_account_id::text END
+LEFT JOIN LATERAL (
+  SELECT r.id, r.state, r.created_at FROM runs r
+  WHERE r.origin <> 'system'
+      AND ((l.kind = 'builtin' AND (r.agent_id IS NULL OR r.agent_id = l.id) AND r.origin IN ('person', 'mention')
+          AND ($1::boolean OR (r.requested_by_kind = $2::text AND r.requested_by_id = $3::uuid)))
+        OR (l.kind = 'service_account' AND $1::boolean AND r.agent_id = l.id)
+        OR (l.kind IN ('saved', 'mcp', 'a2a') AND r.agent_id = l.id))
+  ORDER BY r.created_at DESC, r.id DESC LIMIT 1
+) lr ON true
+LEFT JOIN LATERAL (
+  SELECT sum((r.usage->>'cost_usd')::float8) AS cost_usd,
+         (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed', 'canceled') AND r.usage IS NOT NULL AND (r.usage->>'cost_usd') IS NULL AND coalesce((r.usage->>'model_calls')::int, 0) > 0)) AS unpriced,
+         (count(*) FILTER (WHERE (r.usage->>'cost_usd') IS NOT NULL)) AS priced
+  FROM runs r
+  WHERE r.origin <> 'system'
+      AND ((l.kind = 'builtin' AND (r.agent_id IS NULL OR r.agent_id = l.id) AND r.origin IN ('person', 'mention')
+          AND ($1::boolean OR (r.requested_by_kind = $2::text AND r.requested_by_id = $3::uuid)))
+        OR (l.kind = 'service_account' AND $1::boolean AND r.agent_id = l.id)
+        OR (l.kind IN ('saved', 'mcp', 'a2a') AND r.agent_id = l.id))
+    AND coalesce(r.finished_at, r.created_at) >= $4::timestamptz
+) sp ON true
+ORDER BY (l.kind = 'builtin') DESC, l.updated_at DESC, l.id DESC
+`
+
+type ListAgentsParams struct {
+	SeesAll    bool
+	CallerKind string
+	CallerID   pgtype.UUID
+	MonthStart pgtype.Timestamptz
+	Folders    []pgtype.UUID
+	Kind       pgtype.Text
+	State      pgtype.Text
+	Owner      pgtype.UUID
+	RowOffset  int32
+	RowLimit   int32
+}
+
+type ListAgentsRow struct {
+	ID               pgtype.UUID
+	Name             string
+	Kind             string
+	State            string
+	UpdatedAt        pgtype.Timestamptz
+	OwnerID          pgtype.UUID
+	OwnerKind        string
+	OwnerName        string
+	LastRunID        pgtype.UUID
+	LastRunState     string
+	LastRunCreatedAt pgtype.Timestamptz
+	MonthCostUsd     float64
+	MonthUnpriced    int32
+	MonthPriced      int32
+	WorkerSeenAt     pgtype.Timestamptz
+	WorkerWorking    bool
+	CheckedAt        pgtype.Timestamptz
+}
+
+func (q *Queries) ListAgents(ctx context.Context, arg ListAgentsParams) ([]ListAgentsRow, error) {
+	rows, err := q.db.Query(ctx, listAgents,
+		arg.SeesAll,
+		arg.CallerKind,
+		arg.CallerID,
+		arg.MonthStart,
+		arg.Folders,
+		arg.Kind,
+		arg.State,
+		arg.Owner,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAgentsRow
+	for rows.Next() {
+		var i ListAgentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Kind,
+			&i.State,
+			&i.UpdatedAt,
+			&i.OwnerID,
+			&i.OwnerKind,
+			&i.OwnerName,
+			&i.LastRunID,
+			&i.LastRunState,
+			&i.LastRunCreatedAt,
+			&i.MonthCostUsd,
+			&i.MonthUnpriced,
+			&i.MonthPriced,
+			&i.WorkerSeenAt,
+			&i.WorkerWorking,
+			&i.CheckedAt,
 		); err != nil {
 			return nil, err
 		}
