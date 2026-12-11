@@ -353,6 +353,11 @@ The web app sends your browser's time zone with each message, so the agent write
 Over the API a message can name a zone with `time_zone`, and a zone the server does not know is ignored and never stops the message; the CLI and MCP name none, so times are written in UTC.
 [Give an agent a run](agents.md#give-an-agent-a-run) describes who you can mention and what happens to the run.
 
+The agent you last asked keeps answering every new message about the whole page, without a mention, until a message is sent to everyone.
+A message sent to everyone stops that, and the next message that mentions an agent starts it again.
+The discussion about the whole page is never resolved: over the API, `POST /api/v1/threads/{thread_id}/resolve` on it answers 409 `top_level`, and the web page offers no Resolve for it.
+A thread on one block keeps its own agent and can be resolved.
+
 ### Messages over the API
 
 A message can be about one block of the page or about the whole observation, and a reply can quote the message it answers.

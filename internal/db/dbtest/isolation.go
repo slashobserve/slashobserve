@@ -24,7 +24,7 @@ var coreShared = map[string]string{
 	"cli_login_requests":   "A CLI sign-in belongs to a signed-in person, before any workspace is chosen.",
 	"login_states":         "A sign-in handshake (OIDC, MCP OAuth, CLI) starts before a workspace is chosen, and the callback finds it by a hash alone.",
 	"presence":             "A heartbeat per server process and agent worker, which serve every workspace; the scheduler's leases and a claim depend on it being install-level.",
-	"install_audit_events": "Sign-ins, refused credentials and workspace and member changes belong to the install, not one workspace; install Admins read them.",
+	"install_audit_events": "Install audit rows from before they moved into audit_events with scope install; nothing reads or writes it, and a later release drops it.",
 	"instance":             "The install's singleton: its id and creation time.",
 	"jobs":                 "Leases of process jobs; one job runs every workspace inside one lease, so per-workspace rows would split the leases.",
 	"oauth_clients":        "Dynamic client registration is per install; a grant, not a client, carries the workspace.",
@@ -102,10 +102,11 @@ type tableFacts struct {
 	notNull      bool
 	keyed        bool
 	policed      bool
+	installRows  bool
 }
 
 func (f tableFacts) isolated(keyOptional bool) bool {
-	return f.typed && (f.notNull || keyOptional) && f.policed && (f.keyed || keyOptional)
+	return f.typed && (f.notNull || keyOptional) && f.policed && (f.keyed || keyOptional) && (!f.installRows || keyOptional)
 }
 
 func (f tableFacts) problem(shared bool, reason string, keyOptional bool) string {
@@ -155,16 +156,17 @@ func publicTables(t testing.TB, d *Database) []tableFacts {
 		               WHERE k.conrelid = c.oid AND k.contype = 'f' AND k.confrelid = 'public.workspaces'::regclass
 		                 AND k.conkey = ARRAY[a.attnum]),
 		       c.relrowsecurity
-		       AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid)
+		       AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid AND NOT (`+installInsert+`))
 		       AND NOT EXISTS (
 		           SELECT 1 FROM pg_policy p
-		           WHERE p.polrelid = c.oid
+		           WHERE p.polrelid = c.oid AND NOT (`+installInsert+`)
 		             AND (num_nulls(p.polqual, p.polwithcheck) = 2
 		                  OR NOT coalesce(pg_get_expr(p.polqual, p.polrelid) ~ $1, true)
-		                  OR NOT coalesce(pg_get_expr(p.polwithcheck, p.polrelid) ~ $1, true)))
+		                  OR NOT coalesce(pg_get_expr(p.polwithcheck, p.polrelid) ~ $1, true))),
+		       EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid AND `+installInsert+`)
 		FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 		WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition
-		ORDER BY c.relname`, workspacePolicy)
+		ORDER BY c.relname`, workspacePolicy, installRowPolicy)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +174,7 @@ func publicTables(t testing.TB, d *Database) []tableFacts {
 	var tables []tableFacts
 	for rows.Next() {
 		var f tableFacts
-		if err := rows.Scan(&f.name, &f.versionTable, &f.hasColumn, &f.hasPolicy, &f.typed, &f.notNull, &f.keyed, &f.policed); err != nil {
+		if err := rows.Scan(&f.name, &f.versionTable, &f.hasColumn, &f.hasPolicy, &f.typed, &f.notNull, &f.keyed, &f.policed, &f.installRows); err != nil {
 			t.Fatal(err)
 		}
 		tables = append(tables, f)
@@ -184,6 +186,11 @@ func publicTables(t testing.TB, d *Database) []tableFacts {
 }
 
 const workspacePolicy = `^\(workspace_id = \(current_setting\('slashobserve\.workspace_id'::text\)\)::uuid\)$`
+
+const (
+	installRowPolicy = `^\(\(scope = 'install'::text\) AND \(workspace_id IS NULL\)\)$`
+	installInsert    = `p.polcmd = 'a' AND p.polpermissive AND p.polqual IS NULL AND coalesce(pg_get_expr(p.polwithcheck, p.polrelid) ~ $2, false)`
+)
 
 func joined(lists ...map[string]string) func(yield func(string, string) bool) {
 	return func(yield func(string, string) bool) {

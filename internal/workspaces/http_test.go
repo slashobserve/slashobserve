@@ -351,7 +351,7 @@ func TestARefusedMembershipRemovalIsRecordedAgainstTheRequestWorkspace(t *testin
 	stop()
 	rec.Run(stopped)
 
-	got := a.one(`SELECT coalesce(string_agg(concat_ws(':', outcome, reason, target_kind, target_id), ' ' ORDER BY outcome), '') FROM install_audit_events WHERE action = 'member.remove'`)
+	got := a.one(`SELECT coalesce(string_agg(concat_ws(':', outcome, reason, target_kind, target_id), ' ' ORDER BY outcome), '') FROM audit_events WHERE scope = 'install' AND action = 'member.remove'`)
 	if want := "denied:forbidden_role:workspace:" + pay + " failed:last_admin:workspace:" + pay; got != want {
 		t.Errorf("member.remove in the install trail = %q, want %q", got, want)
 	}

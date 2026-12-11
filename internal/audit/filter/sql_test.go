@@ -25,7 +25,7 @@ func TestRowsPagesNewestFirstOrAfterACursor(t *testing.T) {
 	denied := mustParse(t, `outcome:denied`)
 	got, err := denied.Rows(window, Page{})
 	want := Compiled{
-		SQL:     "SELECT " + columns + " FROM audit_events WHERE occurred_at >= $1 AND occurred_at < $2 AND COALESCE((outcome = $3), false) ORDER BY occurred_at DESC, id DESC LIMIT $4",
+		SQL:     "SELECT " + columns + " FROM audit_events WHERE occurred_at >= $1 AND occurred_at < $2 AND scope = 'workspace' AND COALESCE((outcome = $3), false) ORDER BY occurred_at DESC, id DESC LIMIT $4",
 		Args:    []any{day(1, 0), day(2, 0), "denied", 101},
 		Columns: eventColumns,
 		Limit:   DefaultRows,
@@ -36,7 +36,7 @@ func TestRowsPagesNewestFirstOrAfterACursor(t *testing.T) {
 	after := &Cursor{OccurredAt: time.Date(2026, 11, 1, 3, 0, 0, 0, time.FixedZone("x", 3600)), ID: "6F1B9C3E-0000-4000-8000-000000000001"}
 	got, err = Query{}.Rows(window, Page{Limit: 20, Offset: 40, Ascending: true, After: after})
 	want = Compiled{
-		SQL:  "SELECT " + columns + " FROM audit_events WHERE occurred_at >= $1 AND occurred_at < $2 AND (occurred_at, id) > ($3, $4::uuid) ORDER BY occurred_at ASC, id ASC LIMIT $5 OFFSET $6",
+		SQL:  "SELECT " + columns + " FROM audit_events WHERE occurred_at >= $1 AND occurred_at < $2 AND scope = 'workspace' AND (occurred_at, id) > ($3, $4::uuid) ORDER BY occurred_at ASC, id ASC LIMIT $5 OFFSET $6",
 		Args: []any{day(1, 0), day(2, 0), day(1, 2), "6f1b9c3e-0000-4000-8000-000000000001", 21, 40}, Columns: eventColumns, Limit: 20,
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
@@ -85,7 +85,7 @@ func TestRowsPagesNewestFirstOrAfterACursor(t *testing.T) {
 func TestCountFollowAndFacetsReadTheSameMatches(t *testing.T) {
 	t.Parallel()
 	q := mustParse(t, `status:500`)
-	scope := "FROM audit_events WHERE occurred_at >= $1 AND occurred_at < $2 AND COALESCE((status = $3), false)"
+	scope := "FROM audit_events WHERE occurred_at >= $1 AND occurred_at < $2 AND scope = 'workspace' AND COALESCE((status = $3), false)"
 	base := []any{day(1, 0), day(2, 0), int32(500)}
 
 	count, err := q.Count(window, 0)
@@ -147,7 +147,7 @@ func TestHistogramBucketsMatchesByStep(t *testing.T) {
 	}
 	got, err := mustParse(t, `outcome:failed`).Histogram(window, time.Hour)
 	want := Aggregation{
-		SQL: "WITH matched AS (SELECT date_bin(make_interval(secs => $4::double precision), occurred_at, $5::timestamptz) AS k1 FROM audit_events WHERE occurred_at >= $1 AND occurred_at < $2 AND COALESCE((outcome = $3), false)) " +
+		SQL: "WITH matched AS (SELECT date_bin(make_interval(secs => $4::double precision), occurred_at, $5::timestamptz) AS k1 FROM audit_events WHERE occurred_at >= $1 AND occurred_at < $2 AND scope = 'workspace' AND COALESCE((outcome = $3), false)) " +
 			"SELECT matched.k1, count(*)::double precision AS doc_count FROM matched GROUP BY 1 ORDER BY 1 LIMIT $6",
 		Args:     []any{day(1, 0), day(2, 0), "failed", 3600.0, time.Unix(0, 0).UTC(), MaxAggRows + 1},
 		Levels:   []Level{{Name: "count", Type: "date_histogram", Field: occurredField}},
@@ -161,7 +161,7 @@ func TestHistogramBucketsMatchesByStep(t *testing.T) {
 	}
 }
 
-func TestTheInstallTrailReadsTheInstallTable(t *testing.T) {
+func TestTheInstallTrailReadsOnlyTheInstallRows(t *testing.T) {
 	t.Parallel()
 	q := mustParse(t, `outcome:denied`)
 	q.Trail = InstallTrail
@@ -173,8 +173,8 @@ func TestTheInstallTrailReadsTheInstallTable(t *testing.T) {
 		sql string
 		err error
 	}{"Rows": {rows.SQL, rowsErr}, "Count": {count.SQL, countErr}, "Facets": {facets.SQL, facetsErr}, "Histogram": {hist.SQL, histErr}} {
-		if c.err != nil || !strings.Contains(c.sql, " FROM install_audit_events WHERE ") || strings.Contains(c.sql, " audit_events ") {
-			t.Errorf("%s = %q, %v; want a read of install_audit_events only", name, c.sql, c.err)
+		if c.err != nil || !strings.Contains(c.sql, " FROM audit_events WHERE occurred_at >= $1 AND occurred_at < $2 AND scope = 'install' AND ") || strings.Contains(c.sql, "'workspace'") {
+			t.Errorf("%s = %q, %v; want a read of the install rows of audit_events only", name, c.sql, c.err)
 		}
 	}
 }

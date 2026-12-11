@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router"
 
 import { ApiError, loadProblemText } from "@/api/errors"
 import { LoadProblem } from "@/components/load-problem"
+import { PageHeader } from "@/components/page-header"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { VariableSource } from "@/dashboards/panel-source"
 import { asDashboardSpec } from "@/dashboards/queries"
@@ -38,10 +39,8 @@ function LoadedPreview({ proposal }: { proposal: Proposal }) {
   const note = previewNote(proposal)
   return (
     <div className="flex min-w-0 flex-col gap-4">
+      <PageHeader title={proposal.title} />
       <div className="flex flex-col gap-1.5">
-        <h1 className="text-xl font-semibold wrap-anywhere">
-          {proposal.title}
-        </h1>
         {note.map((line) => (
           <p key={line} className="text-13 text-muted-foreground">
             {line}

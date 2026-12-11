@@ -665,6 +665,7 @@ The table shows the id, whether it is pinned, the state of the last turn, the nu
 ```sh
 observe chats list --q checkout
 observe chats show CHAT_ID
+observe chats messages CHAT_ID
 observe chats pin CHAT_ID
 observe chats archive CHAT_ID --yes
 ```
@@ -681,7 +682,12 @@ A `points at` line follows a turn that pointed at a spot, an `is about block` li
 `observe status <request-id>` prints one turn in full.
 An Admin can show anyone's chat, read only.
 
-The server records every show in the audit trail as `chat.view` with the owner's id, and every list as `chat.list` with its scope, each once per reader in 10 minutes.
+`chats messages <chat-id>` prints the chat's messages, newest first, as the web app's chat shows them.
+Each row has the message id, when it was sent, who wrote it, the run it wrote or started with its state, how many replies its thread has and the first line of the message.
+A thread's replies are left out.
+It pages back with `--limit` (at most 200), `--cursor` and `--all`.
+
+The server records every show and every read of a chat's messages in the audit trail as `chat.view` with the owner's id, and every list as `chat.list` with its scope, each once per reader in 10 minutes.
 
 `chats pin <chat-id>` and `chats unpin <chat-id>` pin a chat of yours to the top of the list and take it back, as Pin and Unpin do on the Chats page.
 Pinning a pinned chat changes nothing, and only the chat's owner can do it.
@@ -2617,6 +2623,7 @@ The commands that list rows in pages take `--limit`, `--cursor` and `--all`.
 | `o list`, `saved-searches list`, `proposals list` | 50 | 100 |
 | `requests list`, `health` | 50 | 100 |
 | `chats list` | 50 | 50 |
+| `chats messages` | 50 | 200 |
 | `audit search` | 50 | 1000 |
 | `search` | 20 | 50 |
 | `agents list` | 50 | 100 |

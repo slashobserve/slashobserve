@@ -22,6 +22,7 @@ type FileAccount struct {
 	Role        string
 	Description string
 	TakesRuns   bool
+	TakesA2A    bool
 	Key         interface{ Reveal() string }
 }
 
@@ -52,6 +53,7 @@ type provisionedState struct {
 	Role        Role
 	Description string
 	TakesRuns   bool
+	TakesA2A    bool
 	KeyHash     []byte
 }
 
@@ -59,6 +61,7 @@ type provisionTarget struct {
 	Role        Role
 	Description string
 	TakesRuns   bool
+	TakesA2A    bool
 	KeyHash     []byte
 }
 
@@ -87,7 +90,7 @@ func planProvision(current provisionedState, want provisionTarget) (provisionPla
 		return provisionPlan{}, errNotProvisioned
 	}
 	plan := provisionPlan{Account: accountKeep, Key: keyKeep}
-	if current.Role != want.Role || current.Description != want.Description || current.TakesRuns != want.TakesRuns {
+	if current.Role != want.Role || current.Description != want.Description || current.TakesRuns != want.TakesRuns || current.TakesA2A != want.TakesA2A {
 		plan.Account = accountUpdate
 	}
 	switch {
@@ -114,7 +117,7 @@ func (s *Service) ensureProvisioned(ctx context.Context, a FileAccount) error {
 		return &ProvisionRefusedError{Name: a.Name, Reason: reasonUnknownRole}
 	}
 	token := a.Key.Reveal()
-	want := provisionTarget{Role: role, Description: a.Description, TakesRuns: a.TakesRuns, KeyHash: opaquetoken.Hash(token)}
+	want := provisionTarget{Role: role, Description: a.Description, TakesRuns: a.TakesRuns, TakesA2A: a.TakesA2A, KeyHash: opaquetoken.Hash(token)}
 	current, accountID, err := s.provisionedState(ctx, a.Name)
 	if err != nil {
 		return fmt.Errorf("read service account: %w", err)
@@ -125,7 +128,7 @@ func (s *Service) ensureProvisioned(ctx context.Context, a FileAccount) error {
 	}
 	if plan.Account != accountKeep {
 		row, err := s.queries.UpsertProvisionedServiceAccount(ctx, dbsqlc.UpsertProvisionedServiceAccountParams{
-			Name: a.Name, Description: a.Description, Role: string(role), TakesRuns: a.TakesRuns,
+			Name: a.Name, Description: a.Description, Role: string(role), TakesRuns: a.TakesRuns, TakesA2aTasks: a.TakesA2A,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return &ProvisionRefusedError{Name: a.Name, Reason: reasonNotProvisioned}
@@ -138,7 +141,7 @@ func (s *Service) ensureProvisioned(ctx context.Context, a FileAccount) error {
 		if plan.Account == accountCreate {
 			accountEvent = "service_account.create"
 		}
-		if err := recordProvisioned(ctx, accountEvent, accountID, a.Name, map[string]any{"name": a.Name, "role": string(role), "takes_runs": a.TakesRuns}); err != nil {
+		if err := recordProvisioned(ctx, accountEvent, accountID, a.Name, map[string]any{"name": a.Name, "role": string(role), "takes_runs": a.TakesRuns, "takes_a2a_tasks": a.TakesA2A}); err != nil {
 			return err
 		}
 	}
@@ -166,7 +169,7 @@ func (s *Service) ensureProvisioned(ctx context.Context, a FileAccount) error {
 		}
 	}
 	s.logger.InfoContext(ctx, "service account provisioned", slog.String("service_account", a.Name),
-		slog.String("account", string(plan.Account)), slog.String("key", string(plan.Key)), slog.String("role", string(role)), slog.Bool("takes_runs", a.TakesRuns))
+		slog.String("account", string(plan.Account)), slog.String("key", string(plan.Key)), slog.String("role", string(role)), slog.Bool("takes_runs", a.TakesRuns), slog.Bool("takes_a2a_tasks", a.TakesA2A))
 	return nil
 }
 
@@ -186,7 +189,7 @@ func (s *Service) provisionedState(ctx context.Context, name string) (provisione
 	if err != nil {
 		return provisionedState{}, pgtype.UUID{}, err
 	}
-	state := provisionedState{Exists: true, Provisioned: account.Provisioned, Role: Role(account.Role), Description: account.Description, TakesRuns: account.TakesRuns}
+	state := provisionedState{Exists: true, Provisioned: account.Provisioned, Role: Role(account.Role), Description: account.Description, TakesRuns: account.TakesRuns, TakesA2A: account.TakesA2aTasks}
 	key, err := s.queries.ActiveKeyByName(ctx, dbsqlc.ActiveKeyByNameParams{ServiceAccountID: account.ID, Name: fileKeyName})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):

@@ -1,9 +1,14 @@
-import { BotIcon, KeyRoundIcon, NetworkIcon } from "lucide-react"
-
 import { AuthorMark } from "@/components/author-mark"
-import { markOf, observeAgentMark } from "@/lib/author"
+import {
+  a2aAgentMark,
+  clientMark,
+  keyAgentMark,
+  observeAgentMark,
+  personTint,
+  savedAgentMark,
+} from "@/lib/author"
 
-import type { AgentListItem, ConnectedRow, ServiceAccountRow } from "./queries"
+import type { AgentListItem, ServiceAccountRow } from "./queries"
 import { presenceLabel, type Presence } from "./stats"
 
 export function PresenceStatus({
@@ -26,63 +31,29 @@ export function PresenceStatus({
   )
 }
 
-export function grantMark(row: Pick<ConnectedRow, "grant_id" | "client_name">) {
-  return markOf({
-    kind: "user",
-    id: row.grant_id,
-    name: row.client_name,
-    origin: "mcp",
-    client: row.client_name,
-    run_id: null,
-  })
+export function grantMark(clientName: string, personId: string | null) {
+  return clientMark(clientName, personId === null ? null : personTint(personId))
 }
 
-export function accountMark(row: Pick<ServiceAccountRow, "id" | "name">) {
-  return markOf({
-    kind: "service_account",
-    id: row.id,
-    name: row.name,
-    origin: null,
-    client: null,
-    run_id: null,
-  })
+export function accountMark(row: Pick<ServiceAccountRow, "name">) {
+  return keyAgentMark(row.name)
 }
 
-const iconClass = "grid size-6 flex-none place-items-center rounded-full"
-
-export function AgentRowMark({ row }: { row: AgentListItem }) {
+function rowMark(row: AgentListItem) {
   switch (row.kind) {
     case "builtin":
-      return <AuthorMark mark={observeAgentMark} />
+      return observeAgentMark
     case "saved":
-      return (
-        <span
-          aria-hidden="true"
-          className={`${iconClass} bg-primary-container text-on-primary-container`}
-        >
-          <BotIcon className="size-3.5" />
-        </span>
-      )
+      return savedAgentMark(row.name)
     case "mcp":
-      return (
-        <AuthorMark
-          mark={grantMark({
-            grant_id: row.grant_id ?? row.id,
-            client_name: row.name,
-          })}
-        />
-      )
+      return grantMark(row.name, row.owner?.id ?? null)
     case "service_account":
-      return (
-        <span aria-hidden="true" className={iconClass}>
-          <KeyRoundIcon className="size-4" />
-        </span>
-      )
+      return keyAgentMark(row.name)
     case "a2a":
-      return (
-        <span aria-hidden="true" className={iconClass}>
-          <NetworkIcon className="size-4" />
-        </span>
-      )
+      return a2aAgentMark(row.name)
   }
+}
+
+export function AgentRowMark({ row }: { row: AgentListItem }) {
+  return <AuthorMark mark={rowMark(row)} />
 }

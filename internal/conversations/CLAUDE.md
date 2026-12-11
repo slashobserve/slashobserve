@@ -22,6 +22,7 @@
 - `Asks` is the one place a message asks an agent, and `recipientOf` (`recipient.go`, checked against `spec/examples/threads/recipient-cases.json`) decides who is asked.
 - An ask runs `revisions.CheckRun` before the transaction and re-decides on the locked thread inside it.
 - The thread's agent moves only through `AgentMachine` (`agent_machine.go`).
+- An observation's page thread is its conversation's top level (`isTopLevel`): its agent is also the conversation's `responder_id` (`writeResponder`), it is never off (a send to everyone clears it), and it is never resolved (`ErrTopLevel`, 409); `conversation_mirror_problems()` checks both.
 - The run is enqueued in the message's transaction; only `too_many_runs` leaves the message committed, and any other enqueue error rolls it back.
 - A refused ask stores its `run_refusal` on the message row, so a resend answers it again.
 - A thread agent no longer mentionable is cleared and answers `agent_unavailable`; someone else's live grant answers `agent_not_yours`.

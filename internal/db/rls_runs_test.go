@@ -126,16 +126,16 @@ func TestRunsChatsAndProposalsOfTwoWorkspacesStayApart(t *testing.T) {
 	if _, err := db.ScopedPool(w.d).Exec(w.a, `UPDATE runs SET conversation_id = $1 WHERE id = $2`, chatB.ID, runA.ID); sqlState(err) != foreignKeyViolation {
 		t.Errorf("a run of workspace A joined to workspace B's chat = %v, want a foreign key refusal", err)
 	}
-	if _, err := q.UpsertChatQueuedTurn(w.a, dbsqlc.UpsertChatQueuedTurnParams{ChatID: chatB.ID, Prompt: "next", Kind: "ask", RequestedByName: "Ada"}); sqlState(err) != foreignKeyViolation {
-		t.Errorf("a queued turn of workspace A on workspace B's chat = %v, want a foreign key refusal", err)
+	if _, err := q.UpsertChatQueuedTurn(w.a, dbsqlc.UpsertChatQueuedTurnParams{ChatID: chatB.ID, Prompt: "next", Kind: "ask", RequestedByName: "Ada"}); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("a queued turn of workspace A on workspace B's chat = %v, want no row", err)
 	}
 	if _, err := q.UpsertChatQueuedTurn(w.b, dbsqlc.UpsertChatQueuedTurnParams{ChatID: chatB.ID, Prompt: "next", Kind: "ask", RequestedByName: "Ada"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM chat_queued_turns WHERE chat_id = $1`, chatB.ID); got != w.bID {
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM messages WHERE conversation_id = $1 AND state = 'queued'`, chatB.ID); got != w.bID {
 		t.Errorf("a queued turn made in workspace B landed in %s", got)
 	}
-	if n := w.countIn(w.a, t, `SELECT count(*) FROM chat_queued_turns`); n != 0 {
+	if n := w.countIn(w.a, t, `SELECT count(*) FROM messages WHERE state = 'queued'`); n != 0 {
 		t.Errorf("workspace A sees %d queued turns of workspace B", n)
 	}
 
