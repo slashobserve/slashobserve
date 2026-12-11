@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -118,12 +119,16 @@ type world struct {
 	owner  auth.Principal
 	agent  pgtype.UUID
 
-	logs *logtest.Capture
+	logs     *logtest.Capture
+	logger   *slog.Logger
+	finisher Finisher
+	public   *url.URL
 
 	mu     sync.Mutex
 	now    time.Time
 	onCall func()
 	refuse func(method string) bool
+	drops  []context.CancelFunc
 }
 
 func newWorld(t *testing.T, script a2atest.Script, allow ...string) *world {
@@ -141,16 +146,17 @@ func newWorld(t *testing.T, script a2atest.Script, allow ...string) *world {
 	if allow == nil {
 		allow = []string{a2atest.Host}
 	}
-	w := &world{t: t, d: d, runs: runs, claims: cl, fake: fake, logs: logs, now: time.Now()}
+	w := &world{t: t, d: d, runs: runs, claims: cl, fake: fake, logs: logs, logger: logger, finisher: finisher{runs: runs}, now: time.Now()}
 	w.out = egresstest.NewClient(t, allowHosts(allow), http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == a2atest.JSONRPCPath && w.refused(rw, r) {
 			return
 		}
+		r = w.droppable(r)
 		w.mu.Lock()
 		hook := w.onCall
 		w.onCall = nil
 		w.mu.Unlock()
-		if hook != nil && r.URL.Path == a2atest.JSONRPCPath {
+		if hook != nil && (r.URL.Path == a2atest.JSONRPCPath || strings.HasPrefix(r.URL.Path, a2atest.RESTPath+"/")) {
 			hook()
 		}
 		fake.ServeHTTP(rw, r)
@@ -159,7 +165,7 @@ func newWorld(t *testing.T, script a2atest.Script, allow ...string) *world {
 	if script.Bearer != "" {
 		w.agents.auth = a2a.Auth{Kind: a2a.AuthBearer, Secret: script.Bearer}
 	}
-	w.disp = New(Config{DB: d.DB, Claims: cl, Runs: runs, Agents: w.agents, Finisher: finisher{runs: runs}, Egress: w.out, Logger: logger, Now: w.clock})
+	w.rebuild()
 	w.owner = w.user("Ada")
 	card, err := json.Marshal(fake.Card("https://" + a2atest.Host))
 	if err != nil {
@@ -171,6 +177,19 @@ func newWorld(t *testing.T, script a2atest.Script, allow ...string) *world {
 		t.Fatal(err)
 	}
 	return w
+}
+
+func (w *world) rebuild() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.disp = New(Config{DB: w.d.DB, Claims: w.claims, Runs: w.runs, Agents: w.agents, Finisher: w.finisher, Egress: w.out, PublicURL: w.public, Logger: w.logger, Now: w.clock})
+	w.t.Cleanup(w.disp.Close)
+}
+
+func (w *world) dispatcher() *Dispatcher {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.disp
 }
 
 func (w *world) refused(rw http.ResponseWriter, r *http.Request) bool {
@@ -212,8 +231,8 @@ func (w *world) withSessions() {
 		w.t.Fatal(err)
 	}
 	dash := dashboards.New(w.d.DB, queryproxy.NewRunner(registry, logger), folders.NewAccess(w.d.DB), logger)
-	sessions := runsession.New(runsession.Config{DB: w.d.DB, Runs: w.runs, Claims: w.claims, Builds: dash, Dashboards: dash, Statuses: registry, Datasources: registry, Steps: w.claims, Logger: logger})
-	w.disp = New(Config{DB: w.d.DB, Claims: w.claims, Runs: w.runs, Agents: w.agents, Finisher: sessions, Egress: w.out, Logger: logger, Now: w.clock})
+	w.finisher = runsession.New(runsession.Config{DB: w.d.DB, Runs: w.runs, Claims: w.claims, Builds: dash, Dashboards: dash, Statuses: registry, Datasources: registry, Steps: w.claims, Logger: logger})
+	w.rebuild()
 }
 
 func (w *world) agentRow() dbsqlc.Agent {
@@ -277,7 +296,7 @@ func (w *world) ask(by auth.Principal, prompt string) revisions.Run {
 
 func (w *world) pass() {
 	w.t.Helper()
-	if err := w.disp.Pass(w.t.Context()); err != nil {
+	if err := w.dispatcher().Pass(w.t.Context()); err != nil {
 		w.t.Fatal(err)
 	}
 }
@@ -665,7 +684,7 @@ func TestARunTakenAgainCancelsTheTaskOfItsEarlierClaim(t *testing.T) {
 	if err != nil || !found || taken.Claimed.Row.ClaimEpoch != 2 {
 		t.Fatalf("take again = %+v, %v, %v", taken.Claimed.Row.ClaimEpoch, found, err)
 	}
-	if !w.disp.handOff(t.Context(), w.agentRow(), w.dialFake(), taken) {
+	if !w.disp.handOff(t.Context(), w.agentRow(), w.dialFake(), a2a.Card{}, taken) {
 		t.Fatal("the handoff stopped the pass")
 	}
 	if task, err := w.dialFake().Get(t.Context(), first); err != nil || task.State != a2a.StateCanceled {

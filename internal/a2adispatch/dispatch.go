@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -18,8 +20,10 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/egress"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/ratelimit"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/studio"
+	"github.com/slashobserve/slashobserve/internal/ttlcache"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
@@ -28,6 +32,8 @@ const (
 	// The scheduler leases a job for at most its interval and starts it only on its 15 s tick, so a shorter interval only shortens the pass's deadline.
 	Every     = 15 * time.Second
 	PollEvery = 15 * time.Second
+	// A run followed by its stream or by pushes is still polled this often, so a lost update cannot strand it; its lease is renewed every pass.
+	CheckEvery = time.Minute
 
 	pollSlack = 2 * time.Second
 	// A handoff starts only while the pass has this long left and waits no longer for the agent's answer, so the pass's deadline never cuts off a message the agent may have taken.
@@ -37,6 +43,9 @@ const (
 	agentsAtOnce     = 4
 	runsAtOnce       = 4
 	cleanupFor       = 5 * time.Second
+	renewEvery       = 5 * time.Second
+	// A stream is followed only while this server keeps running the passes, so a server that lost the job stops acting on the run.
+	leaderFor = 2*Every + pollSlack
 )
 
 type Agents interface {
@@ -55,8 +64,10 @@ type Config struct {
 	Agents   Agents
 	Finisher Finisher
 	Egress   *egress.Client
-	Logger   *slog.Logger
-	Now      func() time.Time
+	// PublicURL is where agents push task updates (POST /a2a/push/{run_id}); without it no run is followed by pushes.
+	PublicURL *url.URL
+	Logger    *slog.Logger
+	Now       func() time.Time
 }
 
 type Dispatcher struct {
@@ -69,13 +80,23 @@ type Dispatcher struct {
 	logger   *slog.Logger
 	now      func() time.Time
 	sendFor  time.Duration
+	pushTo   *url.URL
 
-	known *workspace.Keyed[*known]
+	known     *workspace.Keyed[*known]
+	streams   *streams
+	leaderFor time.Duration
+	lastPass  atomic.Int64
+	pushLimit ratelimit.Gate
+	seenMu    sync.Mutex
+	seen      *ttlcache.Cache[string, struct{}]
+	applying  sync.WaitGroup
+	applies   runLocks
 }
 
 type dialed struct {
 	stamp time.Time
 	agent a2a.Agent
+	card  a2a.Card
 }
 
 type known struct {
@@ -90,11 +111,19 @@ func newKnown() *known {
 	return &known{polled: map[pgtype.UUID]map[string]time.Time{}, probed: map[pgtype.UUID]time.Time{}, dialed: map[pgtype.UUID]dialed{}, failing: map[pgtype.UUID]bool{}}
 }
 
+const (
+	followPoll   = ""
+	followStream = "stream"
+	followPush   = "push"
+)
+
 type record struct {
 	TaskID    string    `json:"task_id,omitempty"`
 	ContextID string    `json:"context_id,omitempty"`
 	Epoch     int32     `json:"claim_epoch"`
 	SentAt    time.Time `json:"sent_at,omitzero"`
+	Follow    string    `json:"follow,omitempty"`
+	PushHash  []byte    `json:"push_hash,omitempty"`
 }
 
 func (r record) unanswered() bool { return r.TaskID == "" && !r.SentAt.IsZero() }
@@ -109,10 +138,27 @@ func New(c Config) *Dispatcher {
 	if c.Now == nil {
 		c.Now = time.Now
 	}
-	return &Dispatcher{
-		db: c.DB, claims: c.Claims, runs: c.Runs, agents: c.Agents, finisher: c.Finisher, egress: c.Egress, logger: c.Logger, now: c.Now, sendFor: sendFor,
-		known: workspace.NewKeyed(newKnown),
+	d := &Dispatcher{
+		db: c.DB, claims: c.Claims, runs: c.Runs, agents: c.Agents, finisher: c.Finisher, egress: c.Egress, logger: c.Logger, now: c.Now, sendFor: sendFor, pushTo: c.PublicURL,
+		known: workspace.NewKeyed(newKnown), streams: newStreams(), leaderFor: leaderFor,
+		pushLimit: ratelimit.Gate{PerClient: ratelimit.New(pushesPerClient, time.Minute, nil), Total: ratelimit.NewShared(pushesInTotal, time.Minute, nil)},
+		seen:      ttlcache.New[string, struct{}](seenFor, seenBytes),
 	}
+	d.passed()
+	return d
+}
+
+func (d *Dispatcher) Close() {
+	d.streams.close()
+	d.applying.Wait()
+}
+
+func (d *Dispatcher) passed() {
+	d.lastPass.Store(time.Now().UnixNano())
+}
+
+func (d *Dispatcher) leaderGone() bool {
+	return time.Since(time.Unix(0, d.lastPass.Load())) > d.leaderFor
 }
 
 // InEveryWorkspace gives each workspace the whole of the pass's deadline, a few at once, starting one further each pass so no workspace is always last.
@@ -160,6 +206,7 @@ handing:
 }
 
 func (d *Dispatcher) Pass(ctx context.Context) error {
+	d.passed()
 	agents, err := d.db.Queries().ListA2AAgents(ctx)
 	if err != nil {
 		return fmt.Errorf("list the A2A agents: %w", err)
@@ -193,7 +240,7 @@ func (d *Dispatcher) serve(ctx context.Context, row dbsqlc.Agent) error {
 		d.probe(ctx, row)
 		return nil
 	}
-	agent, err := d.dial(ctx, row)
+	agent, card, err := d.dial(ctx, row)
 	if err != nil {
 		if k.dialFailed(row.ID) {
 			d.logger.WarnContext(ctx, "A2A agent cannot be called", logattrs.Failure("a2a_dial_failed", err, slog.String("saved_agent_id", row.ID.String()))...)
@@ -208,29 +255,46 @@ func (d *Dispatcher) serve(ctx context.Context, row dbsqlc.Agent) error {
 		d.probe(ctx, row)
 		return nil
 	}
-	d.dispatch(ctx, row, agent)
+	d.dispatch(ctx, row, agent, card)
 	return nil
 }
 
-func (d *Dispatcher) dial(ctx context.Context, row dbsqlc.Agent) (a2a.Agent, error) {
+func (d *Dispatcher) dial(ctx context.Context, row dbsqlc.Agent) (a2a.Agent, a2a.Card, error) {
 	k := d.known.For(ctx)
-	if agent, ok := k.cachedDial(row); ok {
-		return agent, nil
+	if cached, ok := k.cachedDial(row); ok {
+		return cached.agent, cached.card, nil
 	}
 	card, err := a2a.ParseCard(row.Card, row.AllowPrivate)
 	if err != nil {
-		return nil, err
+		return nil, a2a.Card{}, err
 	}
 	auth, err := d.agents.A2AAuth(ctx, row)
 	if err != nil {
-		return nil, err
+		return nil, a2a.Card{}, err
 	}
 	agent, err := a2a.Dial(ctx, d.egress, card, a2a.Options{Auth: auth, AllowPrivate: row.AllowPrivate})
 	if err != nil {
-		return nil, err
+		return nil, a2a.Card{}, err
 	}
-	k.storeDial(row, agent)
-	return agent, nil
+	k.storeDial(row, agent, card)
+	return agent, card, nil
+}
+
+func (d *Dispatcher) followOf(card a2a.Card) string {
+	switch {
+	case card.Streaming:
+		return followStream
+	case card.PushNotifications && d.pushTo != nil:
+		return followPush
+	}
+	return followPoll
+}
+
+func (d *Dispatcher) pollEvery(run revisions.Run, rec record) time.Duration {
+	if rec.Follow == followPush || rec.Follow == followStream && d.streams.live(run) {
+		return CheckEvery
+	}
+	return PollEvery
 }
 
 func (d *Dispatcher) probe(ctx context.Context, row dbsqlc.Agent) {
@@ -300,10 +364,10 @@ func (k *known) markPolled(agent pgtype.UUID, run revisions.Run, at time.Time) {
 	k.polled[agent][runKey(run)] = at
 }
 
-func (k *known) due(agent pgtype.UUID, run revisions.Run, now time.Time) bool {
+func (k *known) due(agent pgtype.UUID, run revisions.Run, now time.Time, every time.Duration) bool {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if last, ok := k.polled[agent][runKey(run)]; ok && now.Sub(last) < PollEvery-pollSlack {
+	if last, ok := k.polled[agent][runKey(run)]; ok && now.Sub(last) < every-pollSlack {
 		return false
 	}
 	if k.polled[agent] == nil {
@@ -323,20 +387,20 @@ func (k *known) probeDue(agent pgtype.UUID, now time.Time) bool {
 	return true
 }
 
-func (k *known) cachedDial(row dbsqlc.Agent) (a2a.Agent, bool) {
+func (k *known) cachedDial(row dbsqlc.Agent) (dialed, bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	cached, ok := k.dialed[row.ID]
 	if !ok || !cached.stamp.Equal(row.UpdatedAt.Time) {
-		return nil, false
+		return dialed{}, false
 	}
-	return cached.agent, true
+	return cached, true
 }
 
-func (k *known) storeDial(row dbsqlc.Agent, agent a2a.Agent) {
+func (k *known) storeDial(row dbsqlc.Agent, agent a2a.Agent, card a2a.Card) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	k.dialed[row.ID] = dialed{stamp: row.UpdatedAt.Time, agent: agent}
+	k.dialed[row.ID] = dialed{stamp: row.UpdatedAt.Time, agent: agent, card: card}
 	delete(k.failing, row.ID)
 }
 
@@ -393,7 +457,7 @@ func cut(err error) bool {
 
 func (d *Dispatcher) CancelTasks(ctx context.Context, row dbsqlc.Agent, runs []revisions.Run) {
 	ctx = cleanup(ctx)
-	agent, err := d.dial(ctx, row)
+	agent, _, err := d.dial(ctx, row)
 	if err != nil {
 		d.logger.DebugContext(ctx, "dial a deleted A2A agent to cancel its tasks", logattrs.Failure("a2a_dial_failed", err, slog.String("saved_agent_id", row.ID.String()))...)
 		return

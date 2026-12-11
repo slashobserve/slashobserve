@@ -1,0 +1,744 @@
+package a2adispatch
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/a2a"
+	"github.com/slashobserve/slashobserve/internal/a2a/a2atest"
+	"github.com/slashobserve/slashobserve/internal/agent/tools"
+	"github.com/slashobserve/slashobserve/internal/answers"
+	"github.com/slashobserve/slashobserve/internal/claims"
+	"github.com/slashobserve/slashobserve/internal/dashboards"
+	"github.com/slashobserve/slashobserve/internal/datasource"
+	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/links"
+	"github.com/slashobserve/slashobserve/internal/observations"
+	"github.com/slashobserve/slashobserve/internal/queryproxy"
+	"github.com/slashobserve/slashobserve/internal/queryproxy/proxyhttp"
+	"github.com/slashobserve/slashobserve/internal/ratelimit"
+	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/runsession"
+	"github.com/slashobserve/slashobserve/internal/server/mcp"
+	"github.com/slashobserve/slashobserve/internal/workspace"
+)
+
+var bindings = []a2a.Binding{a2a.BindingJSONRPC, a2a.BindingHTTPJSON}
+
+func (w *world) droppable(r *http.Request) *http.Request {
+	streaming := strings.HasSuffix(r.URL.Path, "/message:stream")
+	if r.URL.Path == a2atest.JSONRPCPath {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			w.t.Error(err)
+			return r
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		var call struct {
+			Method string `json:"method"`
+		}
+		streaming = json.Unmarshal(body, &call) == nil && call.Method == "SendStreamingMessage"
+	}
+	if !streaming {
+		return r
+	}
+	ctx, cancel := context.WithCancel(r.Context())
+	w.mu.Lock()
+	w.drops = append(w.drops, cancel)
+	w.mu.Unlock()
+	return r.WithContext(ctx)
+}
+
+func (w *world) dropStreams() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, drop := range w.drops {
+		drop()
+	}
+}
+
+type pushed struct {
+	path          string
+	authorization string
+	body          []byte
+	status        int
+}
+
+type pushServer struct {
+	w   *world
+	srv *httptest.Server
+
+	mu  sync.Mutex
+	got []pushed
+}
+
+func (w *world) withPushes() *pushServer {
+	w.t.Helper()
+	p := &pushServer{w: w}
+	served := workspace.NewServed(workspace.Default())
+	p.srv = httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		rec := httptest.NewRecorder()
+		w.dispatcher().Pushes(served).ServeHTTP(rec, r)
+		p.mu.Lock()
+		p.got = append(p.got, pushed{path: r.URL.Path, authorization: r.Header.Get("Authorization"), body: body, status: rec.Code})
+		p.mu.Unlock()
+		for k, v := range rec.Header() {
+			rw.Header()[k] = v
+		}
+		rw.WriteHeader(rec.Code)
+		_, _ = rw.Write(rec.Body.Bytes())
+	}))
+	w.t.Cleanup(p.srv.Close)
+	public, err := url.Parse(p.srv.URL)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.public = public
+	w.rebuild()
+	return p
+}
+
+func (p *pushServer) bearerOf(run pgtype.UUID) string {
+	p.w.t.Helper()
+	eventually(p.w.t, "a push", func() bool {
+		for _, d := range p.deliveries() {
+			if d.path == "/a2a/push/"+run.String() {
+				return true
+			}
+		}
+		return false
+	})
+	for _, d := range p.deliveries() {
+		if d.path == "/a2a/push/"+run.String() {
+			return d.authorization
+		}
+	}
+	return ""
+}
+
+func (p *pushServer) deliveries() []pushed {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]pushed(nil), p.got...)
+}
+
+type pushAnswer struct {
+	StatusCode int
+	Header     http.Header
+}
+
+func (p *pushServer) post(run pgtype.UUID, authorization string, body string) pushAnswer {
+	p.w.t.Helper()
+	req, err := http.NewRequestWithContext(p.w.t.Context(), http.MethodPost, p.srv.URL+"/a2a/push/"+run.String(), strings.NewReader(body))
+	if err != nil {
+		p.w.t.Fatal(err)
+	}
+	if authorization != "" {
+		req.Header.Set("Authorization", authorization)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		p.w.t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	return pushAnswer{StatusCode: resp.StatusCode, Header: resp.Header}
+}
+
+func statusBody(task, state string) string {
+	return fmt.Sprintf(`{"statusUpdate":{"taskId":%q,"contextId":"c1","status":{"state":%q,"timestamp":%q}}}`, task, state, time.Now().UTC().Format(time.RFC3339Nano))
+}
+
+type runTokens struct{ claims *claims.Service }
+
+func (r runTokens) Authenticate(ctx context.Context, header string) (mcp.Credential, bool, error) {
+	run, ok, err := r.claims.Authenticate(ctx, header)
+	if err != nil || !ok {
+		return mcp.Credential{}, ok, err
+	}
+	return mcp.Credential{Principal: run.Request.RequestedBy, Run: &run.Request, Agent: run.Agent, Mode: run.Mode, Workspace: &run.Workspace}, true, nil
+}
+
+// withMCP serves the run tools on a real MCP endpoint and finishes runs through the run session, as the server does.
+func (w *world) withMCP() *httptest.Server {
+	w.t.Helper()
+	logger := w.logger
+	base := links.NewBase(&url.URL{Scheme: "https", Host: "so.example"}, nil, false)
+	registry, err := datasource.NewRegistry(logger)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	access := folders.NewAccess(w.d.DB)
+	runner := queryproxy.NewRunner(registry, logger)
+	dash := dashboards.New(w.d.DB, runner, access, logger)
+	obs := observations.New(w.d.DB, access, proxyhttp.NewHandler(runner, dash, dash, access, registry, logger), base, logger)
+	findings, err := answers.New(w.d.DB, access, dash, obs, logger)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	sessions := runsession.New(runsession.Config{DB: w.d.DB, Runs: w.runs, Claims: w.claims, Builds: dash, Dashboards: dash, Statuses: registry, Datasources: registry, Steps: w.claims, Logger: logger})
+	reg := tools.New(tools.Deps{Datasources: registry, Runner: runner, Dashboards: dash, Folders: access, Findings: findings, Observations: obs, Claims: w.claims, RunSessions: sessions, Links: base, Logger: logger})
+	srv := httptest.NewServer(mcp.NewHandler(reg, runTokens{claims: w.claims}, mcp.Options{PublicURL: &url.URL{Scheme: "https", Host: "so.example"}, Version: "test", Logger: logger, Runs: sessions}))
+	w.t.Cleanup(srv.Close)
+	w.d.Exec(w.t, `UPDATE agents SET role = 'editor' WHERE id = $1`, w.agent)
+	w.finisher = sessions
+	w.rebuild()
+	return srv
+}
+
+type answered struct {
+	run   string
+	saved bool
+	err   error
+}
+
+// saveThroughMCP is what an outside agent does with its handoff: it reads the run input and saves its answer with the session it was given.
+func saveThroughMCP(ctx context.Context, srv *httptest.Server, got a2atest.Received) answered {
+	var input struct {
+		Run struct {
+			ID string `json:"id"`
+		} `json:"run"`
+	}
+	var session a2a.Session
+	if err := json.Unmarshal(got.Data[a2a.SchemaRunInput], &input); err != nil {
+		return answered{err: err}
+	}
+	if err := json.Unmarshal(got.Data[a2a.SchemaMCPSession], &session); err != nil {
+		return answered{err: err}
+	}
+	at, err := url.Parse(session.URL)
+	if err != nil {
+		return answered{err: err}
+	}
+	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"save_answer","arguments":{"title":"Slow checkout","markdown":"The cache is cold."}}}`
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, srv.URL+at.Path, strings.NewReader(call))
+	if err != nil {
+		return answered{err: err}
+	}
+	req.Header.Set("Authorization", "Bearer "+session.Token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return answered{err: err}
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return answered{err: err}
+	}
+	var out struct {
+		Result struct {
+			IsError bool `json:"isError"`
+		} `json:"result"`
+		Error *json.RawMessage `json:"error"`
+	}
+	payload := raw
+	if strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
+		scanner := bufio.NewScanner(bytes.NewReader(raw))
+		for scanner.Scan() {
+			if data, ok := strings.CutPrefix(scanner.Text(), "data: "); ok {
+				payload = []byte(data)
+			}
+		}
+	}
+	if err := json.Unmarshal(payload, &out); err != nil {
+		return answered{err: fmt.Errorf("status %d: %s: %w", resp.StatusCode, raw, err)}
+	}
+	if out.Error != nil || out.Result.IsError {
+		return answered{run: input.Run.ID, err: fmt.Errorf("save_answer: %s", raw)}
+	}
+	return answered{run: input.Run.ID, saved: true}
+}
+
+func (w *world) terminal(id pgtype.UUID) revisions.Run {
+	w.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		row := w.state(id)
+		if revisions.State(row.State).Terminal() || time.Now().After(deadline) {
+			return row
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+type runSnapshot struct {
+	state     string
+	epoch     int32
+	leaseFrom time.Time
+	finished  pgtype.Timestamptz
+	events    int64
+	message   pgtype.Text
+}
+
+func (w *world) snapshot(id pgtype.UUID) runSnapshot {
+	w.t.Helper()
+	var h runSnapshot
+	var lease pgtype.Timestamptz
+	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `SELECT state, claim_epoch, lease_until, finished_at, last_event_seq, error FROM runs WHERE id = $1`, id).
+		Scan(&h.state, &h.epoch, &lease, &h.finished, &h.events, &h.message); err != nil {
+		w.t.Fatal(err)
+	}
+	h.leaseFrom = lease.Time
+	return h
+}
+
+func (w *world) record(run revisions.Run) record {
+	w.t.Helper()
+	rec, err := w.dispatcher().taskOf(w.t.Context(), w.state(run.ID))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return rec
+}
+
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !ok() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func holdWork(t *testing.T) (work func(context.Context, a2atest.Received), started <-chan struct{}, release func()) {
+	t.Helper()
+	begun := make(chan struct{}, 8)
+	gate := make(chan struct{})
+	var once sync.Once
+	release = func() { once.Do(func() { close(gate) }) }
+	t.Cleanup(release)
+	return func(context.Context, a2atest.Received) {
+		begun <- struct{}{}
+		<-gate
+	}, begun, release
+}
+
+func TestAnAgentThatStreamsOrPushesCompletesARunThatSavedItsAnswerThroughMCP(t *testing.T) {
+	t.Parallel()
+	for _, follow := range []string{followStream, followPush} {
+		for _, binding := range bindings {
+			t.Run(follow+" "+string(binding), func(t *testing.T) {
+				t.Parallel()
+				var srv *httptest.Server
+				results := make(chan answered, 1)
+				script := a2atest.Script{Binding: binding, Streaming: follow == followStream, Push: follow == followPush, States: []a2a.State{a2a.StateWorking, a2a.StateCompleted},
+					Work: func(ctx context.Context, got a2atest.Received) { results <- saveThroughMCP(ctx, srv, got) }}
+				w := newWorld(t, script)
+				srv = w.withMCP()
+				var pushes *pushServer
+				if follow == followPush {
+					pushes = w.withPushes()
+				}
+				run := w.ask(w.owner, "Why is checkout slow?")
+				w.pass()
+
+				if got := <-results; got.err != nil || !got.saved || got.run != run.ID.String() {
+					t.Fatalf("the agent's answer: %+v", got)
+				}
+				ended := w.terminal(run.ID)
+				if ended.State != string(revisions.StateSucceeded) || ended.ClaimEpoch != 1 {
+					t.Fatalf("run %s %q at epoch %d without another pass", ended.State, ended.Error.String, ended.ClaimEpoch)
+				}
+				if rec := w.record(run); rec.Follow != follow || rec.TaskID == "" {
+					t.Errorf("the run was followed by %q with task %q", rec.Follow, rec.TaskID)
+				}
+				if w.tokens(run.ID) != 0 {
+					t.Errorf("the ended run keeps %d tokens", w.tokens(run.ID))
+				}
+				if pushes != nil {
+					for _, p := range pushes.deliveries() {
+						if p.status != http.StatusNoContent {
+							t.Errorf("a push was answered %d", p.status)
+						}
+					}
+					if len(pushes.deliveries()) == 0 {
+						t.Error("no push reached the server")
+					}
+				}
+				if got := len(w.fake.Received()); got != 1 {
+					t.Errorf("the agent received %d messages", got)
+				}
+			})
+		}
+	}
+}
+
+func TestEachTaskStateMovesAStreamedOrPushedRunAsAPolledOne(t *testing.T) {
+	t.Parallel()
+	for _, follow := range []string{followStream, followPush} {
+		for _, c := range []struct {
+			name     string
+			states   []a2a.State
+			message  string
+			state    revisions.State
+			failure  revisions.FailureCode
+			error    string
+			canceled bool
+		}{
+			{name: "input required", states: []a2a.State{a2a.StateWorking, a2a.StateInputRequired}, state: revisions.StateFailed, failure: revisions.FailureAgentFailed, error: messageInputRequired, canceled: true},
+			{name: "auth required", states: []a2a.State{a2a.StateWorking, a2a.StateAuthRequired}, state: revisions.StateFailed, failure: revisions.FailureA2AAuthRequired, error: messageAuthRequired, canceled: true},
+			{name: "completed with nothing saved", states: []a2a.State{a2a.StateWorking, a2a.StateCompleted}, state: revisions.StateFailed, failure: revisions.FailureNoToolCall},
+			{name: "failed", states: []a2a.State{a2a.StateWorking, a2a.StateFailed}, message: "the database is down", state: revisions.StateFailed, failure: revisions.FailureAgentFailed, error: "the database is down"},
+			{name: "rejected", states: []a2a.State{a2a.StateRejected}, state: revisions.StateFailed, failure: revisions.FailureAgentFailed, error: messageAgentRejected},
+			{name: "canceled by the agent", states: []a2a.State{a2a.StateWorking, a2a.StateCanceled}, state: revisions.StateFailed, failure: revisions.FailureAgentFailed, error: messageAgentCanceled},
+		} {
+			t.Run(follow+" "+c.name, func(t *testing.T) {
+				t.Parallel()
+				work, started, release := holdWork(t)
+				w := newWorld(t, a2atest.Script{Streaming: follow == followStream, Push: follow == followPush, States: c.states, Message: c.message, Work: work})
+				if follow == followPush {
+					w.withPushes()
+				}
+				run := w.ask(w.owner, "Why is checkout slow?")
+				w.pass()
+				<-started
+				if got := w.state(run.ID); got.State != string(revisions.StateRunning) {
+					t.Fatalf("while the agent works the run is %s", got.State)
+				}
+				release()
+				got := w.terminal(run.ID)
+				if got.State != string(c.state) || got.FailureCode.String != string(c.failure) || c.error != "" && got.Error.String != c.error {
+					t.Errorf("run %s %q: %q; want %s %q: %q", got.State, got.FailureCode.String, got.Error.String, c.state, c.failure, c.error)
+				}
+				if c.canceled {
+					eventually(t, "the task to be canceled", func() bool {
+						task, err := w.dialFake().Get(t.Context(), w.taskOf(run))
+						return err == nil && task.State == a2a.StateCanceled
+					})
+				}
+			})
+		}
+	}
+}
+
+func TestADroppedStreamFallsBackToPolling(t *testing.T) {
+	t.Parallel()
+	for _, binding := range bindings {
+		t.Run(string(binding), func(t *testing.T) {
+			t.Parallel()
+			work, started, release := holdWork(t)
+			w := newWorld(t, a2atest.Script{Binding: binding, Streaming: true, Work: work})
+			run := w.ask(w.owner, "Why is checkout slow?")
+			w.pass()
+			<-started
+			held := w.state(run.ID)
+			if !w.dispatcher().streams.live(held) || w.dispatcher().pollEvery(held, w.record(run)) != CheckEvery {
+				t.Fatal("the run is not followed by its stream")
+			}
+			w.dropStreams()
+			eventually(t, "the dropped stream to end", func() bool { return !w.dispatcher().streams.live(held) })
+			if w.dispatcher().pollEvery(held, w.record(run)) != PollEvery {
+				t.Error("a run whose stream dropped is not polled every pass")
+			}
+			w.saveFinding(run)
+			release()
+			<-w.fake.Settled()
+			if got := w.state(run.ID); got.State != string(revisions.StateRunning) {
+				t.Fatalf("the run is %s before a pass polled it", got.State)
+			}
+			w.later()
+			w.pass()
+			if got := w.state(run.ID); got.State != string(revisions.StateSucceeded) || got.ClaimEpoch != 1 {
+				t.Errorf("after a poll the run is %s at epoch %d", got.State, got.ClaimEpoch)
+			}
+		})
+	}
+}
+
+func TestAStreamedRunIsHeldOnceAndRenewedByEveryPass(t *testing.T) {
+	t.Parallel()
+	work, started, release := holdWork(t)
+	w := newWorld(t, a2atest.Script{Streaming: true, Work: work})
+	run := w.ask(w.owner, "Why is checkout slow?")
+	w.pass()
+	<-started
+	other := New(Config{DB: w.d.DB, Claims: w.claims, Runs: w.runs, Agents: w.agents, Finisher: w.finisher, Egress: w.out, Logger: w.logger, Now: w.clock})
+	t.Cleanup(other.Close)
+	for range 3 {
+		w.d.Exec(t, `UPDATE runs SET lease_until = clock_timestamp() + interval '5 seconds' WHERE id = $1`, run.ID)
+		w.later()
+		var wg sync.WaitGroup
+		for _, d := range []*Dispatcher{w.dispatcher(), other} {
+			wg.Go(func() {
+				if err := d.Pass(t.Context()); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		wg.Wait()
+		if until := w.leaseUntil(run.ID); !until.After(time.Now().Add(30 * time.Second)) {
+			t.Errorf("lease until %v after a pass, want renewed", until)
+		}
+	}
+	if got := w.state(run.ID); got.State != string(revisions.StateRunning) || got.ClaimEpoch != 1 || len(w.fake.Received()) != 1 {
+		t.Errorf("run %s at epoch %d, %d messages", got.State, got.ClaimEpoch, len(w.fake.Received()))
+	}
+	w.saveFinding(run)
+	release()
+	if got := w.terminal(run.ID); got.State != string(revisions.StateSucceeded) || got.ClaimEpoch != 1 {
+		t.Errorf("run %s at epoch %d", got.State, got.ClaimEpoch)
+	}
+}
+
+func TestAServerThatNoLongerRunsThePassesLeavesTheStreamAndCloseEndsIt(t *testing.T) {
+	t.Parallel()
+	work, started, release := holdWork(t)
+	w := newWorld(t, a2atest.Script{Streaming: true, Work: work})
+	w.dispatcher().leaderFor = 200 * time.Millisecond
+	run := w.ask(w.owner, "Why is checkout slow?")
+	w.pass()
+	<-started
+	held := w.state(run.ID)
+	eventually(t, "the stream to be left", func() bool { return !w.dispatcher().streams.live(held) })
+	if got := w.state(run.ID); got.State != string(revisions.StateRunning) {
+		t.Errorf("a left stream ended the run: %s", got.State)
+	}
+	w.saveFinding(run)
+	release()
+	<-w.fake.Settled()
+	w.later()
+	w.pass()
+	if got := w.state(run.ID); got.State != string(revisions.StateSucceeded) {
+		t.Errorf("the next pass left the run %s", got.State)
+	}
+
+	again, begun, free := holdWork(t)
+	closing := newWorld(t, a2atest.Script{Streaming: true, Work: again})
+	next := closing.ask(closing.owner, "What is failing?")
+	closing.pass()
+	<-begun
+	closing.dispatcher().Close()
+	if closing.dispatcher().streams.live(closing.state(next.ID)) {
+		t.Error("a closed dispatcher still follows a stream")
+	}
+	free()
+	other := closing.ask(closing.owner, "And now?")
+	closing.pass()
+	if got := closing.state(other.ID); got.State != string(revisions.StateQueued) || len(closing.fake.Received()) != 1 {
+		t.Errorf("a closed dispatcher handed a run to a stream: %s, %d messages", got.State, len(closing.fake.Received()))
+	}
+}
+
+func TestAStreamThatNeverAnswersInTimeEndsTheRunWithoutASecondSend(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{Streaming: true, States: []a2a.State{a2a.StateWorking}})
+	w.dispatcher().sendFor = 200 * time.Millisecond
+	run := w.ask(w.owner, "Why is checkout slow?")
+	w.onCall = func() { time.Sleep(600 * time.Millisecond) }
+	w.pass()
+	if got := w.state(run.ID); got.State != string(revisions.StateFailed) || got.Error.String != messageNoAnswer {
+		t.Errorf("run %s %q", got.State, got.Error.String)
+	}
+	if w.dispatcher().streams.live(w.state(run.ID)) {
+		t.Error("a cut handoff left its stream open")
+	}
+}
+
+func TestAnAgentThatRefusesThePushConfigIsPolled(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking}})
+	w.withPushes()
+	w.d.Exec(t, `UPDATE agents SET card = jsonb_set(card, '{capabilities,pushNotifications}', 'true'), updated_at = clock_timestamp() WHERE id = $1`, w.agent)
+	run := w.ask(w.owner, "Why is checkout slow?")
+	w.pass()
+	rec := w.record(run)
+	if got := w.state(run.ID); got.State != string(revisions.StateRunning) || rec.Follow != followPoll || rec.PushHash != nil || rec.TaskID == "" {
+		t.Errorf("run %s followed by %q with hash %v and task %q", got.State, rec.Follow, rec.PushHash != nil, rec.TaskID)
+	}
+	if got := len(w.fake.Received()); got != 1 {
+		t.Errorf("the agent took %d messages", got)
+	}
+}
+
+func TestADuplicateOrLatePushChangesNothing(t *testing.T) {
+	t.Parallel()
+	for _, binding := range bindings {
+		t.Run(string(binding), func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t, a2atest.Script{Binding: binding, Push: true, DuplicatePush: true, States: []a2a.State{a2a.StateWorking, a2a.StateCompleted}})
+			pushes := w.withPushes()
+			run := w.ask(w.owner, "Why is checkout slow?")
+			w.onCall = func() { w.saveFinding(run) }
+			w.pass()
+			if got := w.terminal(run.ID); got.State != string(revisions.StateSucceeded) {
+				t.Fatalf("run %s %q", got.State, got.Error.String)
+			}
+			<-w.fake.Settled()
+			got := pushes.deliveries()
+			if len(got) < 4 || len(got)%2 != 0 {
+				t.Fatalf("%d deliveries", len(got))
+			}
+			before := w.snapshot(run.ID)
+			for _, p := range got {
+				if resp := pushes.post(run.ID, p.authorization, string(p.body)); resp.StatusCode != http.StatusNoContent {
+					t.Errorf("a repeated push was answered %d", resp.StatusCode)
+				}
+			}
+			if after := w.snapshot(run.ID); after != before {
+				t.Errorf("repeated pushes changed the run from %+v to %+v", before, after)
+			}
+		})
+	}
+}
+
+func TestAPushAlreadyAppliedIsNotAppliedAgain(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{Push: true, States: []a2a.State{a2a.StateWorking}})
+	pushes := w.withPushes()
+	run := w.ask(w.owner, "Why is checkout slow?")
+	w.pass()
+	bearer := pushes.bearerOf(run.ID)
+	eventually(t, "the agent's pushes", func() bool { return len(pushes.deliveries()) >= 2 })
+	w.dispatcher().applying.Wait()
+	post := func(body string, want int) {
+		t.Helper()
+		if resp := pushes.post(run.ID, bearer, body); resp.StatusCode != want {
+			t.Fatalf("%s was answered %d, want %d", body, resp.StatusCode, want)
+		}
+		w.dispatcher().applying.Wait()
+	}
+	lapsing := func() runSnapshot {
+		w.d.Exec(t, `UPDATE runs SET lease_until = clock_timestamp() + interval '5 seconds' WHERE id = $1`, run.ID)
+		return w.snapshot(run.ID)
+	}
+	working := statusBody(w.taskOf(run), "TASK_STATE_WORKING")
+	post(working, http.StatusNoContent)
+	before := lapsing()
+	post(working, http.StatusNoContent)
+	if after := w.snapshot(run.ID); after != before {
+		t.Errorf("the same push applied twice: %+v, then %+v", before, after)
+	}
+	post(statusBody(w.taskOf(run), "TASK_STATE_WORKING"), http.StatusNoContent)
+	if until := w.leaseUntil(run.ID); !until.After(time.Now().Add(30 * time.Second)) {
+		t.Errorf("a new working push left the lease until %v", until)
+	}
+	before = lapsing()
+	post(statusBody("another-task", "TASK_STATE_COMPLETED"), http.StatusNoContent)
+	post(fmt.Sprintf(`{"artifactUpdate":{"taskId":%q,"contextId":"c1","artifact":{"artifactId":"a1","parts":[{"text":"one"}]}}}`, w.taskOf(run)), http.StatusNoContent)
+	post(`{"statusUpdate":{}}`, http.StatusBadRequest)
+	post(`not json`, http.StatusBadRequest)
+	if after := w.snapshot(run.ID); after != before {
+		t.Errorf("a push about another task, an artifact or a malformed push changed the run: %+v, then %+v", before, after)
+	}
+	post(statusBody(w.taskOf(run), "TASK_STATE_COMPLETED"), http.StatusNoContent)
+	if got := w.state(run.ID); got.State != string(revisions.StateFailed) || got.FailureCode.String != string(revisions.FailureNoToolCall) {
+		t.Errorf("a completed push left the run %s %q", got.State, got.FailureCode.String)
+	}
+}
+
+func TestAPushWithoutTheRunsBearerIsRefusedAndChangesNothing(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{Push: true, States: []a2a.State{a2a.StateWorking}})
+	pushes := w.withPushes()
+	run := w.ask(w.owner, "Why is checkout slow?")
+	other := w.ask(w.user("Bo"), "What is failing?")
+	w.pass()
+	completed := statusBody(w.taskOf(run), "TASK_STATE_COMPLETED")
+	stranger, _ := a2a.NewPushToken()
+	eventually(t, "both runs' pushes", func() bool { return len(pushes.deliveries()) >= 4 })
+	w.dispatcher().applying.Wait()
+	before := w.snapshot(run.ID)
+	for name, c := range map[string]struct {
+		run           pgtype.UUID
+		authorization string
+	}{
+		"a wrong bearer":            {run.ID, "Bearer " + stranger},
+		"no bearer":                 {run.ID, ""},
+		"a run token":               {run.ID, "Bearer sot_" + strings.Repeat("x", 43)},
+		"an unknown run":            {pgtype.UUID{Bytes: [16]byte{9}, Valid: true}, pushes.bearerOf(run.ID)},
+		"the bearer of another run": {run.ID, pushes.bearerOf(other.ID)},
+	} {
+		resp := pushes.post(c.run, c.authorization, completed)
+		if resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("WWW-Authenticate") != "Bearer" {
+			t.Errorf("%s: answered %d", name, resp.StatusCode)
+		}
+	}
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, pushes.srv.URL+"/a2a/push/not-a-run", strings.NewReader(completed))
+	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("a malformed run id: %v, %v", resp, err)
+	} else {
+		_ = resp.Body.Close()
+	}
+	get, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, pushes.srv.URL+"/a2a/push/"+run.ID.String(), nil)
+	if resp, err := http.DefaultClient.Do(get); err != nil || resp.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("a GET: %v, %v", resp, err)
+	} else {
+		_ = resp.Body.Close()
+	}
+	if after := w.snapshot(run.ID); after != before || after.state != string(revisions.StateRunning) {
+		t.Errorf("refused pushes changed the run from %+v to %+v", before, after)
+	}
+}
+
+func TestAPushForAnEarlierClaimOfTheRunChangesNothing(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{Push: true, States: []a2a.State{a2a.StateWorking}})
+	pushes := w.withPushes()
+	run := w.ask(w.owner, "Why is checkout slow?")
+	w.pass()
+	earlier, task := pushes.bearerOf(run.ID), w.taskOf(run)
+	eventually(t, "the first claim's pushes", func() bool { return len(pushes.deliveries()) >= 2 })
+	w.dispatcher().applying.Wait()
+
+	w.d.Exec(t, `UPDATE runs SET lease_until = clock_timestamp() - interval '1 second' WHERE id = $1`, run.ID)
+	taken, found, err := w.claims.Take(t.Context(), claimerOf(w.agentRow()))
+	if err != nil || !found || taken.Claimed.Row.ClaimEpoch != 2 {
+		t.Fatalf("take again = %v, %v", found, err)
+	}
+	agent, card, err := w.dispatcher().dial(t.Context(), w.agentRow())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.dispatcher().handOff(t.Context(), w.agentRow(), agent, card, taken)
+	eventually(t, "the second claim's pushes", func() bool {
+		n := 0
+		for _, p := range pushes.deliveries() {
+			if p.path == "/a2a/push/"+run.ID.String() && p.authorization != earlier {
+				n++
+			}
+		}
+		return n >= 2
+	})
+	w.dispatcher().applying.Wait()
+	before := w.snapshot(run.ID)
+	for _, body := range []string{statusBody(task, "TASK_STATE_COMPLETED"), statusBody(w.taskOf(run), "TASK_STATE_COMPLETED")} {
+		if resp := pushes.post(run.ID, earlier, body); resp.StatusCode != http.StatusUnauthorized {
+			t.Errorf("a push with the earlier claim's bearer was answered %d", resp.StatusCode)
+		}
+	}
+	if after := w.snapshot(run.ID); after != before || after.epoch != 2 || after.state != string(revisions.StateRunning) {
+		t.Errorf("a push for the earlier claim changed the run from %+v to %+v", before, after)
+	}
+}
+
+func TestPushesAreRateLimitedPerClient(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking}})
+	pushes := w.withPushes()
+	w.dispatcher().pushLimit = ratelimit.Gate{PerClient: ratelimit.New(1, time.Minute, nil), Total: ratelimit.NewShared(10, time.Minute, nil)}
+	id := pgtype.UUID{Bytes: [16]byte{9}, Valid: true}
+	if resp := pushes.post(id, "", "{}"); resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("the first push was answered %d", resp.StatusCode)
+	}
+	if resp := pushes.post(id, "", "{}"); resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") == "" {
+		t.Errorf("a push past the limit was answered %d, Retry-After %q", resp.StatusCode, resp.Header.Get("Retry-After"))
+	}
+}
