@@ -81,7 +81,7 @@ WHERE a.owner_id IS NOT NULL
   AND ($1::boolean
     OR (a.owner_kind = $2::text AND a.owner_id = $3::uuid)
     OR o.folder_id = ANY($4::uuid[]))
-  AND ($5::text IS NULL OR a.state = $5::text)
+  AND ($5::text IS NULL OR (CASE WHEN $6::boolean AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = $5::text)
 `
 
 type CountSavedAgentsParams struct {
@@ -90,6 +90,7 @@ type CountSavedAgentsParams struct {
 	OwnerID   pgtype.UUID
 	Folders   []pgtype.UUID
 	State     pgtype.Text
+	ModuleOff bool
 }
 
 func (q *Queries) CountSavedAgents(ctx context.Context, arg CountSavedAgentsParams) (int32, error) {
@@ -99,6 +100,7 @@ func (q *Queries) CountSavedAgents(ctx context.Context, arg CountSavedAgentsPara
 		arg.OwnerID,
 		arg.Folders,
 		arg.State,
+		arg.ModuleOff,
 	)
 	var column_1 int32
 	err := row.Scan(&column_1)
@@ -313,11 +315,11 @@ WHERE a.owner_id IS NOT NULL
   AND ($1::boolean
     OR (a.owner_kind = $2::text AND a.owner_id = $3::uuid)
     OR o.folder_id = ANY($4::uuid[]))
-  AND ($5::text IS NULL OR a.state = $5::text)
-  AND ($6::timestamptz IS NULL
-    OR (a.updated_at, a.id) < ($6::timestamptz, $7::uuid))
+  AND ($5::text IS NULL OR (CASE WHEN $6::boolean AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = $5::text)
+  AND ($7::timestamptz IS NULL
+    OR (a.updated_at, a.id) < ($7::timestamptz, $8::uuid))
 ORDER BY a.updated_at DESC, a.id DESC
-LIMIT $9 OFFSET $8
+LIMIT $10 OFFSET $9
 `
 
 type ListSavedAgentsParams struct {
@@ -326,6 +328,7 @@ type ListSavedAgentsParams struct {
 	OwnerID         pgtype.UUID
 	Folders         []pgtype.UUID
 	State           pgtype.Text
+	ModuleOff       bool
 	CursorUpdatedAt pgtype.Timestamptz
 	CursorID        pgtype.UUID
 	RowOffset       int32
@@ -339,6 +342,7 @@ func (q *Queries) ListSavedAgents(ctx context.Context, arg ListSavedAgentsParams
 		arg.OwnerID,
 		arg.Folders,
 		arg.State,
+		arg.ModuleOff,
 		arg.CursorUpdatedAt,
 		arg.CursorID,
 		arg.RowOffset,

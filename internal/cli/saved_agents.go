@@ -48,10 +48,11 @@ type savedAgentFlags struct {
 }
 
 type savedAgentRow struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	State string `json:"state"`
-	Owner struct {
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	State       string  `json:"state"`
+	StateReason *string `json:"state_reason"`
+	Owner       struct {
 		Name string `json:"name"`
 	} `json:"owner"`
 	Model         *string  `json:"model"`
@@ -230,7 +231,7 @@ func (a *app) runAgentsGet(cmd *cobra.Command, args []string) error {
 	}
 	out := a.output()
 	return render(out, data, func(s savedAgentRow) error {
-		out.line("%s  %s  %s", text(s.ID), text(s.Name), text(s.State))
+		out.line("%s  %s  %s%s", text(s.ID), text(s.Name), text(s.State), reasonSuffix(s.StateReason))
 		out.line("owner: %s", text(s.Owner.Name))
 		out.line("instructions: %s", text(s.Instructions))
 		out.line("datasources: %s", listOrAll(s.Datasources))
@@ -582,4 +583,11 @@ func (a *app) runAgentsDelete(cmd *cobra.Command, args []string) error {
 		a.output().confirm("Deleted saved agent %s", text(id))
 	}
 	return nil
+}
+
+func reasonSuffix(reason *string) string {
+	if reason == nil {
+		return ""
+	}
+	return " (" + text(*reason) + ")"
 }

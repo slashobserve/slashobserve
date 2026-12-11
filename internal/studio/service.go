@@ -415,7 +415,7 @@ func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter
 	if err != nil && !errors.Is(err, folders.ErrForbidden) {
 		return Listing{}, err
 	}
-	rows, total, err := s.store.list(ctx, by, by.Role == auth.RoleAdmin, levels.Visible(), filter.State, after, page.Limit+1, page.Offset)
+	rows, total, err := s.store.list(ctx, by, by.Role == auth.RoleAdmin, levels.Visible(), filter.State, s.builtInOff(ctx), after, page.Limit+1, page.Offset)
 	if err != nil {
 		return Listing{}, err
 	}

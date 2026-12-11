@@ -651,7 +651,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Connector: inboundmcp.MCPConnector{Trip: egressClient.CallTripper(), PrivateTrip: egressClient.PrivateCallTripper(), Version: Version}, Logger: logger,
 	})
 	var startHealthRun func(context.Context)
-	agentsHandler := agentsview.NewHandler(database, agentsview.Observe{Enabled: revisionsService.BuiltIn, Provider: observeOpts.Provider, Model: observeOpts.Model}, logger)
+	agentsHandler := agentsview.NewHandler(database, agentsview.Observe{Enabled: revisionsService.BuiltIn, ModuleOn: module.enabled, Provider: observeOpts.Provider, Model: observeOpts.Model}, logger)
 	toolRegistry := tools.New(tools.Deps{
 		StartHealthRun: func(ctx context.Context) { startHealthRun(ctx) },
 		Datasources:    registry,

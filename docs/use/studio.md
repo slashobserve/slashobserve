@@ -246,6 +246,7 @@ There is no MCP tool for it, and no agent or trigger can call it.
 The server writes both actions to the audit trail as `saved_agent.pause_all` and `saved_agent.resume_all` with the number of agents that they moved.
 
 While an Admin has the built-in agent off for the workspace, every `active`, `paused_budget` and `paused_admin` agent reads `paused_admin` with `state_reason` `builtin_agent_off`.
+`GET /api/v1/agents` and the `state` filter of both lists, and `observe agents list --state`, use the same reading.
 The server stores nothing for this, so an agent that its owner paused stays `paused`, an Admin's **Pause all** is still there, and turning the built-in agent back on returns each agent to its own state.
 **Run now** answers 409 `builtin_agent_off`, and no trigger wakes an agent.
 

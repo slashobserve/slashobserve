@@ -20,6 +20,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/signals"
 )
@@ -1591,7 +1592,31 @@ func TestSavedAgentsReadAsAdminPausedWithTheirReasonWhileTheBuiltInAgentIsOffAnd
 		t.Error("Admit let a run through with the built-in agent off")
 	}
 
+	listed := func(state State) []Agent {
+		t.Helper()
+		got, err := e.service.List(t.Context(), e.people["Ed"], ListFilter{State: state}, httpapi.PageRequest{Limit: 20})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Total != len(got.Agents) {
+			t.Errorf("state %q: total %d for %d agents", state, got.Total, len(got.Agents))
+		}
+		return got.Agents
+	}
+	if got := listed(StateActive); len(got) != 0 {
+		t.Errorf("state=active lists %d agents with the built-in agent off, want none", len(got))
+	}
+	if got := listed(StatePausedAdmin); len(got) != 1 || got[0].ID != active.ID || got[0].StateReason != ReasonBuiltinAgentOff {
+		t.Errorf("state=paused_admin lists %+v, want the active agent with its reason", got)
+	}
+	if got := listed(StatePaused); len(got) != 1 || got[0].ID != paused.ID {
+		t.Errorf("state=paused lists %+v, want the agent its owner paused", got)
+	}
+
 	e.service.BuiltIn = func(context.Context) bool { return true }
+	if got := listed(StateActive); len(got) != 1 || got[0].ID != active.ID {
+		t.Errorf("state=active lists %+v after turning it on, want the agent back", got)
+	}
 	back, err := e.service.Get(t.Context(), e.people["Ed"], e.id(active))
 	if err != nil || back.State != StateActive || back.StateReason != "" || !contains(back.AllowedActions, ActionRun) {
 		t.Errorf("after turning it on the agent reads %v / %q with %v (%v), want active and runnable", back.State, back.StateReason, back.AllowedActions, err)

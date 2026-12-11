@@ -11,7 +11,7 @@ saved-agents:
       `state` keeps only the agents in one state.
       `limit` is 20 by default, and `total_count` is how many agents match `state` and are visible to the caller.
       The list leaves `runs` null; read one agent for its last runs.
-      While the built-in agent is off for the workspace, every `active`, `paused_budget` and `paused_admin` agent reads `paused_admin` with `state_reason` `builtin_agent_off`, and `state` filters the stored state.
+      While the built-in agent is off for the workspace, every `active`, `paused_budget` and `paused_admin` agent reads `paused_admin` with `state_reason` `builtin_agent_off`, and `state` filters on that same reading.
     parameters:
       - name: state
         in: query
