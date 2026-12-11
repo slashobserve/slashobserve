@@ -7,7 +7,7 @@ func TestEveryCommandOfTheBuiltInAgentSaysItIsOff(t *testing.T) {
 	const off = `{"error":"the built-in agent is off on this server","code":"agent_off"}`
 	const told = "The built-in agent is off on this server.\n"
 	runCases(t, []cliCase{
-		{name: "agents list", args: []string{"agents", "list", "--limit", "1"}, calls: []call{{req: "GET saved-agents?limit=1", status: 404, reply: off}}, code: 1, err: told},
+		{name: "agents list", args: []string{"agents", "list", "--limit", "1"}, calls: []call{{req: "GET agents?limit=1", status: 404, reply: off}}, code: 1, err: told},
 		{name: "agents draft", args: []string{"agents", "draft", "tell me when checkout errors pass 2%"}, calls: []call{{req: "POST saved-agents/draft", body: `{"request":"tell me when checkout errors pass 2%"}`, status: 404, reply: off}}, code: 1, err: told},
 		{name: "models", args: []string{"models"}, calls: []call{{req: "GET models", status: 404, reply: off}}, code: 1, err: told},
 		{name: "models providers", args: []string{"models", "providers", "list"}, calls: []call{{req: "GET model-providers", status: 404, reply: off}}, code: 1, err: told},
