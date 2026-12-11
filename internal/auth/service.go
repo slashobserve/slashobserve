@@ -42,6 +42,7 @@ type Config struct {
 	Version             string
 	Multi               bool
 	Served              *workspace.Served
+	BuiltinAgent        bool
 }
 
 type Service struct {

@@ -365,6 +365,56 @@ describe("Agents page", () => {
   })
 })
 
+describe("Agents page with the built-in agent off", () => {
+  const off = {
+    "GET /me": fixture(componentSchemas.Me, {
+      ...asRole("admin"),
+      builtin_agent: false,
+      studio: false,
+    }),
+  }
+
+  it("opens on Connected agents and offers no Saved agents or Observer tab", async () => {
+    agentsApp("/agents", off)
+    expect(
+      await screen.findByRole("grid", { name: "Connected agents" })
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Connected agents",
+      "Service accounts",
+    ])
+    expect(
+      screen.queryByRole("link", { name: "New agent" })
+    ).not.toBeInTheDocument()
+  })
+
+  it("shows Connected agents when the address asks for Observer", async () => {
+    agentsApp("/agents?tab=observe", off)
+    expect(
+      await screen.findByRole("grid", { name: "Connected agents" })
+    ).toBeInTheDocument()
+  })
+
+  it.each(["/agents/new", "/agents/saved/s1", "/agents/saved/s1/edit"])(
+    "sends %s back to the Agents page",
+    async (url) => {
+      const { router } = agentsApp(url, off)
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe("/agents")
+      })
+      expect(
+        await screen.findByRole("grid", { name: "Connected agents" })
+      ).toBeInTheDocument()
+    }
+  )
+
+  it("keeps the saved-agent pages when the built-in agent is on", async () => {
+    const { router } = agentsApp("/agents/new")
+    await screen.findByRole("heading", { name: "New agent" })
+    expect(router.state.location.pathname).toBe("/agents/new")
+  })
+})
+
 describe("Agent page", () => {
   it("shows Observer with its numbers and everyone's recent work", async () => {
     const { calls } = agentsApp("/agents/observe", {

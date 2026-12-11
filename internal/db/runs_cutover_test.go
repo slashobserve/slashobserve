@@ -24,6 +24,9 @@ func TestTheRunCutoverReadsEveryRequestBackAsItWas(t *testing.T) {
 	if got := schemaProblems(t, raw); got != "" {
 		t.Fatalf("the cut over fixture has problems:\n%s", got)
 	}
+	if n := rawScalar[int](t, raw, `SELECT count(*) FROM findings WHERE answer_id IS DISTINCT FROM coalesce(agent_request_id, id)`); n != 0 || rawScalar[int](t, raw, `SELECT count(*) FROM findings`) == 0 {
+		t.Errorf("%d answers do not take their run's id, or their own, as their answer id", n)
+	}
 	copies := difference{"the cases copy a request that saved a finding without its finding, and attach a version to a failed one", `r.id::text LIKE 'a0000000-%'`}
 	allowed := map[string]difference{
 		"chat_id":                {"saved-agent runs left their private chats for the agent's conversation", `r.scope ? 'agent'`},

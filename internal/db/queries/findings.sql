@@ -1,13 +1,14 @@
 -- name: InsertFinding :one
-INSERT INTO findings (id, agent_request_id, dashboard_id, ask_dashboard_id, observation_id, title, markdown, evidence, time_from, time_to,
+INSERT INTO findings (id, answer_id, agent_request_id, dashboard_id, ask_dashboard_id, observation_id, title, markdown, evidence, time_from, time_to,
   created_by_kind, created_by_id, created_by_name, origin, origin_client, suggested_change, observe_worthy, as_of,
   root_cause_component, root_cause_kind, root_cause_summary, onset, impact, confidence, ruled_out, next_steps, no_incident, unverified, causes, claims, evidence_windows, coverage, hypotheses, existing, kept_at)
-VALUES (coalesce(sqlc.narg('id')::uuid, gen_random_uuid()), sqlc.narg('agent_request_id')::uuid, sqlc.narg('dashboard_id')::uuid, sqlc.narg('ask_dashboard_id')::uuid, sqlc.narg('observation_id')::uuid,
+SELECT n.id, coalesce(sqlc.narg('agent_request_id')::uuid, n.id), sqlc.narg('agent_request_id')::uuid, sqlc.narg('dashboard_id')::uuid, sqlc.narg('ask_dashboard_id')::uuid, sqlc.narg('observation_id')::uuid,
   @title, @markdown, @evidence::jsonb, @time_from, @time_to, @created_by_kind, @created_by_id, @created_by_name,
   sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, sqlc.narg('suggested_change')::text, @observe_worthy, sqlc.narg('as_of')::timestamptz,
   sqlc.narg('root_cause_component')::text, sqlc.narg('root_cause_kind')::text, sqlc.narg('root_cause_summary')::text, sqlc.narg('onset')::timestamptz,
   sqlc.narg('impact')::text, sqlc.narg('confidence')::text, sqlc.narg('ruled_out')::text[], sqlc.narg('next_steps')::text[], sqlc.narg('no_incident')::boolean, sqlc.narg('unverified')::jsonb, sqlc.narg('causes')::jsonb, sqlc.narg('claims')::jsonb, sqlc.narg('evidence_windows')::jsonb, sqlc.narg('coverage')::jsonb, sqlc.narg('hypotheses')::jsonb, sqlc.narg('existing')::jsonb,
-  CASE WHEN sqlc.narg('observation_id')::uuid IS NOT NULL THEN clock_timestamp() END)
+  CASE WHEN sqlc.narg('observation_id')::uuid IS NOT NULL THEN clock_timestamp() END
+FROM (SELECT coalesce(sqlc.narg('id')::uuid, gen_random_uuid()) AS id) n
 ON CONFLICT (agent_request_id) WHERE agent_request_id IS NOT NULL DO NOTHING
 RETURNING *;
 
@@ -19,7 +20,7 @@ FROM findings f
 LEFT JOIN observations o ON o.id = f.observation_id
 LEFT JOIN run_rows r ON r.id = f.agent_request_id
 LEFT JOIN dashboards ask ON ask.id = f.ask_dashboard_id
-WHERE f.id = @id OR f.agent_request_id = @id;
+WHERE f.id = @id OR f.answer_id = @id;
 
 -- name: GetFindingByAgentRequest :one
 SELECT sqlc.embed(f), o.folder_id AS observation_folder_id,

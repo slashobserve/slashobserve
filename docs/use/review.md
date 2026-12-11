@@ -35,7 +35,7 @@ A comment that mentions no agent goes to the team and starts nothing.
 When you ask a question, the agent changes nothing: it reads the dashboard and its data and answers in the thread.
 [Ask the agent from a comment](#ask-the-agent-from-a-comment) has the details, including how to turn an answer into a change.
 
-From a terminal or an agent, `observe comments` and the comment tools of [MCP](mcp.md) do the same work.
+From a terminal or an agent, `observe threads` (observe v0.1.8 or later) and the comment tools of [MCP](mcp.md) do the same work.
 
 ## Open the Activity tab
 
@@ -237,7 +237,7 @@ The server refuses a mention of that person with 422 `invalid_mention`, and it r
 
 The list of people comes from the server (`GET /api/v1/threads/mentionable`), at most 20 at a time.
 The form at the bottom of the card offers the people who can see the dashboard as well as the agents.
-An agent over MCP or the CLI lists them with `list_mentionable_people` or `observe comments people`.
+An agent over MCP or the CLI lists them with `list_mentionable_people` or `observe threads people`.
 
 The server stores a person as `@[Name](user:<id>)` and a connected agent as `@[Name](grant:<id>)`.
 Both appear as "@Name" once the comment is saved, using the name that the server has.
@@ -267,7 +267,7 @@ The following rules apply:
 - Nobody else can delete an agent's reply.
 
 If someone deleted an agent's reply, the server doesn't post it again when the run is retried.
-The server refuses any other deletion with 403 `not_author`, and `observe comments delete` does the same from the [CLI](cli.md).
+The server refuses any other deletion with 403 `not_author`, and `observe threads delete` does the same from the [CLI](cli.md).
 The [activity log](activity.md) records a deletion as `thread.deleted`.
 
 ## Ask the agent from a comment

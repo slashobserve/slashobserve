@@ -348,7 +348,7 @@ func requester(kind string, id pgtype.UUID) Author {
 
 func answerOf(r dbsqlc.Finding, observationFolder pgtype.UUID, requestTo pgtype.Timestamptz, requestedBy Author) (Answer, error) {
 	f := Answer{
-		ID:          r.ID.String(),
+		ID:          r.AnswerID.String(),
 		RowID:       r.ID.String(),
 		Title:       r.Title,
 		Markdown:    r.Markdown,
@@ -380,7 +380,6 @@ func answerOf(r dbsqlc.Finding, observationFolder pgtype.UUID, requestTo pgtype.
 	}
 	if r.AgentRequestID.Valid {
 		f.AgentRequestID = r.AgentRequestID.String()
-		f.ID = f.AgentRequestID
 	}
 	if r.DashboardID.Valid {
 		f.DashboardID = r.DashboardID.String()

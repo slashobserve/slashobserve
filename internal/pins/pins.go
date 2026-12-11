@@ -128,6 +128,9 @@ func (s *Service) Pin(ctx context.Context, by auth.Principal, chatID pgtype.UUID
 			params.BlockID = target.BlockID
 		}
 		row, err := q.InsertPlacementPin(ctx, params)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
 		if err != nil {
 			return fmt.Errorf("insert pin: %w", err)
 		}
