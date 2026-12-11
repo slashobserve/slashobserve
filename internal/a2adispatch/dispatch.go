@@ -133,6 +133,7 @@ type record struct {
 	SentAt    time.Time `json:"sent_at,omitzero"`
 	Follow    string    `json:"follow,omitempty"`
 	PushHash  []byte    `json:"push_hash,omitempty"`
+	Answered  string    `json:"answered,omitempty"`
 }
 
 func (r record) unanswered() bool { return r.TaskID == "" && !r.SentAt.IsZero() }

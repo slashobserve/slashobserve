@@ -41,6 +41,7 @@ function phaseOf(state: RunState): Phase {
     case "queued":
     case "running":
     case "canceling":
+    case "input_required":
       return "working"
     case "succeeded":
       return "succeeded"

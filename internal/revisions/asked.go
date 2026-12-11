@@ -1,0 +1,104 @@
+package revisions
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+)
+
+var (
+	ErrNoThreadToAsk = errors.New("the run has no thread to ask in")
+	ErrNothingAsked  = errors.New("no run in this thread waits for an answer")
+)
+
+type Answer struct {
+	MessageID pgtype.UUID
+	Text      string
+}
+
+func (s *Service) AwaitInput(ctx context.Context, claimed Run, question string) (bool, error) {
+	if s.conversations == nil || !claimed.ThreadID.Valid || !claimed.ConversationID.Valid {
+		return false, ErrNoThreadToAsk
+	}
+	parkCtx, cancel := finishContext(ctx)
+	defer cancel()
+	parked := false
+	err := s.db.InTx(parkCtx, func(q *dbsqlc.Queries) error {
+		id, err := q.ParkRun(parkCtx, dbsqlc.ParkRunParams{ID: claimed.ID, ClaimEpoch: claimed.ClaimEpoch, FromStates: RunMachine.From(ActionAwaitInput)})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("park agent request: %w", err)
+		}
+		row, err := getRun(parkCtx, q, id)
+		if err != nil {
+			return fmt.Errorf("get parked agent request: %w", err)
+		}
+		if err := recordRun(parkCtx, q, row, ActionAwaitInput); err != nil {
+			return err
+		}
+		parked = true
+		return s.conversations.AgentAsked(parkCtx, q, row, question)
+	})
+	if err != nil {
+		return false, err
+	}
+	return parked, nil
+}
+
+func (s *Service) LockAsked(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, agent, chat, thread pgtype.UUID) (Run, error) {
+	id, err := q.LockParkedRunInThread(ctx, dbsqlc.LockParkedRunInThreadParams{AgentID: agent, ConversationID: chat, ThreadID: thread})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Run{}, ErrNothingAsked
+	}
+	if err != nil {
+		return Run{}, fmt.Errorf("lock the run waiting in the thread: %w", err)
+	}
+	if err := s.mayRunA2A(ctx, by, agent); err != nil {
+		return Run{}, err
+	}
+	return getRun(ctx, q, id)
+}
+
+func (s *Service) AnswerAsked(ctx context.Context, q *dbsqlc.Queries, run Run, answer Answer) (Run, error) {
+	id, err := q.ResumeRun(ctx, dbsqlc.ResumeRunParams{ID: run.ID, FromStates: RunMachine.From(ActionAnswer), MessageID: answer.MessageID, Reply: answer.Text})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Run{}, ErrNothingAsked
+	}
+	if err != nil {
+		return Run{}, fmt.Errorf("answer agent request: %w", err)
+	}
+	row, err := getRun(ctx, q, id)
+	if err != nil {
+		return Run{}, fmt.Errorf("get answered agent request: %w", err)
+	}
+	return row, recordRun(ctx, q, row, ActionAnswer)
+}
+
+type StoredAnswer struct {
+	MessageID string `json:"message_id"`
+	Text      string `json:"text"`
+}
+
+func (s *Service) AnswerOf(ctx context.Context, run Run) (StoredAnswer, bool, error) {
+	raw, err := s.db.Queries().GetRunReply(ctx, dbsqlc.GetRunReplyParams{ID: run.ID, ClaimEpoch: run.ClaimEpoch})
+	if err != nil {
+		return StoredAnswer{}, false, fmt.Errorf("read the answer stored on run %s: %w", run.ID, err)
+	}
+	if string(raw) == "null" {
+		return StoredAnswer{}, false, nil
+	}
+	var answer StoredAnswer
+	if err := json.Unmarshal(raw, &answer); err != nil {
+		return StoredAnswer{}, false, fmt.Errorf("decode the answer stored on run %s: %w", run.ID, err)
+	}
+	return answer, true, nil
+}

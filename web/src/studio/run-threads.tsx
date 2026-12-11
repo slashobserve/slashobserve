@@ -58,6 +58,8 @@ function status(run: Run, finding: Finding): [StatusTone, string] {
       return ["running", "Running"]
     case "canceling":
       return ["running", "Stopping"]
+    case "input_required":
+      return ["running", "Waiting for input"]
     case "failed":
       return ["critical", "Failed"]
     case "canceled":
@@ -74,6 +76,8 @@ function headline(run: Run, finding: Finding): string {
       return "Waiting for a worker to pick it up"
     case "running":
       return "Working on it"
+    case "input_required":
+      return "Waiting for an answer to its question"
     case "failed":
       return "The run stopped before it found an answer"
     case "canceling":

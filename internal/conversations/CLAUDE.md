@@ -65,6 +65,8 @@
 
 ## Run replies
 
+- `Runs.AgentAsked` writes the question of an A2A agent in the run's thread of its saved agent's chat, authored by the agent, with a `client_id` of the run and its claim epoch so one park writes one question.
+  A reply in that thread goes through `Asks.Post` (`answerAgent`): one transaction locks the parked run, checks the replier may run the agent, writes the reply and queues the run again; anything else in a run thread is still refused `chat_not_postable`.
 - `Runs.RunEnded` is the one answer to a terminal run: a mention run posts one server-written reply in its thread and never resolves it; other runs answer nowhere.
 - Compose the reply in `runreply.go` from the run row, the proposal title and fixed strings, never from model text.
 - `InsertRunReply` is a no-op when the run already replied, and never reopens a resolved thread.

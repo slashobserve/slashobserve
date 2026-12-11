@@ -331,6 +331,7 @@ The following table lists the event types and when the server writes each one.
 | Run | `run.queued`, `run.started`, `run.released` | An [agent request](chat.md) is queued, started or handed back. |
 | Run | `run.canceling` | The requester canceled a run a worker holds. |
 | Run | `run.succeeded`, `run.failed`, `run.canceled` | A run settles. |
+| Run | `run.input_requested` | An A2A agent asked a question in the run's thread and the run waits for an answer there. |
 | Run | `run.kept` | The requester kept the build of a stopped run. |
 | Saved agent | `saved_agent.woke`, `saved_agent.wake_refused`, `saved_agent.found` | A [trigger](studio.md#triggers) wakes a saved agent, a wake is refused with a reason, or a woken run ends with a finding that reports something. |
 | Thread | `thread.opened`, `thread.replied`, `thread.edited`, `thread.deleted` | A comment thread is opened, answered, edited or deleted. |
@@ -376,6 +377,7 @@ The following list describes events whose data or timing needs more explanation.
 - **Run.**
   `run.released` is written when a stopping server, or the agent that held the run, hands it back to the queue.
   `run.canceling` is written while a worker still holds the run.
+  `run.input_requested` is written when an A2A agent's task asks for input and the run parks until someone answers in its thread; the answer queues the run again with `run.queued`.
   `run.kept` is written when the requester keeps the build of a stopped run as a version.
 - **Thread.**
   A person or an agent run that finished the change the thread asked for can resolve it.
@@ -511,7 +513,7 @@ The following list describes the `data` of each kind of event.
   A mention adds `mentioned` (`kind`, `id`, `name`).
 - **Runs.**
   Every run event has the run's `intent`: `ask`, `apply` or `suggest`.
-  `run.queued` adds `continues_id` when the run continues another, and `run.started` and `run.released` add `attempt`.
+  `run.queued` adds `continues_id` when the run continues another, and `run.started`, `run.released` and `run.input_requested` add `attempt`.
   `run.failed` adds `failure_code`, and `run.succeeded` and `run.kept` add `result_version` when a version was saved.
   `run.succeeded`, `run.failed` and `run.canceled` add `cost_usd` when the cost is known.
 - **Health repairs.**

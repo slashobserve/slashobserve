@@ -20,7 +20,8 @@ function isLive(state: Chat["last_turn"]): boolean {
     state !== null &&
     (state.state === "queued" ||
       state.state === "running" ||
-      state.state === "canceling")
+      state.state === "canceling" ||
+      state.state === "input_required")
   )
 }
 

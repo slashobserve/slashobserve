@@ -28,7 +28,7 @@ const (
 	maxQueryRunes       = 200
 )
 
-var listableStates = []State{StateQueued, StateRunning, StateCanceling, StateSucceeded, StateFailed, StateCanceled}
+var listableStates = []State{StateQueued, StateRunning, StateCanceling, StateInputRequired, StateSucceeded, StateFailed, StateCanceled}
 
 var (
 	errWindowPair      = errors.New("from and to go together")
@@ -381,7 +381,7 @@ func scopeAndStates(c *gin.Context, filter *ListFilter) bool {
 	for _, raw := range c.QueryArray("state") {
 		state := State(raw)
 		if !slices.Contains(listableStates, state) {
-			httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "state must be queued, running, canceling, succeeded, failed or canceled")
+			httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "state must be queued, running, canceling, input_required, succeeded, failed or canceled")
 			return false
 		}
 		filter.States = append(filter.States, state)

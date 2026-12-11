@@ -50,6 +50,7 @@ export const eventTypeLabels = {
   "run.canceling": "Run canceling",
   "run.released": "Run released",
   "run.kept": "Build kept",
+  "run.input_requested": "Run waiting for input",
   "public_link.created": "Public link created",
   "public_link.revoked": "Public link revoked",
   "access_request.opened": "Comment access requested",

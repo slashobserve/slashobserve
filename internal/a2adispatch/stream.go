@@ -149,7 +149,7 @@ func taskOfEvent(ev a2a.Event) a2a.Task {
 func (d *Dispatcher) streamHandOff(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent, run revisions.Run, rec record, msg a2a.Message) bool {
 	sctx, stop, started := d.streams.start(ctx, row.ID, run)
 	if !started {
-		d.unsent(ctx, row, run)
+		d.unsent(ctx, row, run, rec)
 		return false
 	}
 	first := make(chan firstAnswer, 1)

@@ -62,9 +62,10 @@ const (
 	TypeRunFailed    = "run.failed"
 	TypeRunCanceled  = "run.canceled"
 
-	TypeRunCanceling = "run.canceling"
-	TypeRunReleased  = "run.released"
-	TypeRunKept      = "run.kept"
+	TypeRunCanceling      = "run.canceling"
+	TypeRunReleased       = "run.released"
+	TypeRunKept           = "run.kept"
+	TypeRunInputRequested = "run.input_requested"
 
 	TypePublicLinkCreated = "public_link.created"
 	TypePublicLinkRevoked = "public_link.revoked"
@@ -211,6 +212,7 @@ var workspaceTypes = []string{
 	TypeRunCanceling,
 	TypeRunReleased,
 	TypeRunKept,
+	TypeRunInputRequested,
 }
 
 var knownTypes = slices.Concat(workspaceTypes, publicLinkTypes, accessRequestTypes, datasourceAccessTypes, savedAgentTypes, adminTypes)

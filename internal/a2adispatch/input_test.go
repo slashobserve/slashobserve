@@ -1,0 +1,255 @@
+package a2adispatch
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/a2a"
+	"github.com/slashobserve/slashobserve/internal/a2a/a2atest"
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/conversations"
+	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/revisions"
+)
+
+type mayRun func(auth.Principal) bool
+
+func (m mayRun) MayRunA2A(_ context.Context, by auth.Principal, _ pgtype.UUID) (bool, error) {
+	return m(by), nil
+}
+
+func (w *world) askInThread(by auth.Principal, prompt string) (revisions.Run, pgtype.UUID) {
+	w.t.Helper()
+	var chat pgtype.UUID
+	err := w.d.DB.InTx(w.t.Context(), func(q *dbsqlc.Queries) error {
+		if err := q.AddAgentConversation(w.t.Context(), w.agent); err != nil {
+			return err
+		}
+		var err error
+		chat, err = q.GetAgentConversation(w.t.Context(), w.agent)
+		return err
+	})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	var author pgtype.UUID
+	if err := author.Scan(by.ID); err != nil {
+		w.t.Fatal(err)
+	}
+	post := revisions.Post{ConversationID: chat, Kind: revisions.PostSystem, AuthorKind: string(by.Kind), AuthorID: author, AuthorName: by.Name, Body: "Run now by " + by.Name}
+	ctx := revisions.WithPost(revisions.WithAgent(w.t.Context(), revisions.AgentScope{ID: w.agent.String(), Name: "Pager bot", CostCapUSD: 1, A2A: true}), post)
+	started, err := w.runs.Start(ctx, by, revisions.StartRequest{Prompt: &prompt})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return started.Run, chat
+}
+
+func (w *world) until(id pgtype.UUID, state revisions.State) revisions.Run {
+	w.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		w.later()
+		w.pass()
+		row := w.state(id)
+		if row.State == string(state) || time.Now().After(deadline) {
+			return row
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func (w *world) count(query string, args ...any) int {
+	w.t.Helper()
+	var n int
+	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), query, args...).Scan(&n); err != nil {
+		w.t.Fatal(err)
+	}
+	return n
+}
+
+func (w *world) reply(by auth.Principal, run revisions.Run, chat pgtype.UUID, text string) error {
+	w.t.Helper()
+	return w.d.DB.InTx(w.t.Context(), func(q *dbsqlc.Queries) error {
+		asked, err := w.runs.LockAsked(w.t.Context(), q, by, w.agent, chat, run.ThreadID)
+		if err != nil {
+			return err
+		}
+		var posted string
+		insert := `INSERT INTO messages (workspace_id, conversation_id, thread_id, kind, state, author_kind, author_id, author_name, body)
+			VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'message', 'sent', 'user', $3, $4, $5) RETURNING id::text`
+		if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), insert, chat, run.ThreadID, by.ID, by.Name, text).Scan(&posted); err != nil {
+			return err
+		}
+		var message pgtype.UUID
+		if err := message.Scan(posted); err != nil {
+			return err
+		}
+		_, err = w.runs.AnswerAsked(w.t.Context(), q, asked, revisions.Answer{MessageID: message, Text: text})
+		return err
+	})
+}
+
+const question = "Which region should I look at?"
+
+func TestAnA2AAgentThatAsksForInputParksItsRunAndAnAnswerContinuesTheSameTask(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking, a2a.StateInputRequired, a2a.StateWorking, a2a.StateCompleted}, Question: question})
+	w.runs.A2ARunnersWith(mayRun(func(by auth.Principal) bool { return by.ID == w.owner.ID }))
+	run, chat := w.askInThread(w.owner, "Why is checkout slow?")
+
+	parked := w.until(run.ID, revisions.StateInputRequired)
+	if parked.State != string(revisions.StateInputRequired) {
+		t.Fatalf("run %s, want input_required", parked.State)
+	}
+	if n := w.count(`SELECT count(*) FROM runs WHERE id = $1 AND lease_until IS NULL`, run.ID); n != 1 {
+		t.Error("a parked run keeps its lease")
+	}
+	if n := w.tokens(run.ID); n != 0 {
+		t.Errorf("a parked run keeps %d tokens", n)
+	}
+	task := w.taskOf(run)
+	if got, err := w.dialFake().Get(t.Context(), task); err != nil || got.State != a2a.StateInputRequired {
+		t.Errorf("task %s, %v; want it left waiting, not canceled", got.State, err)
+	}
+	for range 3 {
+		w.later()
+		w.pass()
+	}
+	asked := `SELECT count(*) FROM messages WHERE thread_id = $1 AND author_kind = 'agent' AND author_id = $2 AND body = $3`
+	if n := w.count(asked, run.ThreadID, w.agent, question); n != 1 {
+		t.Errorf("the thread holds %d copies of the question, want 1", n)
+	}
+	if n := w.count(`SELECT count(*) FROM activity WHERE type = 'run.input_requested' AND target_id = $1`, run.ID); n != 1 {
+		t.Errorf("run.input_requested written %d times, want 1", n)
+	}
+	if got := w.state(run.ID); got.State != string(revisions.StateInputRequired) || len(w.fake.Received()) != 1 {
+		t.Errorf("run %s after %d messages to the agent, want it parked with one", got.State, len(w.fake.Received()))
+	}
+
+	stranger := w.user("Grace")
+	if err := w.reply(stranger, run, chat, "us-east"); !errors.Is(err, revisions.ErrAssigneeUnavailable) {
+		t.Fatalf("a reply from someone who may not run the agent: %v", err)
+	}
+	if got := w.state(run.ID); got.State != string(revisions.StateInputRequired) || len(w.fake.Received()) != 1 {
+		t.Errorf("run %s after a refused reply, want it still parked", got.State)
+	}
+
+	w.onCall = func() { w.saveFinding(run) }
+	if err := w.reply(w.owner, run, chat, "eu-west"); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.state(run.ID); got.State != string(revisions.StateQueued) || got.Attempts != parked.Attempts-1 {
+		t.Errorf("run %s with attempt %d after the answer, want queued and the attempt handed back", got.State, got.Attempts)
+	}
+	if err := w.reply(w.owner, run, chat, "again"); !errors.Is(err, revisions.ErrNothingAsked) {
+		t.Errorf("a second answer to the same question: %v", err)
+	}
+
+	done := w.settled(run.ID)
+	if done.State != string(revisions.StateSucceeded) {
+		t.Fatalf("run %s (%s), want succeeded", done.State, done.Error.String)
+	}
+	received := w.fake.Received()
+	if len(received) != 2 {
+		t.Fatalf("the agent received %d messages, want the hand-off and the answer", len(received))
+	}
+	if second := received[1]; second.TaskID != task || second.ContextID != received[0].ContextID || second.Text != "eu-west" || len(second.Data) != 0 {
+		t.Errorf("the answer went out as %+v, want a continuation of task %s with the answer as its text", second, task)
+	}
+	if n := w.count(asked, run.ThreadID, w.agent, question); n != 1 {
+		t.Errorf("the thread holds %d copies of the question after the answer, want 1", n)
+	}
+}
+
+func TestAnAnswerIsNeverSentToTheAgentTwice(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking, a2a.StateInputRequired, a2a.StateWorking}, Question: question})
+	w.runs.A2ARunnersWith(mayRun(func(auth.Principal) bool { return true }))
+	run, chat := w.askInThread(w.owner, "Why is checkout slow?")
+	w.until(run.ID, revisions.StateInputRequired)
+	if err := w.reply(w.owner, run, chat, "eu-west"); err != nil {
+		t.Fatal(err)
+	}
+	w.pass()
+	for range 3 {
+		w.later()
+		w.pass()
+	}
+	if n := len(w.fake.Received()); n != 2 {
+		t.Errorf("the agent received %d messages, want the hand-off and one answer", n)
+	}
+	if got := w.state(run.ID); got.State != string(revisions.StateRunning) {
+		t.Errorf("run %s, want it following the continued task", got.State)
+	}
+}
+
+func TestCancelingAParkedRunEndsItAndNothingIsSentAgain(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking, a2a.StateInputRequired}, Question: question})
+	w.runs.A2ARunnersWith(mayRun(func(auth.Principal) bool { return true }))
+	run, chat := w.askInThread(w.owner, "Why is checkout slow?")
+	w.until(run.ID, revisions.StateInputRequired)
+
+	canceled, err := w.runs.Cancel(t.Context(), run.ID, w.owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if canceled.State != string(revisions.StateCanceled) {
+		t.Fatalf("run %s, want canceled at once", canceled.State)
+	}
+	for range 3 {
+		w.later()
+		w.pass()
+	}
+	if n := len(w.fake.Received()); n != 1 {
+		t.Errorf("the agent received %d messages after the cancel, want only the hand-off", n)
+	}
+	if err := w.reply(w.owner, run, chat, "eu-west"); !errors.Is(err, revisions.ErrNothingAsked) {
+		t.Errorf("an answer to a canceled run: %v", err)
+	}
+}
+
+func TestDeletingAnAgentEndsItsParkedRuns(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking, a2a.StateInputRequired}, Question: question})
+	run, _ := w.askInThread(w.owner, "Why is checkout slow?")
+	w.until(run.ID, revisions.StateInputRequired)
+
+	err := w.d.DB.InTxWithSavepoints(t.Context(), func(q *dbsqlc.Queries, savepoint db.Savepoint) error {
+		ended, err := w.runs.EndRunsOfDeletedAgent(t.Context(), q, savepoint, w.agent)
+		if err == nil && len(ended) != 1 {
+			t.Errorf("ended %d runs, want the parked one", len(ended))
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := w.state(run.ID); got.State != string(revisions.StateFailed) {
+		t.Errorf("run %s, want failed", got.State)
+	}
+}
+
+func TestTheSameQuestionOfTheSameClaimIsPostedOnce(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking}})
+	run, _ := w.askInThread(w.owner, "Why is checkout slow?")
+	w.pass()
+	held := w.state(run.ID)
+	runs := conversations.NewRuns()
+	for range 2 {
+		err := w.d.DB.InTx(t.Context(), func(q *dbsqlc.Queries) error { return runs.AgentAsked(t.Context(), q, held, question) })
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := w.count(`SELECT count(*) FROM messages WHERE thread_id = $1 AND body = $2`, run.ThreadID, question); n != 1 {
+		t.Errorf("the thread holds %d copies of the question, want 1", n)
+	}
+}

@@ -517,8 +517,8 @@ The server doesn't keep the text, so it is gone once the run ends, and `--json` 
 Details of what `observe status` prints.
 The fields are `ID`, `Status`, `State`, `Intent`, `Investigation`, `Trigger`, `Cost`, `Dashboard`, `Version`, `Proposal`, `URL`, `Error`, `Title` and `Prompt`, then the steps, with these rules:
 
-- `State` reads as in the web app: Queued, Running, Stopping, Done, Failed or Canceled.
-  `--json` carries it as `state`, with the server's `queued`, `running`, `canceling`, `succeeded`, `failed` and `canceled`.
+- `State` reads as in the web app: Queued, Running, Stopping, Waiting for input, Done, Failed or Canceled.
+  `--json` carries it as `state`, with the server's `queued`, `running`, `canceling`, `input_required`, `succeeded`, `failed` and `canceled`.
   `Status` is the older `queued`, `running`, `succeeded` or `failed`, in which a canceled request reads `failed`.
 - `Investigation` is `yes` for a run started as an investigation that writes into an observation and `no` for an ask.
   `--json` carries it as `investigation`, and it never changes once the run is queued.
@@ -614,8 +614,8 @@ Any other request, or one that was already continued or retried, fails with `can
 The list leaves out archived requests.
 A request that failed before it had a dashboard shows only here, and `observe status <request-id>` reads it.
 
-The state reads as in the web app: Queued, Running, Stopping, Done, Failed or Canceled.
-`--json` keeps the server's `queued`, `running`, `canceling`, `succeeded`, `failed` and `canceled`, which is also what `--state` takes.
+The state reads as in the web app: Queued, Running, Stopping, Waiting for input, Done, Failed or Canceled.
+`--json` keeps the server's `queued`, `running`, `canceling`, `input_required`, `succeeded`, `failed` and `canceled`, which is also what `--state` takes.
 
 These flags narrow the list:
 

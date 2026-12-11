@@ -61,7 +61,7 @@ observe:
           type: array
           items:
             type: string
-            enum: [queued, running, canceling, succeeded, failed, canceled]
+            enum: [queued, running, canceling, input_required, succeeded, failed, canceled]
       - name: q
         in: query
         schema:

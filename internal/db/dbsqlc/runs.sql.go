@@ -985,6 +985,23 @@ func (q *Queries) GetRunByClient(ctx context.Context, arg GetRunByClientParams) 
 	return i, err
 }
 
+const getRunReply = `-- name: GetRunReply :one
+SELECT coalesce(session -> 'reply', 'null'::jsonb)::jsonb AS reply FROM runs
+WHERE id = $1 AND claim_epoch = $2
+`
+
+type GetRunReplyParams struct {
+	ID         pgtype.UUID
+	ClaimEpoch int32
+}
+
+func (q *Queries) GetRunReply(ctx context.Context, arg GetRunReplyParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getRunReply, arg.ID, arg.ClaimEpoch)
+	var reply []byte
+	err := row.Scan(&reply)
+	return reply, err
+}
+
 const getRunSavedVersion = `-- name: GetRunSavedVersion :one
 SELECT dashboard_id, version FROM dashboard_versions
 WHERE run_id = $1
@@ -2342,6 +2359,27 @@ func (q *Queries) LockHeldRunToSettle(ctx context.Context, arg LockHeldRunToSett
 	return id, err
 }
 
+const lockParkedRunInThread = `-- name: LockParkedRunInThread :one
+SELECT r.id FROM runs r
+WHERE r.state = 'input_required' AND r.agent_id = $1::uuid AND r.conversation_id = $2::uuid AND r.thread_id = $3::uuid
+ORDER BY r.created_at DESC, r.id DESC
+LIMIT 1
+FOR NO KEY UPDATE OF r
+`
+
+type LockParkedRunInThreadParams struct {
+	AgentID        pgtype.UUID
+	ConversationID pgtype.UUID
+	ThreadID       pgtype.UUID
+}
+
+func (q *Queries) LockParkedRunInThread(ctx context.Context, arg LockParkedRunInThreadParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockParkedRunInThread, arg.AgentID, arg.ConversationID, arg.ThreadID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockQueuedBuiltInRuns = `-- name: LockQueuedBuiltInRuns :many
 SELECT r.id, (r.cancel_requested_at IS NOT NULL)::boolean AS cancel_requested FROM runs r
 WHERE r.state = 'queued'
@@ -2484,7 +2522,7 @@ func (q *Queries) LockUnclaimedRuns(ctx context.Context, arg LockUnclaimedRunsPa
 
 const lockUnfinishedRunsOfAgent = `-- name: LockUnfinishedRunsOfAgent :many
 SELECT r.id, r.state, (r.cancel_requested_at IS NOT NULL)::boolean AS cancel_requested FROM runs r
-WHERE r.agent_id = $1 AND r.state IN ('queued', 'running', 'canceling')
+WHERE r.agent_id = $1 AND r.state IN ('queued', 'running', 'canceling', 'input_required')
 ORDER BY r.id
 FOR NO KEY UPDATE OF r
 `
@@ -2530,6 +2568,26 @@ SELECT id FROM agents WHERE builtin AND owner_id IS NULL
 
 func (q *Queries) ObserverAgent(ctx context.Context) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, observerAgent)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const parkRun = `-- name: ParkRun :one
+UPDATE runs
+SET state = 'input_required', lease_until = NULL
+WHERE id = $1 AND state = ANY($2::text[]) AND claim_epoch = $3 AND cancel_requested_at IS NULL AND NOT run_saved(id)
+RETURNING id
+`
+
+type ParkRunParams struct {
+	ID         pgtype.UUID
+	FromStates []string
+	ClaimEpoch int32
+}
+
+func (q *Queries) ParkRun(ctx context.Context, arg ParkRunParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, parkRun, arg.ID, arg.FromStates, arg.ClaimEpoch)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -2658,6 +2716,33 @@ type RequestRunConcludeParams struct {
 
 func (q *Queries) RequestRunConclude(ctx context.Context, arg RequestRunConcludeParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, requestRunConclude, arg.ID, arg.FromStates)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const resumeRun = `-- name: ResumeRun :one
+UPDATE runs
+SET state = 'queued', attempt = attempt - 1,
+  session = coalesce(session, '{}'::jsonb) || jsonb_build_object('reply', jsonb_build_object('message_id', $1::uuid, 'text', $2::text))
+WHERE id = $3 AND state = ANY($4::text[]) AND cancel_requested_at IS NULL
+RETURNING id
+`
+
+type ResumeRunParams struct {
+	MessageID  pgtype.UUID
+	Reply      string
+	ID         pgtype.UUID
+	FromStates []string
+}
+
+func (q *Queries) ResumeRun(ctx context.Context, arg ResumeRunParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, resumeRun,
+		arg.MessageID,
+		arg.Reply,
+		arg.ID,
+		arg.FromStates,
+	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err

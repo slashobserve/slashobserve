@@ -12,12 +12,13 @@ import (
 type State string
 
 const (
-	StateQueued    State = "queued"
-	StateRunning   State = "running"
-	StateCanceling State = "canceling"
-	StateSucceeded State = "succeeded"
-	StateFailed    State = "failed"
-	StateCanceled  State = "canceled"
+	StateQueued        State = "queued"
+	StateRunning       State = "running"
+	StateCanceling     State = "canceling"
+	StateInputRequired State = "input_required"
+	StateSucceeded     State = "succeeded"
+	StateFailed        State = "failed"
+	StateCanceled      State = "canceled"
 )
 
 type ResultKind string
@@ -44,58 +45,64 @@ func ReportedResultKind(stored string, observation pgtype.UUID) ResultKind {
 type Action string
 
 const (
-	ActionEnqueue   Action = "enqueue"
-	ActionClaim     Action = "claim"
-	ActionRelease   Action = "release"
-	ActionCancel    Action = "cancel"
-	ActionSucceed   Action = "succeed"
-	ActionFail      Action = "fail"
-	ActionSettle    Action = "settle"
-	ActionExhaust   Action = "exhaust"
-	ActionExpire    Action = "expire"
-	ActionKeepBuild Action = "keep_build"
-	ActionContinue  Action = "continue"
-	ActionRetry     Action = "retry"
-	ActionRerun     Action = "rerun"
-	ActionPin       Action = "pin"
-	ActionArchive   Action = "archive"
-	ActionConclude  Action = "conclude"
-	ActionResume    Action = "resume"
+	ActionEnqueue    Action = "enqueue"
+	ActionClaim      Action = "claim"
+	ActionRelease    Action = "release"
+	ActionCancel     Action = "cancel"
+	ActionSucceed    Action = "succeed"
+	ActionFail       Action = "fail"
+	ActionSettle     Action = "settle"
+	ActionExhaust    Action = "exhaust"
+	ActionExpire     Action = "expire"
+	ActionKeepBuild  Action = "keep_build"
+	ActionContinue   Action = "continue"
+	ActionRetry      Action = "retry"
+	ActionRerun      Action = "rerun"
+	ActionPin        Action = "pin"
+	ActionArchive    Action = "archive"
+	ActionConclude   Action = "conclude"
+	ActionResume     Action = "resume"
+	ActionAwaitInput Action = "await_input"
+	ActionAnswer     Action = "answer"
 )
 
-var allStates = []State{StateQueued, StateRunning, StateCanceling, StateSucceeded, StateFailed, StateCanceled}
+var allStates = []State{StateQueued, StateRunning, StateCanceling, StateInputRequired, StateSucceeded, StateFailed, StateCanceled}
 
 var RunMachine = lifecycle.Machine[State, Action]{
 	Name:     "run",
 	States:   allStates,
 	Terminal: []State{StateSucceeded, StateFailed, StateCanceled},
 	Meaning: map[State]string{
-		StateQueued:    "Waiting for a worker.",
-		StateRunning:   "A worker holds its lease and runs the agent.",
-		StateCanceling: "The requester canceled it and its worker is stopping.",
-		StateSucceeded: "It saved its result: a version, a suggestion, or an answer written into the investigation's observation or kept on the run until its requester saves it.",
-		StateFailed:    "It stopped without a result; a build it left can be kept or continued.",
-		StateCanceled:  "The requester canceled it; a build it left can be kept or continued.",
+		StateQueued:        "Waiting for a worker.",
+		StateRunning:       "A worker holds its lease and runs the agent.",
+		StateCanceling:     "The requester canceled it and its worker is stopping.",
+		StateInputRequired: "An A2A agent asked a question in the run's thread and holds the run's task until someone answers there; no worker holds a lease.",
+		StateSucceeded:     "It saved its result: a version, a suggestion, or an answer written into the investigation's observation or kept on the run until its requester saves it.",
+		StateFailed:        "It stopped without a result; a build it left can be kept or continued.",
+		StateCanceled:      "The requester canceled it; a build it left can be kept or continued.",
 	},
 	Arrive: map[State]string{
-		StateQueued:    activity.TypeRunQueued,
-		StateRunning:   activity.TypeRunStarted,
-		StateCanceling: activity.TypeRunCanceling,
-		StateSucceeded: activity.TypeRunSucceeded,
-		StateFailed:    activity.TypeRunFailed,
-		StateCanceled:  activity.TypeRunCanceled,
+		StateQueued:        activity.TypeRunQueued,
+		StateRunning:       activity.TypeRunStarted,
+		StateCanceling:     activity.TypeRunCanceling,
+		StateInputRequired: activity.TypeRunInputRequested,
+		StateSucceeded:     activity.TypeRunSucceeded,
+		StateFailed:        activity.TypeRunFailed,
+		StateCanceled:      activity.TypeRunCanceled,
 	},
 	Moves: []lifecycle.Move[State, Action]{
 		{Action: ActionEnqueue, To: []State{StateQueued}, Who: []lifecycle.Who{lifecycle.Requester}},
 		{Action: ActionClaim, From: []State{StateQueued, StateRunning}, To: []State{StateRunning}, Who: []lifecycle.Who{lifecycle.System}},
 		{Action: ActionRelease, From: []State{StateRunning}, To: []State{StateQueued}, Event: activity.TypeRunReleased, Who: []lifecycle.Who{lifecycle.System}},
-		{Action: ActionCancel, From: []State{StateQueued, StateRunning, StateCanceling}, To: []State{StateCanceling, StateCanceled, StateSucceeded}, Who: []lifecycle.Who{lifecycle.Requester}},
+		{Action: ActionAwaitInput, From: []State{StateRunning}, To: []State{StateInputRequired}, Who: []lifecycle.Who{lifecycle.System}},
+		{Action: ActionAnswer, From: []State{StateInputRequired}, To: []State{StateQueued}, Who: []lifecycle.Who{lifecycle.System}},
+		{Action: ActionCancel, From: []State{StateQueued, StateRunning, StateCanceling, StateInputRequired}, To: []State{StateCanceling, StateCanceled, StateSucceeded}, Who: []lifecycle.Who{lifecycle.Requester}},
 		{Action: ActionConclude, From: []State{StateRunning, StateFailed}, Who: []lifecycle.Who{lifecycle.Requester}},
 		{Action: ActionSucceed, From: []State{StateRunning, StateCanceling}, To: []State{StateSucceeded}, Who: []lifecycle.Who{lifecycle.System}},
 		{Action: ActionFail, From: []State{StateRunning}, To: []State{StateFailed}, Who: []lifecycle.Who{lifecycle.System}},
 		{Action: ActionSettle, From: []State{StateQueued, StateCanceling}, To: []State{StateCanceled, StateSucceeded}, Who: []lifecycle.Who{lifecycle.System}},
 		{Action: ActionExhaust, From: []State{StateRunning}, To: []State{StateFailed, StateSucceeded}, Who: []lifecycle.Who{lifecycle.System}},
-		{Action: ActionExpire, From: []State{StateQueued, StateRunning}, To: []State{StateFailed, StateSucceeded}, Who: []lifecycle.Who{lifecycle.System}},
+		{Action: ActionExpire, From: []State{StateQueued, StateRunning, StateInputRequired}, To: []State{StateFailed, StateSucceeded}, Who: []lifecycle.Who{lifecycle.System}},
 		{Action: ActionKeepBuild, From: []State{StateFailed, StateCanceled}, Event: activity.TypeRunKept, Who: []lifecycle.Who{lifecycle.Requester}},
 		{Action: ActionContinue, From: []State{StateFailed, StateCanceled}, Who: []lifecycle.Who{lifecycle.Requester}},
 		{Action: ActionResume, From: []State{StateFailed}, Who: []lifecycle.Who{lifecycle.Requester}},
@@ -114,7 +121,7 @@ func (s State) Status() Status {
 	switch s {
 	case StateQueued:
 		return StatusQueued
-	case StateRunning, StateCanceling:
+	case StateRunning, StateCanceling, StateInputRequired:
 		return StatusRunning
 	case StateSucceeded:
 		return StatusSucceeded

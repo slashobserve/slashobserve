@@ -71,6 +71,7 @@ var describedEvents = []described{
 	{"run.canceled", `{}`, `run canceled`},
 	{"run.canceling", `{}`, `run canceling`},
 	{"run.released", `{}`, `run released back to the queue`},
+	{"run.input_requested", `{}`, `run waiting for an answer to its agent's question`},
 	{"run.kept", `{"result_version":2}`, `kept the build of a stopped run as version 2`},
 	{"run.kept", `{}`, `kept the build of a stopped run`},
 	{"user.role_changed", `{"name":"Bo","from_role":"viewer","to_role":"editor","source":"oidc"}`, `had the role of Bo changed from viewer to editor by the sign-in policy (oidc)`},

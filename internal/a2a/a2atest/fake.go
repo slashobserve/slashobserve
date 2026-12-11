@@ -34,6 +34,7 @@ type Script struct {
 	HoldInputRequired bool
 	Work              func(context.Context, Received)
 	Message           string
+	Question          string
 	Artifact          string
 	Binding           a2a.Binding
 	Bearer            string
@@ -262,8 +263,8 @@ func (e executor) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) iter.
 				return
 			}
 			var msg *wire.Message
-			if last && e.a.script.Message != "" {
-				msg = wire.NewMessageForTask(wire.MessageRoleAgent, ec, wire.NewTextPart(e.a.script.Message))
+			if text := e.statusText(state, last); text != "" {
+				msg = wire.NewMessageForTask(wire.MessageRoleAgent, ec, wire.NewTextPart(text))
 			}
 			if !yield(wire.NewStatusUpdateEvent(ec, state, msg), nil) {
 				return
@@ -279,6 +280,16 @@ func (e executor) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) iter.
 			}
 		}
 	}
+}
+
+func (e executor) statusText(state wire.TaskState, last bool) string {
+	if state == wire.TaskStateInputRequired && e.a.script.Question != "" {
+		return e.a.script.Question
+	}
+	if last {
+		return e.a.script.Message
+	}
+	return ""
 }
 
 func (e executor) holdsOpen(state wire.TaskState) bool {

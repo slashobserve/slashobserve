@@ -1,10 +1,12 @@
 package a2adispatch
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/slashobserve/slashobserve/internal/a2a"
@@ -23,7 +25,8 @@ const (
 	messageUnknownTask   = "the A2A agent no longer knows the run's task"
 	messageAuthRefused   = "the A2A agent refused this server's credentials"
 	messageAuthRequired  = "the A2A agent asked for credentials this server cannot give it"
-	messageInputRequired = "the A2A agent asked for input, which SlashObserve does not pass on to it yet"
+	messageInputRequired = "the A2A agent asked for input, and the run has no thread to ask it in"
+	messageAskedNothing  = "The agent asked for more input."
 	messageAgentFailed   = "the A2A agent ended its task as failed"
 	messageAgentRejected = "the A2A agent rejected the task"
 	messageAgentCanceled = "the A2A agent canceled its task"
@@ -63,15 +66,27 @@ func (d *Dispatcher) handOff(ctx context.Context, row dbsqlc.Agent, agent a2a.Ag
 		d.end(ctx, run, revisions.FailureAgentFailed, messageNoAnswer)
 		return true
 	}
-	d.cancelTask(ctx, run, agent, earlier.TaskID)
-	expires, _ := time.Parse(time.RFC3339, taken.Session.ExpiresAt)
-	msg := a2a.Handoff{
-		ThreadID: threadOf(run),
-		Cause:    req.Prompt,
-		RunInput: input,
-		Session:  a2a.Session{URL: taken.Session.URL, Token: taken.Session.Token, ExpiresAt: expires},
-	}.Message()
+	answer, answering, err := d.answerOf(ctx, run, earlier)
+	if err != nil {
+		d.logger.WarnContext(ctx, "read the answer to an A2A agent's question", logattrs.Failure("a2a_answer_read_failed", err, slog.String("agent_request_id", run.ID.String()))...)
+		d.release(ctx, row, run)
+		return false
+	}
 	rec := record{SentAt: d.now(), Follow: d.followOf(card)}
+	var msg a2a.Message
+	if answering {
+		rec.TaskID, rec.ContextID, rec.Answered = earlier.TaskID, earlier.ContextID, answer.MessageID
+		msg = a2a.Message{ContextID: earlier.ContextID, TaskID: earlier.TaskID, Text: answer.Text}
+	} else {
+		d.cancelTask(ctx, run, agent, earlier.TaskID)
+		expires, _ := time.Parse(time.RFC3339, taken.Session.ExpiresAt)
+		msg = a2a.Handoff{
+			ThreadID: threadOf(run),
+			Cause:    req.Prompt,
+			RunInput: input,
+			Session:  a2a.Session{URL: taken.Session.URL, Token: taken.Session.Token, ExpiresAt: expires},
+		}.Message()
+	}
 	if rec.Follow == followPush {
 		token, hash := a2a.NewPushToken()
 		rec.PushHash = hash
@@ -90,7 +105,7 @@ func (d *Dispatcher) handOff(ctx context.Context, row dbsqlc.Agent, agent a2a.Ag
 	task, err := d.send(ctx, agent, msg)
 	if msg.Push != nil && errors.Is(err, a2a.ErrPushNotSupported) {
 		if !d.timeToSend(ctx) {
-			d.unsent(ctx, row, run)
+			d.unsent(ctx, row, run, rec)
 			return false
 		}
 		rec.Follow, rec.PushHash, msg.Push = followPoll, nil, nil
@@ -109,7 +124,7 @@ func (d *Dispatcher) send(ctx context.Context, agent a2a.Agent, msg a2a.Message)
 func (d *Dispatcher) answered(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent, run revisions.Run, rec record, task a2a.Task, err error) (taking, following bool) {
 	switch {
 	case errors.Is(err, a2a.ErrNotSent):
-		d.unsent(ctx, row, run)
+		d.unsent(ctx, row, run, rec)
 		d.reachable(ctx, row, false)
 		return false, false
 	case timedOut(ctx, err) || transportFailed(err):
@@ -210,12 +225,41 @@ func (d *Dispatcher) settle(ctx context.Context, row dbsqlc.Agent, agent a2a.Age
 		d.cancelTask(ctx, run, agent, task.ID)
 		d.end(ctx, run, revisions.FailureA2AAuthRequired, messageAuthRequired)
 	case a2a.MoveInputRequired:
-		d.cancelTask(ctx, run, agent, task.ID)
-		d.end(ctx, run, revisions.FailureAgentFailed, messageInputRequired)
+		return d.park(ctx, agent, run, task)
 	default:
 		return d.renew(ctx, row, agent, run, task.ID)
 	}
 	return false
+}
+
+func (d *Dispatcher) park(ctx context.Context, agent a2a.Agent, run revisions.Run, task a2a.Task) (going bool) {
+	parked, err := d.runs.AwaitInput(ctx, run, cmp.Or(strings.TrimSpace(task.Message), messageAskedNothing))
+	switch {
+	case errors.Is(err, revisions.ErrNoThreadToAsk):
+		d.streams.stopUpTo(run)
+		d.cancelTask(ctx, run, agent, task.ID)
+		d.end(ctx, run, revisions.FailureAgentFailed, messageInputRequired)
+		return false
+	case err != nil:
+		d.logger.WarnContext(ctx, "park an A2A run that asked for input", logattrs.Failure("a2a_park_failed", err, slog.String("agent_request_id", run.ID.String()))...)
+		return ctx.Err() == nil
+	}
+	d.streams.stopUpTo(run)
+	if parked {
+		d.claims.DropTokens(cleanup(ctx), run)
+	}
+	return false
+}
+
+func (d *Dispatcher) answerOf(ctx context.Context, run revisions.Run, earlier record) (revisions.StoredAnswer, bool, error) {
+	if earlier.TaskID == "" {
+		return revisions.StoredAnswer{}, false, nil
+	}
+	stored, found, err := d.runs.AnswerOf(ctx, run)
+	if err != nil || !found || stored.MessageID == earlier.Answered {
+		return revisions.StoredAnswer{}, false, err
+	}
+	return stored, true, nil
 }
 
 func failedMessage(task a2a.Task) string {
@@ -276,8 +320,8 @@ func (d *Dispatcher) end(ctx context.Context, run revisions.Run, failure revisio
 	d.claims.DropTokens(ctx, run)
 }
 
-func (d *Dispatcher) unsent(ctx context.Context, row dbsqlc.Agent, run revisions.Run) {
-	if _, err := d.keepRecord(cleanup(ctx), run, record{}); err != nil {
+func (d *Dispatcher) unsent(ctx context.Context, row dbsqlc.Agent, run revisions.Run, rec record) {
+	if _, err := d.keepRecord(cleanup(ctx), run, record{TaskID: rec.TaskID, ContextID: rec.ContextID}); err != nil {
 		d.logger.WarnContext(ctx, "mark an A2A run as not sent", logattrs.Failure("a2a_task_store_failed", err, slog.String("agent_request_id", run.ID.String()))...)
 	}
 	d.release(ctx, row, run)
