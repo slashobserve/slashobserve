@@ -127,13 +127,14 @@ func (a *Asks) postShared(ctx context.Context, by auth.Principal, chat dbsqlc.Ge
 		return Posted{}, fieldNotAllowed("kind applies only to a private chat; in a shared chat, mention the agent that should answer")
 	}
 	if in.ThreadID.Valid {
-		root, err := a.service.db.Queries().IsThreadRootOf(ctx, dbsqlc.IsThreadRootOfParams{MessageID: in.ThreadID, ConversationID: chat.ID})
-		if err != nil {
+		root, err := a.service.db.Queries().GetThreadRootInChat(ctx, dbsqlc.GetThreadRootInChatParams{MessageID: in.ThreadID, ConversationID: chat.ID})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return Posted{}, fmt.Errorf("check the thread: %w", err)
 		}
-		if !root {
+		if !root.Valid {
 			return Posted{}, &InvalidInputError{Code: CodeWrongThread, Message: "thread_id is not a thread of this chat"}
 		}
+		in.ThreadID = root
 	}
 	ctx, err := a.withChoice(ctx, by, target, in)
 	if err != nil {
