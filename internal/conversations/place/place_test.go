@@ -123,8 +123,13 @@ func TestFor(t *testing.T) {
 			wantErr: ErrNoMessage,
 		},
 		{
-			name:    "a shared chat answers only a mention",
-			req:     Request{Kind: KindAsk, Intent: IntentAsk, Origin: OriginPerson, Visibility: Shared, ChatID: "c", MessageID: "m"},
+			name: "a person's ask in a shared chat answers inline",
+			req:  Request{Kind: KindAsk, Intent: IntentAsk, Origin: OriginPerson, Visibility: Shared, ChatID: "c", MessageID: "m"},
+			want: Place{},
+		},
+		{
+			name:    "a person's run of an unknown kind has no rule",
+			req:     Request{Kind: "dream", Intent: IntentAsk, Origin: OriginPerson, Visibility: Shared, ChatID: "c", MessageID: "m"},
 			wantErr: ErrNoRule,
 		},
 		{
