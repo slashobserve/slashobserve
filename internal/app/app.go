@@ -738,7 +738,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	dispatcher := a2adispatch.New(a2adispatch.Config{
 		DB: database, Claims: claimsService, Runs: revisionsService, Agents: savedAgentsService, Finisher: runSessions, Egress: egressClient, Logger: logger,
 	})
-	jobs.Register(a2adispatch.Job, a2adispatch.Every, scheduler.PerWorkspace(served, dispatcher.Pass))
+	jobs.Register(a2adispatch.Job, a2adispatch.Every, dispatcher.InEveryWorkspace(served))
 	module.registerTriggerJob(jobs, served, savedAgentsService.EvaluateTriggers)
 	jobs.Register("query_terms_backfill", time.Minute, scheduler.PerWorkspace(served, func(ctx context.Context) error {
 		return errors.Join(dashboardsService.BackfillTerms(ctx), observationsService.BackfillTerms(ctx))

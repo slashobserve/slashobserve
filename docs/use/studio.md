@@ -290,14 +290,18 @@ To rotate an OAuth secret, send only `secret`; the stored `client_id` is kept.
 **Run now** and a trigger's wake start an A2A agent's run like any saved agent's, as its owner and in its observation, with no model price or budget to check.
 A Run now asks with the prompt `Run now`, and a wake with what woke the agent.
 
-Within about 15 seconds the server hands the run to the agent in one A2A message.
+Within about 30 seconds the server hands the run to the agent in one A2A message.
 The message's `contextId` is the run's thread, its text is the prompt, and its data parts are the run's input (`run_input.v1`) and an MCP session (`mcp_session.v1`).
 The session is the server's `/mcp` address and a run token that acts as the person who asked, with the lower of their role and the agent's `role`, reaches only that run and ends with it.
 The agent works the run through the server's MCP tools and saves its finding, proposal or version there; nothing it writes in its own task reaches the product.
 
-The server asks the agent how its task stands every 15 seconds, and keeps the run going while the task is submitted, working or waiting for input.
+The server asks the agent how its task stands every 15 seconds, and keeps the run going while the task is submitted or working.
+A run with a time limit ends with `run_timeout` when the limit passes, whatever its task's state.
 When the task completes, the run ends as `finish_run` ends it: it succeeds only if the agent saved a finding, a proposal or a version.
 A task that fails, is rejected or is canceled by the agent fails the run with `agent_failed` and the agent's message, and a task that asks for credentials fails it with `a2a_auth_required`.
+A task that asks for input fails the run with `agent_failed` and says so, because the server does not pass a person's input on to the agent yet, and the server cancels the task.
+When the agent does not answer the handoff within a few seconds, the run fails with `agent_failed` rather than being sent again, since the agent may have taken it.
+When the agent no longer knows the task, the run fails with `agent_failed`; any other error from the agent leaves the run to the next check.
 
 When a person cancels the run, the server cancels the task and the run ends `canceled`.
 An A2A agent holds at most 10 runs at once, and the next run waits until one of them ends.

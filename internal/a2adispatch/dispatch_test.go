@@ -1,9 +1,12 @@
 package a2adispatch
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -20,6 +23,8 @@ import (
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/claims"
+	"github.com/slashobserve/slashobserve/internal/dashboards"
+	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/egress"
@@ -29,7 +34,9 @@ import (
 	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/logtest"
+	"github.com/slashobserve/slashobserve/internal/queryproxy"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/runsession"
 	"github.com/slashobserve/slashobserve/internal/studio"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
@@ -110,15 +117,18 @@ type world struct {
 	owner  auth.Principal
 	agent  pgtype.UUID
 
+	logs *logtest.Capture
+
 	mu     sync.Mutex
 	now    time.Time
 	onCall func()
+	refuse func(method string) bool
 }
 
 func newWorld(t *testing.T, script a2atest.Script, allow ...string) *world {
 	t.Helper()
 	d := dbtest.New(t)
-	logger, _ := logtest.New()
+	logger, logs := logtest.New()
 	principals, err := auth.New(auth.Config{PublicURL: &url.URL{Scheme: "https", Host: "so.example"}, IssuerURL: "https://idp.example"}, d.Queries(), logger)
 	if err != nil {
 		t.Fatal(err)
@@ -130,8 +140,11 @@ func newWorld(t *testing.T, script a2atest.Script, allow ...string) *world {
 	if allow == nil {
 		allow = []string{a2atest.Host}
 	}
-	w := &world{t: t, d: d, runs: runs, claims: cl, fake: fake, now: time.Now()}
+	w := &world{t: t, d: d, runs: runs, claims: cl, fake: fake, logs: logs, now: time.Now()}
 	w.out = egresstest.NewClient(t, allowHosts(allow), http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == a2atest.JSONRPCPath && w.refused(rw, r) {
+			return
+		}
 		w.mu.Lock()
 		hook := w.onCall
 		w.onCall = nil
@@ -157,6 +170,76 @@ func newWorld(t *testing.T, script a2atest.Script, allow ...string) *world {
 		t.Fatal(err)
 	}
 	return w
+}
+
+func (w *world) refused(rw http.ResponseWriter, r *http.Request) bool {
+	w.mu.Lock()
+	refuse := w.refuse
+	w.mu.Unlock()
+	if refuse == nil {
+		return false
+	}
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		w.t.Error(err)
+		return false
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	var call struct {
+		ID     json.RawMessage `json:"id"`
+		Method string          `json:"method"`
+	}
+	if err := json.Unmarshal(body, &call); err != nil || !refuse(call.Method) {
+		return false
+	}
+	rw.Header().Set("Content-Type", "application/json")
+	_, _ = fmt.Fprintf(rw, `{"jsonrpc":"2.0","id":%s,"error":{"code":-32603,"message":"busy"}}`, call.ID)
+	return true
+}
+
+func (w *world) refuseCalls(refuse func(method string) bool) {
+	w.mu.Lock()
+	w.refuse = refuse
+	w.mu.Unlock()
+}
+
+func (w *world) withSessions() {
+	w.t.Helper()
+	logger, _ := logtest.New()
+	registry, err := datasource.NewRegistry(logger)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	dash := dashboards.New(w.d.DB, queryproxy.NewRunner(registry, logger), folders.NewAccess(w.d.DB), logger)
+	sessions := runsession.New(runsession.Config{DB: w.d.DB, Runs: w.runs, Claims: w.claims, Builds: dash, Dashboards: dash, Statuses: registry, Datasources: registry, Steps: w.claims, Logger: logger})
+	w.disp = New(Config{DB: w.d.DB, Claims: w.claims, Runs: w.runs, Agents: w.agents, Finisher: sessions, Egress: w.out, Logger: logger, Now: w.clock})
+}
+
+func (w *world) agentRow() dbsqlc.Agent {
+	w.t.Helper()
+	rows, err := w.d.Queries().ListA2AAgents(w.t.Context())
+	if err != nil || len(rows) != 1 {
+		w.t.Fatalf("A2A agents: %d, %v", len(rows), err)
+	}
+	return rows[0]
+}
+
+func (w *world) leaseUntil(id pgtype.UUID) time.Time {
+	w.t.Helper()
+	var until time.Time
+	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `SELECT lease_until FROM runs WHERE id = $1`, id).Scan(&until); err != nil {
+		w.t.Fatal(err)
+	}
+	return until
+}
+
+func (w *world) tokens(id pgtype.UUID) int {
+	w.t.Helper()
+	var n int
+	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `SELECT count(*) FROM run_tokens WHERE run_id = $1`, id).Scan(&n); err != nil {
+		w.t.Fatal(err)
+	}
+	return n
 }
 
 func (w *world) clock() time.Time {
@@ -312,17 +395,20 @@ func TestAnA2AAgentIsHandedItsRunWithTheThreadTheCauseTheInputAndASession(t *tes
 func TestEachTaskStateMovesTheRun(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
-		name    string
-		script  a2atest.Script
-		saved   bool
-		state   revisions.State
-		failure revisions.FailureCode
-		message string
+		name     string
+		script   a2atest.Script
+		saved    bool
+		sessions bool
+		state    revisions.State
+		failure  revisions.FailureCode
+		message  string
+		canceled bool
 	}{
 		{name: "working", script: a2atest.Script{States: []a2a.State{a2a.StateWorking}}, state: revisions.StateRunning},
-		{name: "input required", script: a2atest.Script{States: []a2a.State{a2a.StateInputRequired}}, state: revisions.StateRunning},
-		{name: "auth required", script: a2atest.Script{States: []a2a.State{a2a.StateAuthRequired}}, state: revisions.StateFailed, failure: revisions.FailureA2AAuthRequired},
+		{name: "input required", script: a2atest.Script{States: []a2a.State{a2a.StateInputRequired}}, state: revisions.StateFailed, failure: revisions.FailureAgentFailed, message: messageInputRequired, canceled: true},
+		{name: "auth required", script: a2atest.Script{States: []a2a.State{a2a.StateAuthRequired}}, state: revisions.StateFailed, failure: revisions.FailureA2AAuthRequired, canceled: true},
 		{name: "completed with a finding", script: a2atest.Script{States: []a2a.State{a2a.StateWorking, a2a.StateCompleted}}, saved: true, state: revisions.StateSucceeded},
+		{name: "completed with a finding through the run session", script: a2atest.Script{States: []a2a.State{a2a.StateWorking, a2a.StateCompleted}}, saved: true, sessions: true, state: revisions.StateSucceeded},
 		{name: "completed with nothing saved", script: a2atest.Script{States: []a2a.State{a2a.StateWorking, a2a.StateCompleted}}, state: revisions.StateFailed, failure: revisions.FailureNoToolCall},
 		{name: "failed", script: a2atest.Script{States: []a2a.State{a2a.StateFailed}, Message: "the database is down"}, state: revisions.StateFailed, failure: revisions.FailureAgentFailed, message: "the database is down"},
 		{name: "rejected", script: a2atest.Script{States: []a2a.State{a2a.StateRejected}}, state: revisions.StateFailed, failure: revisions.FailureAgentFailed, message: messageAgentRejected},
@@ -331,6 +417,9 @@ func TestEachTaskStateMovesTheRun(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			w := newWorld(t, c.script)
+			if c.sessions {
+				w.withSessions()
+			}
 			run := w.ask(w.owner, "Why is checkout slow?")
 			if c.saved {
 				w.onCall = func() { w.saveFinding(run) }
@@ -339,13 +428,14 @@ func TestEachTaskStateMovesTheRun(t *testing.T) {
 			var got revisions.Run
 			if c.state == revisions.StateRunning {
 				for range 3 {
+					w.d.Exec(t, `UPDATE runs SET lease_until = clock_timestamp() + interval '5 seconds' WHERE id = $1`, run.ID)
 					w.later()
 					w.pass()
+					if until := w.leaseUntil(run.ID); !until.After(time.Now().Add(30 * time.Second)) {
+						t.Errorf("lease until %v after a poll, want renewed", until)
+					}
 				}
 				got = w.state(run.ID)
-				if !got.LeaseUntil.Valid || !got.LeaseUntil.Time.After(time.Now().Add(30*time.Second)) {
-					t.Errorf("lease until %v, want renewed", got.LeaseUntil.Time)
-				}
 			} else {
 				got = w.settled(run.ID)
 			}
@@ -354,6 +444,14 @@ func TestEachTaskStateMovesTheRun(t *testing.T) {
 			}
 			if c.message != "" && got.Error.String != c.message {
 				t.Errorf("message %q, want %q", got.Error.String, c.message)
+			}
+			if c.canceled {
+				if task, err := w.dialFake().Get(t.Context(), w.taskOf(run)); err != nil || task.State != a2a.StateCanceled {
+					t.Errorf("task %s, %v; want canceled", task.State, err)
+				}
+			}
+			if c.sessions && w.tokens(run.ID) != 0 {
+				t.Errorf("the ended run keeps %d tokens", w.tokens(run.ID))
 			}
 		})
 	}
@@ -473,9 +571,9 @@ func TestAnEleventhRunWaitsForOneOfTen(t *testing.T) {
 func TestFollowingARunAnswersForTheTaskItKeeps(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking}})
-	lost, unknown, cut := w.ask(w.owner, "Lost task"), w.ask(w.owner, "Unknown task"), w.ask(w.owner, "Cut off")
+	lost, unknown, unreachable, busy := w.ask(w.owner, "Lost task"), w.ask(w.owner, "Unknown task"), w.ask(w.owner, "Unreachable agent"), w.ask(w.user("Bo"), "Busy agent")
 	w.pass()
-	w.d.Exec(t, `UPDATE runs SET session = session - 'a2a' WHERE id = $1`, lost.ID)
+	w.d.Exec(t, `UPDATE runs SET session = jsonb_set(session, '{a2a}', jsonb_build_object('claim_epoch', claim_epoch)) WHERE id = $1`, lost.ID)
 	w.d.Exec(t, `UPDATE runs SET session = jsonb_set(session, '{a2a,task_id}', '"no-such-task"') WHERE id = $1`, unknown.ID)
 
 	blocked := New(Config{DB: w.d.DB, Claims: w.claims, Runs: w.runs, Agents: w.agents, Finisher: finisher{runs: w.runs}, Egress: w.fake.Serve(t, allowHosts{"elsewhere.example"}), Now: w.clock})
@@ -485,14 +583,216 @@ func TestFollowingARunAnswersForTheTaskItKeeps(t *testing.T) {
 	if got := w.state(lost.ID); got.State != string(revisions.StateQueued) {
 		t.Errorf("a run whose task was never kept is %s, want handed back", got.State)
 	}
-	if got := w.state(cut.ID); got.State != string(revisions.StateRunning) || w.agentState() != string(studio.StateUnreachable) {
+	if got := w.state(unreachable.ID); got.State != string(revisions.StateRunning) || w.agentState() != string(studio.StateUnreachable) {
 		t.Errorf("a run whose agent cannot be reached is %s, agent %s", got.State, w.agentState())
 	}
 	w.d.Exec(t, `UPDATE agents SET state = 'active' WHERE id = $1`, w.agent)
+	w.refuseCalls(func(method string) bool { return method == "GetTask" })
+	w.later()
+	w.pass()
+	if got := w.state(busy.ID); got.State != string(revisions.StateRunning) {
+		t.Errorf("a run whose task the agent could not read once is %s, want running", got.State)
+	}
+	if got := w.state(unknown.ID); got.State != string(revisions.StateRunning) {
+		t.Errorf("a run whose agent failed to answer is %s, want running", got.State)
+	}
+	w.refuseCalls(nil)
 	w.later()
 	w.pass()
 	if got := w.state(unknown.ID); got.State != string(revisions.StateFailed) || got.Error.String != messageUnknownTask {
 		t.Errorf("a run whose task the agent does not know is %s: %q", got.State, got.Error.String)
+	}
+	if got := w.state(busy.ID); got.State != string(revisions.StateRunning) {
+		t.Errorf("a run whose agent answers again is %s, want running", got.State)
+	}
+}
+
+func TestAHandoffThatGetsNoAnswerInTimeIsNeverSentAgain(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking}})
+	w.disp.sendFor = 200 * time.Millisecond
+	run := w.ask(w.owner, "Why is checkout slow?")
+	w.onCall = func() { time.Sleep(600 * time.Millisecond) }
+	w.pass()
+	got := w.state(run.ID)
+	if got.State != string(revisions.StateFailed) || got.FailureCode.String != string(revisions.FailureAgentFailed) || got.Error.String != messageNoAnswer {
+		t.Errorf("a handoff cut off by its deadline left the run %s %q: %q", got.State, got.FailureCode.String, got.Error.String)
+	}
+	if w.tokens(run.ID) != 0 {
+		t.Errorf("the ended run keeps %d tokens", w.tokens(run.ID))
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for len(w.fake.Received()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	w.later()
+	w.pass()
+	if got := len(w.fake.Received()); got != 1 {
+		t.Errorf("the agent received %d messages, want the one it was too slow to answer", got)
+	}
+
+	held := w.ask(w.owner, "What is failing?")
+	taken, found, err := w.claims.Take(t.Context(), claimerOf(w.agentRow()))
+	if err != nil || !found || taken.Claimed.Row.ID != held.ID {
+		t.Fatalf("take = %v, %v", found, err)
+	}
+	if stored, err := w.disp.keepRecord(t.Context(), taken.Claimed.Row, record{SentAt: w.clock()}); err != nil || !stored {
+		t.Fatalf("mark the run as sent: %v, %v", stored, err)
+	}
+	w.pass()
+	if got := w.state(held.ID); got.State != string(revisions.StateRunning) {
+		t.Errorf("a run whose handoff may still be answered is %s, want running", got.State)
+	}
+	w.later()
+	w.pass()
+	if got := w.state(held.ID); got.State != string(revisions.StateFailed) || got.Error.String != messageNoAnswer {
+		t.Errorf("a run whose handoff was never answered is %s: %q", got.State, got.Error.String)
+	}
+	if got := len(w.fake.Received()); got != 1 {
+		t.Errorf("the agent received %d messages, want no second handoff", got)
+	}
+}
+
+func TestARunTakenAgainCancelsTheTaskOfItsEarlierClaim(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking}})
+	run := w.ask(w.owner, "Why is checkout slow?")
+	w.pass()
+	first := w.taskOf(run)
+	w.d.Exec(t, `UPDATE runs SET lease_until = clock_timestamp() - interval '1 second' WHERE id = $1`, run.ID)
+	taken, found, err := w.claims.Take(t.Context(), claimerOf(w.agentRow()))
+	if err != nil || !found || taken.Claimed.Row.ClaimEpoch != 2 {
+		t.Fatalf("take again = %+v, %v, %v", taken.Claimed.Row.ClaimEpoch, found, err)
+	}
+	if !w.disp.handOff(t.Context(), w.agentRow(), w.dialFake(), taken) {
+		t.Fatal("the handoff stopped the pass")
+	}
+	if task, err := w.dialFake().Get(t.Context(), first); err != nil || task.State != a2a.StateCanceled {
+		t.Errorf("the earlier task is %s, %v; want canceled", task.State, err)
+	}
+	if second := w.taskOf(run); second == "" || second == first || len(w.fake.Received()) != 2 {
+		t.Errorf("task %q after %q, %d messages", second, first, len(w.fake.Received()))
+	}
+	if got := w.state(run.ID); got.State != string(revisions.StateRunning) {
+		t.Errorf("run %s", got.State)
+	}
+}
+
+func TestARefusedHandoffStopsTheAgentsTakesForThePass(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking}})
+	first, second := w.ask(w.owner, "Why is checkout slow?"), w.ask(w.owner, "What is failing?")
+	w.refuseCalls(func(method string) bool { return method == "SendMessage" })
+	w.pass()
+	ended, waiting := w.state(first.ID), w.state(second.ID)
+	if ended.State != string(revisions.StateFailed) || ended.Error.String != messageRefused || waiting.State != string(revisions.StateQueued) {
+		t.Errorf("after a refused handoff the runs are %s %q and %s", ended.State, ended.Error.String, waiting.State)
+	}
+	w.refuseCalls(nil)
+	w.pass()
+	if got := w.state(second.ID); got.State != string(revisions.StateRunning) {
+		t.Errorf("the waiting run is %s on the next pass", got.State)
+	}
+}
+
+func TestAHolderThatLostTheRunLeavesTheNextHoldersToken(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking}})
+	run := w.ask(w.owner, "Why is checkout slow?")
+	w.pass()
+	stale := w.state(run.ID)
+	w.d.Exec(t, `UPDATE runs SET lease_until = clock_timestamp() - interval '1 second' WHERE id = $1`, run.ID)
+	taken, found, err := w.claims.Take(t.Context(), claimerOf(w.agentRow()))
+	if err != nil || !found {
+		t.Fatalf("take again = %v, %v", found, err)
+	}
+	w.disp.end(t.Context(), stale, revisions.FailureAgentFailed, messageRefused)
+	w.disp.finish(t.Context(), w.agentRow(), stale, tools.RunFinish{Outcome: string(revisions.StateSucceeded)})
+	if _, found, err := w.claims.Authenticate(t.Context(), "Bearer "+taken.Session.Token); err != nil || !found {
+		t.Errorf("the next holder's token = %v, %v", found, err)
+	}
+	if got := w.state(run.ID); got.State != string(revisions.StateRunning) || got.ClaimEpoch != taken.Claimed.Row.ClaimEpoch {
+		t.Errorf("run %s at epoch %d", got.State, got.ClaimEpoch)
+	}
+}
+
+func TestAnAgentThatCannotBeDialedIsLoggedOnceAndADeletedAgentIsForgotten(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking}})
+	w.pass()
+	w.d.Exec(t, `UPDATE agents SET card = '{}', updated_at = clock_timestamp() WHERE id = $1`, w.agent)
+	for range 3 {
+		w.later()
+		w.pass()
+	}
+	if got := strings.Count(w.logs.String(), "a2a_dial_failed"); got != 1 {
+		t.Errorf("a dial that keeps failing was logged %d times, want once", got)
+	}
+	k := w.disp.known.For(t.Context())
+	if len(k.failing) != 1 || len(k.polled) != 1 {
+		t.Fatalf("known %d failing, %d polled", len(k.failing), len(k.polled))
+	}
+	w.d.Exec(t, `DELETE FROM agents WHERE id = $1`, w.agent)
+	w.pass()
+	if len(k.failing)+len(k.polled)+len(k.dialed)+len(k.probed) != 0 {
+		t.Errorf("a deleted agent is still known: %+v", k)
+	}
+}
+
+func TestAtOnceRunsEachAtMostLimitAtATimeAndStopsWhenCut(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	running, most, ran := 0, 0, 0
+	err := atOnce(t.Context(), 12, 3, func(int) error {
+		mu.Lock()
+		running++
+		ran++
+		most = max(most, running)
+		mu.Unlock()
+		time.Sleep(5 * time.Millisecond)
+		mu.Lock()
+		running--
+		mu.Unlock()
+		return nil
+	})
+	if err != nil || ran != 12 || most > 3 {
+		t.Errorf("ran %d, at most %d at once, %v", ran, most, err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	boom := errors.New("boom")
+	if err := atOnce(ctx, 3, 1, func(int) error { return boom }); !errors.Is(err, context.Canceled) {
+		t.Errorf("a cut pass = %v", err)
+	}
+	if err := atOnce(t.Context(), 0, 4, func(int) error { return boom }); err != nil {
+		t.Errorf("nothing to do = %v", err)
+	}
+}
+
+func TestEveryServedWorkspaceGetsAPass(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking}})
+	run := w.ask(w.owner, "Why is checkout slow?")
+	ctx, cancel := context.WithTimeout(t.Context(), Every)
+	defer cancel()
+	job := w.disp.InEveryWorkspace(workspace.NewServed(workspace.Default()))
+	if err := job(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.state(run.ID); got.State != string(revisions.StateRunning) {
+		t.Errorf("run %s after the job", got.State)
+	}
+	if err := w.disp.InEveryWorkspace(workspace.NewServed())(ctx); err != nil {
+		t.Errorf("no workspace = %v", err)
+	}
+	short, stop := context.WithTimeout(t.Context(), w.disp.sendFor/2)
+	defer stop()
+	other := w.ask(w.owner, "What is failing?")
+	if err := job(short); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.state(other.ID); got.State != string(revisions.StateQueued) {
+		t.Errorf("a pass without time to wait for an answer handed a run over: %s", got.State)
 	}
 }
 
