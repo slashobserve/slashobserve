@@ -108,7 +108,9 @@ function RunProgress({
   const query = useObserveRequest(runId)
   const request = query.data
   if (request === undefined) {
-    if (answer !== undefined) return <AnswerCard answer={answer} />
+    if (answer !== undefined && query.isError) {
+      return <AnswerCard answer={answer} />
+    }
     if (query.error instanceof ApiError && query.error.status === 404) {
       return <Unavailable />
     }
@@ -206,6 +208,7 @@ function AnsweredRun({
   onCite: (blockId: string) => void
 }) {
   const read = useQuery(answerQuery(runId))
+  useObserveRequest(runId)
   const answer = read.data?.finding
   if (read.dataUpdatedAt === 0 && read.errorUpdatedAt === 0) {
     return (

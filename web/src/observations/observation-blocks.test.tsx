@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
+import { observeKeys } from "@/api/keys"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture, type Partially } from "@/test/api-fixtures"
 import { Toaster } from "@/components/ui/sonner"
@@ -449,6 +450,7 @@ describe("a run block", () => {
         "GET /observe/r1/answer": fixture(componentSchemas.FindingEnvelope, {
           finding: fixture(componentSchemas.Finding, {
             id: "r1",
+            agent_request_id: "r1",
             root_cause: {
               component: "checkout",
               kind: "deploy",
@@ -460,7 +462,56 @@ describe("a run block", () => {
       })
     )
     await renderSignedIn(page(), { url: "/o/o1" })
-    expect(await screen.findByLabelText("Finding")).toHaveTextContent(
+    const section = await screen.findByRole("region", {
+      name: "Observer run",
+    })
+    expect(await within(section).findByLabelText("Finding")).toHaveTextContent(
+      "Checkout is slow"
+    )
+  })
+
+  it("shows the answer of a run that finishes after the page opened", async () => {
+    let state = "running"
+    let answered = false
+    fakeApi(
+      blockRoutes([{ ...runBlock, body: { run_id: "r1", cites: [] } }], {
+        "GET /observe/r1": () => ({
+          request: run(
+            state === "running"
+              ? { state: "running", status: "running", finished_at: null }
+              : {
+                  state: "succeeded",
+                  status: "succeeded",
+                  finished_at: "2026-11-25T10:05:00Z",
+                }
+          ),
+        }),
+        "GET /observe/r1/answer": () =>
+          answered
+            ? fixture(componentSchemas.FindingEnvelope, {
+                finding: fixture(componentSchemas.Finding, {
+                  id: "r1",
+                  agent_request_id: "r1",
+                  root_cause: {
+                    component: "checkout",
+                    kind: "deploy",
+                    summary: "Checkout is slow",
+                  },
+                  evidence: [],
+                }),
+              })
+            : problem(404, "not_found"),
+      })
+    )
+    const { queryClient } = await renderSignedIn(page(), { url: "/o/o1" })
+    expect(await screen.findByText("Observer is working")).toBeVisible()
+    state = "succeeded"
+    answered = true
+    await queryClient.invalidateQueries({ queryKey: observeKeys.request("r1") })
+    const section = await screen.findByRole("region", {
+      name: "Observer run",
+    })
+    expect(await within(section).findByLabelText("Finding")).toHaveTextContent(
       "Checkout is slow"
     )
   })
