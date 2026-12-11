@@ -15,7 +15,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
-
 func (w *world) cards() *objects.Registry {
 	return objects.New(w.svc.Objects()...)
 }
