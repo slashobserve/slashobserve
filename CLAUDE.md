@@ -29,7 +29,7 @@ Claude Code loads a subdirectory `CLAUDE.md` only when it reads a file there.
 Names without a path are `internal/<name>/CLAUDE.md`.
 
 - `internal/CLAUDE.md`: backend conventions for `internal/` and `cmd/`.
-- Runs: `agent` (tools, run offering, prompts), `revisions` (queue, leases, cancel, retry), `claims`, `runsession`, `studio` (saved agents, triggers), `signals`, `harness` (the supervisor).
+- Runs: `agent` (tools, run offering, prompts), `revisions` (queue, leases, cancel, retry), `transcript` (what a run receives), `claims`, `runsession`, `studio` (saved agents, triggers), `signals`, `harness` (the supervisor).
 - Content: `dashboards` (versions, builds), `folders`, `observations`, `answers`, `conversations`, `activity`, `health`, `public` (public links).
 - Data: `db`, `objects` (cards and the restricted-title rule), `queryproxy` (the nine query paths), `datasource`, `inboundmcp` (MCP sources), `modelproviders`, `secretkeys`.
 - Server: `app`, `server`, `config`, `workspace`, `auth`, `mcpauth`, `cli`.

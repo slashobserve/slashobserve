@@ -87,6 +87,9 @@ func insertRun(ctx context.Context, q *dbsqlc.Queries, p newRun) (Run, error) {
 		return Run{}, err
 	}
 	origin := runOrigin(p.trigger, input)
+	if a2aTask(ctx) {
+		origin = runOriginA2A
+	}
 	at, err := placeRun(ctx, q, p, id, requesterID, origin)
 	if err != nil {
 		return Run{}, err

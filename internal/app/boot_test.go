@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"io"
 	"maps"
@@ -260,7 +261,7 @@ func bootAdmin(t *testing.T, extra map[string]string) (b booted, key string, sto
 	}
 	keyFile := writeFile(t, dir, "ci.key", key, 0o600)
 	accounts := writeFile(t, dir, "accounts.yaml", "serviceAccounts:\n  - name: ci-bot\n    role: admin\n    keyFile: "+keyFile+"\n", 0o600)
-	t.Setenv("PATH", t.TempDir())
+	t.Setenv("PATH", cmp.Or(extra["PATH"], t.TempDir()))
 	addr := freeAddr(t)
 	settings := map[string]string{
 		"SLASHOBSERVE_DATABASE_URL":               d.URL(),

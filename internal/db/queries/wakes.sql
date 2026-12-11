@@ -21,6 +21,12 @@ WITH firing AS (
 UPDATE messages m SET refs = jsonb_set(m.refs, '{wake,firing_id}', to_jsonb(@firing_id::uuid))
 WHERE m.id = @message_id::uuid AND m.kind = 'wake' AND m.refs ? 'wake' AND EXISTS (SELECT 1 FROM firing);
 
+-- name: RunReportedFinding :one
+SELECT f.title FROM findings f
+WHERE f.agent_request_id = @run_id::uuid AND f.no_incident IS NOT TRUE
+ORDER BY f.created_at DESC, f.id DESC
+LIMIT 1;
+
 -- name: ListSavedAgentRunThreads :many
 WITH chat AS (
   SELECT c.id, a.observation_id FROM conversations c JOIN agents a ON a.id = c.agent_id

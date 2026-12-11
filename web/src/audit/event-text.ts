@@ -41,6 +41,7 @@ export function targetText(event: AuditEvent): string {
 }
 
 const removalAction = /(delete|remove)$/
+const answerAction = /^finding\.(create|apply)$/
 
 function targetGone(event: AuditEvent): boolean {
   return event.outcome === "success" && removalAction.test(event.action)
@@ -53,6 +54,8 @@ function agentPath(ref: AgentRef): string {
 export function targetPath(event: AuditEvent): string | null {
   const id = event.target_id
   if (!present(id) || targetGone(event)) return null
+  if (answerAction.test(event.action) && event.target_kind === "run")
+    return findingPath(id)
   switch (event.target_kind) {
     case "dashboard":
       return dashboardPath(id, event.target_name ?? undefined)

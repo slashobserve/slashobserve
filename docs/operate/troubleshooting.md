@@ -53,7 +53,7 @@ One baseline migration replaced the migration history of those releases, and not
 
 ### Saving a credential returns 409 secret_key_missing
 
-**Symptom:** Saving the credentials of a datasource added in the app, a Grafana connection token, or a webhook signing secret returns `409 secret_key_missing`.
+**Symptom:** Saving the credentials of a datasource added in the app, an MCP source header, a Grafana connection token, a webhook signing secret, a model provider key, or an A2A agent credential returns `409 secret_key_missing`.
 
 **Cause:** `SLASHOBSERVE_SECRET_KEY` isn't set, so the server can't encrypt what it stores.
 
