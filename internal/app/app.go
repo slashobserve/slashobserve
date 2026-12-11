@@ -626,6 +626,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Egress:              egressClient,
 	})
 	revisionsService.SavedAgentsWith(savedAgentsService)
+	revisionsService.A2ARunnersWith(savedAgentsService)
 	workspaceSettings.WhenBuiltInAgentTurnedOff(revisionsService.RefuseQueuedBuiltIn)
 	objectKinds := objects.New(slices.Concat(
 		dashboardsService.Objects(), observationsService.Objects(), proposalsService.Objects(), findingsService.Objects(),

@@ -676,3 +676,32 @@ func TestDeletingAnA2AAgentEndsItsUnfinishedRunsInsteadOfHandingThemToTheBuiltIn
 		t.Errorf("%s unfinished runs became the built-in agent's", left)
 	}
 }
+
+func TestOnlyWhoMayRunAnA2AAgentNowMayRetryItsRuns(t *testing.T) {
+	e := newEnv(t)
+	fake := e.withA2A(a2atest.Script{})
+	id := e.id(e.create("Ada", a2aInput(fake, "", "")))
+	builtIn := e.id(e.create("Ed", basic("Checkout watcher")))
+	demoted := e.people["Ada"]
+	demoted.Role = auth.RoleEditor
+	for _, c := range []struct {
+		who   string
+		by    auth.Principal
+		agent pgtype.UUID
+		want  bool
+	}{
+		{"an Admin", e.people["Ada"], id, true},
+		{"its owner, no longer an Admin", demoted, id, false},
+		{"an Editor", e.people["Ed"], id, false},
+		{"the owner of a built-in agent", e.people["Ed"], builtIn, false},
+		{"an Admin, for an agent that is gone", e.people["Ada"], pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, false},
+	} {
+		if got, err := e.service.MayRunA2A(t.Context(), c.by, c.agent); err != nil || got != c.want {
+			t.Errorf("%s may run it: %v, %v; want %v", c.who, got, err, c.want)
+		}
+	}
+	e.d.Exec(t, `UPDATE agents SET state = 'paused' WHERE id = $1`, id)
+	if got, err := e.service.MayRunA2A(t.Context(), e.people["Ada"], id); err != nil || !got {
+		t.Errorf("an Admin may not retry a paused agent's run: %v, %v; its admission refuses it instead", got, err)
+	}
+}

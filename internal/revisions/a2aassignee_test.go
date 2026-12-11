@@ -1,6 +1,8 @@
 package revisions
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"sync/atomic"
@@ -184,5 +186,55 @@ func TestAStoredSessionKeepsTheA2ATask(t *testing.T) {
 	}
 	if string(got) != `{"task_id": "t-1"}` {
 		t.Errorf("after storing a session the task is %s", got)
+	}
+}
+
+type a2aRunners struct {
+	may   bool
+	asked []string
+}
+
+func (r *a2aRunners) MayRunA2A(_ context.Context, by auth.Principal, agentID pgtype.UUID) (bool, error) {
+	r.asked = append(r.asked, by.ID+"/"+agentID.String())
+	return r.may, nil
+}
+
+func TestOnlyWhoMayRunAnA2AAgentRetriesOrReRunsItsRun(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleEditor)
+	pager := w.a2aAgent(ada, "Pager bot")
+	prompt := "what is slow?"
+	if _, err := w.svc.Start(WithAgent(t.Context(), AgentScope{ID: pager.String(), Name: "Pager bot", CostCapUSD: 1, A2A: true}), ada, StartRequest{Prompt: &prompt}); err != nil {
+		t.Fatal(err)
+	}
+	held := w.claim(Claimant{Kind: AssignA2A, ID: pager.String()}).Row
+	if _, err := w.svc.End(t.Context(), held, Ending{Failure: FailureAgentFailed, Message: "the agent stopped"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := w.svc.Retry(t.Context(), held.ID, ada); !errors.Is(err, ErrAssigneeUnavailable) {
+		t.Errorf("retry with no one to ask who may run the agent = %v, want ErrAssigneeUnavailable", err)
+	}
+	refusing := &a2aRunners{}
+	w.svc.A2ARunnersWith(refusing)
+	zone := "Europe/Berlin"
+	if _, err := w.svc.Retry(t.Context(), held.ID, ada); !errors.Is(err, ErrAssigneeUnavailable) {
+		t.Errorf("retry by someone who may not run the agent = %v, want ErrAssigneeUnavailable", err)
+	}
+	if _, err := w.svc.Rerun(t.Context(), held.ID, ada, RerunParams{TimeZone: &zone}); !errors.Is(err, ErrAssigneeUnavailable) {
+		t.Errorf("re-run by someone who may not run the agent = %v, want ErrAssigneeUnavailable", err)
+	}
+	if want := ada.ID + "/" + pager.String(); len(refusing.asked) != 2 || refusing.asked[0] != want {
+		t.Errorf("asked %v, want %s twice", refusing.asked, want)
+	}
+
+	w.svc.A2ARunnersWith(&a2aRunners{may: true})
+	next, err := w.svc.Retry(t.Context(), held.ID, ada)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := w.row(next.ID.String()); got.AssignedKind != string(AssignA2A) || got.AssignedID != pager {
+		t.Errorf("the retry is assigned to %s %v, want the A2A agent", got.AssignedKind, got.AssignedID)
 	}
 }

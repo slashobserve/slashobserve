@@ -41,7 +41,7 @@ func (s *Service) EnqueueApply(ctx context.Context, q *dbsqlc.Queries, p ApplyPa
 	if assignee.builtin() && !s.BuiltIn(ctx) {
 		return Run{}, ErrUnavailable
 	}
-	if err := checkAssignee(ctx, q, assignee, p.By); err != nil {
+	if err := s.checkAssignee(ctx, q, assignee, p.By); err != nil {
 		return Run{}, err
 	}
 	latest, err := q.GetDashboardLatestVersion(ctx, p.DashboardID)

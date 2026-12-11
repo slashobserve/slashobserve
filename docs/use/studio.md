@@ -425,6 +425,7 @@ Anyone with the Editor role can save an agent.
 The owner and Admins can change, pause, resume, run, and delete the agent, and add, change, and delete its triggers.
 Admins can run another person's agent, and the run still starts as its owner.
 Only Admins can add, change, pause, resume and delete an A2A agent.
+Only Admins can retry, re-run, continue or apply an A2A agent's run, and anyone else gets `assignee_unavailable`.
 Anyone who can view the agent's observation can read the agent, and only the owner and Admins see its last runs.
 
 ## See also

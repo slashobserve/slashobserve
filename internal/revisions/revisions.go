@@ -94,7 +94,7 @@ var (
 
 	ErrExtraCallsNotInvestigation = errors.New("extra_calls applies only to an investigation")
 
-	ErrAssigneeUnavailable = errors.New("the agent this run was assigned to cannot take it again: its connection was revoked, expired or is not yours, or the service account no longer takes runs")
+	ErrAssigneeUnavailable = errors.New("the agent this run was assigned to cannot take it again: its connection was revoked, expired or is not yours, the service account no longer takes runs, or only an Admin may run the A2A agent")
 
 	ErrTooManyInvestigations = tooManyInvestigationsError{}
 

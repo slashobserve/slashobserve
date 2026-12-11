@@ -704,3 +704,15 @@ func a2aOf(row dbsqlc.Agent) *A2A {
 	_ = json.Unmarshal(row.Skills, &out.Skills)
 	return out
 }
+
+func (s *Service) MayRunA2A(ctx context.Context, by auth.Principal, id pgtype.UUID) (bool, error) {
+	row, err := s.open(ctx, by, id)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	run, _ := Machine.Find(StateActive, ActionRun)
+	return isA2A(row) && slices.ContainsFunc(run.Who, capabilities(by, row)), nil
+}
