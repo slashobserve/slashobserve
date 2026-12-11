@@ -12,7 +12,7 @@ export type MentionSegment =
 export type MentionPerson = { id: string; name: string; email?: string }
 
 export type MentionAgent = {
-  kind: "observe" | "grant" | "service_account"
+  kind: "observe" | "grant" | "service_account" | "a2a"
   id: string
   name: string
 }
@@ -40,7 +40,7 @@ const agentMention: MentionRef = { kind: "agent", id: observeHandle }
 const uuid =
   "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 const handleRune = "[\\p{L}\\p{Nd}_-]"
-const linkedKinds = ["user", "grant", "service_account"] as const
+const linkedKinds = ["user", "grant", "service_account", "agent"] as const
 
 const mentionPattern = new RegExp(
   `@\\[([^\\]\\n]*)\\]\\((${linkedKinds.join("|")}):(${uuid})\\)|(?<!${handleRune})@${observeHandle}r?(?!${handleRune})`,
@@ -57,7 +57,12 @@ export function mentionSegments(body: string): MentionSegment[] {
     const [raw, name, kind, id] = match
     segments.push(
       id !== undefined && name !== undefined && isOneOf(linkedKinds, kind)
-        ? { kind: "mention", ref: { kind, id }, name, raw }
+        ? {
+            kind: "mention",
+            ref: { kind: kind === "agent" ? "a2a" : kind, id },
+            name,
+            raw,
+          }
         : { kind: "mention", ref: agentMention, name: observeHandle, raw }
     )
     from = match.index + raw.length
@@ -78,13 +83,15 @@ export function mentionToken(person: MentionPerson): string {
 
 export function agentToken(agent: MentionAgent): string {
   if (agent.kind === "observe") return observerHandle
-  return `@[${tokenName(agent.name, "agent")}](${agent.kind}:${agent.id})`
+  const linked = agent.kind === "a2a" ? "agent" : agent.kind
+  return `@[${tokenName(agent.name, "agent")}](${linked}:${agent.id})`
 }
 
 const agentHints: Record<MentionAgent["kind"], string> = {
   observe: observerHandle,
   grant: "Your agent",
   service_account: "Service account",
+  a2a: "A2A agent",
 }
 
 function agentOption(agent: MentionAgent): MentionOption {

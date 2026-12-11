@@ -354,8 +354,8 @@ func (q *Queries) GetThreadOfMessage(ctx context.Context, id pgtype.UUID) (Threa
 }
 
 const insertMention = `-- name: InsertMention :exec
-INSERT INTO thread_mentions (message_id, user_id, agent, agent_grant_id, agent_service_account_id, name)
-VALUES ($1::uuid, $2::uuid, $3::text, $4::uuid, $5::uuid, $6::text)
+INSERT INTO thread_mentions (message_id, user_id, agent, agent_grant_id, agent_service_account_id, a2a_agent_id, name)
+VALUES ($1::uuid, $2::uuid, $3::text, $4::uuid, $5::uuid, $6::uuid, $7::text)
 `
 
 type InsertMentionParams struct {
@@ -364,6 +364,7 @@ type InsertMentionParams struct {
 	Agent                 pgtype.Text
 	AgentGrantID          pgtype.UUID
 	AgentServiceAccountID pgtype.UUID
+	A2aAgentID            pgtype.UUID
 	Name                  string
 }
 
@@ -374,6 +375,7 @@ func (q *Queries) InsertMention(ctx context.Context, arg InsertMentionParams) er
 		arg.Agent,
 		arg.AgentGrantID,
 		arg.AgentServiceAccountID,
+		arg.A2aAgentID,
 		arg.Name,
 	)
 	return err
@@ -621,6 +623,32 @@ func (q *Queries) MentionCandidates(ctx context.Context, arg MentionCandidatesPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const mentionableAgentRow = `-- name: MentionableAgentRow :one
+SELECT a.name, (a.builtin AND a.owner_id IS NULL)::boolean AS observer, a.grant_id, a.service_account_id, (a.protocol = 'a2a')::boolean AS a2a
+FROM agents a WHERE a.id = $1
+`
+
+type MentionableAgentRowRow struct {
+	Name             string
+	Observer         bool
+	GrantID          pgtype.UUID
+	ServiceAccountID pgtype.UUID
+	A2a              bool
+}
+
+func (q *Queries) MentionableAgentRow(ctx context.Context, id pgtype.UUID) (MentionableAgentRowRow, error) {
+	row := q.db.QueryRow(ctx, mentionableAgentRow, id)
+	var i MentionableAgentRowRow
+	err := row.Scan(
+		&i.Name,
+		&i.Observer,
+		&i.GrantID,
+		&i.ServiceAccountID,
+		&i.A2a,
+	)
+	return i, err
 }
 
 const mentionableGrant = `-- name: MentionableGrant :one

@@ -75,7 +75,7 @@ UPDATE messages SET refs = refs || jsonb_build_object('run_refusal', jsonb_build
 UPDATE messages m SET refs = (m.refs - 'mentions') || COALESCE((SELECT jsonb_build_object('mentions', jsonb_agg(
     CASE WHEN x.user_id IS NOT NULL THEN jsonb_build_object('kind', 'user', 'id', x.user_id, 'name', x.name)
     ELSE jsonb_strip_nulls(jsonb_build_object('kind', 'agent', 'name', x.name, 'id', (SELECT a.id FROM agents a WHERE a.workspace_id = x.workspace_id AND (
-        (x.agent IS NOT NULL AND a.builtin AND a.owner_id IS NULL) OR a.grant_id = x.agent_grant_id OR a.service_account_id = x.agent_service_account_id))))
+        (x.agent IS NOT NULL AND a.builtin AND a.owner_id IS NULL) OR a.grant_id = x.agent_grant_id OR a.service_account_id = x.agent_service_account_id OR a.id = x.a2a_agent_id))))
     END ORDER BY x.name, x.user_id))
   FROM thread_mentions x WHERE x.workspace_id = m.workspace_id AND x.message_id = m.id HAVING count(*) > 0), '{}'::jsonb)
 WHERE m.id = @id;
@@ -87,7 +87,8 @@ UPDATE messages m SET
   agent_id = COALESCE((SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND (
       (t.agent_kind = 'builtin' AND a.builtin AND a.owner_id IS NULL)
       OR (t.agent_kind = 'grant' AND a.grant_id = t.agent_id)
-      OR (t.agent_kind = 'service_account' AND a.service_account_id = t.agent_id))),
+      OR (t.agent_kind = 'service_account' AND a.service_account_id = t.agent_id)
+      OR (t.agent_kind = 'a2a' AND a.id = t.agent_id))),
     (SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND a.id = m.agent_id AND t.agent_kind IN ('grant', 'service_account')
       AND NOT a.builtin AND a.owner_id IS NULL AND a.grant_id IS NULL AND a.service_account_id IS NULL)),
   agent_off = t.agent_off,
@@ -177,12 +178,13 @@ SELECT m.id AS message_id,
   (CASE WHEN e.mention ->> 'kind' = 'agent' AND a.builtin AND a.owner_id IS NULL THEN 'observe' ELSE '' END)::text AS agent,
   (e.mention ->> 'name')::text AS name,
   a.grant_id AS agent_grant_id,
-  a.service_account_id AS agent_service_account_id
+  a.service_account_id AS agent_service_account_id,
+  (CASE WHEN a.protocol = 'a2a' THEN a.id END)::uuid AS a2a_agent_id
 FROM messages m
 CROSS JOIN LATERAL jsonb_array_elements(COALESCE(m.refs -> 'mentions', '[]'::jsonb)) AS e(mention)
 LEFT JOIN agents a ON e.mention ->> 'kind' = 'agent' AND a.id = (e.mention ->> 'id')::uuid
 WHERE m.id = ANY(@message_ids::uuid[])
-  AND (e.mention ->> 'kind' = 'user' OR (a.builtin AND a.owner_id IS NULL) OR a.grant_id IS NOT NULL OR a.service_account_id IS NOT NULL)
+  AND (e.mention ->> 'kind' = 'user' OR (a.builtin AND a.owner_id IS NULL) OR a.grant_id IS NOT NULL OR a.service_account_id IS NOT NULL OR a.protocol = 'a2a')
 ORDER BY m.id, e.mention ->> 'kind', e.mention ->> 'name', e.mention ->> 'id';
 
 -- name: ThreadsWithOtherAuthors :many
