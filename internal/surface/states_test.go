@@ -8,6 +8,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/accessrequests"
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/folders"
@@ -25,7 +26,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/scheduler"
 	"github.com/slashobserve/slashobserve/internal/server"
 	"github.com/slashobserve/slashobserve/internal/studio"
-	"github.com/slashobserve/slashobserve/internal/threads"
 	"github.com/slashobserve/slashobserve/internal/users"
 	"github.com/slashobserve/slashobserve/internal/webhooks"
 	"github.com/slashobserve/slashobserve/internal/workspaces"
@@ -50,9 +50,9 @@ func stateDocs(t *testing.T) []lifecycle.Doc {
 	return []lifecycle.Doc{
 		machine(revisions.RunMachine, revisions.RunMachine.Doc("Run",
 			"A run is one agent request, started by `POST /observe`, a comment, a prompt, an investigation or a suggestion.")),
-		machine(threads.ThreadMachine, threads.ThreadMachine.Doc("Comment thread",
+		machine(conversations.ThreadMachine, conversations.ThreadMachine.Doc("Comment thread",
 			"A comment thread is a conversation on a dashboard, an observation, an annotation or a proposal, returned by `GET /threads` and by every route that opens, replies to, resolves or reopens one.")),
-		machine(threads.AgentMachine, threads.AgentMachine.Doc("Thread's agent",
+		machine(conversations.AgentMachine, conversations.AgentMachine.Doc("Thread's agent",
 			"A thread's agent is the one a plain reply asks, returned as `agent` with its `state` by `GET /threads`.\n"+
 				"No route takes these moves by name today, so the thread's `allowed_actions` do not list them: a message that mentions an agent or is sent to the agent makes `set_agent`, and a message sent to everyone makes `turn_agent_off`.\n"+
 				"Each move is recorded as the audit action `thread.agent_set`, not as an activity event.")),

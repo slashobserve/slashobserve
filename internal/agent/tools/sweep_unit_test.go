@@ -17,6 +17,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/audit/trail"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/folders"
@@ -31,7 +32,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/savedsearches"
 	"github.com/slashobserve/slashobserve/internal/search"
 	"github.com/slashobserve/slashobserve/internal/stars"
-	"github.com/slashobserve/slashobserve/internal/threads"
 	"github.com/slashobserve/slashobserve/internal/viewers"
 )
 
@@ -91,8 +91,8 @@ func sweepInputs(t *testing.T, schema json.RawMessage) []json.RawMessage {
 
 func brokenDeps() Deps {
 	return Deps{
-		Datasources: &datasource.Registry{}, Runner: &queryproxy.Runner{}, Dashboards: &dashboards.Service{}, Threads: &threads.Service{},
-		Asks: &threads.Asks{}, Proposals: &proposals.Service{}, Imports: &imports.Service{}, Folders: &folders.Access{},
+		Datasources: &datasource.Registry{}, Runner: &queryproxy.Runner{}, Dashboards: &dashboards.Service{}, Threads: &conversations.Service{},
+		Asks: &conversations.Asks{}, Proposals: &proposals.Service{}, Imports: &imports.Service{}, Folders: &folders.Access{},
 		Findings: &answers.Service{}, Observations: &observations.Service{}, SavedSearches: &savedsearches.Service{},
 		Health: &health.Service{}, Annotations: &annotations.Service{},
 		Activity: &activity.Store{}, Audit: &trail.Reader{},

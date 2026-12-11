@@ -121,6 +121,9 @@ func TestAViewerAsksForCommentAccessOnceAndTheAdminsAreTheGranters(t *testing.T)
 	if got := e.one(`SELECT granters::text FROM access_requests`); got != "{"+admin.ID+"}" {
 		t.Errorf("granters = %s, want only the active Admin", got)
 	}
+	if got := e.one(`SELECT target_kind || ' ' || (target_id = $1 AND dashboard_id = $1 AND observation_id IS NULL AND decision IS NULL) FROM access_requests`, dash); got != "dashboard true" {
+		t.Errorf("stored target = %s, want the dashboard with no decision", got)
+	}
 	if got := e.one(`SELECT type || ' ' || (data->>'title') FROM activity`); got != "access_request.opened Checkout" {
 		t.Errorf("activity = %s", got)
 	}
@@ -203,7 +206,7 @@ func TestAFolderAdminGrantsRequestsInTheirFolderAndSeesOnlyThose(t *testing.T) {
 			t.Fatalf("POST %s = %d %v", body, code, out)
 		}
 	}
-	if got := e.one(`SELECT granters::text FROM access_requests WHERE observation_id IS NOT NULL`); got != "{"+owner.ID+"}" {
+	if got := e.one(`SELECT granters::text FROM access_requests WHERE target_kind = 'observation'`); got != "{"+owner.ID+"}" {
 		t.Errorf("granters of the team request = %s, want the folder admin", got)
 	}
 
@@ -260,6 +263,9 @@ func TestTheRequestersOwnListShowsDismissedExpiredAndSupersededRequests(t *testi
 	e.d.Exec(t, `UPDATE access_requests SET created_at = now() - interval '31 days' WHERE dashboard_id = $1`, expired)
 	if _, err := e.service.Request(t.Context(), viewer, Object{Kind: KindDashboard, ID: again}, "again"); err != nil {
 		t.Fatalf("asking again after a dismissal: %v", err)
+	}
+	if got := e.one(`SELECT string_agg(coalesce(decision, 'none'), ',' ORDER BY created_at) FROM access_requests WHERE target_id = $1`, again); got != "expired,none" {
+		t.Errorf("decisions after asking again = %s, want the dismissed request expired", got)
 	}
 	mine, err := e.service.Mine(t.Context(), viewer)
 	if err != nil {
@@ -319,7 +325,7 @@ func TestARaisedRoleGrantsTheRequestersOpenRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := e.one(`SELECT count(*)::text FROM access_requests WHERE granted_at IS NOT NULL`); n != "0" || inner.calls != 2 {
+	if n := e.one(`SELECT count(*)::text FROM access_requests WHERE decision IS NOT NULL`); n != "0" || inner.calls != 2 {
 		t.Fatalf("%s granted without a raised role (inner calls %d)", n, inner.calls)
 	}
 
@@ -334,7 +340,7 @@ func TestARaisedRoleGrantsTheRequestersOpenRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := e.one(`SELECT string_agg(requester_kind || ':' || granted_by_kind || ':' || granted_by_id, ',' ORDER BY requester_kind) FROM access_requests WHERE granted_at IS NOT NULL`); got != "service_account:user:"+admin.ID+",user:user:"+admin.ID {
+	if got := e.one(`SELECT string_agg(requester_kind || ':' || decided_by_kind || ':' || decided_by_id || ':' || decided_by_name, ',' ORDER BY requester_kind) FROM access_requests WHERE decision = 'granted' AND decided_at IS NOT NULL`); got != "service_account:user:"+admin.ID+":root,user:user:"+admin.ID+":root" {
 		t.Errorf("granted = %s", got)
 	}
 }
@@ -359,5 +365,21 @@ func TestStateFollowsGrantDismissalAgeAndSupersession(t *testing.T) {
 	}
 	if _, ok := ParseKind("folder"); ok {
 		t.Error("folder is a kind")
+	}
+}
+
+func TestARequesterWithoutANameIsNamedByEmailAndListedAsAsked(t *testing.T) {
+	t.Parallel()
+	requester, _, err := requesterOf(auth.Principal{Kind: auth.KindUser, ID: "0190a0a0-0000-7000-8000-000000000001", Email: "vera@example.com"})
+	if err != nil || requester.Name != "vera@example.com" {
+		t.Errorf("requester = %+v, %v; want the email as the name", requester, err)
+	}
+	list := ListJSONOf([]Request{{ID: "r1", Object: Object{Kind: KindObservation}, RequestedBy: requester, State: StateOpen}})
+	if len(list.Items) != 1 || list.Items[0].ID != "r1" || list.Items[0].RequestedBy.Name != "vera@example.com" {
+		t.Errorf("listed = %+v", list.Items)
+	}
+	open := &OpenError{RequestedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}
+	if !strings.Contains(open.Error(), "open request") || !strings.Contains(open.Message(), "2026-01-02T03:04:05Z") {
+		t.Errorf("open error = %q, %q", open.Error(), open.Message())
 	}
 }

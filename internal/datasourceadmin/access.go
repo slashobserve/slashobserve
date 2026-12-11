@@ -22,6 +22,7 @@ import (
 const (
 	MaxAccessReasonRunes = 200
 	maxAccessRequests    = 100
+	accessTargetKind     = "datasource"
 )
 
 type AccessState string
@@ -147,16 +148,16 @@ func (s *Service) RequestAccess(ctx context.Context, by auth.Principal, uid, raw
 		if err := mayAskForAccess(by, datasource.Audience(ds.Audience)); err != nil {
 			return err
 		}
-		slot := dbsqlc.LockDatasourceAccessSlotParams{DatasourceID: ds.ID, RequesterID: requester}
-		if err := q.LockDatasourceAccessSlot(ctx, slot); err != nil {
+		slot := dbsqlc.LockAccessRequestSlotParams{TargetKind: accessTargetKind, TargetID: ds.ID, RequesterKind: string(auth.KindUser), RequesterID: requester}
+		if err := q.LockAccessRequestSlot(ctx, slot); err != nil {
 			return fmt.Errorf("lock datasource access request: %w", err)
 		}
-		if err := q.ExpireDatasourceAccessRequests(ctx, dbsqlc.ExpireDatasourceAccessRequestsParams(slot)); err != nil {
+		if err := q.ExpireAccessRequests(ctx, dbsqlc.ExpireAccessRequestsParams(slot)); err != nil {
 			return fmt.Errorf("expire datasource access requests: %w", err)
 		}
-		open, err := q.OpenDatasourceAccessRequestFor(ctx, dbsqlc.OpenDatasourceAccessRequestForParams(slot))
+		open, err := q.OpenAccessRequestFor(ctx, dbsqlc.OpenAccessRequestForParams(slot))
 		if err == nil {
-			return &AccessOpenError{RequestedAt: open.Time}
+			return &AccessOpenError{RequestedAt: open.CreatedAt.Time}
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("find open datasource access request: %w", err)
@@ -172,8 +173,9 @@ func (s *Service) RequestAccess(ctx context.Context, by auth.Principal, uid, raw
 		if err != nil {
 			return err
 		}
-		created, err := q.InsertDatasourceAccessRequest(ctx, dbsqlc.InsertDatasourceAccessRequestParams{
-			ID: id, DatasourceID: ds.ID, RequesterID: requester, RequesterName: name, Reason: reason, ActivitySeq: seq,
+		created, err := q.InsertAccessRequest(ctx, dbsqlc.InsertAccessRequestParams{
+			ID: id, TargetKind: accessTargetKind, TargetID: ds.ID, RequesterKind: string(auth.KindUser), RequesterID: requester,
+			RequesterName: name, Note: reason, Granters: []pgtype.UUID{}, ActivitySeq: seq,
 		})
 		if err != nil {
 			return fmt.Errorf("insert datasource access request: %w", err)
@@ -202,7 +204,7 @@ func (s *Service) AccessRequests(ctx context.Context, by auth.Principal, uid str
 	for _, r := range rows {
 		out = append(out, AccessRequest{
 			ID: r.ID.String(), DatasourceUID: r.Uid, RequesterID: r.RequesterID.String(), RequesterName: r.RequesterName,
-			Reason: r.Reason, CreatedAt: r.CreatedAt.Time, State: AccessOpen,
+			Reason: r.Note, CreatedAt: r.CreatedAt.Time, State: AccessOpen,
 		})
 	}
 	return out, nil
@@ -222,7 +224,7 @@ func (s *Service) accessRequest(ctx context.Context, id pgtype.UUID) (dbsqlc.Get
 func requestOf(row dbsqlc.GetDatasourceAccessRequestRow) AccessRequest {
 	return AccessRequest{
 		ID: row.ID.String(), DatasourceUID: row.Uid, RequesterID: row.RequesterID.String(), RequesterName: row.RequesterName,
-		Reason: row.Reason, CreatedAt: row.CreatedAt.Time, State: accessStateOf(row.Open, row.Decision),
+		Reason: row.Note, CreatedAt: row.CreatedAt.Time, State: accessStateOf(row.Open, row.Decision),
 	}
 }
 
@@ -279,8 +281,8 @@ func (s *Service) DeclineAccess(ctx context.Context, by auth.Principal, id pgtyp
 		return AccessRequest{}, err
 	}
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		decided, err := q.DecideDatasourceAccessRequest(ctx, dbsqlc.DecideDatasourceAccessRequestParams{
-			ID: id, Decision: string(AccessDeclined), DecidedByKind: string(by.Kind), DecidedByID: decider, DecidedByName: pgtype.Text{String: name, Valid: true},
+		decided, err := q.DecideAccessRequest(ctx, dbsqlc.DecideAccessRequestParams{
+			ID: id, Decision: string(AccessDeclined), DecidedByKind: string(by.Kind), DecidedByID: decider, DecidedByName: name,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errDecidedMeanwhile
@@ -328,7 +330,7 @@ func settleAccessRequests(ctx context.Context, q *dbsqlc.Queries, by auth.Princi
 	}
 	decider, _ := db.ParseUUID(by.ID)
 	rows, err := q.GrantDatasourceAccessRequests(ctx, dbsqlc.GrantDatasourceAccessRequestsParams{
-		DatasourceID: ds.ID, DecidedByKind: string(by.Kind), DecidedByID: decider, DecidedByName: pgtype.Text{String: nameOf(by), Valid: true},
+		DatasourceID: ds.ID, DecidedByKind: string(by.Kind), DecidedByID: decider, DecidedByName: nameOf(by),
 	})
 	if err != nil {
 		return fmt.Errorf("grant datasource access requests: %w", err)

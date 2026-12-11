@@ -1,0 +1,38 @@
+# Conversations
+
+`Service` is the one writer of `threads`, `thread_messages` and `thread_mentions`; it takes access from the target packages' `Access` methods.
+
+## Writes
+
+- Message bodies never enter an event's `data`.
+- Every thread write locks the owning dashboard row `FOR KEY SHARE`, then the annotation, observation or proposal row, before it writes or appends, so a delete never deadlocks with it; the lock queries are in `internal/db/queries/threads.sql`, and no test pins their order.
+- `client_id` is unique per author: a resend is `ON CONFLICT DO NOTHING`, re-reads the stored message with `replayed`, and starts nothing.
+- An observation has one page thread (`threads_observation_page_idx`); `Asks.Open` turns a lost race for it into a reply.
+
+## Asks
+
+- `Asks` is the one place a message asks an agent, and `recipientOf` (`recipient.go`, checked against `spec/examples/threads/recipient-cases.json`) decides who is asked.
+- An ask runs `revisions.CheckRun` before the transaction and re-decides on the locked thread inside it.
+- The thread's agent moves only through `AgentMachine` (`agent_machine.go`).
+- The run is enqueued in the message's transaction; only `too_many_runs` leaves the message committed, and any other enqueue error rolls it back.
+- A refused ask stores its `run_refusal` on the message row, so a resend answers it again.
+- A thread agent no longer mentionable is cleared and answers `agent_unavailable`; someone else's live grant answers `agent_not_yours`.
+- `to` defaults to the recipient rule over HTTP and to `everyone` over MCP and the CLI.
+- Only an `@observer` (`builtin`) ask needs the model provider.
+- A message's `model` and `effort` are checked by `revisions.WithRequestedChoice` in the handler before anything is written, and only a built-in run records it.
+- A message's `context` is checked by `revisions.WithRequestedContext` in the same handler step and recorded on the run it starts, never parsed from the text.
+- `ShareRun` writes the question and the run's reply in one transaction and checks the evidence against the thread folder's placement rule.
+- `revisions.SharedPrivately` (a chat ask that is not an investigation, or a private investigation) is the one rule for which runs `ShareRun`, `ShareTargets` and a thread reader's run read take.
+- A Home chat answer (no dashboard or subject observation) is shared only into an observation thread the requester can comment in (`shareTarget`), never onto the page; `PreviewShare` computes the same target and the Admins-only refusal without writing, and leaving restricted evidence out never lifts that refusal.
+- `ReadablePerson` and `ReadableAgent` (`contextrefs.go`) are how `revisions` resolves a `person` or `agent` context reference by the same rules as a mention: the person must view the thread's target, the agent follows the grant and service account rules above.
+- A grant mention must be the author's live connected agent, and a service account must take runs (`recordMentions`); a key author may not mention a grant.
+
+## Run replies
+
+- `Runs.RunEnded` is the one answer to a terminal run: a mention run posts one server-written reply in its thread and never resolves it; other runs answer nowhere.
+- Compose the reply in `runreply.go` from the run row, the proposal title and fixed strings, never from model text.
+- `InsertRunReply` is a no-op when the run already replied, and never reopens a resolved thread.
+- `thread_messages.run_failed` marks a failed run's reply, which the inbox leaves out while the run's `run_failed` item stands.
+- `messageOf` exposes `run_id` on the author only for the built-in agent.
+- `RunEnded` takes the target lock `SKIP LOCKED`, because the finishing run already holds its own request row.
+- `Service.List` reads each reply's answer through `ReadAnswersWith` and `revisions.Service.ShowsRunAnswer`, so a reader gets exactly what the run read gives them; never read a reply's answer per message through `GET /observe/{id}`.

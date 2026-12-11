@@ -7,11 +7,11 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/revisions"
-	"github.com/slashobserve/slashobserve/internal/threads"
 )
 
 const (
@@ -108,7 +108,7 @@ func (r *Registry) shareAnswer(ctx context.Context, input json.RawMessage) (Resu
 	if res, ok := decodeInput(input, &in); !ok {
 		return res, nil
 	}
-	share := threads.ShareInput{}
+	share := conversations.ShareInput{}
 	var err error
 	if share.Note, err = revisions.CheckShareNote(in.Note); err != nil {
 		return invalid("%s", err.Error()), nil
@@ -139,23 +139,23 @@ func (r *Registry) shareAnswer(ctx context.Context, input json.RawMessage) (Resu
 }
 
 func shareRefusal(ctx context.Context, err error) (Result, bool) {
-	var wrong *threads.InvalidInputError
+	var wrong *conversations.InvalidInputError
 	switch {
 	case err == nil:
 		return Result{}, false
-	case errors.Is(err, threads.ErrRunNotFound):
+	case errors.Is(err, conversations.ErrRunNotFound):
 		return toolError(codeNotFound, "run not found"), true
-	case errors.Is(err, threads.ErrNoAnswer):
+	case errors.Is(err, conversations.ErrNoAnswer):
 		return toolError(codeNoAnswer, err.Error()), true
-	case errors.Is(err, threads.ErrNoteTooLong):
+	case errors.Is(err, conversations.ErrNoteTooLong):
 		return invalid("%s", err.Error()), true
-	case errors.Is(err, threads.ErrNotShareable):
+	case errors.Is(err, conversations.ErrNotShareable):
 		return toolError(codeNotShareable, err.Error()), true
-	case errors.As(err, &wrong) && wrong.Code == threads.CodeWrongThread:
+	case errors.As(err, &wrong) && wrong.Code == conversations.CodeWrongThread:
 		return toolError(codeWrongThread, wrong.Message), true
-	case errors.Is(err, threads.ErrNotFound):
+	case errors.Is(err, conversations.ErrNotFound):
 		return toolError(codeWrongThread, "thread_id must be a thread you can comment in, on the dashboard or observation the question was about"), true
-	case errors.Is(err, threads.ErrTargetNotFound):
+	case errors.Is(err, conversations.ErrTargetNotFound):
 		return toolError(codeNotFound, "the dashboard or observation the question was about no longer exists"), true
 	case errors.Is(err, folders.ErrForbidden), errors.Is(err, folders.ErrNoAccess):
 		return toolError(codeForbiddenRole, roleDeniedMessage), true

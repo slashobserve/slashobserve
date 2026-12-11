@@ -25,6 +25,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/config"
+	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/datasource/provision"
@@ -39,7 +40,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/placement"
 	"github.com/slashobserve/slashobserve/internal/revisions"
-	"github.com/slashobserve/slashobserve/internal/threads"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/internal/workspaces"
 	"github.com/slashobserve/slashobserve/internal/workspacesettings"
@@ -258,7 +258,7 @@ func TestTheBootCheckRefusesAnAdminsOnlyFileDatasourceInASharedFolder(t *testing
 
 func TestTheRunAdaptersMapServiceErrorsOntoTheRunErrors(t *testing.T) {
 	t.Parallel()
-	wrongThread := &threads.InvalidInputError{Code: threads.CodeWrongThread, Message: "pick a thread on this dashboard"}
+	wrongThread := &conversations.InvalidInputError{Code: conversations.CodeWrongThread, Message: "pick a thread on this dashboard"}
 	for _, tc := range []struct {
 		name string
 		got  error
@@ -266,15 +266,15 @@ func TestTheRunAdaptersMapServiceErrorsOntoTheRunErrors(t *testing.T) {
 	}{
 		{"no finding", saveAnswerError(answers.ErrNotFound), revisions.ErrNoAnswer},
 		{"not the requester", saveAnswerError(answers.ErrRequesterOnly), revisions.ErrNotRequester},
-		{"already shared", shareAnswerError(threads.ErrAlreadyShared), revisions.ErrAlreadyShared},
+		{"already shared", shareAnswerError(conversations.ErrAlreadyShared), revisions.ErrAlreadyShared},
 		{"wrong thread", shareAnswerError(wrongThread), revisions.ErrShareThread},
-		{"wrong thread that is gone", shareAnswerError(&threads.InvalidInputError{Code: threads.CodeWrongThread, Cause: threads.ErrNotFound}), revisions.ErrShareThread},
-		{"thread gone", shareAnswerError(threads.ErrNotFound), revisions.ErrShareThread},
-		{"run gone", shareAnswerError(threads.ErrRunNotFound), revisions.ErrRequestNotFound},
-		{"target gone", shareAnswerError(threads.ErrTargetNotFound), revisions.ErrRequestNotFound},
-		{"note too long", shareAnswerError(threads.ErrNoteTooLong), revisions.ErrShareNoteLong},
-		{"no answer", shareAnswerError(threads.ErrNoAnswer), revisions.ErrNoAnswerToShare},
-		{"not shareable", shareAnswerError(threads.ErrNotShareable), revisions.ErrNotShareable},
+		{"wrong thread that is gone", shareAnswerError(&conversations.InvalidInputError{Code: conversations.CodeWrongThread, Cause: conversations.ErrNotFound}), revisions.ErrShareThread},
+		{"thread gone", shareAnswerError(conversations.ErrNotFound), revisions.ErrShareThread},
+		{"run gone", shareAnswerError(conversations.ErrRunNotFound), revisions.ErrRequestNotFound},
+		{"target gone", shareAnswerError(conversations.ErrTargetNotFound), revisions.ErrRequestNotFound},
+		{"note too long", shareAnswerError(conversations.ErrNoteTooLong), revisions.ErrShareNoteLong},
+		{"no answer", shareAnswerError(conversations.ErrNoAnswer), revisions.ErrNoAnswerToShare},
+		{"not shareable", shareAnswerError(conversations.ErrNotShareable), revisions.ErrNotShareable},
 		{"no build", revisionsBuildError(dashboards.ErrNoBuild), revisions.ErrNoBuild},
 		{"build gone", revisionsBuildError(dashboards.ErrBuildNotFound), revisions.ErrBuildNotFound},
 		{"build empty", revisionsBuildError(dashboards.ErrBuildEmpty), revisions.ErrBuildEmpty},

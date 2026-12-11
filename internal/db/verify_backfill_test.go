@@ -88,20 +88,23 @@ func TestEveryPersonStateAndWorkspaceMergeRuleNamesWhatIsMissing(t *testing.T) {
 	for _, want := range []string{
 		"observation_links pin rows and observation_pins differ",
 		"observation_links link rows and observation_dashboards differ",
-		"datasource access requests in access_requests and datasource_access_requests differ",
 		"workspace " + ws + " holds 1 access requests of a dashboard or observation without their target_kind and target_id",
-		"workspace " + ws + " holds 1 access requests with no decision that are no longer open",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the problems lack %q:\n%s", want, got)
 		}
 	}
+	for _, retired := range []string{"datasource access requests", "no longer open"} {
+		if strings.Contains(got, retired) {
+			t.Errorf("the problems hold %q, a rule the merged access request writers retired:\n%s", retired, got)
+		}
+	}
 
 	execWithoutKeys(t, raw, map[string][]any{
-		`UPDATE access_requests SET target_kind = 'dashboard', target_id = dashboard_id, decision = 'expired', decided_at = now()`: {},
+		`UPDATE access_requests SET target_kind = 'dashboard', target_id = dashboard_id`: {},
 	})
 	got = schemaProblems(t, raw)
-	for _, gone := range []string{"without their target_kind", "no longer open"} {
+	for _, gone := range []string{"without their target_kind"} {
 		if strings.Contains(got, gone) {
 			t.Errorf("the problems still hold %q after the repair:\n%s", gone, got)
 		}
