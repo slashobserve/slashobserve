@@ -365,6 +365,13 @@ func TestAnObservationsPageDiscussionAnswersThroughItsResponderAndIsNeverResolve
 	if got := responder(); got != observer || again.Message.Run == nil {
 		t.Fatalf("responder after a new mention = %s, message %+v", got, again.Message)
 	}
+	pager := w.runner(t, "pager")
+	if asked := w.reply(t, "ed", page.Thread.ID, `{"body":"@[Pager](service_account:`+pager.String()+`) and you?"}`); asked.Message.Run == nil {
+		t.Fatalf("asking the pager = %+v", asked.Message)
+	}
+	if got, want := responder(), w.text(t, `SELECT id::text FROM agents WHERE service_account_id = $1`, pager); got != want {
+		t.Errorf("responder after asking a service account = %s, want its agent %s", got, want)
+	}
 	wantStatus(t, w.api.do(t, "ed", "DELETE", "/api/v1/messages/"+page.Message.ID, ""), http.StatusNoContent)
 	if got := responder(); got != "-" {
 		t.Errorf("responder after the page discussion was deleted = %s", got)
