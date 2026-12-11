@@ -685,6 +685,29 @@ func TestAnAgentThatRefusesThePushConfigIsPolled(t *testing.T) {
 	}
 }
 
+func TestTheSendWithoutAPushConfigHasItsOwnTimeToAnswer(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking}})
+	w.withPushes()
+	w.d.Exec(t, `UPDATE agents SET card = jsonb_set(card, '{capabilities,pushNotifications}', 'true'), updated_at = clock_timestamp() WHERE id = $1`, w.agent)
+	w.dispatcher().sendFor = 500 * time.Millisecond
+	slow := func(then func()) func() {
+		return func() {
+			time.Sleep(300 * time.Millisecond)
+			w.mu.Lock()
+			w.onCall = then
+			w.mu.Unlock()
+		}
+	}
+	run := w.ask(w.owner, "Why is checkout slow?")
+	w.onCall = slow(slow(nil))
+	w.pass()
+	rec := w.record(run)
+	if got := w.state(run.ID); got.State != string(revisions.StateRunning) || rec.Follow != followPoll || rec.TaskID == "" {
+		t.Errorf("run %s %q followed by %q with task %q", got.State, got.Error.String, rec.Follow, rec.TaskID)
+	}
+}
+
 func TestADuplicateOrLatePushChangesNothing(t *testing.T) {
 	t.Parallel()
 	for _, binding := range bindings {

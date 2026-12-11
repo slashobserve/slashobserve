@@ -87,15 +87,23 @@ func (d *Dispatcher) handOff(ctx context.Context, row dbsqlc.Agent, agent a2a.Ag
 	if rec.Follow == followStream {
 		return d.streamHandOff(ctx, row, agent, run, rec, msg)
 	}
-	sendCtx, cancel := context.WithTimeout(ctx, d.sendFor)
-	defer cancel()
-	task, err := agent.Send(sendCtx, msg)
+	task, err := d.send(ctx, agent, msg)
 	if msg.Push != nil && errors.Is(err, a2a.ErrPushNotSupported) {
+		if !d.timeToSend(ctx) {
+			d.unsent(ctx, row, run)
+			return false
+		}
 		rec.Follow, rec.PushHash, msg.Push = followPoll, nil, nil
-		task, err = agent.Send(sendCtx, msg)
+		task, err = d.send(ctx, agent, msg)
 	}
 	taking, _ := d.answered(ctx, row, agent, run, rec, task, err)
 	return taking
+}
+
+func (d *Dispatcher) send(ctx context.Context, agent a2a.Agent, msg a2a.Message) (a2a.Task, error) {
+	sendCtx, cancel := context.WithTimeout(ctx, d.sendFor)
+	defer cancel()
+	return agent.Send(sendCtx, msg)
 }
 
 func (d *Dispatcher) answered(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent, run revisions.Run, rec record, task a2a.Task, err error) (taking, following bool) {
