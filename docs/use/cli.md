@@ -453,13 +453,15 @@ Hiding a fetched model is done in **Settings**, **Agents and models**, and there
 
 A part of the scope you leave out comes from the chat's, which `observe chats scope` sets; see [Your chats](#your-chats).
 
-Four more flags shape a follow-up:
+Five more flags shape a follow-up:
 
 - `--apply <finding-id>`, with `--revise` and `--dashboard` and no prompt, revises the dashboard with the suggested change of that answer instead of a prompt you write.
 - `--chat <chat-id>` sends the prompt as the next turn of that chat of yours, from `observe chats list`.
   You can combine it with `--dashboard` when the chat is about that dashboard.
 - `--new-chat` starts a new chat even when `--revise` would join your latest chat on that dashboard.
-  It exits 2 with `--chat`.
+  It exits 2 with `--chat` or `--thread`.
+- `--thread <message-id>` sends the prompt as a reply in the thread of that top-level message of one of your chats.
+  The chat defaults to the message's, and a `--chat` naming another is refused.
 - `--at '<anchor>'` points the prompt at one spot on the `--dashboard` dashboard.
   The server refuses `--at` without `--dashboard`.
 
@@ -726,6 +728,7 @@ It shows the steps like a prompt, then prints the finding's title, its answer as
 Without `--observation`, the investigation is private: it opens no observation, and its finding stays on the run, read only by you and Admins, until you run `observe save-answer <request-id>`.
 `--json` then prints the finished request, with `observation_id` null until you save it; see [Observations](observations.md#investigations-write-into-an-observation).
 With `--observation` the run and the conclusion go into that observation.
+`--chat <chat-id>` asks the investigation as the next turn of one of your chats, and `--thread <message-id>` asks it in the thread of a top-level message of one, as a prompt does.
 The observation must be one you can see, or the server answers `not_found`, and one you can comment on, or the server answers `forbidden_role`.
 
 When the agent filled the structured fields, the command prints them between the title and the answer, such as `Root cause: <component> (<kind>) - <summary>`, `Onset`, `Impact`, `Confidence`, `Ruled out` and `Next steps`, or `No incident found.`.
@@ -2515,6 +2518,7 @@ The prompt command `observe [flags] <prompt words...>` takes the flags in the fo
 | `--apply` | none | Apply an answer's suggested change, by finding id. |
 | `--chat` | none | Send the next turn of one of your chats. |
 | `--new-chat` | false | Start a new chat instead of joining the latest. |
+| `--thread` | none | Reply in the thread of a top-level message of one of your chats. |
 | `--at` | none | The spot on `--dashboard`, as JSON or a short form. |
 | `--from`, `--to` | none | The window of a question about no dashboard. Give both. |
 | `--datasource` | none | A datasource the run can read. Repeat it, at most 20 times. |
@@ -2529,7 +2533,7 @@ The prompt command `observe [flags] <prompt words...>` takes the flags in the fo
 The command exits 2 before it sends anything in these cases:
 
 - `--revise` without `--dashboard`.
-- `--new-chat` with `--chat`.
+- `--new-chat` with `--chat` or `--thread`.
 - `--apply` with prompt words, or without `--revise`.
 - A `--timeout` of 0 or less.
 - No prompt words, which prints `a prompt is required` and the usage.
