@@ -72,6 +72,8 @@ type Props = {
   session: DescribeSession
   intro?: ReactNode
   examples?: boolean
+  asking?: string | null
+  restoredText?: string
   onEdit: (draft: SavedAgentDraft) => void
 }
 
@@ -79,6 +81,8 @@ export function DescribePanel({
   session,
   intro,
   examples = false,
+  asking = null,
+  restoredText = "",
   onEdit,
 }: Props) {
   const navigate = useNavigate()
@@ -138,12 +142,24 @@ export function DescribePanel({
           />
         </>
       )}
+      {asking === null ? null : (
+        <p className="max-w-[60ch] self-end rounded-card bg-muted px-3 py-2 text-13 whitespace-pre-wrap">
+          {asking}
+        </p>
+      )}
       <DescribeComposer
+        key={restoredText}
+        initialText={restoredText}
         revising={latest !== null}
         pending={session.pending || create.isPending}
         problem={session.problem}
         onSend={session.ask}
-        examples={examples && turns.length === 0 && existing === null}
+        examples={
+          examples &&
+          !session.pending &&
+          turns.length === 0 &&
+          existing === null
+        }
       />
     </div>
   )

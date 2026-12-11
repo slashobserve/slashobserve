@@ -21,6 +21,8 @@ type investigateOptions struct {
 	panel       string
 	observation string
 	block       string
+	chat        string
+	thread      string
 	at          string
 	from        string
 	to          string
@@ -195,6 +197,8 @@ func (a *app) investigateCommand() *cobra.Command {
 	flags.StringVar(&a.investigating.observation, "observation", "", "the observation to write into, by id; without it the finding stays private to you until observe save-answer")
 	flags.StringVar(&a.investigating.at, "at", "", "the spot the question is about, as the anchor JSON object or a short form such as pos:0.4,0.3; needs --dashboard or --observation")
 	flags.StringVar(&a.investigating.block, "block", "", "a block of --observation the question is about, from observe o show; with --at, the block --at points into")
+	flags.StringVar(&a.investigating.chat, "chat", "", "investigate as the next turn of this chat of yours, from observe chats list")
+	flags.StringVar(&a.investigating.thread, "thread", "", "answer in this thread of a chat of yours, by its top-level message id; --chat defaults to its chat")
 	flags.StringVar(&a.investigating.from, "from", "", "start of the window to look at, such as now-6h or epoch milliseconds; needs --to")
 	flags.StringVar(&a.investigating.to, "to", "", "end of the window to look at, such as now or epoch milliseconds; needs --from")
 	flags.StringVar(&a.investigating.asOf, "as-of", "", "Admin only: the time to investigate as of, as epoch milliseconds or an RFC 3339 time in the past; now-1h then means the hour before it, and --to must not be later")
@@ -270,12 +274,15 @@ func investigatePayload(args []string, o investigateOptions) (map[string]any, er
 		}
 		payload["observation_id"] = id
 	}
-	if o.block != "" {
-		id, err := parseID(o.block)
+	for field, raw := range map[string]string{"block_id": o.block, "chat_id": o.chat, "thread_id": o.thread} {
+		if raw == "" {
+			continue
+		}
+		id, err := parseID(raw)
 		if err != nil {
 			return nil, err
 		}
-		payload["block_id"] = id
+		payload[field] = id
 	}
 	if err := addAnchor(payload, o.at); err != nil {
 		return nil, err

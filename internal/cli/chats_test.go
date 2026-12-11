@@ -117,6 +117,7 @@ func TestInvestigateAndRun(t *testing.T) {
 			calls: []call{{req: "POST observe", body: `{"prompt":"why slow","kind":"investigate","dashboard_id":"` + id2 + `","panel_id":"p1","observation_id":"` + id3 + `","block_id":"` + id4 + `","anchor":{"kind":"position","pos":{"x":0.5,"y":0.5}},"from":"now-1h","to":"now","as_of":"1","datasource_uids":["prom"],"model":"m"}`, status: 202, reply: queued}},
 			out:   id1 + "\n",
 		},
+		{name: "investigate in a thread sends its chat and thread", args: []string{"investigate", "q", "--chat", id2, "--thread", id3, "--no-wait"}, calls: []call{{req: "POST observe", body: `{"prompt":"q","kind":"investigate","chat_id":"` + id2 + `","thread_id":"` + id3 + `"}`, status: 202, reply: queued}}, out: id1 + "\n"},
 		{name: "investigate --private asks privately", args: []string{"investigate", "q", "--private", "--observation", id3, "--no-wait"}, calls: []call{{req: "POST observe", body: `{"prompt":"q","kind":"ask","observation_id":"` + id3 + `"}`, status: 202, reply: queued}}, out: id1 + "\n"},
 		{name: "investigate needs a question", args: []string{"investigate", " "}, code: 2, err: "the question is empty\n"},
 		{name: "investigate takes a question", args: []string{"investigate"}, code: 2, err: "observe investigate takes a question\n"},

@@ -22,18 +22,25 @@ import (
 
 var _ answers.Observations = (*Service)(nil)
 
-func (s *Service) WriteConclusion(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, c answers.Conclusion) (pgtype.UUID, bool, error) {
+func conclusionOf(c answers.Conclusion) (conclusion, error) {
 	evidence := make([]json.RawMessage, len(c.Evidence))
 	windows := make([]answers.Window, len(c.Evidence))
 	for i, panel := range c.Evidence {
 		raw, err := json.Marshal(panel)
 		if err != nil {
-			return pgtype.UUID{}, false, fmt.Errorf("encode evidence panel: %w", err)
+			return conclusion{}, fmt.Errorf("encode evidence panel: %w", err)
 		}
 		evidence[i] = raw
 		windows[i] = c.WindowOf(panel.ID)
 	}
-	in := conclusion{runID: c.RunID, title: c.Title, markdown: answers.WithCauses(c.Markdown, c.Causes), evidence: evidence, windows: windows, from: c.From, to: c.To}
+	return conclusion{runID: c.RunID, title: c.Title, markdown: answers.WithCauses(c.Markdown, c.Causes), evidence: evidence, windows: windows, from: c.From, to: c.To}, nil
+}
+
+func (s *Service) WriteConclusion(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, c answers.Conclusion) (pgtype.UUID, bool, error) {
+	in, err := conclusionOf(c)
+	if err != nil {
+		return pgtype.UUID{}, false, err
+	}
 	who := actor.In(ctx, by, c.RunID.String())
 	if c.Into.Valid {
 		return c.Into, false, s.writeIntoObservation(ctx, q, by, who, c.Into, in)
