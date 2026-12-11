@@ -9,7 +9,7 @@ import (
 
 const ellipsis = "..."
 
-var mentionToken = regexp.MustCompile(`@\[([^\]\n]*)\]\((?:user|grant|service_account):[0-9a-fA-F-]{36}\)`)
+var mentionToken = regexp.MustCompile(`@\[([^\]\n]*)\]\((?:user|grant|service_account|agent):[0-9a-fA-F-]{36}\)`)
 
 func plainMentions(text string) string {
 	return mentionToken.ReplaceAllString(text, "@$1")
