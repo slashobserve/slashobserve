@@ -3024,7 +3024,7 @@ export interface paths {
         };
         /**
          * Read one agent request with its progress steps and usage.
-         * @description Works for any agent request, including comment and prompt revisions. A request with no shared product, neither a dashboard nor an observation, is readable only by the principal that made it and by Admins; anyone else gets 404. So is a request that read data only Admins can query (`restricted`), wherever it writes. A request on a dashboard, an investigation included, is readable by anyone who can see that dashboard, and a request on an observation with no dashboard, a thread ask included, by anyone who can read that observation. A private ask is readable only by its requester and Admins, and while its answer is shared into a comment thread also by everyone who can read that thread. An Admin also reads a request on a dashboard it cannot see. `read_only` is true when the caller reads the request only as an Admin or as a reader of the thread its answer is shared in: `allowed_actions` is then empty and every write route answers as it does today. Clients poll it once a second until the status is `succeeded` or `failed`. Every read of a request, its requester's included, is recorded as `run.view` with the owner's id as `owner_id`, once per reader and request in 10 minutes across this route, its build, `get_run`, a dashboard revision, a suggestion and an unsaved answer under `GET /findings/{id}`; a refused read is recorded every time. After a shutdown release the re-claimed run reuses its attempt number and keeps the steps already recorded, so a client detects a restarted run by each step's `at`, not by `attempt` alone. `build` reports the progress of the dashboard the agent is assembling for the request, without its Spec, to everyone who can see the request; it is null when there is no build. A `failed` request keeps its build for 7 days after it finished; `build_saved_at` is set once the requester saved it as a version. `state` and `result_kind` say where the request is and what it left behind, and `allowed_actions` lists what the caller may do with it now; the tables are in `docs/reference/states.md`.
+         * @description Works for any agent request, including comment and prompt revisions. A request with no shared product, neither a dashboard nor an observation, is readable only by the principal that made it and by Admins; anyone else gets 404. So is a request that read data only Admins can query (`restricted`), wherever it writes. A request on a dashboard, an investigation included, is readable by anyone who can see that dashboard, and a request on an observation with no dashboard, a thread ask included, by anyone who can read that observation. A private ask is readable only by its requester and Admins, and while its answer is shared into a comment thread also by everyone who can read that thread. An Admin also reads a request on a dashboard it cannot see. `read_only` is true when the caller reads the request only as an Admin or as a reader of the thread its answer is shared in: `allowed_actions` is then empty and every write route answers as it does today. Clients poll it once a second until the status is `succeeded` or `failed`. Every read of a request, its requester's included, is recorded as `run.view` with the owner's id as `owner_id`, once per reader and request in 10 minutes across this route, its build, `get_run`, a dashboard revision, a suggestion and an unsaved answer under `GET /observe/{id}/answer`; a refused read is recorded every time. After a shutdown release the re-claimed run reuses its attempt number and keeps the steps already recorded, so a client detects a restarted run by each step's `at`, not by `attempt` alone. `build` reports the progress of the dashboard the agent is assembling for the request, without its Spec, to everyone who can see the request; it is null when there is no build. A `failed` request keeps its build for 7 days after it finished; `build_saved_at` is set once the requester saved it as a version. `state` and `result_kind` say where the request is and what it left behind, and `allowed_actions` lists what the caller may do with it now; the tables are in `docs/reference/states.md`.
          */
         get: operations["getObserveRequest"];
         put?: never;
@@ -3415,97 +3415,6 @@ export interface paths {
          * @description Behaves as the values of a saved version's variable, over the stored build, with the same access rule as the build's panel data: signed-in users who made the request and signed-in Admins only, 403 `user_session_required` for a key, 404 for anyone else. Nothing is cached, and the call counts against the caller's 8 in-flight query requests.
          */
         get: operations["getBuildVariableValues"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/findings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List the findings the caller can read, newest first.
-         * @deprecated
-         * @description Without a filter the caller's own findings are listed whose observation sits in a folder the caller can view. With `dashboard_id` only that dashboard's findings are listed, and a dashboard the caller cannot view gives 404. With `folder_id` only the findings without a dashboard whose observation sits in that folder are listed, and a folder the caller cannot view gives 404; findings on the folder's dashboards are not included, so list them with `dashboard_id`. `dashboard_id` and `folder_id` do not go together. Deprecated for saved findings, which are read through their observation (`/observations`); the route stays for chat-only answers, which have no observation, and for the web app.
-         */
-        get: operations["listFindings"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/findings/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        /**
-         * Read one finding.
-         * @deprecated
-         * @description A finding follows the folder of its observation: anyone who can view that folder may read it, on a dashboard or not. `folder` is that folder and `permissions` what the caller may do with the finding. A finding the caller cannot read gives 404, never 403. The answer to a plain question has no observation until its requester saves it: only the requester and an Admin read it, on a dashboard only while they can view that dashboard, `folder` is null and `permissions` allow viewing only. A read of such an answer is recorded in the audit trail as `run.view` of its request, once per reader and request in 10 minutes. A refused read is recorded every time, as a denied `run.view` with the finding as its target. The `Link` header names the observation as the `successor-version`, and is absent while there is none. Deprecated for saved findings, which are read through their observation (`/observations`); the route stays for chat-only answers, which have no observation, and for the web app.
-         */
-        get: operations["getFinding"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/findings/{id}/dashboard": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Save a finding's evidence panels as a new dashboard.
-         * @deprecated
-         * @description Anyone who can read the finding may call it; the dashboard lands in the caller's My Dashboards and every evidence query is run again before it is saved. The caller's own chat that the answer came from becomes a chat about the new dashboard, when it is about no dashboard or observation yet; it stays private to the caller, and a failure to attach it does not fail the call. A finding without evidence gives 409 `finding_has_no_evidence`. Deprecated for saved findings, which are read through their observation (`/observations`); the route stays for chat-only answers, which have no observation, and for the web app.
-         */
-        post: operations["saveFindingAsDashboard"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/findings/{id}/panels/{panel_id}/data": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                panel_id: string;
-            };
-            cookie?: never;
-        };
-        /**
-         * Run the queries of one evidence panel of a finding and return their frames.
-         * @deprecated
-         * @description Runs one evidence panel of a finding. Only browser sessions may call it; a key gets 403 `user_session_required`. Evidence queries are stored with the finding and were checked when it was saved. Anyone who can read the finding may call it, `from` and `to` default to the panel's window in the finding's `evidence_windows` (its own window, else the finding's), nothing is cached, and the response has the shape of panel data. Deprecated for saved findings, which are read through their observation (`/observations`); the route stays for chat-only answers, which have no observation, and for the web app.
-         */
-        get: operations["getFindingPanelData"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3992,7 +3901,7 @@ export interface paths {
         };
         /**
          * List the saved agents the caller can see, most recently changed first.
-         * @description Lists the saved agents the caller owns, every saved agent for an Admin, and the agents whose observation the caller can view, newest `updated_at` first. `state` keeps only the agents in one state. `limit` is 20 by default, and `total_count` is how many agents match `state` and are visible to the caller. The list leaves `runs` null; read one agent for its last runs.
+         * @description Lists the saved agents the caller owns, every saved agent for an Admin, and the agents whose observation the caller can view, newest `updated_at` first. `state` keeps only the agents in one state. `limit` is 20 by default, and `total_count` is how many agents match `state` and are visible to the caller. The list leaves `runs` null; read one agent for its last runs. While the built-in agent is off for the workspace, every `active`, `paused_budget` and `paused_admin` agent reads `paused_admin` with `state_reason` `builtin_agent_off`, and `state` filters on that same reading.
          */
         get: operations["listSavedAgents"];
         put?: never;
@@ -4174,7 +4083,7 @@ export interface paths {
         put?: never;
         /**
          * Run a saved agent now.
-         * @description Open to the owner and Admins while the agent is `active` and under its monthly budget. A paused agent answers 409 `invalid_transition` with a `reason`, and an agent that has used its monthly budget answers 409 `saved_agent_budget_spent` and moves to `paused_budget`; neither starts a run. The run's cost cap is the smaller of the agent's `cost_cap_usd` and what is left of `monthly_cap_usd`. Starts an investigation as the owner with the agent's instructions, datasource scope, model and effort; its tool list, folder scope and cost cap hold for the run, and the finding lands in the agent's observation. The run is an ordinary request: follow it with `GET /observe/{id}` and the run record names the saved agent it ran for. If the owner can no longer read something in the scope the agent moves to `stopped_lost_access` and this answers 409 `saved_agent_stopped` without starting a run. The refusals of `POST /observe` apply too: 429 `too_many_requests` or `agent_busy`, and 503 `agent_unavailable` when no model is set up. An A2A agent answers 422 `a2a_runs_not_dispatched`, since this server does not hand runs to A2A agents yet.
+         * @description Open to the owner and Admins while the agent is `active` and under its monthly budget. While the built-in agent is off for the workspace this answers 409 `builtin_agent_off` and starts no run. A paused agent answers 409 `invalid_transition` with a `reason`, and an agent that has used its monthly budget answers 409 `saved_agent_budget_spent` and moves to `paused_budget`; neither starts a run. The run's cost cap is the smaller of the agent's `cost_cap_usd` and what is left of `monthly_cap_usd`. Starts an investigation as the owner with the agent's instructions, datasource scope, model and effort; its tool list, folder scope and cost cap hold for the run, and the finding lands in the agent's observation. The run is an ordinary request: follow it with `GET /observe/{id}` and the run record names the saved agent it ran for. If the owner can no longer read something in the scope the agent moves to `stopped_lost_access` and this answers 409 `saved_agent_stopped` without starting a run. The refusals of `POST /observe` apply too: 429 `too_many_requests` or `agent_busy`, and 503 `agent_unavailable` when no model is set up. An A2A agent answers 422 `a2a_runs_not_dispatched`, since this server does not hand runs to A2A agents yet.
          */
         post: operations["runSavedAgent"];
         delete?: never;
@@ -5683,7 +5592,7 @@ export interface paths {
         };
         /**
          * List every agent the signed-in person can see.
-         * @description `agents` is one list of every agent the caller can see, each with its `kind`, `owner`, `state`, `last_run` and this month's spend: Observer, saved agents, the caller's own connected agents, the service accounts that take runs and A2A agents. Observer is first, then agents by last change, newest first. Everyone sees Observer and the service accounts that take runs; a saved or A2A agent is seen by its owner, by an Admin and by anyone who can see its observation's folder; a connected agent is seen by the person who connected it. Filter with `kind`, `owner` (a person's or service account's id) and `state`; `limit` is 50 by default, `total_count` counts every agent that matches, regardless of the page, and `cursor` carries only the next offset. `GET /agents/connected` and `GET /agents/service-accounts` still list those two kinds with their seven day numbers, and `GET /saved-agents` still lists saved agents with their definitions. `observe_agent` names the configured provider and model (never an address or a key); `provider` and `model` are null while the agent is off. `runtime` is always `sidecar`, the `harness` process. Its `last_7_days` covers every run a person or a mention started with Observer in the workspace for an Admin (`scope` is `workspace`) and only the caller's own for anyone else (`scope` is `you`); runs of saved agents, other agents and the server itself are not Observer's. `last_7_days` counts the runs created in the last seven days assigned to the agent: `failed` leaves out canceled runs, `cost_usd` is the sum of the recorded run costs and null when finished runs exist and none has one, `unpriced_runs` counts the finished runs without a recorded cost, which the sum leaves out because an unknown price is never counted as zero, and `median_queue_wait_seconds` is the median time from request to start over the runs that started, null when none did. `observe_agent` is the signed-in person's view and is null for a service-account key, which reads `agents` alone: a key sees the agents it may see, and the saved agents it owns.
+         * @description `agents` is one list of every agent the caller can see, each with its `kind`, `owner`, `state`, `last_run` and this month's spend: Observer, saved agents, the caller's own connected agents, the service accounts that take runs and A2A agents. Observer is first, then agents by last change, newest first. Everyone sees Observer and the service accounts that take runs; a saved or A2A agent is seen by its owner, by an Admin and by anyone who can see its observation's folder; a connected agent is seen by the person who connected it. Filter with `kind`, `owner` (a person's or service account's id) and `state`; while the built-in agent is off for the workspace, saved agents read and filter as `paused_admin`, as in `GET /saved-agents`; `limit` is 50 by default, `total_count` counts every agent that matches, regardless of the page, and `cursor` carries only the next offset. `GET /agents/connected` and `GET /agents/service-accounts` still list those two kinds with their seven day numbers, and `GET /saved-agents` still lists saved agents with their definitions. `observe_agent` names the configured provider and model (never an address or a key); `provider` and `model` are null while the agent is off. `runtime` is always `sidecar`, the `harness` process. Its `last_7_days` covers every run a person or a mention started with Observer in the workspace for an Admin (`scope` is `workspace`) and only the caller's own for anyone else (`scope` is `you`); runs of saved agents, other agents and the server itself are not Observer's. `last_7_days` counts the runs created in the last seven days assigned to the agent: `failed` leaves out canceled runs, `cost_usd` is the sum of the recorded run costs and null when finished runs exist and none has one, `unpriced_runs` counts the finished runs without a recorded cost, which the sum leaves out because an unknown price is never counted as zero, and `median_queue_wait_seconds` is the median time from request to start over the runs that started, null when none did. `observe_agent` is the signed-in person's view and is null for a service-account key, which reads `agents` alone: a key sees the agents it may see, and the saved agents it owns.
          */
         get: operations["listAgents"];
         put?: never;
@@ -10008,7 +9917,7 @@ export interface components {
             markdown: string;
             /** @description Up to 8 panel Specs whose queries were checked when the finding was saved, with ids `evidence-1` to `evidence-8`, each in its window in `evidence_windows`. A finding saved before evidence windows existed has at most 4. */
             evidence: Record<string, unknown>[];
-            /** @description The window of each `evidence` panel, in the same order: the panel's own window when the agent gave it one, else the finding's `from` and `to`. `GET /findings/{id}/panels/{panel_id}/data` reads a panel in this window when the request sends no `from` and `to`. */
+            /** @description The window of each `evidence` panel, in the same order: the panel's own window when the agent gave it one, else the finding's `from` and `to`. `GET /observe/{id}/answer/panels/{panel_id}/data` reads a panel in this window when the request sends no `from` and `to`. */
             evidence_windows?: components["schemas"]["FindingEvidenceWindow"][];
             /** @description The answer as one-sentence claims, in the order of `markdown`, each with the evidence panels that show it. `markdown` stays the whole answer for readers that do not show claims. Empty when the agent listed none, and for every finding saved before claims existed. */
             claims?: components["schemas"]["FindingClaim"][];
@@ -10168,6 +10077,11 @@ export interface components {
             spent_this_month_usd: number;
             /** @enum {string} */
             state: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access" | "unreachable";
+            /**
+             * @description `builtin_agent_off` while the built-in agent is off for the workspace: the agent then reads as `paused_admin`, no trigger wakes it and Run now is refused. Nothing is stored, so turning the built-in agent back on returns the agent to the state it was in. Null otherwise.
+             * @enum {string|null}
+             */
+            state_reason: "builtin_agent_off" | null;
             /**
              * Format: date-time
              * @description When the agent last moved to its state; an edit does not change it.
@@ -10453,7 +10367,7 @@ export interface components {
             resolved_at: string | null;
             /** @enum {string} */
             outcome: "woke" | "refused";
-            /** @description Why a wake was refused, a code such as `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access`, `unreachable`, `budget_spent`, `model_unpriced`, `cooldown`, `duplicate`, `hop_limit`, `start_failed` or `a2a_runs_not_dispatched`; null when it woke. */
+            /** @description Why a wake was refused, a code such as `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access`, `unreachable`, `budget_spent`, `model_unpriced`, `cooldown`, `duplicate`, `hop_limit`, `builtin_agent_off`, `start_failed` or `a2a_runs_not_dispatched`; null when it woke. */
             reason: string | null;
             reason_text: string | null;
             /** @description What caused it, from names and ids only. */
@@ -10628,10 +10542,6 @@ export interface components {
             /** @description A time expression the time range accepts. */
             from?: string;
             to?: string;
-        };
-        FindingList: {
-            findings: components["schemas"]["Finding"][];
-            next_cursor: string | null;
         };
         ImportRequest: {
             /** @description The Grafana dashboard JSON text, exactly as pasted or uploaded. */
@@ -12687,10 +12597,7 @@ export interface components {
         PageCursor: string;
     };
     requestBodies: never;
-    headers: {
-        /** @description The date the operation was deprecated as an RFC 9745 structured date (`@1794355200`, 2026-11-11T00:00:00Z). Findings are observations now, and the finding operations are removed in the release after this one. */
-        Deprecation: string;
-    };
+    headers: never;
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -21214,7 +21121,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The answer, under `finding` until the `/findings` routes go. */
+            /** @description The answer, under `finding`. */
             200: {
                 headers: {
                     /** @description `</api/v1/observations/{observation_id}>; rel="successor-version"`, absent while the answer has no observation */
@@ -21564,199 +21471,6 @@ export interface operations {
             };
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["Internal"];
-            /** @description A datasource is unavailable. */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PanelDataError"];
-                };
-            };
-            /** @description A datasource did not answer within the query timeout. */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PanelDataError"];
-                };
-            };
-        };
-    };
-    listFindings: {
-        parameters: {
-            query?: {
-                dashboard_id?: string;
-                folder_id?: string;
-                limit?: number;
-                /** @description The `next_cursor` of the previous page. */
-                cursor?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description One page of findings. */
-            200: {
-                headers: {
-                    Deprecation: components["headers"]["Deprecation"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FindingList"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["Internal"];
-        };
-    };
-    getFinding: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The finding. */
-            200: {
-                headers: {
-                    Deprecation: components["headers"]["Deprecation"];
-                    /** @description `</api/v1/observations/{observation_id}>; rel="successor-version"`, absent while the finding has no observation */
-                    Link?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FindingEnvelope"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["Internal"];
-        };
-    };
-    saveFindingAsDashboard: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The new dashboard and its first version. */
-            201: {
-                headers: {
-                    Location: string;
-                    Deprecation: components["headers"]["Deprecation"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DashboardWithVersion"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            /** @description The finding has no evidence panels (`finding_has_no_evidence`). Or the content reads a datasource only Admins can query and the folder is not one only Admins can read (`restricted_content`, naming the `datasource`). Or the finding is `restricted` and your default folder is not one only Admins can read (`restricted_answer`, saying why). */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"] | components["schemas"]["RestrictedContentError"];
-                };
-            };
-            422: components["responses"]["InvalidSpec"];
-            500: components["responses"]["Internal"];
-        };
-    };
-    getFindingPanelData: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-                tz?: string;
-                max_data_points?: number;
-            };
-            header?: never;
-            path: {
-                id: string;
-                panel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The frames the evidence panel's queries returned. */
-            200: {
-                headers: {
-                    Deprecation: components["headers"]["Deprecation"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PanelData"];
-                };
-            };
-            /** @description The request is malformed or fails validation. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PanelDataError"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            /** @description The request carried query text (`query_not_in_spec`), or the caller is not a signed-in user (`user_session_required`). */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description There is no such finding for the caller (`not_found`), or the finding has no such evidence panel (`panel_not_found`). */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PanelDataError"];
-                };
-            };
-            /** @description A query or a variable cannot run, with the codes of panel data. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PanelDataError"];
-                };
-            };
-            429: components["responses"]["TooManyRequests"];
-            /** @description The server failed to handle the request. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PanelDataError"];
-                };
-            };
             /** @description A datasource is unavailable. */
             502: {
                 headers: {

@@ -86,6 +86,7 @@ type Agent struct {
 	MonthlyCapUSD  float64
 	SpentUSD       float64
 	State          State
+	StateReason    string
 	StateChangedAt time.Time
 	ObservationID  string
 	Version        int

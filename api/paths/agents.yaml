@@ -7,7 +7,7 @@ agents:
       `agents` is one list of every agent the caller can see, each with its `kind`, `owner`, `state`, `last_run` and this month's spend: Observer, saved agents, the caller's own connected agents, the service accounts that take runs and A2A agents.
       Observer is first, then agents by last change, newest first.
       Everyone sees Observer and the service accounts that take runs; a saved or A2A agent is seen by its owner, by an Admin and by anyone who can see its observation's folder; a connected agent is seen by the person who connected it.
-      Filter with `kind`, `owner` (a person's or service account's id) and `state`; `limit` is 50 by default, `total_count` counts every agent that matches, regardless of the page, and `cursor` carries only the next offset.
+      Filter with `kind`, `owner` (a person's or service account's id) and `state`; while the built-in agent is off for the workspace, saved agents read and filter as `paused_admin`, as in `GET /saved-agents`; `limit` is 50 by default, `total_count` counts every agent that matches, regardless of the page, and `cursor` carries only the next offset.
       `GET /agents/connected` and `GET /agents/service-accounts` still list those two kinds with their seven day numbers, and `GET /saved-agents` still lists saved agents with their definitions.
       `observe_agent` names the configured provider and model (never an address or a key); `provider` and `model` are null while the agent is off.
       `runtime` is always `sidecar`, the `harness` process.

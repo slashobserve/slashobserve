@@ -27,6 +27,9 @@ func (s *Service) RunNow(ctx context.Context, by auth.Principal, id pgtype.UUID)
 	if err != nil {
 		return Started{}, err
 	}
+	if s.builtInOff(ctx) {
+		return Started{}, &InvalidInputError{Code: ReasonBuiltinAgentOff, Message: row.Name + " cannot run: " + ReasonText(ReasonBuiltinAgentOff)}
+	}
 	if err := permit(by, row, ActionRun); err != nil {
 		return Started{}, err
 	}
@@ -203,6 +206,9 @@ func (s *Service) Admit(ctx context.Context, agentID string) error {
 		return &revisions.SavedAgentRefusal{Message: "the saved agent this run was started for was deleted"}
 	case err != nil:
 		return err
+	}
+	if s.builtInOff(ctx) {
+		return &revisions.SavedAgentRefusal{Message: row.Name + " cannot run: " + ReasonText(ReasonBuiltinAgentOff)}
 	}
 	if isA2A(row) {
 		return &revisions.SavedAgentRefusal{Message: a2aNotDispatchedMessage(row)}

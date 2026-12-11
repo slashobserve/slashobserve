@@ -25,7 +25,7 @@ observe-id-answer:
       The `Link` header names the observation as the `successor-version`, and is absent while there is none.
     responses:
       "200":
-        description: The answer, under `finding` until the `/findings` routes go.
+        description: The answer, under `finding`.
         headers:
           Link:
             required: false

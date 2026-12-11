@@ -36,6 +36,7 @@ const (
 
 type Observe struct {
 	Enabled  func(context.Context) bool
+	ModuleOn func(context.Context) bool
 	Provider string
 	Model    string
 }
