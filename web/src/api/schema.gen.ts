@@ -2954,7 +2954,11 @@ export interface paths {
          */
         get: operations["listChatMessages"];
         put?: never;
-        post?: never;
+        /**
+         * Post a message in a chat, at its top level or in one of its threads.
+         * @description In one of your private chats the message is a new turn for the chat's responder, as `POST /observe` with `chat_id` and `thread_id` starts it: `kind` picks the run (`ask` by default, or `investigate`), and the answer carries `run`. Only the chat's owner posts there; an Admin who can read it gets 403 `chat_read_only`, and anyone else, an archived chat or an unknown id 404. In a dashboard's, observation's or proposal's shared chat the message goes to everyone who can read the subject, and an agent answers only when the message mentions it or `to` is `agent`, as on `POST /threads`: without `thread_id` it starts a thread on the subject, and with one it is a reply there, as on `POST /threads/{thread_id}/messages`. Writing there needs Comment on the subject, and a subject you cannot read answers 404. `thread_id` names the root message of one of the chat's threads; any other id answers 422 `invalid_thread`. `kind` is refused in a shared chat, and `block_id` and `reply_to_id` in a private one, with 422 `field_not_allowed`; `to` has no effect in a private chat, where every message goes to its responder. A saved agent's chat holds only its wakes and runs and answers 422 `chat_not_postable`. The body rules, mentions, `client_id`, `time_zone`, `model`, `effort` and `context` are those of `POST /threads/{thread_id}/messages`. The post is recorded as that route records it: a run queued in a private chat as `run.queue`, a shared chat's message as `thread.open` or `thread.message`.
+         */
+        post: operations["postChatMessage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9413,6 +9417,41 @@ export interface components {
         ChatDetail: {
             chat: components["schemas"]["Chat"];
             turns: components["schemas"]["AgentRequest"][];
+        };
+        ChatPosted: {
+            /** Format: uuid */
+            chat_id: string;
+            /**
+             * Format: uuid
+             * @description The posted message.
+             */
+            message_id: string;
+            /**
+             * Format: uuid
+             * @description The thread the message was posted in; null at the chat's top level.
+             */
+            thread_id: string | null;
+            /**
+             * @description Whom the message went to; `agent` when it started a run or asked one that refused.
+             * @enum {string}
+             */
+            to: "agent" | "everyone";
+            /** @description The run the message started. */
+            run: {
+                /** Format: uuid */
+                id: string;
+                status: string;
+                assigned_kind: string;
+            } | null;
+            /** @description Why the agent the message asked started no run. */
+            run_refusal: {
+                code: string;
+                message: string;
+            } | null;
+            /** @description True when `client_id` named a message already posted. */
+            replayed: boolean;
+            /** @description How many `context` references were left out because they could not be read or no longer exist; absent when none. */
+            context_dropped?: number;
         };
         ChatMessages: {
             /** Format: uuid */
@@ -20492,6 +20531,90 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    postChatMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                    /**
+                     * Format: uuid
+                     * @description The root message of the thread to post in; absent or null posts at the chat's top level.
+                     */
+                    thread_id?: string | null;
+                    /**
+                     * @description In a private chat, the run the message starts; absent means `ask`.
+                     * @enum {string|null}
+                     */
+                    kind?: "ask" | "investigate" | null;
+                    /**
+                     * Format: uuid
+                     * @description In an observation's shared chat, the block the message is about.
+                     */
+                    block_id?: string | null;
+                    /**
+                     * Format: uuid
+                     * @description In a shared chat's thread, a message of that thread the post answers.
+                     */
+                    reply_to_id?: string | null;
+                    /**
+                     * @description In a shared chat, who the message is for; absent decides from the mentions and the thread's agent.
+                     * @enum {string}
+                     */
+                    to?: "agent" | "everyone";
+                    /**
+                     * Format: uuid
+                     * @description A UUID the caller makes for this message, so a resend returns the message already posted.
+                     */
+                    client_id?: string | null;
+                    /** @description The IANA time zone the person reads times in; a run this message starts writes its times in it. */
+                    time_zone?: string;
+                    /** @description The model the built-in agent runs on when this message asks it, one of `GET /models`. */
+                    model?: string;
+                    /** @description The effort the built-in agent runs with when this message asks it. */
+                    effort?: string;
+                    /** @description Typed references the message carries, at most 20, as on `POST /threads/{thread_id}/messages`. */
+                    context?: components["schemas"]["ContextRefInput"][];
+                };
+            };
+        };
+        responses: {
+            /** @description The message `client_id` names was already posted; it is returned as it was, with `replayed` true. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatPosted"];
+                };
+            };
+            /** @description The message was posted, with the run it started or the reason none was. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatPosted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["TooLarge"];
+            422: components["responses"]["ThreadRefused"];
+            429: components["responses"]["TooManyRequests"];
             500: components["responses"]["Internal"];
         };
     };
