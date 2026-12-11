@@ -140,6 +140,33 @@ func (h *Handler) List(ctx context.Context, caller auth.Principal, f Filter, win
 	return out, nil
 }
 
+func describeKind(out *AgentJSON, row dbsqlc.ListAgentsRow, seesAll bool) error {
+	if row.Kind == KindSaved || row.Kind == KindA2A {
+		out.MonthlyCapUSD = &row.MonthlyCapUsd
+		triggers, err := triggersOf(row.Triggers)
+		if err != nil {
+			return fmt.Errorf("triggers of agent %s: %w", out.ID, err)
+		}
+		out.Triggers = triggers
+	}
+	if row.Role != "" && (row.Kind == KindA2A || row.Kind == KindServiceAccount && seesAll) {
+		out.Role = &row.Role
+	}
+	if row.Kind == KindA2A {
+		if host := hostOf(row.EndpointUrl.String); host != "" {
+			out.EndpointHost = &host
+		}
+		if row.WriteMode.Valid {
+			out.WriteMode = &row.WriteMode.String
+		}
+	}
+	if row.Kind == KindMCP && row.ConnectedAt.Valid {
+		at := httpapi.FormatTime(row.ConnectedAt.Time)
+		out.ConnectedAt = &at
+	}
+	return nil
+}
+
 func lastResultKind(row dbsqlc.ListAgentsRow) string {
 	marker := revisions.CommitMarker{State: revisions.State(row.LastRunState), Kind: row.LastRunCommittedKind, Version: row.LastRunCommittedVersion, DashboardID: row.LastRunCommittedDashboardID}
 	if pending, ok := revisions.PendingResultOf(marker); ok {
@@ -168,28 +195,8 @@ func newAgentJSON(row dbsqlc.ListAgentsRow, seesAll bool) (AgentJSON, error) {
 		TriggerCount:      int(row.TriggerCount),
 		UpdatedAt:         httpapi.FormatTime(row.UpdatedAt.Time),
 	}
-	if row.Kind == KindSaved || row.Kind == KindA2A {
-		out.MonthlyCapUSD = &row.MonthlyCapUsd
-		triggers, err := triggersOf(row.Triggers)
-		if err != nil {
-			return AgentJSON{}, fmt.Errorf("triggers of agent %s: %w", out.ID, err)
-		}
-		out.Triggers = triggers
-	}
-	if row.Role != "" && (row.Kind == KindA2A || row.Kind == KindServiceAccount && seesAll) {
-		out.Role = &row.Role
-	}
-	if row.Kind == KindA2A {
-		if host := hostOf(row.EndpointUrl.String); host != "" {
-			out.EndpointHost = &host
-		}
-		if row.WriteMode.Valid {
-			out.WriteMode = &row.WriteMode.String
-		}
-	}
-	if row.Kind == KindMCP && row.ConnectedAt.Valid {
-		at := httpapi.FormatTime(row.ConnectedAt.Time)
-		out.ConnectedAt = &at
+	if err := describeKind(&out, row, seesAll); err != nil {
+		return AgentJSON{}, err
 	}
 	if row.OwnerID.Valid {
 		out.Owner = &OwnerJSON{Kind: row.OwnerKind, ID: row.OwnerID.String(), Name: row.OwnerName}
