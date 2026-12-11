@@ -624,7 +624,7 @@ func TestAHandoffThatFailsAfterTheAgentMayHaveTakenItIsNeverSentAgain(t *testing
 	for _, c := range []struct {
 		name     string
 		received int
-		breaker   func(w *world) func(http.ResponseWriter, *http.Request)
+		breaker  func(w *world) func(http.ResponseWriter, *http.Request)
 	}{
 		{"a gateway error", 0, func(*world) func(http.ResponseWriter, *http.Request) {
 			return func(rw http.ResponseWriter, _ *http.Request) { rw.WriteHeader(http.StatusBadGateway) }
