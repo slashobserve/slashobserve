@@ -28,9 +28,9 @@ SELECT mp.thread_id AS id,
     (CASE WHEN m.dashboard_id IS NULL AND m.refs #>> '{anchor,kind}' IS DISTINCT FROM 'answer' AND m.refs #>> '{anchor,annotation_id}' IS NULL THEN v.observation_id END)::uuid AS observation_id,
     (CASE WHEN m.dashboard_id IS NULL AND m.refs #>> '{anchor,kind}' IS DISTINCT FROM 'answer' AND m.refs #>> '{anchor,annotation_id}' IS NULL THEN v.proposal_id END)::uuid AS proposal_id,
     (CASE WHEN a.builtin AND a.owner_id IS NULL THEN 'builtin' WHEN a.grant_id IS NOT NULL THEN 'grant' WHEN a.service_account_id IS NOT NULL THEN 'service_account'
-        WHEN a.protocol = 'a2a' THEN 'a2a'
+        WHEN a.protocol = 'a2a' OR (a.id IS NULL AND g.agent_kind = 'a2a') THEN 'a2a'
         WHEN NOT a.builtin AND a.protocol = 'mcp' AND a.owner_id IS NULL THEN 'grant' END)::text AS agent_kind,
-    COALESCE(a.grant_id, a.service_account_id, CASE WHEN a.protocol = 'a2a' THEN a.id END)::uuid AS agent_id,
+    COALESCE(a.grant_id, a.service_account_id, CASE WHEN a.protocol = 'a2a' THEN a.id WHEN a.id IS NULL THEN g.agent_id END)::uuid AS agent_id,
     COALESCE(m.agent_off, false)::boolean AS agent_off,
     (CASE WHEN m.refs #>> '{anchor,kind}' IS DISTINCT FROM 'answer'
         THEN NULLIF((m.refs -> 'anchor') - 'panel_id' - 'block_id' - 'annotation_id', '{}'::jsonb) END)::jsonb AS anchor,
@@ -41,6 +41,7 @@ JOIN conversations v ON v.workspace_id = mp.workspace_id AND v.id = mp.conversat
 LEFT JOIN messages m ON m.workspace_id = mp.workspace_id AND m.id = mp.message_id
 LEFT JOIN observation_blocks b ON b.workspace_id = mp.workspace_id AND b.id = (m.refs #>> '{anchor,block_id}')::uuid
 LEFT JOIN agents a ON a.workspace_id = mp.workspace_id AND a.id = CASE WHEN mp.message_id IS NULL THEN v.responder_id ELSE m.agent_id END
+LEFT JOIN threads g ON g.workspace_id = mp.workspace_id AND g.id = mp.thread_id AND g.agent_kind = 'a2a'
 LEFT JOIN LATERAL (
     SELECT min(x.created_at) AS first_at, max(x.created_at) AS last_at
     FROM messages x
