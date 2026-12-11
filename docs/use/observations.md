@@ -501,6 +501,9 @@ A revision freezes the following:
   A revision published before heights were kept has none, so its panels show at the default height for their width.
 
 A revision leaves out requested blocks, run blocks, and the query text of every panel.
+A run block that cites no blocks and holds an answer saved into this observation is published as that answer: its text as agent text, then each evidence panel frozen into a snapshot, all at full width.
+Publishing reads the answer as you, so a run whose answer you cannot read is left out.
+Its evidence is frozen like any panel, so publishing fails while one of those panels cannot be frozen, and names the run block.
 A published copy shows what the data was and never how to query your datasources.
 
 A published page lays its blocks out in rows of thirds like the observation page does, from 640 pixels of width up and in one column below that.
