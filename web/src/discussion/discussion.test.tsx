@@ -481,6 +481,48 @@ describe("Discussion", () => {
     })
   })
 
+  it("folds resolved threads away until they are asked for", async () => {
+    serveThreads({
+      threads: [
+        thread({ id: "m1" }),
+        thread({ id: "m2", status: "resolved", allowed_actions: ["reopen"] }),
+        thread({ id: "m3", status: "resolved", allowed_actions: ["reopen"] }),
+      ],
+      messages: [
+        message({ id: "m1", thread_id: "m1", body: "Still open" }),
+        message({ id: "m2", thread_id: "m2", body: "Settled one" }),
+        message({ id: "m3", thread_id: "m3", body: "Settled two" }),
+      ],
+      can_comment: true,
+    })
+    const { user } = renderAuthed(
+      <DiscussionFeed target={target} hint="" emptyText="Nothing yet" />
+    )
+    expect(await screen.findByText("Still open")).toBeInTheDocument()
+    expect(screen.queryByText("Settled one")).not.toBeInTheDocument()
+    const fold = screen.getByRole("button", { name: "2 resolved threads" })
+    expect(fold).toHaveAttribute("aria-expanded", "false")
+    await user.click(fold)
+    expect(screen.getByText("Settled one")).toBeInTheDocument()
+    expect(screen.getByText("Settled two")).toBeInTheDocument()
+    expect(fold).toHaveAttribute("aria-expanded", "true")
+    await user.click(fold)
+    expect(screen.queryByText("Settled one")).not.toBeInTheDocument()
+  })
+
+  it("offers no fold when every thread is open", async () => {
+    serveThreads({
+      threads: [thread({ id: "m1" })],
+      messages: [message({ id: "m1", thread_id: "m1", body: "Open" })],
+      can_comment: true,
+    })
+    renderAuthed(
+      <DiscussionFeed target={target} hint="" emptyText="Nothing yet" />
+    )
+    expect(await screen.findByText("Open")).toBeInTheDocument()
+    expect(screen.queryByText(/resolved thread/)).not.toBeInTheDocument()
+  })
+
   it("explains an empty discussion and a filtered one", async () => {
     serveThreads({ threads: [], messages: [], can_comment: true })
     const onClear = vi.fn()
