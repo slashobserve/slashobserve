@@ -61,7 +61,7 @@ func TestAChatTurnTellsItsChatsStreamAndAThreadTurnAlsoTheThreadsDigest(t *testi
 	first := w.start(ada, map[string]any{"prompt": "Why is checkout slow?"})
 	chat, turn := first["chat_id"].(string), first["id"].(string)
 	got := chatEventsOf(t, heard, 1)
-	if got[0]["type"] != events.TypeChatMessage || got[0]["chat_id"] != chat || got[0]["message_id"] != turn || got[0]["thread_id"] != nil {
+	if got[0]["type"] != events.TypeChatMessage || got[0]["chat_id"] != chat || got[0]["message_id"] != turn || got[0]["thread_id"] != turn {
 		t.Errorf("first turn event = %v", got[0])
 	}
 	if _, leaked := got[0]["body"]; leaked {
