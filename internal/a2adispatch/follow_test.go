@@ -448,7 +448,7 @@ func TestEachTaskStateMovesAStreamedOrPushedRunAsAPolledOne(t *testing.T) {
 			t.Run(follow+" "+c.name, func(t *testing.T) {
 				t.Parallel()
 				work, started, release := holdWork(t)
-				w := newWorld(t, a2atest.Script{Streaming: follow == followStream, Push: follow == followPush, States: c.states, Message: c.message, Work: work})
+				w := newWorld(t, a2atest.Script{Streaming: follow == followStream, Push: follow == followPush, States: c.states, Message: c.message, Work: work, HoldInputRequired: c.canceled})
 				if follow == followPush {
 					w.withPushes()
 				}

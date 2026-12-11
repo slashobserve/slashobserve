@@ -27,17 +27,18 @@ const (
 )
 
 type Script struct {
-	States        []a2a.State
-	Streaming     bool
-	Push          bool
-	DuplicatePush bool
-	Work          func(context.Context, Received)
-	Message       string
-	Artifact      string
-	Binding       a2a.Binding
-	Bearer        string
-	APIKey        string
-	OAuth         *OAuth
+	States            []a2a.State
+	Streaming         bool
+	Push              bool
+	DuplicatePush     bool
+	HoldInputRequired bool
+	Work              func(context.Context, Received)
+	Message           string
+	Artifact          string
+	Binding           a2a.Binding
+	Bearer            string
+	APIKey            string
+	OAuth             *OAuth
 }
 
 type OAuth struct {
@@ -267,7 +268,7 @@ func (e executor) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) iter.
 			if !yield(wire.NewStatusUpdateEvent(ec, state, msg), nil) {
 				return
 			}
-			if state == wire.TaskStateAuthRequired {
+			if state == wire.TaskStateAuthRequired || state == wire.TaskStateInputRequired && e.a.script.HoldInputRequired {
 				e.a.stop(ec.TaskID, i+1)
 				<-ctx.Done()
 				return
