@@ -84,12 +84,17 @@ WHERE m.id = @id;
 UPDATE messages m SET
   resolved_by_version = t.resolved_by_version, resolved_at = t.resolved_at, resolved_by_kind = t.resolved_by_kind, resolved_by_id = t.resolved_by_id,
   resolved_by_name = t.resolved_by_name, resolved_run_id = (SELECT n.id FROM runs n WHERE n.workspace_id = t.workspace_id AND n.id = t.resolved_run_id),
-  agent_id = (SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND (
+  agent_id = COALESCE((SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND (
       (t.agent_kind = 'builtin' AND a.builtin AND a.owner_id IS NULL)
       OR (t.agent_kind = 'grant' AND a.grant_id = t.agent_id)
       OR (t.agent_kind = 'service_account' AND a.service_account_id = t.agent_id)
       OR (t.agent_kind = 'a2a' AND a.id = t.agent_id))),
-  agent_off = t.agent_off
+    (SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND a.id = m.agent_id AND t.agent_kind IN ('grant', 'service_account')
+      AND NOT a.builtin AND a.owner_id IS NULL AND a.grant_id IS NULL AND a.service_account_id IS NULL)),
+  agent_off = t.agent_off,
+  refs = CASE WHEN t.resolved_origin IS NULL AND t.resolved_origin_client IS NULL THEN m.refs - 'resolution'
+    ELSE m.refs || jsonb_build_object('resolution', jsonb_strip_nulls(jsonb_build_object('origin', t.resolved_origin, 'client', t.resolved_origin_client))) END,
+  digest = CASE WHEN m.digest IS NULL THEN NULL WHEN t.resolved_at IS NULL THEN m.digest - 'resolved' ELSE m.digest || '{"resolved": true}'::jsonb END
 FROM threads t JOIN thread_id_map mp ON mp.thread_id = t.id
 WHERE t.id = @thread_id AND m.id = mp.message_id;
 
@@ -131,7 +136,7 @@ LIMIT @row_limit;
 
 -- name: ListThreadMessageIDs :many
 SELECT sqlc.embed(t), m.id AS message_id, m.created_at AS message_created_at
-FROM threads t
+FROM thread_roots t
 CROSS JOIN LATERAL thread_message_ids(t.id) AS tm(id)
 JOIN messages m ON m.id = tm.id AND m.kind IN ('message', 'run') AND m.state = 'sent'
 WHERE (t.dashboard_id = sqlc.narg('dashboard_id')::uuid

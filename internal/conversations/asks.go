@@ -355,6 +355,9 @@ func (r *ask) setSticky(q *dbsqlc.Queries, thread Thread, state threadAgent, rec
 		if !state.allows(AgentTurnOff) {
 			return nil
 		}
+		if state.Agent != nil && state.Agent.Kind != revisions.AssignBuiltin && !state.Agent.ID.Valid {
+			return r.writeSticky(q, thread, nil, false)
+		}
 		return r.writeSticky(q, thread, state.Agent, true)
 	case stickyFollow:
 		if state.Agent != nil && *state.Agent == *recipient.Agent && !state.Off {

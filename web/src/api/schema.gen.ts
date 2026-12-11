@@ -7911,7 +7911,10 @@ export interface components {
             unread: boolean;
             /** Format: date-time */
             created_at: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description The latest of when the thread was started, last replied to and resolved; for an observation's page discussion, when its newest message was sent.
+             */
             updated_at: string;
             /** Format: date-time */
             resolved_at: string | null;
