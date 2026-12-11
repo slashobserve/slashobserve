@@ -529,7 +529,7 @@ The fields are `ID`, `Status`, `State`, `Intent`, `Investigation`, `Trigger`, `C
   For a request from someone else's private chat, both read `hidden, asked in a private chat`.
 - `Points at` shows the spot a request points at, and `On block` an observation block, which it prints alone for a question about a whole block.
 - `About observation <id>` shows for an ask about an observation, also after its answer is saved into another observation.
-- `Finding` and `Finding URL` show the finding of an investigation, and `Shared in thread` the thread an answer was shared in.
+- `Finding` and `Finding URL` show the answer of an investigation, and `Shared in thread` the thread an answer was shared in.
 - `Cost` shows once the request has finished.
   `Cost` is the server's estimate in US dollars, such as `about $0.12`, `under $0.01` or `$0.00`, and `-` when the model has no price or no usage was recorded.
 - Note lines follow the fields.
@@ -596,10 +596,10 @@ Replace `REQUEST_ID` with the ID of the agent request.
 It exits 2 when it changes nothing, for `--live` with `--as-of`, and for one of `--from` and `--to` alone.
 A revision, a suggestion, a comment or an ask in a thread fails with `cannot be re-run`.
 
-`observe conclude <request-id>` asks a running investigation of yours to stop exploring and save its finding now, with the evidence it already read.
-It prints the request, which keeps running and usually ends within seconds, and `observe status <request-id> --wait` follows it to its finding.
+`observe conclude <request-id>` asks a running investigation of yours to stop exploring and save its answer now, with the evidence it already read.
+It prints the request, which keeps running and usually ends within seconds, and `observe status <request-id> --wait` follows it to its answer.
 Nothing is canceled and nothing it read is lost.
-An investigation that failed at its call budget (`call_ceiling`, `model_call_limit` or `budget_exhausted`) concludes in a new request instead: it keeps what the stopped one read, gets 5 more model calls to save its finding and reads nothing more, and `conclude` prints that new request.
+An investigation that failed at its call budget (`call_ceiling`, `model_call_limit` or `budget_exhausted`) concludes in a new request instead: it keeps what the stopped one read, gets 5 more model calls to save its answer and reads nothing more, and `conclude` prints that new request.
 Any other request, or one that was already continued or retried, fails with `cannot be asked to conclude`.
 
 `observe resume <request-id>` picks up an investigation of yours that failed on a model provider error (`rate_limited`, `provider_error` or `call_timeout`, not `provider_auth`, which fails the same way until an Admin replaces the server's API key).
@@ -739,8 +739,8 @@ Replace the following:
 - `PANEL_ID`: the ID of the panel
 - `OBSERVATION_ID`: the ID of the observation
 
-It shows the steps like a prompt, then prints the finding's title, its answer as plain text and its address.
-Without `--observation`, the investigation is private: it opens no observation, and its finding stays on the run, read only by you and Admins, until you run `observe save-answer <request-id>`.
+It shows the steps like a prompt, then prints the answer's title, its text as plain text and its address.
+Without `--observation`, the investigation is private: it opens no observation, and its answer stays on the run, read only by you and Admins, until you run `observe save-answer <request-id>`.
 `--json` then prints the finished request, with `observation_id` null until you save it; see [Observations](observations.md#investigations-write-into-an-observation).
 With `--observation` the run and the conclusion go into that observation.
 `--chat <chat-id>` asks the investigation as the next turn of one of your chats, and `--thread <message-id>` asks it in the thread of a top-level message of one, as a prompt does.
@@ -754,8 +754,8 @@ When the answer has no saved address, the command prints `This answer is kept in
 When the answer suggests a change, it prints `Suggested change: ...` and an `observe --revise --dashboard <id> '<change>'` line.
 When that change belongs on another dashboard, it first prints `This change is made on the dashboard <title>. Ask there:`.
 
-`investigate` exits 1 when the investigation fails or ends without a finding.
-`observe status <request-id>` on an investigation shows the finding's title and address, and with `--wait` prints the finding.
+`investigate` exits 1 when the investigation fails or ends without an answer.
+`observe status <request-id>` on an investigation shows the answer's title and address, and with `--wait` prints the answer.
 
 An instance runs at most 10 investigations at once, and one caller at most 3 queued or running.
 Beyond that the server answers 429 `agent_busy` or `too_many_requests`.
@@ -795,7 +795,7 @@ It needs only Comment on it, writes nothing into it and opens no observation.
 Only you read the answer, and Admins read it read only; see [Private asks](../concepts/agent.md#private-asks).
 
 `observe share-answer <request-id>` then shows that answer to everyone who can read what it was about.
-It also shares the finding of a private investigation, one started in a chat with no observation, and never the rest of the chat or the hypothesis ledger.
+It also shares the answer of a private investigation, one started in a chat with no observation, and never the rest of the chat or the hypothesis ledger.
 It opens a comment thread there with your question and the answer, and prints `Shared in thread <id>`.
 On an observation it also writes the answer onto the page.
 `--thread <thread-id>` adds both to that thread instead.
@@ -1710,8 +1710,8 @@ It deletes the thread when the share opened it, and otherwise only the shared qu
 #### Apply an answer's suggested change
 
 `threads apply <comment-id> <finding-id>` makes the change that an answer in a dashboard thread suggests.
-The finding id is the answer's, from `observe status <request-id> --json`, and the answer must have been given in that thread.
-Another kind of thread answers 400 `invalid_thread`, and a finding that is not in that thread answers `not_found`.
+The id is the answer's, from `observe status <request-id> --json`, and the answer must have been given in that thread.
+Another kind of thread answers 400 `invalid_thread`, and an answer that is not in that thread answers `not_found`.
 
 It posts `Revise the dashboard: <suggested change>` in the thread as you, and prints `Asked to revise the dashboard in thread <id>`.
 Then it starts a run, yours and taken by the agent that answered.
@@ -1729,7 +1729,7 @@ Then the web app's plain replies stop asking it until someone mentions an agent 
 
 The server removes the agent's token from the text to make the run's prompt.
 The earlier messages of the thread, the last 20 and at most 8000 characters, go with it as context.
-An earlier answer of the agent appears as its finding, its title and text.
+An earlier answer of the agent appears in full, with its title and text.
 What the run can do depends on the thread:
 
 - A dashboard thread starts a read-only ask, which a Commenter can start and which answers in the thread without changing the dashboard.
@@ -2543,7 +2543,7 @@ The prompt command `observe [flags] <prompt words...>` takes the flags in the fo
 | --- | --- | --- |
 | `--dashboard` | none | Ask about, or with `--revise` change, a dashboard. |
 | `--revise` | false | Change `--dashboard` instead of only answering. |
-| `--apply` | none | Apply an answer's suggested change, by finding id. |
+| `--apply` | none | Apply an answer's suggested change, by answer id. |
 | `--chat` | none | Send the next turn of one of your chats. |
 | `--new-chat` | false | Start a new chat instead of joining the latest. |
 | `--thread` | none | Reply in the thread of a top-level message of one of your chats. |
