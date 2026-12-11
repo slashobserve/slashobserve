@@ -467,8 +467,8 @@ func (f *triggerFlags) windowQuery() (url.Values, error) {
 		return nil, nil
 	}
 	window, err := windowOf(f.window)
-	if err != nil {
-		return nil, usagef("--window must be a duration such as 24h, 7d or 30d")
+	if err != nil || window < time.Hour || window > 30*24*time.Hour {
+		return nil, usagef("--window must be a duration from 1h to 30d, such as 24h, 7d or 30d")
 	}
 	return url.Values{"window_seconds": {strconv.Itoa(int(window.Seconds()))}}, nil
 }
@@ -476,8 +476,8 @@ func (f *triggerFlags) windowQuery() (url.Values, error) {
 func windowOf(raw string) (time.Duration, error) {
 	if days, ok := strings.CutSuffix(raw, "d"); ok {
 		n, err := strconv.Atoi(days)
-		if err != nil || n <= 0 {
-			return 0, errors.New("not a number of days")
+		if err != nil || n <= 0 || n > 30 {
+			return 0, errors.New("not a number of days up to 30")
 		}
 		return time.Duration(n) * 24 * time.Hour, nil
 	}

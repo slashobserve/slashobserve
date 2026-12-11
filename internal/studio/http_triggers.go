@@ -2,7 +2,6 @@ package studio
 
 import (
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -293,12 +292,12 @@ func windowParam(c *gin.Context) (time.Duration, bool) {
 	if !present {
 		return 0, true
 	}
-	seconds, err := strconv.Atoi(raw)
-	if err != nil || seconds <= 0 {
-		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "window_seconds must be a whole number of seconds")
+	window, ok := BacktestWindowOf(raw)
+	if !ok {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", WindowProblem)
 		return 0, false
 	}
-	return time.Duration(seconds) * time.Second, true
+	return window, true
 }
 
 func (h *Handler) backtestDraft(c *gin.Context) {

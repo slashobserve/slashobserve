@@ -49,6 +49,9 @@ func (f *fakeRules) Series(ctx context.Context, req signals.SeriesRequest) (sign
 	if f.readErr != nil {
 		return signals.SeriesAnswer{}, f.readErr
 	}
+	if int(req.To.Sub(req.From)/req.Step) > signals.MaxSeriesPoints {
+		return signals.SeriesAnswer{}, signals.ErrInvalid
+	}
 	answer := signals.SeriesAnswer{ByService: map[string][]signals.Point{}}
 	for _, name := range f.services {
 		if req.Service != "" && req.Service != name {
@@ -1014,8 +1017,11 @@ func TestABacktestReplaysTheWindowItIsGivenUpToWhatTheDatasourceKeeps(t *testing
 	if err != nil || got.To.Sub(got.From) != e.rules.keeps {
 		t.Errorf("a rule over 30 days of a datasource that keeps 10 %+v %v, want it to start where the data does", got.To.Sub(got.From), err)
 	}
-	if last := e.rules.reads[len(e.rules.reads)-1]; last.To.Sub(last.From) != MaxBacktestWindow {
-		t.Errorf("the rule read %v, want the whole window asked for", last.To.Sub(last.From))
+	if last := e.rules.reads[len(e.rules.reads)-1]; last.To.Sub(last.From) != MaxBacktestWindow || last.Step <= backtestStep {
+		t.Errorf("the rule read %v at %v steps, want the whole window at longer steps", last.To.Sub(last.From), last.Step)
+	}
+	if got := backtestStepFor(DefaultBacktestWindow); got != backtestStep {
+		t.Errorf("a week's step = %v, want %v", got, backtestStep)
 	}
 }
 

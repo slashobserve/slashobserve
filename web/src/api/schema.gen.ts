@@ -4250,7 +4250,7 @@ export interface paths {
         put?: never;
         /**
          * Replay a draft trigger over a past window.
-         * @description Takes the body of a new trigger and saves nothing. It replays the last `window_seconds`, 7 days unless given. A rule reads one bounded series of that window as the owner and replays its hold time and cooldown over it; an event trigger counts the matching events the owner can see (up to 1000, then `truncated`); a schedule is counted from its interval. `would_wake` is what the cooldown would have allowed. `from` is the start of the window, or where a rule's datasource keeps data from when it holds less than the window. `estimated_spend_usd` is the average cost of the agent's last runs times `would_wake`, null when it has no priced run yet, and `upper_bound_spend_usd` is `would_wake` times the agent's per-run cost cap. Open to the owner and Admins.
+         * @description Takes the body of a new trigger and saves nothing. It replays the last `window_seconds`, 7 days unless given. A rule reads one bounded series of that window as the owner and replays its hold time and cooldown over it; an event trigger counts the matching events the owner can see (up to 1000, then `truncated`); a schedule is counted from its interval. `would_wake` is what the cooldown would have allowed. `from` is the start of the window, or where a rule's series starts when it starts later, as when the datasource keeps less than the window, or the oldest event counted when the count is `truncated`. A rule over more than 7 days reads coarser steps, so the series stays within 2100 points. `estimated_spend_usd` is the average cost of the agent's last runs times `would_wake`, null when it has no priced run yet, and `upper_bound_spend_usd` is `would_wake` times the agent's per-run cost cap. Open to the owner and Admins.
          */
         post: operations["backtestSavedAgentTrigger"];
         delete?: never;
@@ -10541,7 +10541,7 @@ export interface components {
             truncated: boolean;
             /** @description True when the datasource held no span metrics for a rule. */
             no_data: boolean;
-            /** @description The rule's series at 5 minute steps; empty for other kinds. */
+            /** @description The rule's series at 5 minute steps, coarser for a window over 7 days; empty for other kinds. */
             series: {
                 /** Format: date-time */
                 at: string;

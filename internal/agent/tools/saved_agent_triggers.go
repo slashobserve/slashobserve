@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -24,7 +25,7 @@ const (
 	descListAgentTriggers    = "List the triggers of a saved agent: events, rules and schedules that wake it. Each has its filter, state (active or paused), cooldown, last firing and, for a rule, its rule_status (ok, pending, firing, no_data or error; no_data and error never wake the agent)."
 	descCreateAgentTrigger   = "Add a trigger that wakes a saved agent as its owner, through the same run as run_saved_agent. kind event: activity of the given event types, optionally on one dashboard, folder or observation the owner can see. kind rule: one signal of one service on a Prometheus datasource, held for hold_seconds past the threshold. kind schedule: every interval_seconds (at least 60). The agent's own writes never wake it, a cooldown follows every wake, and a wake the agent cannot take (paused, over budget, owner lost access) is recorded and shown instead of run. On a server with a real model provider a new trigger starts paused until update_agent_trigger sets it active. Needs the agent's owner or an Admin. Use backtest_agent_trigger first to see how often it would have woken."
 	descUpdateAgentTrigger   = "Change a trigger: send event, rule or schedule to replace that filter whole, cooldown_seconds, or state active or paused. A changed filter or a resume restarts it: an event trigger reads from now on and a rule goes back to ok. Needs the agent's owner or an Admin."
-	descBacktestAgentTrigger = "Replay a draft trigger over the last window_seconds (default 7 days, 1 hour to 30 days) and save nothing; a rule's from is where its datasource's data starts when it holds less than the window. A rule reads one bounded series as the owner and replays its hold time and cooldown; an event trigger counts matching events the owner can see. Returns how many times it would have woken the agent and an estimate and upper bound of the model spend. Send id to test a trigger on a saved agent (needs its owner or an Admin), or send datasource_uids and cost_cap_usd instead of id to test a trigger for an agent that is not saved yet, as the caller (needs an Editor); that form has no estimate, only the upper bound."
+	descBacktestAgentTrigger = "Replay a draft trigger over the last window_seconds (default 7 days, 1 hour to 30 days) and save nothing; a rule's from is where its series starts when that is later. A rule reads one bounded series as the owner and replays its hold time and cooldown; an event trigger counts matching events the owner can see. Returns how many times it would have woken the agent and an estimate and upper bound of the model spend. Send id to test a trigger on a saved agent (needs its owner or an Admin), or send datasource_uids and cost_cap_usd instead of id to test a trigger for an agent that is not saved yet, as the caller (needs an Editor); that form has no estimate, only the upper bound."
 	descListAgentWakes       = "List when triggers woke a saved agent and when a wake was refused and why (paused, over budget, owner lost access, cooldown, duplicate or the hop limit of 3), newest first. Page with next_cursor."
 
 	propTriggerFilters = `"event":{"type":"object","properties":{` +
@@ -177,7 +178,7 @@ type backtestAgentTriggerInput struct {
 	createAgentTriggerInput
 	DatasourceUIDs []string `json:"datasource_uids"`
 	CostCapUSD     *float64 `json:"cost_cap_usd"`
-	WindowSeconds  int      `json:"window_seconds"`
+	WindowSeconds  *int64   `json:"window_seconds"`
 }
 
 func (r *Registry) backtestAgentTrigger(ctx context.Context, input json.RawMessage) (Result, error) {
@@ -189,7 +190,14 @@ func (r *Registry) backtestAgentTrigger(ctx context.Context, input json.RawMessa
 		return res, nil
 	}
 	principal, _ := auth.FromContext(ctx)
-	window := time.Duration(in.WindowSeconds) * time.Second
+	var window time.Duration
+	if in.WindowSeconds != nil {
+		parsed, ok := studio.BacktestWindowOf(strconv.FormatInt(*in.WindowSeconds, 10))
+		if !ok {
+			return invalid(studio.WindowProblem), nil
+		}
+		window = parsed
+	}
 	var result studio.Backtest
 	var err error
 	switch {

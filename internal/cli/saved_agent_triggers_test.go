@@ -100,7 +100,9 @@ func TestSavedAgentTriggers(t *testing.T) {
 			calls: []call{{req: "POST saved-agents/backtest?window_seconds=86400", body: `{"trigger":{"kind":"schedule","schedule":{"interval_seconds":60}}}`, reply: backtest("")}},
 			out:   "matched 4, would have woken the agent 3 times since 2026-01-02T03:04Z\nestimated model spend: $0.60  upper bound: $4.50\n",
 		},
-		{name: "backtest refuses a window it cannot read", args: []string{"agents", "triggers", "backtest", id1, "--kind", "schedule", "--interval", "60", "--window", "a week"}, code: 2, err: "--window must be a duration such as 24h, 7d or 30d\n"},
+		{name: "backtest refuses a window it cannot read", args: []string{"agents", "triggers", "backtest", id1, "--kind", "schedule", "--interval", "60", "--window", "a week"}, code: 2, err: "--window must be a duration from 1h to 30d, such as 24h, 7d or 30d\n"},
+		{name: "backtest refuses a window past 30 days", args: []string{"agents", "triggers", "backtest", id1, "--kind", "schedule", "--interval", "60", "--window", "100000000d"}, code: 2, err: "--window must be a duration from 1h to 30d, such as 24h, 7d or 30d\n"},
+		{name: "backtest refuses a window under an hour", args: []string{"agents", "triggers", "backtest", id1, "--kind", "schedule", "--interval", "60", "--window", "30m"}, code: 2, err: "--window must be a duration from 1h to 30d, such as 24h, 7d or 30d\n"},
 		{name: "backtest without an id reports a refusal", args: []string{"agents", "triggers", "backtest", "--kind", "schedule", "--interval", "60"}, calls: []call{{req: "POST saved-agents/backtest", body: `{"trigger":{"kind":"schedule","schedule":{"interval_seconds":60}}}`, status: 403, reply: `{"error":"no","code":"forbidden"}`}}, code: 1, err: "no (forbidden)\n"},
 		{name: "backtest without an id needs a kind", args: []string{"agents", "triggers", "backtest", "--interval", "60"}, code: 2, err: "--kind event, rule or schedule is required\n"},
 		{

@@ -111,7 +111,8 @@ saved-agents-id-triggers-backtest:
       It replays the last `window_seconds`, 7 days unless given.
       A rule reads one bounded series of that window as the owner and replays its hold time and cooldown over it; an event trigger counts the matching events the owner can see (up to 1000, then `truncated`); a schedule is counted from its interval.
       `would_wake` is what the cooldown would have allowed.
-      `from` is the start of the window, or where a rule's datasource keeps data from when it holds less than the window.
+      `from` is the start of the window, or where a rule's series starts when it starts later, as when the datasource keeps less than the window, or the oldest event counted when the count is `truncated`.
+      A rule over more than 7 days reads coarser steps, so the series stays within 2100 points.
       `estimated_spend_usd` is the average cost of the agent's last runs times `would_wake`, null when it has no priced run yet, and `upper_bound_spend_usd` is `would_wake` times the agent's per-run cost cap.
       Open to the owner and Admins.
     requestBody:

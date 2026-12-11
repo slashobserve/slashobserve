@@ -195,7 +195,8 @@ The spend has two figures: an estimate from the average of the agent's last 10 p
 A rule backtest also shows the series against the threshold.
 It reads the same server-built series as a live rule and counts at most 1000 events.
 The API, `backtest_agent_trigger` and `observe agents triggers backtest` take a window from 1 hour to 30 days, 7 days by default.
-When a rule's datasource keeps less data than the window, the backtest starts where the data starts.
+When a rule's series starts later than the window, as when its datasource keeps less data, the backtest starts where the series does.
+A rule over more than 7 days is read at coarser steps, up to 21 minutes for 30 days, and an event count stopped at 1000 starts at the oldest event it counted.
 
 You can also backtest a trigger before its agent exists, which is how a Describe draft shows its rules.
 You give the trigger, the datasources that the agent would read, and its budget per run, and the server makes the reads as you.
