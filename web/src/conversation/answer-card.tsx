@@ -33,9 +33,9 @@ import { ApiError, problemText, type ProblemTexts } from "@/api/errors"
 import { useThreads } from "@/comments/thread-queries"
 import { DuplicateAction } from "@/dashboards/duplicate-action"
 import { starterNote, useLatestChange } from "@/dashboards/permissions"
-import { EvidencePanel } from "@/findings/evidence-panel"
-import { MakeDashboardAction, PinAction } from "@/findings/finding-actions"
-import { evidencePanels, type Finding } from "@/findings/queries"
+import { EvidencePanel } from "@/answers/evidence-panel"
+import { MakeDashboardAction, PinAction } from "@/answers/answer-actions"
+import { evidencePanels, type Answer } from "@/answers/queries"
 import { dashboardLink, observationLink } from "@/lib/links"
 import { cn } from "@/lib/utils"
 import {
@@ -73,9 +73,9 @@ import { PinEvidence, PinStatus } from "@/bench/pin-evidence"
 import { useRevisionsAsked } from "./revisions-asked"
 import { subjectOf } from "./send-plan"
 
-const FindingMarkdown = lazy(() =>
-  import("@/findings/finding-markdown").then((module) => ({
-    default: module.FindingMarkdown,
+const AnswerMarkdown = lazy(() =>
+  import("@/answers/answer-markdown").then((module) => ({
+    default: module.AnswerMarkdown,
   }))
 )
 
@@ -99,7 +99,7 @@ export const reviseProblems: ProblemTexts = {
 }
 
 type Props = {
-  finding: Finding
+  finding: Answer
   requestId: string
   canSave: boolean
   revise?:
@@ -330,7 +330,7 @@ function AnswerMenuButton({
   written,
   extra,
 }: {
-  finding: Finding
+  finding: Answer
   requestId: string
   menu: AnswerMenu
   sharedHere: string | null | undefined
@@ -550,7 +550,7 @@ export function AnswerCard({
     <Suspense
       fallback={<p className="whitespace-pre-wrap">{finding.markdown}</p>}
     >
-      <FindingMarkdown markdown={finding.markdown} agent />
+      <AnswerMarkdown markdown={finding.markdown} agent />
     </Suspense>
   )
   return (
@@ -749,7 +749,7 @@ export function AnswerCard({
               const item = items.find((entry) => entry.id === panel.id)
               const chart = (
                 <EvidencePanel
-                  findingId={finding.id}
+                  answerId={finding.id}
                   panel={panel}
                   from={item?.from ?? finding.from}
                   to={item?.to ?? finding.to}

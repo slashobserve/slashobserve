@@ -22,7 +22,7 @@
     {
       "tool_calls": [
         {
-          "name": "save_finding",
+          "name": "save_answer",
           "input": { "markdown": "Checkout p95 latency is 2.1 s." }
         }
       ]
@@ -31,7 +31,7 @@
       "expect": [{ "is_error": true, "contains": "2.1 s" }],
       "tool_calls": [
         {
-          "name": "save_finding",
+          "name": "save_answer",
           "input": {
             "markdown": "Checkout p95 latency is 2.1 s over the hour."
           }

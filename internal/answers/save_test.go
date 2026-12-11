@@ -47,13 +47,13 @@ func TestASaveWithoutARunFilesTheAnswerAsItsOwnObservation(t *testing.T) {
 	if got := w.text(t, `SELECT title FROM observations WHERE id = $1 AND folder_id = $2`, f.ObservationID, shop); got != "Checkout errors" {
 		t.Errorf("observation title = %q", got)
 	}
-	if n := w.count(t, `SELECT count(*) FROM findings WHERE id = $1 AND kept_at IS NOT NULL`, f.ID); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM findings WHERE id = $1 AND kept_at IS NOT NULL`, f.RowID); n != 1 {
 		t.Errorf("kept findings = %d, want 1", n)
 	}
 	if n := w.count(t, `SELECT count(*) FROM findings WHERE folder_id IS NOT NULL`); n != 0 {
 		t.Errorf("findings with their own folder = %d, want 0", n)
 	}
-	if n := w.count(t, `SELECT count(*) FROM activity WHERE type = 'finding.created' AND target_id = $1 AND data->>'title' = 'Checkout errors'`, f.ID); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM activity WHERE type = 'finding.created' AND target_id = $1 AND data->>'title' = 'Checkout errors'`, f.RowID); n != 1 {
 		t.Errorf("finding.created events = %d, want 1", n)
 	}
 	if f.SuggestedChange != "raise the limit" || !f.ObserveWorthy || len(f.Evidence) != 1 || f.CreatedBy.Name != "ed" {
@@ -202,7 +202,7 @@ func TestARunWithAnObservationWritesItsConclusionThere(t *testing.T) {
 	if !strings.Contains(markdown, "### Causes") || !strings.Contains(markdown, "**checkout** · pod: ran out of memory.") {
 		t.Errorf("conclusion markdown = %q", markdown)
 	}
-	if n := w.count(t, `SELECT count(*) FROM activity WHERE type = 'finding.created' AND target_id = $1`, f.ID); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM activity WHERE type = 'finding.created' AND target_id = $1`, f.RowID); n != 1 {
 		t.Errorf("finding.created events = %d, want 1", n)
 	}
 	if len(f.Structured.Causes) != 1 || f.Structured.Causes[0].Component.Name != "checkout" {
@@ -388,7 +388,7 @@ func TestAnAnswerShownInAnObservationIsKeptThereWhenSaved(t *testing.T) {
 	if err := show(); err != nil {
 		t.Fatal(err)
 	}
-	if got := w.text(t, `SELECT coalesce(observation_id::text, '') || '/' || (kept_at IS NULL)::text FROM findings WHERE id = $1`, f.ID); got != obs.String()+"/true" {
+	if got := w.text(t, `SELECT coalesce(observation_id::text, '') || '/' || (kept_at IS NULL)::text FROM findings WHERE id = $1`, f.RowID); got != obs.String()+"/true" {
 		t.Fatalf("finding observation/unkept = %q", got)
 	}
 	if n := w.count(t, `SELECT count(*) FROM observation_blocks WHERE observation_id = $1 AND run_id = $2 AND kind = 'text'`, obs, run); n != 1 {
@@ -402,7 +402,7 @@ func TestAnAnswerShownInAnObservationIsKeptThereWhenSaved(t *testing.T) {
 	if err := w.db.InTx(t.Context(), func(q *dbsqlc.Queries) error { return w.svc.HideFrom(t.Context(), q, run, obs) }); err != nil {
 		t.Fatal(err)
 	}
-	if got := w.text(t, `SELECT coalesce(observation_id::text, '') FROM findings WHERE id = $1`, f.ID); got != obs.String() {
+	if got := w.text(t, `SELECT coalesce(observation_id::text, '') FROM findings WHERE id = $1`, f.RowID); got != obs.String() {
 		t.Errorf("a kept answer was hidden: observation = %q", got)
 	}
 }
@@ -424,14 +424,14 @@ func TestHidingAnUnkeptAnswerTakesItBackFromTheObservation(t *testing.T) {
 
 	inTx(func(q *dbsqlc.Queries) error { return w.svc.ShowIn(ctxAs(t, ed), q, ed, run, first) })
 	inTx(func(q *dbsqlc.Queries) error { return w.svc.ShowIn(ctxAs(t, ed), q, ed, run, second) })
-	if got := w.text(t, `SELECT observation_id::text FROM findings WHERE id = $1`, f.ID); got != first.String() {
+	if got := w.text(t, `SELECT observation_id::text FROM findings WHERE id = $1`, f.RowID); got != first.String() {
 		t.Fatalf("observation = %q, want the first it was shown in", got)
 	}
 	if n := w.count(t, `SELECT count(*) FROM observation_blocks WHERE observation_id = $1 AND run_id = $2`, second, run); n == 0 {
 		t.Error("the second observation got no conclusion")
 	}
 	inTx(func(q *dbsqlc.Queries) error { return w.svc.HideFrom(t.Context(), q, run, first) })
-	if n := w.count(t, `SELECT count(*) FROM findings WHERE id = $1 AND observation_id IS NULL`, f.ID); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM findings WHERE id = $1 AND observation_id IS NULL`, f.RowID); n != 1 {
 		t.Error("the answer was not taken back")
 	}
 }

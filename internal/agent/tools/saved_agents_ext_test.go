@@ -83,7 +83,7 @@ func TestARunOfASavedAgentKeepsItsFindingInTheAgentsObservation(t *testing.T) {
 	}
 
 	finding := map[string]any{"title": "Checkout errors", "markdown": "Checkout returns 500s.", "evidence": []any{rawJSON(upPanel)}, "from": "2026-12-04T00:00:00Z", "to": "2026-12-04T01:00:00Z"}
-	w.okIn(w.editor, run, "save_finding", finding)
+	w.okIn(w.editor, run, "save_answer", finding)
 	if n := w.count(`SELECT count(*) FROM observations WHERE id = $1`, created.str("observation_id")); n != 1 {
 		t.Fatalf("observation count %d", n)
 	}
@@ -188,6 +188,55 @@ func TestASavedAgentIsCreatedWithItsTriggersFromMCP(t *testing.T) {
 	wantCode(t, w.call(w.editor, "create_saved_agent", map[string]any{"name": "Refused", "instructions": "x", "triggers": []any{every, tooFast}}), "invalid_trigger")
 	if n := w.count(`SELECT count(*) FROM agents WHERE name = 'Refused'`); n != 0 {
 		t.Errorf("%d agents saved with a refused trigger, want none", n)
+	}
+}
+
+func TestCreateSavedAgentRefusesAProtocolSoNoMCPToolAddsAnA2AAgent(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	for _, input := range []map[string]any{
+		{"name": "Triage", "instructions": "x", "protocol": "a2a"},
+		{"name": "Triage", "instructions": "x", "protocol": "a2a", "card_url": "https://triage.example.com"},
+	} {
+		wantCode(t, w.call(w.admin, "create_saved_agent", input), "invalid_request")
+	}
+	if n := w.count(`SELECT count(*) FROM agents WHERE protocol = 'a2a' OR name = 'Triage'`); n != 0 {
+		t.Errorf("%d agents saved", n)
+	}
+}
+
+func TestNoMCPToolChangesPausesOrResumesAnA2AAgent(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	id := w.ok(w.admin, "create_saved_agent", map[string]any{"name": "Triage", "instructions": "x"}).body["id"]
+	w.exec(`UPDATE agents SET builtin = false, protocol = 'a2a', card_url = 'https://triage.example.com', endpoint_url = 'https://triage.example.com/a2a' WHERE id = $1`, id)
+
+	wantCode(t, w.call(w.admin, "update_saved_agent", map[string]any{"id": id, "name": "Renamed"}), "a2a_agent_admin_only")
+	wantCode(t, w.call(w.admin, "pause_saved_agent", map[string]any{"id": id}), "a2a_agent_admin_only")
+	w.exec(`UPDATE agents SET state = 'paused' WHERE id = $1`, id)
+	wantCode(t, w.call(w.admin, "resume_saved_agent", map[string]any{"id": id}), "a2a_agent_admin_only")
+	if n := w.count(`SELECT count(*) FROM agents WHERE id = $1 AND name = 'Triage' AND state = 'paused'`, id); n != 1 {
+		t.Error("an MCP tool changed the A2A agent")
+	}
+	wantCode(t, w.call(w.viewer, "pause_saved_agent", map[string]any{"id": id}), "not_found")
+}
+
+func TestNoMCPToolAddsChangesOrSwitchesAnA2AAgentsTrigger(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	id := w.ok(w.admin, "create_saved_agent", map[string]any{"name": "Triage", "instructions": "x"}).body["id"]
+	schedule := map[string]any{"id": id, "kind": "schedule", "schedule": map[string]any{"interval_seconds": 3600}}
+	triggerID := w.ok(w.admin, "create_agent_trigger", schedule).str("id")
+	w.exec(`UPDATE agents SET builtin = false, protocol = 'a2a', card_url = 'https://triage.example.com', endpoint_url = 'https://triage.example.com/a2a' WHERE id = $1`, id)
+
+	wantCode(t, w.call(w.admin, "create_agent_trigger", schedule), "a2a_agent_admin_only")
+	wantCode(t, w.call(w.admin, "update_agent_trigger", map[string]any{"id": id, "trigger_id": triggerID, "state": "paused"}), "a2a_agent_admin_only")
+	wantCode(t, w.call(w.admin, "update_agent_trigger", map[string]any{"id": id, "trigger_id": triggerID, "cooldown_seconds": 600}), "a2a_agent_admin_only")
+	if n := w.count(`SELECT count(*) FROM agent_triggers WHERE agent_id = $1 AND state = 'active' AND cooldown_seconds <> 600`, id); n != 1 {
+		t.Error("an MCP tool changed an A2A agent's triggers")
+	}
+	if listed := w.ok(w.admin, "list_agent_triggers", map[string]any{"id": id}); len(listed.list("triggers")) != 1 {
+		t.Errorf("list_agent_triggers = %s", listed.raw)
 	}
 }
 

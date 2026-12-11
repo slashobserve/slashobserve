@@ -8,6 +8,7 @@ const stateText: Record<SavedAgentState, string> = {
   paused_budget: "Paused: budget spent",
   paused_admin: "Paused by an Admin",
   stopped_lost_access: "Stopped: owner lost access",
+  unreachable: "Unreachable",
 }
 
 const stateTone: Record<SavedAgentState, StatusTone> = {
@@ -16,6 +17,7 @@ const stateTone: Record<SavedAgentState, StatusTone> = {
   paused_budget: "warning",
   paused_admin: "none",
   stopped_lost_access: "warning",
+  unreachable: "warning",
 }
 
 export function SavedAgentStatus({ state }: { state: SavedAgentState }) {

@@ -54,7 +54,7 @@ export const compactResultBytes = 2 << 10
 export const pruneKeepTurns = 4
 export const pruneStepBytes = 64 << 10
 export const maxCutOffsInRow = 2
-export const saveFindingTool = "save_finding"
+export const saveFindingTool = "save_answer"
 export const moreToolsTool = "list_more_tools"
 
 export type ClaimedRun = {

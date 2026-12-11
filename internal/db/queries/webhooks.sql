@@ -5,8 +5,8 @@ SELECT pg_advisory_xact_lock(hashtextextended(@key::text, 0));
 SELECT count(*) FROM webhooks;
 
 -- name: InsertWebhook :one
-INSERT INTO webhooks (id, name, url, format, secret_ciphertext, event_types, owner_kind, owner_id, cursor_xid, cursor_seq)
-VALUES (@id, @name, @url, @format, @secret_ciphertext, @event_types, @owner_kind, @owner_id, @cursor_xid, @cursor_seq)
+INSERT INTO webhooks (id, name, url, format, secret_ciphertext, event_types, assigned_to, owner_kind, owner_id, cursor_xid, cursor_seq)
+VALUES (@id, @name, @url, @format, @secret_ciphertext, @event_types, sqlc.narg('assigned_to'), @owner_kind, @owner_id, @cursor_xid, @cursor_seq)
 RETURNING *;
 
 -- name: ListWebhooks :many
@@ -39,6 +39,7 @@ SET name = @name,
   url = @url,
   format = @format,
   event_types = @event_types,
+  assigned_to = sqlc.narg('assigned_to'),
   owner_kind = @owner_kind,
   owner_id = @owner_id,
   consecutive_failures = @consecutive_failures,
@@ -83,7 +84,7 @@ RETURNING *;
 UPDATE webhooks
 SET lease_until = clock_timestamp() + make_interval(secs => @lease_seconds::double precision)
 WHERE id = @id AND lease_id = @lease_id AND disabled_at IS NULL
-RETURNING url, format, event_types, secret_ciphertext, owner_kind, owner_id;
+RETURNING url, format, event_types, assigned_to, secret_ciphertext, owner_kind, owner_id;
 
 -- name: AdvanceWebhook :execrows
 UPDATE webhooks
@@ -126,6 +127,25 @@ WHERE id = @id AND lease_id = @lease_id;
 UPDATE webhooks
 SET lease_id = NULL, leased_by = NULL, lease_until = NULL
 WHERE id = @id AND lease_id = @lease_id;
+
+-- name: RunsAssignedTo :many
+SELECT r.id
+FROM runs r
+JOIN agents a ON a.id = coalesce(r.agent_id, (SELECT o.id FROM agents o WHERE o.builtin AND o.owner_id IS NULL))
+WHERE r.id = ANY(@run_ids::uuid[])
+  AND CASE @kind::text
+    WHEN 'agent' THEN a.id = @agent_id::uuid
+    WHEN 'grant' THEN a.grant_id = @agent_id::uuid
+    WHEN 'service_account' THEN a.service_account_id = @agent_id::uuid
+  END;
+
+-- name: AssignedAgentExists :one
+SELECT CASE @kind::text
+  WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents WHERE id = @agent_id::uuid)
+  WHEN 'grant' THEN EXISTS (SELECT 1 FROM oauth_grants WHERE id = @agent_id::uuid)
+  WHEN 'service_account' THEN EXISTS (SELECT 1 FROM service_accounts WHERE id = @agent_id::uuid)
+  ELSE false
+END::boolean AS found;
 
 -- name: InsertWebhookDelivery :one
 INSERT INTO webhook_deliveries (webhook_id, delivery_id, event_type, activity_seq, duration_ms, status_code, outcome, error_code)

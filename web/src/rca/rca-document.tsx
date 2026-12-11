@@ -12,7 +12,7 @@ import {
   type DatasourceRef,
   DatasourceListProvider,
 } from "@/datasources/queries"
-import { FindingMarkdown } from "@/findings/finding-markdown"
+import { AnswerMarkdown } from "@/answers/answer-markdown"
 import { zoneLabel } from "@/lib/date-format"
 import { formatDateTime } from "@/lib/time"
 import { frozenCaption } from "@/observations/blocks/block-data"
@@ -149,7 +149,7 @@ function RcaItem({
 }) {
   if (item.kind === "text")
     return (
-      <FindingMarkdown
+      <AnswerMarkdown
         markdown={item.markdown}
         agent={item.agent_text === true}
       />

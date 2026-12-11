@@ -9,7 +9,7 @@ import {
 import { ApiError, loadProblemText } from "@/api/errors"
 import { LoadProblem } from "@/components/load-problem"
 import { buttonVariants } from "@/components/ui/button"
-import { findingQuery } from "@/findings/queries"
+import { answerQuery } from "@/answers/queries"
 import { useDocumentTitle } from "@/lib/document-title"
 import { observationsLink } from "@/lib/links"
 import { cn } from "@/lib/utils"
@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils"
 export const Route = createFileRoute("/_authed/_shell/findings/$findingId")({
   beforeLoad: async ({ params, context }) => {
     const { finding } = await context.queryClient.query(
-      findingQuery(params.findingId)
+      answerQuery(params.findingId)
     )
     if (finding.observation_id !== null) {
       throw redirect({
@@ -45,13 +45,13 @@ function FindingRedirectError({
   const router = useRouter()
   const [retrying, setRetrying] = useState(false)
   const missing = error instanceof ApiError && error.status === 404
-  useDocumentTitle(missing ? "Finding not found" : "Could not load the finding")
+  useDocumentTitle(missing ? "Answer not found" : "Could not load the answer")
   if (missing) {
     return (
       <div className="flex min-h-full flex-col items-center justify-center gap-4 text-center">
-        <h1 className="text-2xl font-semibold">Finding not found</h1>
+        <h1 className="text-2xl font-semibold">Answer not found</h1>
         <p className="text-sm text-muted-foreground">
-          This finding does not exist or you cannot see it
+          This answer does not exist or you cannot see it
         </p>
         <Link
           {...observationsLink()}
@@ -64,7 +64,7 @@ function FindingRedirectError({
   }
   return (
     <LoadProblem
-      title="Could not load the finding"
+      title="Could not load the answer"
       detail={loadProblemText(error)}
       retrying={retrying}
       onRetry={() => {
