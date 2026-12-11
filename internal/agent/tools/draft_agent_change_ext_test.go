@@ -49,7 +49,7 @@ func TestDraftAgentChangeStartsFromTheAgentAndNamesWhatMoves(t *testing.T) {
 	if change["agent_id"] != id || change["base_version"] != version {
 		t.Errorf("change = %v, want agent %s at version %v", change, id, version)
 	}
-	wantIn(t, o, `"fields":["budget","triggers"]`, `"remove_triggers":["`+schedule+`"]`, `"add_triggers":[{"kind":"event","event":{"types":["dashboard.created"],"dashboard_id":null`, `"existing":[]`, `"changed":["triggers","budget"]`)
+	wantIn(t, o, `"fields":["budget","triggers"]`, `"remove_triggers":["`+schedule+`"]`, `"add_triggers":[{"kind":"event","event":{"types":["dashboard.created"],"dashboard_id":null`, `"existing":[]`, `"changed":["budget","triggers"]`)
 	wantIn(t, o, `"acts_as":{"kind":"user","id":"`+w.editor.ID+`"`)
 	wantContext(t, model, "the person's current draft", `"name":"Checkout watcher"`, `"interval_seconds":3600`)
 	if !strings.Contains(o.Step, "change to Checkout watcher") {
@@ -90,6 +90,8 @@ func TestDraftAgentChangeRefusesWhatItShouldNotTake(t *testing.T) {
 		{"a version without an agent", map[string]any{"base_version": 1}, "invalid_request"},
 		{"a previous change to another agent", map[string]any{"agent_id": other, "previous": map[string]any{"number": 1, "change": map[string]any{"agent_id": id, "base_version": 1}}}, "invalid_request"},
 		{"a previous change made on an older version", map[string]any{"previous": map[string]any{"number": 1, "change": map[string]any{"agent_id": id, "base_version": 99}}}, "version_conflict"},
+		{"a previous change moved to a newer version", map[string]any{"base_version": 1, "previous": map[string]any{"number": 1, "change": map[string]any{"agent_id": id, "base_version": 0}}}, "version_conflict"},
+		{"a previous draft of a new agent", map[string]any{"agent_id": id, "previous": map[string]any{"number": 1, "name": "Checkout watcher"}}, "invalid_request"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			input := map[string]any{"request": "spend less"}
@@ -104,4 +106,26 @@ func TestDraftAgentChangeRefusesWhatItShouldNotTake(t *testing.T) {
 		t.Errorf("the model was asked %d times for refused input", len(model.asked))
 	}
 	draftOf(t, w.call(w.admin, "draft_agent", map[string]any{"request": "spend less", "agent_id": id}))
+}
+
+func TestDraftAgentChangeKeepsWhatTheModelLeftOutAndRefusesNoChange(t *testing.T) {
+	t.Parallel()
+	model := &scriptedModel{}
+	w := newWorld(t, nil, model.option)
+	id := w.savedAgent(map[string]any{"datasource_uids": []string{"prom"}, "cost_cap_usd": 0.3, "monthly_cap_usd": 7, "triggers": []any{onNewObservations}}).str("id")
+
+	noBudget := agentSubmission(map[string]any{"instructions": "Watch checkout and the cart.", "triggers": []any{onNewObservations}})
+	delete(noBudget, "cost_cap_usd")
+	delete(noBudget, "monthly_cap_usd")
+	o := w.agentDraft(model, map[string]any{"request": "watch the cart too", "agent_id": id}, called("submit_agent", noBudget))
+	draft := draftOf(t, o)
+	if draft["cost_cap_usd"] != 0.3 || draft["monthly_cap_usd"] != float64(7) {
+		t.Errorf("a draft that left out the budget reset it: %s", o.raw)
+	}
+	wantIn(t, o, `"fields":["instructions"]`, `"changed":["instructions"]`, `"add_triggers":[]`, `"remove_triggers":[]`)
+
+	same := agentSubmission(map[string]any{"cost_cap_usd": 0.3, "monthly_cap_usd": 7, "triggers": []any{onNewObservations}})
+	o = w.agentDraft(model, map[string]any{"request": "leave it", "agent_id": id}, called("submit_agent", same))
+	wantCode(t, o, "cannot_draft")
+	wantIn(t, o, "changes nothing on Checkout watcher")
 }

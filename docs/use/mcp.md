@@ -1505,6 +1505,7 @@ It needs an Editor, and a run cannot call it, because a run's cost is counted on
   The first draft starts from the agent, skips the check for agents that watch the same rule, and has a `change`: the `agent_id`, the `base_version` it starts from, the `fields` that move, the `add_triggers` and the ids in `remove_triggers`.
   A revision sends that draft as `previous`, which carries the agent and its version.
   When the agent has moved past `base_version`, the tool answers `version_conflict`.
+  A trigger whose filter or cooldown changes is removed and added again, so it starts over, and a request that changes nothing answers `cannot_draft`.
 - It spends at most two of this server's model calls, counts with `draft_query` toward the hourly limit, and stops after 60 seconds.
 - A request it cannot turn into an agent returns the tool error `cannot_draft` with the reason.
   A server with no model returns `agent_unavailable`.

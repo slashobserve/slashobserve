@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
+	"github.com/slashobserve/slashobserve/internal/usertext"
 )
 
 type Base struct {
@@ -54,11 +56,11 @@ func (b Base) Propose(in Input) Proposal {
 		}
 		return differs
 	}
-	if field("name", in.Name != a.Name) {
-		p.Change.Patch.Name = &in.Name
+	if name := cleanedOr(in.Name, usertext.Line(MaxNameRunes)); field("name", name != a.Name) {
+		p.Change.Patch.Name = &name
 	}
-	if field("instructions", in.Instructions != a.Instructions) {
-		p.Change.Patch.Instructions = &in.Instructions
+	if instructions := cleanedOr(in.Instructions, usertext.Text(MaxInstructionRunes)); field("instructions", instructions != a.Instructions) {
+		p.Change.Patch.Instructions = &instructions
 	}
 	if field("datasources", !sameSet(in.DatasourceUIDs, a.DatasourceUIDs)) {
 		uids := slices.Clone(in.DatasourceUIDs)
@@ -127,21 +129,28 @@ func triggerKey(kind string, event *EventFilter, rule *RuleFilter, schedule *Sch
 		Schedule *ScheduleFilter `json:"schedule"`
 		Cooldown int             `json:"cooldown"`
 	}{Kind: kind, Cooldown: valueOr(cooldown, fallback)}
-	if event != nil {
+	switch {
+	case kind == KindEvent && event != nil:
 		e := *event
 		e.Types = slices.Compact(slices.Sorted(slices.Values(e.Types)))
+		e.DashboardID, e.FolderID, e.ObservationID = strings.ToLower(e.DashboardID), strings.ToLower(e.FolderID), strings.ToLower(e.ObservationID)
 		key.Event = &e
-	}
-	if rule != nil {
+	case kind == KindRule && rule != nil:
 		r := *rule
 		r.IntervalSeconds = intervalOr(r.IntervalSeconds)
 		key.Rule = &r
-	}
-	if schedule != nil {
+	case kind == KindSchedule && schedule != nil:
 		key.Schedule = &ScheduleFilter{IntervalSeconds: intervalOr(schedule.IntervalSeconds)}
 	}
 	raw, _ := json.Marshal(key)
 	return string(raw)
+}
+
+func cleanedOr(raw string, rule usertext.Rule) string {
+	if cleaned, err := usertext.Clean("", raw, rule); err == nil {
+		return cleaned
+	}
+	return raw
 }
 
 func intervalOr(v int) int {

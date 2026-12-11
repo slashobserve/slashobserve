@@ -120,6 +120,8 @@ The call counts toward the hourly limit that it shares with query drafts.
 A draft can also change an agent you own, or any agent if you're an Admin.
 The request starts from the agent as it is, such as "also watch new dashboards" or "spend less", and the draft shows what would move: the fields, the triggers it adds and the triggers it takes away.
 Drafting a change saves nothing, and the agent keeps its version until you apply it.
+A trigger whose filter or cooldown changes is taken away and added again, so it starts over, with no rule state or wake history.
+A request that would change nothing answers `cannot_draft`.
 A change is drafted from one version of the agent, so when the agent changes after that, the server answers `version_conflict` and you draft it again.
 Over the API, send `agent_id` with `POST /api/v1/saved-agents/draft`, and over MCP with `draft_agent`.
 

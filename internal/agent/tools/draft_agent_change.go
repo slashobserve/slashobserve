@@ -3,8 +3,7 @@ package tools
 import (
 	"context"
 	"fmt"
-
-	"github.com/jackc/pgx/v5/pgtype"
+	"slices"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
@@ -12,17 +11,9 @@ import (
 )
 
 func (r *Registry) changeBase(ctx context.Context, principal auth.Principal, in AgentDraftInput, previous *AgentDraft) (*studio.Base, *AgentDraft, error) {
-	agentID, version := in.AgentID, in.BaseVersion
-	if previous != nil && previous.Change != nil {
-		switch {
-		case agentID == "":
-			agentID = previous.Change.AgentID
-		case agentID != previous.Change.AgentID:
-			return nil, nil, invalidDraftf("previous is a change to another saved agent than agent_id")
-		}
-		if version == nil {
-			version = &previous.Change.BaseVersion
-		}
+	agentID, version, err := changeTarget(in, previous)
+	if err != nil {
+		return nil, nil, err
 	}
 	if agentID == "" {
 		if version != nil {
@@ -51,6 +42,23 @@ func (r *Registry) changeBase(ctx context.Context, principal auth.Principal, in 
 	return &base, previous, nil
 }
 
+func changeTarget(in AgentDraftInput, previous *AgentDraft) (string, *int, error) {
+	agentID, version := in.AgentID, in.BaseVersion
+	switch {
+	case previous == nil:
+		return agentID, version, nil
+	case previous.Change == nil && agentID != "":
+		return "", nil, invalidDraftf("previous is a draft of a new agent; leave it out to draft a change to agent_id")
+	case previous.Change == nil:
+		return agentID, version, nil
+	case agentID != "" && agentID != previous.Change.AgentID:
+		return "", nil, invalidDraftf("previous is a change to another saved agent than agent_id")
+	case version != nil && *version != previous.Change.BaseVersion:
+		return "", nil, &studio.InvalidInputError{Code: studio.CodeVersionConflict, Message: fmt.Sprintf("previous was drafted from version %d, not %d; draft the change again from the agent", previous.Change.BaseVersion, *version)}
+	}
+	return previous.Change.AgentID, &previous.Change.BaseVersion, nil
+}
+
 func draftOf(base studio.Base) AgentDraft {
 	a := base.Agent
 	triggers := make([]studio.TriggerRequest, len(base.Triggers))
@@ -67,11 +75,17 @@ func draftOf(base studio.Base) AgentDraft {
 	}
 }
 
-func changeDraft(draft AgentDraft, previous *AgentDraft, base studio.Base) AgentDraftResult {
+func changeDraft(draft AgentDraft, previous *AgentDraft, base studio.Base) (AgentDraftResult, error) {
+	proposal := base.Propose(draft.input())
+	if proposal.Change.Empty() {
+		return AgentDraftResult{}, &CannotDraft{Reason: "This request changes nothing on " + base.Agent.Name + "."}
+	}
 	draft.Number = previous.Number + 1
 	draft.Changed = changedFields(*previous, draft)
+	if previous.Number == 0 {
+		draft.Changed = slices.Clone(proposal.Fields)
+	}
 	draft.ActsAs = AgentActsAs{Kind: string(base.Agent.Owner.Kind), ID: base.Agent.Owner.ID, Name: base.Agent.Owner.Name}
-	proposal := base.Propose(draft.input())
 	change := AgentChange{
 		AgentID: base.Agent.ID, BaseVersion: proposal.Change.BaseVersion,
 		Fields: nonNilStrings(proposal.Fields), AddTriggers: []studio.TriggerRequest{}, RemoveTriggers: []string{},
@@ -83,12 +97,17 @@ func changeDraft(draft AgentDraft, previous *AgentDraft, base studio.Base) Agent
 		change.RemoveTriggers = append(change.RemoveTriggers, id.String())
 	}
 	draft.Change = &change
-	return AgentDraftResult{Draft: &draft, Existing: []ExistingAgent{}}
+	return AgentDraftResult{Draft: &draft, Existing: []ExistingAgent{}}, nil
 }
 
-func (r *Registry) checkDraft(ctx context.Context, principal auth.Principal, self pgtype.UUID, in studio.Input) error {
-	if self.Valid {
-		return r.deps.SavedAgents.CheckFor(ctx, principal, self, in)
+func (r *Registry) checkDraft(ctx context.Context, principal auth.Principal, base *studio.Base, in studio.Input) error {
+	if base == nil {
+		return r.deps.SavedAgents.Check(ctx, principal, in)
 	}
-	return r.deps.SavedAgents.Check(ctx, principal, in)
+	self, err := db.ParseUUID(base.Agent.ID)
+	if err != nil {
+		return err
+	}
+	in.Triggers = base.Propose(in).Change.AddTriggers
+	return r.deps.SavedAgents.CheckFor(ctx, principal, self, in)
 }

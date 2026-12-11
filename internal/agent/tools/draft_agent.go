@@ -251,9 +251,7 @@ func (r *Registry) draftAgent(ctx context.Context, principal auth.Principal, req
 	if err != nil {
 		return AgentDraftResult{}, stats, err
 	}
-	if base != nil {
-		offer.self, _ = db.ParseUUID(base.Agent.ID)
-	}
+	offer.base = base
 	session, err := r.deps.Drafts.Start(ctx, DraftRequest{System: draftAgentSystem, Tools: agentDraftTools(), Prompt: request, Context: offer.text(previous)})
 	if err != nil {
 		return AgentDraftResult{}, stats, modelFailure(err)
@@ -285,7 +283,8 @@ func (r *Registry) draftAgent(ctx context.Context, principal auth.Principal, req
 		return AgentDraftResult{}, stats, err
 	}
 	if base != nil {
-		return changeDraft(draft, previous, *base), stats, nil
+		result, err := changeDraft(draft, previous, *base)
+		return result, stats, err
 	}
 	result, err := r.gateAgentDraft(ctx, principal, draft, previous, buildNew)
 	return result, stats, err
@@ -392,8 +391,9 @@ func (r *Registry) checkAgent(ctx context.Context, principal auth.Principal, off
 		t.State = nil
 		draft.Triggers = append(draft.Triggers, t)
 	}
-	draft.CostCapUSD, draft.MonthlyCapUSD = clampBudgets(in.CostCapUSD, in.MonthlyCapUSD)
-	if err := r.checkDraft(ctx, principal, offer.self, draft.input()); err != nil {
+	perRun, perMonth := offer.budget()
+	draft.CostCapUSD, draft.MonthlyCapUSD = clampBudgets(in.CostCapUSD, in.MonthlyCapUSD, perRun, perMonth)
+	if err := r.checkDraft(ctx, principal, offer.base, draft.input()); err != nil {
 		var invalidInput *studio.InvalidInputError
 		if errors.As(err, &invalidInput) {
 			return AgentDraft{}, &checkFailure{text: invalidInput.Message}
@@ -417,8 +417,14 @@ func keepOffered(picked, offered []string, noun string, leftOut []string) ([]str
 	return kept, leftOut
 }
 
-func clampBudgets(cost, monthly *float64) (float64, float64) {
-	perRun, perMonth := studio.DefaultCostCapUSD, studio.DefaultMonthlyCapUSD
+func (o agentOffer) budget() (float64, float64) {
+	if o.base != nil {
+		return o.base.Agent.CostCapUSD, o.base.Agent.MonthlyCapUSD
+	}
+	return studio.DefaultCostCapUSD, studio.DefaultMonthlyCapUSD
+}
+
+func clampBudgets(cost, monthly *float64, perRun, perMonth float64) (float64, float64) {
 	if cost != nil && *cost > 0 {
 		perRun = min(*cost, studio.MaxCostCapUSD)
 	}
@@ -475,7 +481,7 @@ type agentOffer struct {
 	datasources     []string
 	folders         []offeredFolder
 	tools           []AllowableTool
-	self            pgtype.UUID
+	base            *studio.Base
 }
 
 func (o agentOffer) folderIDs() []string {

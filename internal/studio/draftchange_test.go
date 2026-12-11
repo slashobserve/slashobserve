@@ -3,6 +3,7 @@ package studio
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/folders"
@@ -19,7 +20,7 @@ func TestAProposalAppliesAsTheDefinitionItWasDraftedFrom(t *testing.T) {
 
 	same := withTriggers(start, eventInput("dashboard.created", "observation.created", "dashboard.created"), ruleInput("checkout", 5), schedule(300))
 	same.DatasourceUIDs = []string{"prom", "prom"}
-	if p := base.Propose(same); !p.Change.empty() || len(p.Fields) != 0 {
+	if p := base.Propose(same); !p.Change.Empty() || len(p.Fields) != 0 {
 		t.Errorf("the same definition proposed %+v", p)
 	}
 
@@ -42,7 +43,7 @@ func TestAProposalAppliesAsTheDefinitionItWasDraftedFrom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p := after.Propose(wanted); !p.Change.empty() {
+	if p := after.Propose(wanted); !p.Change.Empty() {
 		t.Errorf("after applying, the same definition still proposes %+v", p)
 	}
 	if len(after.Triggers) != 3 {
@@ -75,4 +76,25 @@ func TestCheckForAnAgentLetsItKeepItsOwnName(t *testing.T) {
 	}
 	wantInvalid(t, e.service.Check(t.Context(), e.people["Ed"], basic("Checkout")), CodeNameTaken)
 	wantInvalid(t, e.service.CheckFor(t.Context(), e.people["Ed"], e.id(other), basic("Checkout")), CodeNameTaken)
+}
+
+func TestATriggerMatchesItsStoredFormWhateverTheDraftLeftOut(t *testing.T) {
+	e := newTriggerEnv(t)
+	board := e.scalar(`SELECT gen_random_uuid()::text`)
+	onBoard := eventInput("dashboard.created")
+	onBoard.Event.DashboardID = board
+	unsetInterval := ruleInput("checkout", 5)
+	unsetInterval.Rule.IntervalSeconds = 0
+	agent := e.create("Ed", withTriggers(Input{Name: "Checkout", Instructions: "Watch checkout.", DatasourceUIDs: []string{"prom"}}, onBoard, unsetInterval, schedule(300)))
+	base, err := e.service.ChangeBase(t.Context(), e.people["Ed"], e.id(agent))
+	if err != nil {
+		t.Fatal(err)
+	}
+	upper := eventInput("dashboard.created")
+	upper.Event.DashboardID = strings.ToUpper(board)
+	stray := schedule(300)
+	stray.Event = &EventFilter{Types: []string{"observation.created"}}
+	if p := base.Propose(withTriggers(Input{Name: "Checkout", Instructions: "Watch checkout.", DatasourceUIDs: []string{"prom"}}, upper, ruleInput("checkout", 5), stray)); !p.Change.Empty() {
+		t.Errorf("the stored triggers in another form proposed %+v", p)
+	}
 }
