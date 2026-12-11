@@ -49,6 +49,8 @@ type State struct {
 	Existing        []tools.ExistingMatch `json:"existing,omitempty"`
 	SkippedCheck    bool                  `json:"skipped_check,omitempty"`
 
+	Reactions int `json:"reactions,omitempty"`
+
 	Agent *tools.AgentState `json:"agent_state,omitempty"`
 
 	Live *revisions.Usage `json:"live,omitempty"`

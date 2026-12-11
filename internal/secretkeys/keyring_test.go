@@ -70,6 +70,7 @@ func insertSecrets(t *testing.T, d *dbtest.Database, workspaceID uuid.UUID, tag 
 		{table: "webhooks", column: "secret_ciphertext", purpose: sealed.PurposeWebhookSecret, plain: "whsec_" + tag},
 		{table: "model_providers", column: "key_ciphertext", purpose: sealed.PurposeModelProviderKey, plain: "sk-" + tag},
 		{table: "agents", column: "secret", purpose: sealed.PurposeA2AAgentSecret, plain: `{"secret":"` + tag + `-a2a"}`},
+		{table: "runs", column: "push_config", purpose: sealed.PurposeA2APushConfig, plain: `{"url":"https://hooks.example.com/` + tag + `"}`},
 	}
 	for i := range all {
 		s := &all[i]
@@ -82,6 +83,8 @@ func insertSecrets(t *testing.T, d *dbtest.Database, workspaceID uuid.UUID, tag 
 			d.Exec(t, `INSERT INTO model_providers (id, workspace_id, uid, kind, label, models, key_ciphertext) VALUES ($1, $2, $3, 'openai', $4, ARRAY['gpt-5'], $5)`, s.id, workspaceID, "prov-"+strings.ToLower(base32.StdEncoding.EncodeToString(s.id[:5])), "p-"+tag, sealedValue)
 		case "agents":
 			d.Exec(t, `INSERT INTO agents (id, workspace_id, name, owner_kind, owner_id, cost_cap_usd, protocol, card_url, endpoint_url, secret) VALUES ($1, $2, $3, 'user', gen_random_uuid(), 1, 'a2a', 'https://agent.example.com', 'https://agent.example.com/a2a', $4)`, s.id, workspaceID, "a2a-"+tag, sealedValue)
+		case "runs":
+			d.Exec(t, `INSERT INTO runs (id, workspace_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin, push_config) VALUES ($1, $2, 'ask', 'ask', '{}'::jsonb, 'service_account', gen_random_uuid(), 'bot', 'a2a', $3)`, s.id, workspaceID, sealedValue)
 		case "webhooks":
 			d.Exec(t, `INSERT INTO webhooks (id, workspace_id, name, url, secret_ciphertext, event_types, owner_kind, owner_id, cursor_xid, cursor_seq) VALUES ($1, $2, $3, 'https://hooks.example.com/x', $4, ARRAY['run.failed'], 'user', gen_random_uuid(), '0'::xid8, 0)`, s.id, workspaceID, "w-"+tag, sealedValue)
 		}
@@ -197,7 +200,7 @@ func TestUpgradingSealsEveryStoredSecretAgainAndEachStillOpens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if done != (Resealed{Datasources: 1, MCPSources: 1, GrafanaConnections: 1, Webhooks: 1, ModelProviders: 1, A2AAgents: 1}) {
+	if done != (Resealed{Datasources: 1, MCPSources: 1, GrafanaConnections: 1, Webhooks: 1, ModelProviders: 1, A2AAgents: 1, A2APushConfigs: 1}) {
 		t.Errorf("resealed = %+v", done)
 	}
 	for i, v := range versionsOf(t, d, all) {
@@ -234,7 +237,7 @@ func TestMergedDatasourcesAreResealedUnderTheirKindsPurpose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if done != (Resealed{Datasources: 1, MCPSources: 2, GrafanaConnections: 2, Webhooks: 1, ModelProviders: 1, A2AAgents: 1}) {
+	if done != (Resealed{Datasources: 1, MCPSources: 2, GrafanaConnections: 2, Webhooks: 1, ModelProviders: 1, A2AAgents: 1, A2APushConfigs: 1}) {
 		t.Errorf("resealed = %+v, want every merged row counted and none unreadable", done)
 	}
 	assertOpens(defaultCtx(t), t, newRing(d.DB, installKey), d, all)
@@ -381,7 +384,7 @@ func TestARotationSealsEverythingWithTheNewKeyAndKeepsTheOldOnesOpenable(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rotation.Version != 2 || rotation.Resealed != (Resealed{Datasources: 1, MCPSources: 1, GrafanaConnections: 1, Webhooks: 1, ModelProviders: 1, A2AAgents: 1}) {
+	if rotation.Version != 2 || rotation.Resealed != (Resealed{Datasources: 1, MCPSources: 1, GrafanaConnections: 1, Webhooks: 1, ModelProviders: 1, A2AAgents: 1, A2APushConfigs: 1}) {
 		t.Errorf("rotation = %+v", rotation)
 	}
 	for i, v := range versionsOf(t, d, all) {

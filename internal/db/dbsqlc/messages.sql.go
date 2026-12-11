@@ -30,37 +30,12 @@ func (q *Queries) CountThreadPeopleNotAdmins(ctx context.Context, threadID pgtyp
 	return column_1, err
 }
 
-const deleteMapOfDeletedThreads = `-- name: DeleteMapOfDeletedThreads :exec
-DELETE FROM thread_id_map mp
-WHERE mp.conversation_id = $1::uuid AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = mp.thread_id)
-`
-
-func (q *Queries) DeleteMapOfDeletedThreads(ctx context.Context, conversationID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, deleteMapOfDeletedThreads, conversationID)
-	return err
-}
-
 const deleteMessagesByID = `-- name: DeleteMessagesByID :exec
 DELETE FROM messages WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) DeleteMessagesByID(ctx context.Context, ids []pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, deleteMessagesByID, ids)
-	return err
-}
-
-const deleteMessagesOfDeletedThreads = `-- name: DeleteMessagesOfDeletedThreads :exec
-WITH gone AS (
-  DELETE FROM thread_id_map mp
-  WHERE mp.conversation_id = $1::uuid AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = mp.thread_id)
-)
-DELETE FROM messages m
-WHERE m.conversation_id = $1::uuid AND m.kind IN ('message', 'run') AND m.state = 'sent'
-  AND NOT EXISTS (SELECT 1 FROM thread_messages tm WHERE tm.id = m.id)
-`
-
-func (q *Queries) DeleteMessagesOfDeletedThreads(ctx context.Context, conversationID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, deleteMessagesOfDeletedThreads, conversationID)
 	return err
 }
 

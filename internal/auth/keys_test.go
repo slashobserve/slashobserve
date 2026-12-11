@@ -81,9 +81,20 @@ func TestAnAdminManagesServiceAccountsAndTheirKeysWhichAreStoredOnlyAsHashes(t *
 	if code != http.StatusOK || patched["role"] != "editor" || patched["takes_runs"] != true || patched["takes_a2a_tasks"] != false {
 		t.Errorf("patch = %d %v", code, patched)
 	}
+	if takes, err := e.svc.TakesA2ATasks(t.Context(), id); takes || err != nil {
+		t.Errorf("an account with the switch off takes A2A tasks = %v, %v", takes, err)
+	}
 	code, patched = admin.do(http.MethodPatch, "/api/v1/service-accounts/"+id, `{"takes_a2a_tasks":true}`)
 	if code != http.StatusOK || patched["role"] != "editor" || patched["takes_runs"] != true || patched["takes_a2a_tasks"] != true {
 		t.Errorf("patch = %d %v", code, patched)
+	}
+	if takes, err := e.svc.TakesA2ATasks(t.Context(), id); !takes || err != nil {
+		t.Errorf("an account with the switch on takes A2A tasks = %v, %v", takes, err)
+	}
+	for _, other := range []string{"not-an-id", "6f0c1f2e-2a7b-4f7e-9a5c-1b2c3d4e5f60"} {
+		if takes, err := e.svc.TakesA2ATasks(t.Context(), other); takes || err != nil {
+			t.Errorf("account %s takes A2A tasks = %v, %v", other, takes, err)
+		}
 	}
 	code, list := admin.do(http.MethodGet, "/api/v1/service-accounts", "")
 	if items, _ := list["items"].([]any); code != http.StatusOK || len(items) != 1 {

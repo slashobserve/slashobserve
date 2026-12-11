@@ -51,7 +51,7 @@ The following table lists the terms:
 | Saved agent | A standing set of instructions for Observer, with a scope, a tool list and budgets, that you run when you want. See [Agent Studio](../use/studio.md). |
 | Saved prompt | A name and the text of a request to the agent, kept so you can run it again. See [Saved prompts](../teams/saved-prompts.md). |
 | Scope | What a chat looks at, shown as pills for the time window, the datasources and the services. See [Set the scope](../use/chat.md#set-the-scope). |
-| Secret key | The `SLASHOBSERVE_SECRET_KEY` setting, which encrypts the datasource credentials, Grafana connection tokens and webhook signing secrets that the server stores. See [Run your own deployment](../get-started/install.md#secret-key). |
+| Secret key | The `SLASHOBSERVE_SECRET_KEY` setting, which encrypts the datasource credentials, MCP source headers, Grafana connection tokens, webhook signing secrets, model provider keys and A2A agent credentials that the server stores. See [Run your own deployment](../get-started/install.md#secret-key). |
 | Service account | The identity behind one or more keys that the CLI, MCP clients and scripts sign in with, which has a role. See [Service-account keys](../operate/service-account-keys.md). |
 | Team | A named group of people that works like an identity provider group in a folder's access list. See [Teams](../teams/people.md#teams). |
 | Variable | A selector that lets a viewer change what a dashboard's queries use. See [Datasources and variables](../concepts/datasources-and-variables.md). |

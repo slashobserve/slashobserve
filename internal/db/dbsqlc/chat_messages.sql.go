@@ -11,6 +11,82 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getMessagePlace = `-- name: GetMessagePlace :one
+SELECT conversation_id, thread_id FROM messages WHERE id = $1 AND state = 'sent'
+`
+
+type GetMessagePlaceRow struct {
+	ConversationID pgtype.UUID
+	ThreadID       pgtype.UUID
+}
+
+func (q *Queries) GetMessagePlace(ctx context.Context, id pgtype.UUID) (GetMessagePlaceRow, error) {
+	row := q.db.QueryRow(ctx, getMessagePlace, id)
+	var i GetMessagePlaceRow
+	err := row.Scan(&i.ConversationID, &i.ThreadID)
+	return i, err
+}
+
+const getPostConversation = `-- name: GetPostConversation :one
+SELECT id, visibility, subject_kind, dashboard_id, observation_id, proposal_id, agent_id
+FROM conversations
+WHERE id = $1
+`
+
+type GetPostConversationRow struct {
+	ID            pgtype.UUID
+	Visibility    string
+	SubjectKind   string
+	DashboardID   pgtype.UUID
+	ObservationID pgtype.UUID
+	ProposalID    pgtype.UUID
+	AgentID       pgtype.UUID
+}
+
+func (q *Queries) GetPostConversation(ctx context.Context, id pgtype.UUID) (GetPostConversationRow, error) {
+	row := q.db.QueryRow(ctx, getPostConversation, id)
+	var i GetPostConversationRow
+	err := row.Scan(
+		&i.ID,
+		&i.Visibility,
+		&i.SubjectKind,
+		&i.DashboardID,
+		&i.ObservationID,
+		&i.ProposalID,
+		&i.AgentID,
+	)
+	return i, err
+}
+
+const getThreadIDOfRoot = `-- name: GetThreadIDOfRoot :one
+SELECT thread_id FROM thread_id_map WHERE message_id = $1
+`
+
+func (q *Queries) GetThreadIDOfRoot(ctx context.Context, messageID pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, getThreadIDOfRoot, messageID)
+	var thread_id pgtype.UUID
+	err := row.Scan(&thread_id)
+	return thread_id, err
+}
+
+const isThreadRootOf = `-- name: IsThreadRootOf :one
+SELECT EXISTS (
+  SELECT 1 FROM thread_id_map WHERE message_id = $1 AND conversation_id = $2
+)::boolean
+`
+
+type IsThreadRootOfParams struct {
+	MessageID      pgtype.UUID
+	ConversationID pgtype.UUID
+}
+
+func (q *Queries) IsThreadRootOf(ctx context.Context, arg IsThreadRootOfParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isThreadRootOf, arg.MessageID, arg.ConversationID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const listChatMessages = `-- name: ListChatMessages :many
 SELECT m.id, m.kind, m.author_kind, m.author_id, m.author_name, m.origin, m.origin_client,
   m.body, m.refs, m.created_at, m.edited_at, m.digest, m.resolved_at, m.last_reply_at,
@@ -104,6 +180,53 @@ func (q *Queries) ListChatMessages(ctx context.Context, arg ListChatMessagesPara
 			&i.RunState,
 			&i.RunAssignedKind,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOneThreadMessageIDs = `-- name: ListOneThreadMessageIDs :many
+SELECT m.id, m.created_at
+FROM thread_message_ids($1::uuid) AS tm(id)
+JOIN messages m ON m.id = tm.id AND m.kind IN ('message', 'run') AND m.state = 'sent'
+WHERE $2::timestamptz IS NULL
+  OR (m.created_at, m.id) > ($2::timestamptz, $3::uuid)
+ORDER BY m.created_at, m.id
+LIMIT $4::int
+`
+
+type ListOneThreadMessageIDsParams struct {
+	ThreadID        pgtype.UUID
+	CursorCreatedAt pgtype.Timestamptz
+	CursorID        pgtype.UUID
+	RowLimit        int32
+}
+
+type ListOneThreadMessageIDsRow struct {
+	ID        pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) ListOneThreadMessageIDs(ctx context.Context, arg ListOneThreadMessageIDsParams) ([]ListOneThreadMessageIDsRow, error) {
+	rows, err := q.db.Query(ctx, listOneThreadMessageIDs,
+		arg.ThreadID,
+		arg.CursorCreatedAt,
+		arg.CursorID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOneThreadMessageIDsRow
+	for rows.Next() {
+		var i ListOneThreadMessageIDsRow
+		if err := rows.Scan(&i.ID, &i.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
