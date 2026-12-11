@@ -19,7 +19,7 @@ FROM findings f
 LEFT JOIN observations o ON o.id = f.observation_id
 LEFT JOIN run_rows r ON r.id = f.agent_request_id
 LEFT JOIN dashboards ask ON ask.id = f.ask_dashboard_id
-WHERE f.id = $1 OR f.agent_request_id = $1
+WHERE f.id = $1 OR f.answer_id = $1
 `
 
 type GetFindingRow struct {

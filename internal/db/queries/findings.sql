@@ -20,7 +20,7 @@ FROM findings f
 LEFT JOIN observations o ON o.id = f.observation_id
 LEFT JOIN run_rows r ON r.id = f.agent_request_id
 LEFT JOIN dashboards ask ON ask.id = f.ask_dashboard_id
-WHERE f.id = @id OR f.agent_request_id = @id;
+WHERE f.id = @id OR f.answer_id = @id;
 
 -- name: GetFindingByAgentRequest :one
 SELECT sqlc.embed(f), o.folder_id AS observation_folder_id,

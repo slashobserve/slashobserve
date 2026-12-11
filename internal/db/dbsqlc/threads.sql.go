@@ -922,7 +922,7 @@ func (q *Queries) LockProposalKeyShare(ctx context.Context, id pgtype.UUID) (pgt
 }
 
 const lockSharedRunsInThread = `-- name: LockSharedRunsInThread :many
-SELECT r.id, r.conversation_id AS chat_id, (r.input ->> 'thread_message_id')::uuid AS thread_message_id, f.agent_request_id AS finding_id FROM runs r
+SELECT r.id, r.conversation_id AS chat_id, (r.input ->> 'thread_message_id')::uuid AS thread_message_id, f.answer_id AS finding_id FROM runs r
 JOIN conversations cv ON cv.id = r.conversation_id AND cv.visibility = 'private'
 JOIN thread_messages m ON m.id = (r.input ->> 'thread_message_id')::uuid
 LEFT JOIN findings f ON f.agent_request_id = r.id
