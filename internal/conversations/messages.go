@@ -117,10 +117,12 @@ func writeMessage(ctx context.Context, q *dbsqlc.Queries, author actor.Actor, em
 	} else if err != nil {
 		return dbsqlc.ThreadMessage{}, fmt.Errorf("create message: %w", err)
 	}
-	if m.opening == nil {
-		if err := q.TouchThread(ctx, dbsqlc.TouchThreadParams{At: m.createdAt, RootID: home.root, ConversationID: home.conversation}); err != nil {
-			return dbsqlc.ThreadMessage{}, fmt.Errorf("touch conversation: %w", err)
-		}
+	touch := dbsqlc.TouchThreadParams{At: m.createdAt, RootID: home.root, ConversationID: home.conversation}
+	if m.opening != nil {
+		touch.RootID = pgtype.UUID{}
+	}
+	if err := q.TouchThread(ctx, touch); err != nil {
+		return dbsqlc.ThreadMessage{}, fmt.Errorf("touch conversation: %w", err)
 	}
 	row, err := mirrorCreateMessage(ctx, q, dbsqlc.CreateMessageParams{
 		ID: m.id, ThreadID: m.threadID, Body: m.body, AuthorKind: cols.Kind, AuthorID: cols.ID, AuthorName: cols.Name,

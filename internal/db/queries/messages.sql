@@ -47,8 +47,14 @@ RETURNING created_at;
 INSERT INTO messages (id, conversation_id, thread_id, kind, state, run_id, author_kind, author_id, author_name, origin, origin_client, body, created_at)
 SELECT @id::uuid, @conversation_id::uuid, sqlc.narg('thread_id')::uuid, 'run', 'sent', @run_id::uuid, @author_kind::text, @author_id::uuid, @author_name::text,
   sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, @body::text, clock_timestamp()
-WHERE NOT EXISTS (SELECT 1 FROM messages WHERE run_id = @run_id::uuid AND kind = 'run')
-  AND NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = @run_id::uuid)
+WHERE NOT EXISTS (
+    SELECT 1 FROM messages WHERE run_id = @run_id::uuid AND kind = 'run'
+      AND conversation_id = @conversation_id::uuid AND thread_id IS NOT DISTINCT FROM sqlc.narg('thread_id')::uuid
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM thread_messages tm JOIN thread_id_map mp ON mp.thread_id = tm.thread_id
+    WHERE tm.run_id = @run_id::uuid AND mp.conversation_id = @conversation_id::uuid AND mp.message_id IS NOT DISTINCT FROM sqlc.narg('thread_id')::uuid
+  )
   AND EXISTS (SELECT 1 FROM runs WHERE id = @run_id::uuid)
 RETURNING created_at;
 
@@ -91,3 +97,16 @@ DELETE FROM messages WHERE id IN (SELECT tm.id FROM thread_messages tm WHERE tm.
 
 -- name: DeleteMessagesByID :exec
 DELETE FROM messages WHERE id = ANY(@ids::uuid[]);
+
+-- name: DeleteMapOfDeletedThreads :exec
+DELETE FROM thread_id_map mp
+WHERE mp.conversation_id = @conversation_id::uuid AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = mp.thread_id);
+
+-- name: DeleteMessagesOfDeletedThreads :exec
+WITH gone AS (
+  DELETE FROM thread_id_map mp
+  WHERE mp.conversation_id = @conversation_id::uuid AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = mp.thread_id)
+)
+DELETE FROM messages m
+WHERE m.conversation_id = @conversation_id::uuid AND m.kind IN ('message', 'run') AND m.state = 'sent'
+  AND NOT EXISTS (SELECT 1 FROM thread_messages tm WHERE tm.id = m.id);
