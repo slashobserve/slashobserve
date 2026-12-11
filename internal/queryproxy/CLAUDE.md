@@ -27,7 +27,7 @@ The proxy accepts no query text (403 `query_not_in_spec`) except these nine, all
 7. `GET /proposals/{id}/panels/{panel_id}/data` and `variables/{name}/values` (`proposal.go`): the proposal's stored head revision, under its dashboard's view access through `proposals.Service.PreviewDashboard`; never cached; refuses a bearer key.
 8. `show_panel`'s ad hoc chart (`proxyhttp.PanelData`, no route), capped at `MaxAppDataBytes`; a saved panel uses `ResolvePanelWindow` (`TestPanelWindowMatchesTheDashboardRoute`).
 9. `signals.Service.Series` (`internal/signals/series.go`, no route): the rule triggers' check each minute and the draft trigger backtest, made as the trigger's owner through `datasource.WithAccess`.
-   The server builds the PromQL from a checked signal and service name, so no caller text crosses it; it is time-bounded (`ruleLookback` in `internal/studio/engine.go` for a check, `studio.BacktestWindow` at 5-minute steps for a backtest), at most `MaxSeriesPoints` points and `topk(MaxReadServices, ...)` services, with one upstream slot.
+   The server builds the PromQL from a checked signal and service name, so no caller text crosses it; it is time-bounded (`ruleLookback` in `internal/studio/engine.go` for a check, the chosen window, 1 hour to 30 days, at 5-minute steps or coarser past 7 days (`backtestStepFor`) for a backtest), at most `MaxSeriesPoints` points and `topk(MaxReadServices, ...)` services, with one upstream slot.
    Rules reading the same owner, datasource and signal share one read in a tick; the backtest is a second use of the same read and never saves anything.
 
 ## Log reads
