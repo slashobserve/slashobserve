@@ -11,6 +11,7 @@
 - A chat's `chats` row comes before its `conversations` row: `TouchChat`, `SetChatScope` and `UpdateRunListFields` all update chats first, and `takeChat` never takes the conversation lock before `TouchChat` does, because a chat turn and a title or scope edit would deadlock.
   `TestATurnOnAChatNeverDeadlocksWithItsScopeOrTitleBeingChanged` runs them against each other; the one order for chats moves into `subject.Lock` when chats move onto conversations.
 - `client_id` is unique per author: a resend is `ON CONFLICT DO NOTHING`, re-reads the stored message with `replayed`, and starts nothing.
+- A thread's read mark is a `person_state` row of kind `read` on its root message, or on the conversation for an observation's page discussion, found through `thread_id_map`; `thread_reads` is no longer written.
 - An observation has one page thread (`threads_observation_page_idx`); `Asks.Open` turns a lost race for it into a reply.
 
 ## Asks

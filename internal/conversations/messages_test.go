@@ -310,6 +310,29 @@ func TestReadingAThreadClearsItsUnreadMarkForThatPersonOnly(t *testing.T) {
 	}
 }
 
+func TestReadingAnObservationsPageDiscussionClearsItsUnreadMark(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	w.user(t, "co", auth.RoleCommenter)
+	obs := w.observation(t, ed, w.general, "Outage")
+	page := w.open(t, "ed", `{"target":"observation:`+obs.String()+`","body":"Page"}`)
+	unread := func() bool {
+		return strings.Contains(string(w.list(t, "co", "target=observation:"+obs.String()).Threads[0]), `"unread":true`)
+	}
+
+	if !unread() {
+		t.Fatal("co does not have the page discussion unread")
+	}
+	wantStatus(t, w.api.do(t, "co", "POST", "/api/v1/threads/"+page.Thread.ID+"/read", ""), http.StatusNoContent)
+	if unread() {
+		t.Error("co still has the page discussion unread")
+	}
+	if n := w.count(t, `SELECT count(*) FROM person_state WHERE kind = 'read' AND target_kind = 'conversation'`); n != 1 {
+		t.Errorf("%d conversation read rows, want co's alone", n)
+	}
+}
+
 func TestMentionablePeopleAreThoseWhoCanSeeTheTarget(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, false)
