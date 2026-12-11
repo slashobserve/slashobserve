@@ -39,6 +39,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/runsession"
 	"github.com/slashobserve/slashobserve/internal/server/mcp"
+	"github.com/slashobserve/slashobserve/internal/studio"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
@@ -621,8 +622,44 @@ func TestAStreamThatNeverAnswersInTimeEndsTheRunWithoutASecondSend(t *testing.T)
 	if got := w.state(run.ID); got.State != string(revisions.StateFailed) || got.Error.String != messageNoAnswer {
 		t.Errorf("run %s %q", got.State, got.Error.String)
 	}
+	if w.agentState() != string(studio.StateUnreachable) {
+		t.Errorf("an agent whose stream did not answer in time is %s, want unreachable", w.agentState())
+	}
 	if w.dispatcher().streams.live(w.state(run.ID)) {
 		t.Error("a cut handoff left its stream open")
+	}
+}
+
+func TestAStreamThatBreaksAfterTheAgentTookTheMessageIsNeverSentAgain(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{Streaming: true, States: []a2a.State{a2a.StateWorking}})
+	run := w.ask(w.owner, "Why is checkout slow?")
+	w.mu.Lock()
+	w.broken = func(rw http.ResponseWriter, r *http.Request) {
+		w.fake.ServeHTTP(httptest.NewRecorder(), r)
+		conn, buf, err := rw.(http.Hijacker).Hijack()
+		if err != nil {
+			w.t.Error(err)
+			return
+		}
+		_, _ = buf.WriteString("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n20\r\ndata: {")
+		_ = buf.Flush()
+		_ = conn.Close()
+	}
+	w.mu.Unlock()
+	w.pass()
+	if got := w.state(run.ID); got.State != string(revisions.StateFailed) || got.Error.String != messageNoAnswer || w.agentState() != string(studio.StateUnreachable) {
+		t.Errorf("run %s %q, agent %s; want the run ended without an answer and the agent unreachable", got.State, got.Error.String, w.agentState())
+	}
+	w.mu.Lock()
+	w.broken = nil
+	w.mu.Unlock()
+	for range 2 {
+		w.later()
+		w.pass()
+	}
+	if got := w.state(run.ID); got.ClaimEpoch != 1 || len(w.fake.Received()) != 1 {
+		t.Errorf("run at epoch %d, %d messages; want it never claimed again and one message", got.ClaimEpoch, len(w.fake.Received()))
 	}
 }
 
@@ -1086,6 +1123,25 @@ func TestPushesAreRateLimitedPerClient(t *testing.T) {
 	}
 	if resp := pushes.post(id, "", "{}"); resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") == "" {
 		t.Errorf("a push past the limit was answered %d, Retry-After %q", resp.StatusCode, resp.Header.Get("Retry-After"))
+	}
+}
+
+func TestAPushWithTheRightTokenForAnEarlierClaimIsRefusedWithoutCountingAsAMiss(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{Push: true, States: []a2a.State{a2a.StateWorking}})
+	pushes := w.withPushes()
+	run := w.ask(w.owner, "Why is checkout slow?")
+	w.pass()
+	bearer := pushes.bearerOf(run.ID)
+	eventually(t, "the agent's pushes", func() bool { return len(pushes.deliveries()) >= 1 })
+	w.dispatcher().applying.Wait()
+	w.d.Exec(t, `UPDATE runs SET session = jsonb_set(session, '{a2a,claim_epoch}', '0') WHERE id = $1`, run.ID)
+	w.dispatcher().pushMisses = ratelimit.NewShared(1, time.Minute, nil)
+	working := statusBody(w.taskOf(run), "TASK_STATE_WORKING")
+	for i := range 3 {
+		if resp := pushes.post(run.ID, bearer, working); resp.StatusCode != http.StatusUnauthorized {
+			t.Errorf("push %d for an earlier claim was answered %d, want 401", i, resp.StatusCode)
+		}
 	}
 }
 

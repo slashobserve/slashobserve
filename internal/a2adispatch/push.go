@@ -76,8 +76,11 @@ func (d *Dispatcher) push(base context.Context, served workspace.Set, w http.Res
 		d.failed(w, r, err)
 		return
 	}
-	if !found || got.rec.Epoch != got.run.ClaimEpoch || !a2a.VerifyPush(r.Header.Get("Authorization"), got.rec.PushHash) {
-		d.pushMisses.Allow(ctx, client)
+	genuine := found && a2a.VerifyPush(r.Header.Get("Authorization"), got.rec.PushHash)
+	if !genuine || got.rec.Epoch != got.run.ClaimEpoch {
+		if !genuine {
+			d.pushMisses.Allow(ctx, client)
+		}
 		w.Header().Set("WWW-Authenticate", "Bearer")
 		writeError(w, http.StatusUnauthorized, "unauthorized", "the push is not for a run this server follows")
 		return

@@ -166,6 +166,9 @@ func (d *Dispatcher) streamHandOff(ctx context.Context, row dbsqlc.Agent, agent 
 	case <-timer.C:
 		stop()
 		got = <-first
+		if errors.Is(got.err, context.Canceled) || got.err == nil && got.task.ID == "" && got.task.State == "" {
+			got.err = context.DeadlineExceeded
+		}
 	case <-ctx.Done():
 		stop()
 		got = <-first
