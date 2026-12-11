@@ -2,10 +2,16 @@ package studio
 
 import (
 	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 )
 
@@ -64,7 +70,7 @@ func TestAStaleChangeIsRefusedAndChangesNothing(t *testing.T) {
 	}
 	instructions := "Watch payments instead."
 	_, err := e.service.Apply(t.Context(), e.people["Ed"], e.id(agent), Change{BaseVersion: 1, Patch: Patch{Instructions: &instructions}, AddTriggers: []TriggerInput{schedule(60)}})
-	wantInvalid(t, err, CodeVersionMoved)
+	wantInvalid(t, err, CodeVersionConflict)
 	if got := e.version(agent); got != 2 {
 		t.Errorf("version %d, want 2", got)
 	}
@@ -122,4 +128,59 @@ func (e *triggerEnv) triggersOf(agent Agent) []Trigger {
 		e.t.Fatal(err)
 	}
 	return got
+}
+
+func TestANewRuleIsCheckedAgainstTheDatasourcesOfTheSameChange(t *testing.T) {
+	e := newTriggerEnv(t)
+	in := basic("Checkout")
+	in.DatasourceUIDs = []string{"loki"}
+	agent := e.create("Ed", in)
+	_, err := e.service.Apply(t.Context(), e.people["Ed"], e.id(agent), Change{BaseVersion: 1, AddTriggers: []TriggerInput{ruleInput("checkout", 0.05)}})
+	wantInvalid(t, err, CodeInvalidTrigger)
+	got, err := e.service.Apply(t.Context(), e.people["Ed"], e.id(agent), Change{
+		BaseVersion: 1, Patch: Patch{DatasourceUIDs: &[]string{"prom"}}, AddTriggers: []TriggerInput{ruleInput("checkout", 0.05)},
+	})
+	if err != nil {
+		t.Fatalf("a rule on a datasource the change adds: %v", err)
+	}
+	if got.Version != 2 || len(e.triggersOf(agent)) != 1 {
+		t.Errorf("applied %+v", got)
+	}
+	_, err = e.service.Apply(t.Context(), e.people["Ed"], e.id(agent), Change{BaseVersion: 2, Patch: Patch{DatasourceUIDs: &[]string{"loki"}}})
+	wantInvalid(t, err, CodeInvalidTrigger)
+	rule := e.triggersOf(agent)[0]
+	if _, err := e.service.Apply(t.Context(), e.people["Ed"], e.id(agent), Change{
+		BaseVersion: 2, Patch: Patch{DatasourceUIDs: &[]string{"loki"}}, RemoveTriggers: []pgtype.UUID{mustUUID(t, rule.ID)},
+	}); err != nil {
+		t.Errorf("taking a datasource away with its rule: %v", err)
+	}
+}
+
+func TestATriggerNamedTwiceOrAGoneOwnerIsRefused(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", withTriggers(basic("Checkout"), schedule(300)))
+	id := mustUUID(t, e.triggersOf(agent)[0].ID)
+	_, err := e.service.Apply(t.Context(), e.people["Ed"], e.id(agent), Change{BaseVersion: 1, RemoveTriggers: []pgtype.UUID{id, id}})
+	wantInvalid(t, err, CodeInvalidTrigger)
+	e.lookup = auth.ErrPrincipalGone
+	_, err = e.service.Apply(t.Context(), e.people["Ada"], e.id(agent), Change{BaseVersion: 1, AddTriggers: []TriggerInput{schedule(60)}})
+	wantInvalid(t, err, CodeScopeNotRead)
+	instructions := "Watch payments instead."
+	if _, err := e.service.Apply(t.Context(), e.people["Ada"], e.id(agent), Change{BaseVersion: 1, Patch: Patch{Instructions: &instructions}}); err != nil {
+		t.Errorf("an Admin changing the instructions of an agent whose owner is gone: %v", err)
+	}
+}
+
+func TestTheAPIAnswersAStaleChangeWithAConflict(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.create("Ed", basic("Checkout"))
+	instructions := "Watch payments instead."
+	_, err := e.service.Apply(t.Context(), e.people["Ed"], e.id(agent), Change{BaseVersion: 3, Patch: Patch{Instructions: &instructions}})
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
+	NewHandler(e.service, slog.New(slog.DiscardHandler)).fail(c, "apply", err)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), CodeVersionConflict) {
+		t.Errorf("status %d %s", rec.Code, rec.Body)
+	}
 }

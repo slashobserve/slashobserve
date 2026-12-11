@@ -500,7 +500,7 @@ func (h *Handler) run(c *gin.Context) {
 	c.JSON(http.StatusAccepted, startedJSON(started))
 }
 
-var conflictCodes = []string{CodeStopped, CodeBudgetSpent, ReasonBuiltinAgentOff, CodeVersionMoved}
+var conflictCodes = []string{CodeStopped, CodeBudgetSpent, ReasonBuiltinAgentOff, CodeVersionConflict}
 
 func (h *Handler) fail(c *gin.Context, action string, err error) {
 	if clientgone.Handle(c, h.logger, action, err) {
