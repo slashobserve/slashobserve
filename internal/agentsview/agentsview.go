@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -29,6 +30,8 @@ const (
 	anonymousName  = "MCP"
 
 	runtimeSidecar = "sidecar"
+
+	defaultListLimit = 50
 )
 
 type Observe struct {
@@ -83,7 +86,8 @@ type serviceAccountJSON struct {
 }
 
 type overviewJSON struct {
-	ObserveAgent observeJSON `json:"observe_agent"`
+	ObserveAgent *observeJSON `json:"observe_agent"`
+	Listing
 }
 
 type connectedListJSON struct {
@@ -101,7 +105,7 @@ func NewHandler(database *db.DB, observe Observe, logger *slog.Logger) *Handler 
 }
 
 func (h *Handler) Register(api auth.Routes) {
-	api.GET("/agents", auth.RoleViewer, requireSession, h.list)
+	api.GET("/agents", auth.RoleViewer, h.list)
 	api.GET("/agents/connected", auth.RoleViewer, requireSession, h.listConnected)
 	api.GET("/agents/service-accounts", auth.RoleViewer, requireSession, h.listServiceAccounts)
 	api.GET("/agents/runs", auth.RoleViewer, requireSession, h.runs)
@@ -117,9 +121,13 @@ func requireSession(c *gin.Context) {
 }
 
 func (h *Handler) list(c *gin.Context) {
+	filter, window, ok := parseListQuery(c)
+	if !ok {
+		return
+	}
 	caller := httpapi.Caller(c)
 	ctx := c.Request.Context()
-	body, err := h.overview(ctx, caller)
+	body, err := h.overview(ctx, caller, filter, window)
 	if err != nil {
 		if clientgone.Handle(c, h.logger, "list agents", err) {
 			return
@@ -131,27 +139,57 @@ func (h *Handler) list(c *gin.Context) {
 	c.JSON(http.StatusOK, body)
 }
 
-func (h *Handler) overview(ctx context.Context, caller auth.Principal) (overviewJSON, error) {
+func parseListQuery(c *gin.Context) (Filter, httpapi.OffsetPage, bool) {
+	f := Filter{Kind: c.Query("kind"), State: c.Query("state")}
+	if !f.valid() {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "kind must be one of "+strings.Join(Kinds, ", ")+" and state one of "+strings.Join(States, ", "))
+		return f, httpapi.OffsetPage{}, false
+	}
+	if raw := c.Query("owner"); raw != "" {
+		owner, err := db.ParseUUID(raw)
+		if err != nil {
+			httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "owner must be a uuid")
+			return f, httpapi.OffsetPage{}, false
+		}
+		f.Owner = owner
+	}
+	window, ok := httpapi.OffsetPageParams(c, defaultListLimit)
+	return f, window, ok
+}
+
+func (h *Handler) overview(ctx context.Context, caller auth.Principal, filter Filter, window httpapi.OffsetPage) (overviewJSON, error) {
+	var out overviewJSON
+	var err error
+	if caller.Kind == auth.KindUser {
+		if out.ObserveAgent, err = h.observeAgent(ctx, caller); err != nil {
+			return overviewJSON{}, err
+		}
+	}
+	if out.Listing, err = h.List(ctx, caller, filter, window); err != nil {
+		return overviewJSON{}, err
+	}
+	return out, nil
+}
+
+func (h *Handler) observeAgent(ctx context.Context, caller auth.Principal) (*observeJSON, error) {
 	userID, err := db.ParseUUID(caller.ID)
 	if err != nil {
-		return overviewJSON{}, fmt.Errorf("caller id: %w", err)
+		return nil, fmt.Errorf("caller id: %w", err)
 	}
 	observeScope := dbsqlc.AgentRunStatsParams{AssignedKind: "builtin", RequestedBy: userID}
-	out := overviewJSON{
-		ObserveAgent: observeJSON{
-			Enabled:  h.observe.Enabled,
-			Provider: httpapi.OptionalString(h.observe.Provider),
-			Model:    httpapi.OptionalString(h.observe.Model),
-			Runtime:  runtimeSidecar,
-			Scope:    scopeYou,
-		},
+	out := &observeJSON{
+		Enabled:  h.observe.Enabled,
+		Provider: httpapi.OptionalString(h.observe.Provider),
+		Model:    httpapi.OptionalString(h.observe.Model),
+		Runtime:  runtimeSidecar,
+		Scope:    scopeYou,
 	}
 	if caller.Role.AtLeast(auth.RoleAdmin) {
 		observeScope.RequestedBy = pgtype.UUID{}
-		out.ObserveAgent.Scope = scopeWorkspace
+		out.Scope = scopeWorkspace
 	}
-	if out.ObserveAgent.Last7Days, err = h.stats(ctx, observeScope); err != nil {
-		return overviewJSON{}, err
+	if out.Last7Days, err = h.stats(ctx, observeScope); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
