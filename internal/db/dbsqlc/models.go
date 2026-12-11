@@ -1631,6 +1631,7 @@ type Webhook struct {
 	UpdatedAt           pgtype.Timestamptz
 	Format              string
 	WorkspaceID         pgtype.UUID
+	AssignedTo          pgtype.Text
 }
 
 type WebhookDelivery struct {

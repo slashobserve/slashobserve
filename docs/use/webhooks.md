@@ -88,8 +88,8 @@ The following table lists them.
 | Request | What it does |
 | --- | --- |
 | `GET /api/v1/webhooks` | Lists the webhooks, with `limit` (1 to 250), `offset` or `cursor`, and a `total_count`. |
-| `POST /api/v1/webhooks` | Creates one from `name`, `url`, `event_types`, and an optional `format`, and returns it with its `secret`. |
-| `PATCH /api/v1/webhooks/{id}` | Changes `name`, `url`, `format`, `event_types`, `enabled`, or `owner`. |
+| `POST /api/v1/webhooks` | Creates one from `name`, `url`, `event_types`, and an optional `format` and `assigned_to`, and returns it with its `secret`. |
+| `PATCH /api/v1/webhooks/{id}` | Changes `name`, `url`, `format`, `event_types`, `assigned_to`, `enabled`, or `owner`. |
 | `DELETE /api/v1/webhooks/{id}` | Deletes the webhook and its attempts. |
 | `POST /api/v1/webhooks/{id}/secret` | Makes a new signing secret and returns it. |
 | `POST /api/v1/webhooks/{id}/test` | Sends one `webhook.test` event now and returns the attempt. |
@@ -117,9 +117,26 @@ The `PATCH` request does the following:
 - `enabled: true` turns the webhook on again, clears the failure count, and makes it send at once.
 - A new `url` keeps the webhook's place in the log, clears the failure count, and sends at once, so the webhook carries on from the event that it had reached.
 - `owner: "me"` makes the caller the owner.
+- `assigned_to` changes the agent the webhook is limited to, and an empty string clears it.
 
 The `event_types` field takes the type names from [What is recorded](activity.md#what-is-recorded), at least one and each at most once.
 The [admin changes](activity.md#admin-changes) are among them, and a webhook sends one only while its owner is an Admin, so an Admin can forward the audit trail to another system.
+
+## Send one agent's runs
+
+A webhook with `assigned_to` sends only the `run.*` events of runs that one agent took.
+It takes `agent:<id>` for an agent, `grant:<id>` for a connected agent's grant and `service_account:<id>` for a service account, each with the ID that [`GET /api/v1/agents`](agents.md) lists.
+The `event_types` still choose which run events go out, such as `run.failed`.
+A run the Observer ran, which has no agent of its own, belongs to `agent:<the Observer's id>`.
+
+With `assigned_to` set, the webhook sends no event that isn't a run event, even one of a chosen type, and it drops the run events of other agents.
+Events it drops are not recorded as attempts, and the webhook passes over them without waiting.
+A value that isn't of this form answers `400 invalid_request`, and the server doesn't check that the agent exists.
+
+```sh
+observe webhooks add --name "CI agent failures" --url https://hooks.example.com/slashobserve \
+  --event run.failed --assigned-to service_account:SERVICE_ACCOUNT_ID
+```
 
 ## Send to Slack or Teams
 
