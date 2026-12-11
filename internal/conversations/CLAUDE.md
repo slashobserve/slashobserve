@@ -25,6 +25,8 @@
 
 ## Asks
 
+- A top-level message in a saved agent's shared chat (`postAgentChat`) is an inline Ask by Observer as the writer: `revisions.Start` with `PostMessage` writes the message, the run answers inline with no thread (`place.For`), `agent_id` stays empty so it counts against Observer, and `transcript` takes layer 1 from the chat's agent (`definingAgent`).
+  The writer needs to own the agent, be an Admin or read the agent's observation; `to` everyone and replies in the agent's threads are refused.
 - `Asks` is the one place a message asks an agent, and `recipientOf` (`recipient.go`, checked against `spec/examples/threads/recipient-cases.json`) decides who is asked.
 - An ask runs `revisions.CheckRun` before the transaction and re-decides on the locked thread inside it.
 - The thread's agent moves only through `AgentMachine` (`agent_machine.go`).

@@ -357,6 +357,11 @@ The MCP tool for versions is `list_agent_versions`.
 No MCP tool deletes, and an agent inside a run can't call any of them.
 A run started over the API, with `run_saved_agent` or with `observe agents run --json` answers its `chat_id` and `thread_id`, and each wake that woke the agent lists its `thread_id`.
 
+The agent's owner, Admins and anyone who can read the agent's observation can ask a question at the top level of the agent's chat, with `POST /api/v1/chats/{id}/messages` or `post_message`.
+The question runs as the person who asks, with Observer and not with the agent, so it counts against Observer and not the agent's budget.
+The agent's instructions and scope are the run's definition, the answer appears inline in the chat, and nothing is added to the person's Chats list.
+The run needs Comment on the agent's observation, and with the built-in agent off the post answers 503 `agent_unavailable`.
+
 The trigger routes are:
 
 - `GET` and `POST /api/v1/saved-agents/{id}/triggers`.

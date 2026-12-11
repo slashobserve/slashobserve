@@ -2014,7 +2014,8 @@ Posts a message in a chat, at its top level or in one of its threads, as `POST /
 - `thread_id` is the root message of one of the chat's threads, from `read_chat`; with it, `chat_id` may be left out.
 - In one of your private chats the message is a new turn for the chat's responder, and `kind` picks `ask`, the default, or `investigate`.
 - In a dashboard's, observation's or proposal's shared chat the message starts a thread, or replies in the one `thread_id` names, and `to`, mentions, `block_id` and `reply_to_id` work as in `open_thread` and `reply_to_comment`.
-- `kind` is refused in a shared chat and `block_id` and `reply_to_id` in a private one with `field_not_allowed`, and a saved agent's chat answers `chat_not_postable`.
+- `kind` is refused in a shared chat and `block_id` and `reply_to_id` in a private one with `field_not_allowed`.
+- In a saved agent's chat a message at the top level is a question that Observer answers inline as you, with that agent's instructions and scope; `thread_id`, `kind` and `to` everyone are refused there.
 - The answer has `chat_id`, `message_id`, `thread_id`, `to`, and the `run` the message started or the `run_refusal` that says why none did.
 - `client_id` works as in `open_thread`.
 
