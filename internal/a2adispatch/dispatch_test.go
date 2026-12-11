@@ -659,6 +659,26 @@ func TestAHandoffThatGetsNoAnswerInTimeIsNeverSentAgain(t *testing.T) {
 	}
 }
 
+func TestAFollowerLeavesARunWhoseClaimItDoesNotOwn(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking}})
+	run := w.ask(w.owner, "Why is checkout slow?")
+	taken, found, err := w.claims.Take(t.Context(), claimerOf(w.agentRow()))
+	if err != nil || !found || taken.Claimed.Row.ID != run.ID {
+		t.Fatalf("take = %v, %v", found, err)
+	}
+	w.pass()
+	if got := w.state(run.ID); got.State != string(revisions.StateRunning) || got.ClaimEpoch != 1 || len(w.fake.Received()) != 0 {
+		t.Errorf("a run another pass is handing over is %s at epoch %d with %d messages", got.State, got.ClaimEpoch, len(w.fake.Received()))
+	}
+	w.d.Exec(t, `UPDATE runs SET session = jsonb_set(session, '{a2a}', jsonb_build_object('claim_epoch', 0, 'task_id', 'earlier-task')) WHERE id = $1`, run.ID)
+	w.later()
+	w.pass()
+	if got := w.state(run.ID); got.State != string(revisions.StateRunning) || got.ClaimEpoch != 1 || len(w.fake.Received()) != 0 {
+		t.Errorf("a run with the task of an earlier claim is %s at epoch %d with %d messages", got.State, got.ClaimEpoch, len(w.fake.Received()))
+	}
+}
+
 func TestARunTakenAgainCancelsTheTaskOfItsEarlierClaim(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking}})

@@ -136,12 +136,6 @@ func (d *Dispatcher) follow(ctx context.Context, row dbsqlc.Agent, agent a2a.Age
 	}
 	switch {
 	case rec.Epoch != run.ClaimEpoch:
-		d.cancelTask(ctx, run, agent, rec.TaskID)
-		if rec.unanswered() {
-			d.end(ctx, run, revisions.FailureAgentFailed, messageNoAnswer)
-			return
-		}
-		d.release(ctx, row, run)
 		return
 	case rec.unanswered():
 		if d.now().Sub(rec.SentAt) > d.sendFor+cleanupFor {
