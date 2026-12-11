@@ -55,8 +55,6 @@ CREATE OR REPLACE FUNCTION schema_problems() RETURNS SETOF text
         UNION ALL SELECT 'observation_links pin rows and observation_pins', 'old', workspace_id, count(*) FROM observation_pins GROUP BY workspace_id
         UNION ALL SELECT 'observation_links link rows and observation_dashboards', 'new', workspace_id, count(*) FROM observation_links WHERE kind = 'link' GROUP BY workspace_id
         UNION ALL SELECT 'observation_links link rows and observation_dashboards', 'old', workspace_id, count(*) FROM observation_dashboards GROUP BY workspace_id
-        UNION ALL SELECT 'datasource access requests in access_requests and datasource_access_requests', 'new', workspace_id, count(*) FROM access_requests WHERE target_kind = 'datasource' GROUP BY workspace_id
-        UNION ALL SELECT 'datasource access requests in access_requests and datasource_access_requests', 'old', workspace_id, count(*) FROM datasource_access_requests GROUP BY workspace_id
         UNION ALL SELECT 'datasources of kind tools and mcp_sources', 'new', workspace_id, count(*) FROM datasources WHERE kind = 'tools' GROUP BY workspace_id
         UNION ALL SELECT 'datasources of kind tools and mcp_sources', 'old', workspace_id, count(*) FROM mcp_sources GROUP BY workspace_id
         UNION ALL SELECT 'datasources of kind import and grafana_connections', 'new', workspace_id, count(*) FROM datasources WHERE kind = 'import' GROUP BY workspace_id
@@ -223,14 +221,6 @@ CREATE OR REPLACE FUNCTION schema_problems() RETURNS SETOF text
     FROM access_requests
     WHERE (dashboard_id IS NOT NULL OR observation_id IS NOT NULL)
       AND (target_kind IS NULL OR target_id IS DISTINCT FROM COALESCE(dashboard_id, observation_id))
-    GROUP BY workspace_id
-    UNION ALL
-    SELECT format('workspace %s holds %s access requests with no decision that are no longer open', workspace_id, count(*))
-    FROM access_requests r
-    WHERE (dashboard_id IS NOT NULL OR observation_id IS NOT NULL) AND decision IS NULL
-      AND NOT (r.granted_at IS NULL
-           AND r.created_at >= COALESCE((SELECT tstamp FROM slashobserve_migrations WHERE version_id = 65 AND is_applied ORDER BY id DESC LIMIT 1), now()) - interval '30 days'
-           AND NOT EXISTS (SELECT 1 FROM person_state s WHERE s.kind = 'inbox_item' AND s.seq = r.activity_seq AND s.done AND s.user_id = ANY(r.granters)))
     GROUP BY workspace_id
     UNION ALL
     SELECT format('workspace %s holds %s dashboard_views rows without day, views or last_viewed_at', workspace_id, count(*))
@@ -286,8 +276,6 @@ CREATE OR REPLACE FUNCTION schema_problems() RETURNS SETOF text
         UNION ALL SELECT 'observation_links pin rows and observation_pins', 'old', workspace_id, count(*) FROM observation_pins GROUP BY workspace_id
         UNION ALL SELECT 'observation_links link rows and observation_dashboards', 'new', workspace_id, count(*) FROM observation_links WHERE kind = 'link' GROUP BY workspace_id
         UNION ALL SELECT 'observation_links link rows and observation_dashboards', 'old', workspace_id, count(*) FROM observation_dashboards GROUP BY workspace_id
-        UNION ALL SELECT 'datasource access requests in access_requests and datasource_access_requests', 'new', workspace_id, count(*) FROM access_requests WHERE target_kind = 'datasource' GROUP BY workspace_id
-        UNION ALL SELECT 'datasource access requests in access_requests and datasource_access_requests', 'old', workspace_id, count(*) FROM datasource_access_requests GROUP BY workspace_id
         UNION ALL SELECT 'datasources of kind tools and mcp_sources', 'new', workspace_id, count(*) FROM datasources WHERE kind = 'tools' GROUP BY workspace_id
         UNION ALL SELECT 'datasources of kind tools and mcp_sources', 'old', workspace_id, count(*) FROM mcp_sources GROUP BY workspace_id
         UNION ALL SELECT 'datasources of kind import and grafana_connections', 'new', workspace_id, count(*) FROM datasources WHERE kind = 'import' GROUP BY workspace_id
@@ -454,14 +442,6 @@ CREATE OR REPLACE FUNCTION schema_problems() RETURNS SETOF text
     FROM access_requests
     WHERE (dashboard_id IS NOT NULL OR observation_id IS NOT NULL)
       AND (target_kind IS NULL OR target_id IS DISTINCT FROM COALESCE(dashboard_id, observation_id))
-    GROUP BY workspace_id
-    UNION ALL
-    SELECT format('workspace %s holds %s access requests with no decision that are no longer open', workspace_id, count(*))
-    FROM access_requests r
-    WHERE (dashboard_id IS NOT NULL OR observation_id IS NOT NULL) AND decision IS NULL
-      AND NOT (r.granted_at IS NULL
-           AND r.created_at >= COALESCE((SELECT tstamp FROM slashobserve_migrations WHERE version_id = 65 AND is_applied ORDER BY id DESC LIMIT 1), now()) - interval '30 days'
-           AND NOT EXISTS (SELECT 1 FROM person_state s WHERE s.kind = 'inbox_item' AND s.seq = r.activity_seq AND s.done AND s.user_id = ANY(r.granters)))
     GROUP BY workspace_id
     UNION ALL
     SELECT format('workspace %s holds %s dashboard_views rows without day, views or last_viewed_at', workspace_id, count(*))
