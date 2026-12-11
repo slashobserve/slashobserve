@@ -5,7 +5,7 @@ An answer is an adapter over an observation (see the root guide's product rules)
 - An answer is its run's one `answer` output in `run_outputs`, and every read goes through the `run_answers` view, whose columns keep the old `findings` names (`TestEveryFindingReadsTheSameThroughItsAnswerOutput`).
 - Each write changes the answer output and its `findings` row in one statement, so a server from before the move still reads the row during an upgrade; no query reads `findings`.
 - A server from before the move writes only `findings`, so the migration that drops `findings` first copies each row without a matching answer output, body and `ref_id` included, the way 00091 does.
-- An answer saved without a run gets a system run under the answer's own id in `InsertFinding`, and an answer whose run is deleted while it sits in an observation moves to such a run (`delete_unsaved_findings`).
+- An answer saved without a run gets a system run under the answer's own id in `InsertFinding`, and an answer whose run is deleted while it sits in an observation moves to such a run, taking the run's run block in that observation with it (`delete_unsaved_findings`).
 - A save in a run with an observation writes the conclusion through `observations.Service.WriteConclusion` in the finding's own transaction, so a failure leaves neither.
 - A save in a run without one is a chat-only answer: `observation_id` is NULL, and no observation or `finding.created` event exists.
 - `SaveAsObservation` is the only way such an answer becomes an observation; it locks the row, is idempotent, and only the requester may call it.
