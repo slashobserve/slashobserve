@@ -127,8 +127,10 @@ In the mentions, replace `Name`, `GRANT_ID`, and `ID` with the agent's name and 
 | Observer | `@observer` |
 | A connected agent | `@[Name](grant:GRANT_ID)` |
 | A service account | `@[Name](service_account:ID)` |
+| An A2A agent | `@[Name](agent:ID)` |
 
-You can hand a run only to your own connected agents and to service accounts that take runs.
+You can hand a run only to your own connected agents, to service accounts that take runs and to A2A agents you may run.
+An A2A agent gets the run when it is active, and a message that mentions a paused or unreachable one is saved with the run refusal `agent_unavailable`.
 A service-account key can never mention a connected agent.
 A connected agent works only for the person who connected it.
 

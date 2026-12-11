@@ -1589,6 +1589,7 @@ type ThreadMention struct {
 	AgentGrantID          pgtype.UUID
 	AgentServiceAccountID pgtype.UUID
 	WorkspaceID           pgtype.UUID
+	A2aAgentID            pgtype.UUID
 }
 
 type ThreadMessage struct {

@@ -50,6 +50,7 @@ type Service struct {
 	hideAnswer   AnswerHider
 	answers      *answerReads
 	chats        ChatGate
+	a2a          A2AAgents
 }
 
 func NewService(database *db.DB, access *folders.Access, dashboards *dashboards.Service, annotations *annotations.Service, observations *observations.Service, proposals *proposals.Service) *Service {
@@ -1050,6 +1051,10 @@ func checkBody(body string) (string, []Mention, error) {
 }
 
 func (s *Service) recordMentions(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, on Target, messageID pgtype.UUID, parsed, already []Mention) ([]Mention, error) {
+	parsed, err := s.resolveAgentRows(ctx, q, parsed)
+	if err != nil {
+		return nil, err
+	}
 	names, err := s.viewableUserNames(ctx, q, on, parsed)
 	if err != nil {
 		return nil, err
@@ -1083,6 +1088,13 @@ func (s *Service) recordMentions(ctx context.Context, q *dbsqlc.Queries, by auth
 			if err := mentionedAgent(ctx, q, revisions.AssignServiceAccount, m.ServiceAccountID); err != nil {
 				return nil, err
 			}
+		case mentionA2A:
+			name, err := s.mentionableA2A(ctx, q, by, m)
+			if err != nil {
+				return nil, err
+			}
+			m.Name = cmp.Or(capName(name), m.Name)
+			params.A2aAgentID, params.Name = m.A2AAgentID, m.Name
 		default:
 			name, ok := names[m.UserID]
 			if !ok {
@@ -1178,7 +1190,7 @@ func (s *Service) mentionsByMessage(ctx context.Context, q *dbsqlc.Queries, mess
 	}
 	byMessage := make(map[pgtype.UUID][]Mention, len(messageIDs))
 	for _, r := range rows {
-		byMessage[r.MessageID] = append(byMessage[r.MessageID], Mention{UserID: r.UserID, Agent: r.Agent, GrantID: r.AgentGrantID, ServiceAccountID: r.AgentServiceAccountID, Name: r.Name})
+		byMessage[r.MessageID] = append(byMessage[r.MessageID], Mention{UserID: r.UserID, Agent: r.Agent, GrantID: r.AgentGrantID, ServiceAccountID: r.AgentServiceAccountID, A2AAgentID: r.A2aAgentID, Name: r.Name})
 	}
 	for _, mentions := range byMessage {
 		sortMentions(mentions)

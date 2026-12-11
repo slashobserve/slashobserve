@@ -238,6 +238,17 @@ func (r *ask) reachOf(q *dbsqlc.Queries, agent revisions.Assignee) (reach, error
 		if err != nil {
 			return reachGone, fmt.Errorf("read the thread's agent: %w", err)
 		}
+	case revisions.AssignA2A:
+		if r.asks.service.a2a == nil {
+			return reachGone, nil
+		}
+		may, err := r.asks.service.a2a.MayRunA2A(r.ctx, r.by, agent.ID)
+		if err != nil {
+			return reachGone, fmt.Errorf("read the thread's agent: %w", err)
+		}
+		if !may {
+			return reachGone, nil
+		}
 	}
 	return reachable, nil
 }
@@ -254,6 +265,18 @@ func (r *ask) startOrRefuse(q *dbsqlc.Queries, thread Thread, message Message) e
 	recipient, err := recipientOf(state, message.Body, r.to, r.asks.queue.BuiltIn(r.ctx))
 	if err != nil {
 		return err
+	}
+	if recipient.Agent != nil && recipient.Agent.Kind == assignAgentRow {
+		resolved, found, err := assigneeOfRow(r.ctx, q, recipient.Agent.ID)
+		if err != nil {
+			return err
+		}
+		if !found {
+			r.asked = true
+			r.refusal = &RunRefusal{Code: RefusalAgentUnavailable, Message: revisions.ErrAssigneeUnavailable.Error()}
+			return nil
+		}
+		recipient = asking(resolved, recipient.Sticky, r.asks.queue.BuiltIn(r.ctx))
 	}
 	if recipient.Unavailable {
 		r.asked = true
@@ -294,6 +317,10 @@ func (r *ask) startOrRefuse(q *dbsqlc.Queries, thread Thread, message Message) e
 	row, err := r.enqueue(q, thread, message, *recipient.Agent)
 	if refusal := capRefusal(err); refusal != nil {
 		r.refusal = refusal
+		return nil
+	}
+	if errors.Is(err, errA2AUnavailable) {
+		r.refusal = &RunRefusal{Code: RefusalAgentUnavailable, Message: revisions.ErrAssigneeUnavailable.Error()}
 		return nil
 	}
 	if err != nil {
@@ -390,7 +417,11 @@ func (r *ask) enqueue(q *dbsqlc.Queries, thread Thread, message Message, agent r
 	default:
 		return revisions.Run{}, fmt.Errorf("start a run on a %s thread", thread.Target.Kind)
 	}
-	return r.asks.queue.EnqueueAssignedInvestigate(r.ctx, q, params)
+	ctx, err := r.withA2AScope(agent)
+	if err != nil {
+		return revisions.Run{}, err
+	}
+	return r.asks.queue.EnqueueAssignedInvestigate(ctx, q, params)
 }
 
 type askContext struct {

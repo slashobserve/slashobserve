@@ -151,6 +151,29 @@ func TestAMentionIsCutFromThePromptOnlyWhereItIsAWholeHandle(t *testing.T) {
 	}
 }
 
+func TestAnAgentTokenNamesAnAgentRowAndIsCutFromThePrompt(t *testing.T) {
+	t.Parallel()
+	const row = "99999999-9999-4999-8999-999999999999"
+	token := "@[Triage](agent:" + row + ")"
+	parsed, err := ParseMentions("ask " + token + " now " + token)
+	if err != nil || len(parsed) != 1 {
+		t.Fatalf("parsed = %+v %v", parsed, err)
+	}
+	mention := parsed[0]
+	if mention.Kind() != mentionAgentRow || mention.RefID() != row || mention.Name != "Triage" || !mention.isAgent() {
+		t.Errorf("mention = %+v", mention)
+	}
+	if got := withoutMention("ask "+token+" now", mention); got != "ask  now" {
+		t.Errorf("withoutMention = %q", got)
+	}
+	if got := withoutMentionSyntax("ask " + token); got != "ask Triage" {
+		t.Errorf("withoutMentionSyntax = %q", got)
+	}
+	if got := (Mention{A2AAgentID: mustUUID(t, row)}); got.Kind() != mentionA2A || got.RefID() != row {
+		t.Errorf("a recorded A2A mention = %s %s", got.Kind(), got.RefID())
+	}
+}
+
 func mustUUID(t *testing.T, raw string) pgtype.UUID {
 	t.Helper()
 	id, err := db.ParseUUID(raw)

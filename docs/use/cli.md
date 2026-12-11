@@ -1663,7 +1663,7 @@ When the thread was already resolved, `--version` is not applied and the command
 #### Mention people and agents
 
 Mention a person in the text as `@[Name](user:<id>)`, and the built-in agent as `@observer`.
-Mention one of your own connected agents as `@[Name](grant:<id>)`, and a service account that takes runs as `@[Name](service_account:<id>)`.
+Mention one of your own connected agents as `@[Name](grant:<id>)`, a service account that takes runs as `@[Name](service_account:<id>)` and an A2A agent you may run as `@[Name](agent:<id>)`.
 A comment can hold at most 20 mentions.
 A mention shows in the [activity log](activity.md) and asks no agent unless you add `--to agent`.
 

@@ -1,0 +1,104 @@
+package conversations_test
+
+import (
+	"context"
+	"net/http"
+	"sync/atomic"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/revisions"
+)
+
+type switchableA2A struct {
+	may    atomic.Bool
+	active atomic.Bool
+}
+
+func (a *switchableA2A) MayRunA2A(context.Context, auth.Principal, pgtype.UUID) (bool, error) {
+	return a.may.Load(), nil
+}
+
+func (a *switchableA2A) A2ARunScope(_ context.Context, _ auth.Principal, id pgtype.UUID) (revisions.AgentScope, bool, error) {
+	return revisions.AgentScope{ID: id.String(), Name: "Triage", CostCapUSD: 1, A2A: true}, a.active.Load(), nil
+}
+
+func (w *world) a2aAgent(t *testing.T, owner auth.Principal, name string) pgtype.UUID {
+	t.Helper()
+	return w.uuid(t, `INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd, protocol, card_url, endpoint_url)
+		VALUES ('00000000-0000-0000-0000-000000000001', $2, 'user', $1, '', 1, 'a2a', 'https://bot.example/card', 'https://bot.example/a2a') RETURNING id`, id(t, owner.ID), name)
+}
+
+func TestAnA2AAgentIsMentionedByItsRowAndTakesTheRunWhileItMayRun(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+	triage := w.a2aAgent(t, ed, "Triage")
+	token := `@[Whatever](agent:` + triage.String() + `)`
+
+	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads", `{"target":"dashboard:`+board.String()+`","body":"`+token+` look"}`),
+		http.StatusUnprocessableEntity, "invalid_mention", "")
+
+	gate := &switchableA2A{}
+	w.svc.A2AAgentsWith(gate)
+	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads", `{"target":"dashboard:`+board.String()+`","body":"`+token+` look"}`),
+		http.StatusUnprocessableEntity, "invalid_mention", "")
+
+	gate.may.Store(true)
+	gate.active.Store(true)
+	first := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"`+token+` look"}`)
+	if first.Message.Run == nil || first.Message.Run.AssignedKind != "a2a" || first.Message.RunRefusal != nil {
+		t.Fatalf("first = %+v", first.Message)
+	}
+	if m := first.Message.Mentions; len(m) != 1 || m[0].Kind != "a2a" || m[0].ID != triage.String() || m[0].Name != "Triage" {
+		t.Errorf("mentions = %+v", m)
+	}
+	if a := first.Thread.Agent; a == nil || a.Kind != "a2a" || a.ID == nil || *a.ID != triage.String() || a.State != "following" {
+		t.Errorf("agent = %+v", a)
+	}
+	if got := w.text(t, `SELECT concat_ws('|', assigned_kind, assigned_id::text, prompt) FROM run_rows WHERE id = $1`, first.Message.Run.ID); got != "a2a|"+triage.String()+"|look" {
+		t.Errorf("run = %q", got)
+	}
+
+	plain := w.reply(t, "ed", first.Thread.ID, `{"body":"and since when?"}`)
+	if plain.Message.Run == nil || plain.Message.Run.AssignedKind != "a2a" {
+		t.Errorf("a plain reply did not ask the thread's A2A agent: %+v", plain.Message)
+	}
+
+	gate.active.Store(false)
+	paused := w.reply(t, "ed", first.Thread.ID, `{"body":"still there?"}`)
+	if paused.Message.Run != nil || paused.Message.RunRefusal == nil || paused.Message.RunRefusal.Code != "agent_unavailable" {
+		t.Errorf("a paused agent was asked: %+v", paused.Message)
+	}
+
+	gate.may.Store(false)
+	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+first.Thread.ID+"/messages", `{"body":"`+token+` again"}`),
+		http.StatusUnprocessableEntity, "invalid_mention", "")
+	if n := w.count(t, `SELECT count(*) FROM conversation_mirror_problems()`); n != 0 {
+		t.Errorf("mirror problems = %d", n)
+	}
+}
+
+func TestAnAgentTokenReadsAnyAgentRowAsItsOwnKindOrRefusesIt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+	pager := w.runner(t, "pager")
+	w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"@[Pager](service_account:`+pager.String()+`) look"}`)
+	row := w.uuid(t, `SELECT id FROM agents WHERE service_account_id = $1`, pager)
+	saved := w.uuid(t, `INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd)
+		VALUES ('00000000-0000-0000-0000-000000000001', 'Saved', 'user', $1, '', 1) RETURNING id`, id(t, ed.ID))
+
+	viaRow := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"@[Whatever](agent:`+row.String()+`) look"}`)
+	if viaRow.Message.Run == nil || viaRow.Message.Run.AssignedKind != "service_account" || viaRow.Message.Mentions[0].Kind != "service_account" || viaRow.Message.Mentions[0].Name != "pager" {
+		t.Errorf("a service account's row = %+v", viaRow.Message)
+	}
+	for _, token := range []string{`agent:` + saved.String(), `agent:` + unknownID} {
+		wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads", `{"target":"dashboard:`+board.String()+`","body":"@[Nope](`+token+`) look"}`),
+			http.StatusUnprocessableEntity, "invalid_mention", "")
+	}
+}

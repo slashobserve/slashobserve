@@ -2,6 +2,8 @@ package conversations
 
 import "github.com/slashobserve/slashobserve/internal/revisions"
 
+const assignAgentRow revisions.AssigneeKind = "agent_row"
+
 type To string
 
 const (
@@ -29,7 +31,7 @@ type Recipient struct {
 	Unavailable bool
 }
 
-var errTooManyAgents = &InvalidInputError{Code: CodeTooManyAgents, Message: "start a run for one agent at a time: mention only one of @observer, a connected agent or a service account"}
+var errTooManyAgents = &InvalidInputError{Code: CodeTooManyAgents, Message: "start a run for one agent at a time: mention only one of @observer, a connected agent, a service account or an A2A agent"}
 
 func recipientOf(thread threadAgent, body string, to To, builtinAgent bool) (Recipient, error) {
 	mentions, err := ParseMentions(body)
@@ -72,6 +74,8 @@ func assigneeOf(agent Mention) revisions.Assignee {
 		return revisions.Assignee{Kind: revisions.AssignGrant, ID: agent.GrantID}
 	case mentionServiceAccount:
 		return revisions.Assignee{Kind: revisions.AssignServiceAccount, ID: agent.ServiceAccountID}
+	case mentionAgentRow:
+		return revisions.Assignee{Kind: assignAgentRow, ID: agent.AgentRowID}
 	}
 	return revisions.Assignee{Kind: revisions.AssignBuiltin}
 }
