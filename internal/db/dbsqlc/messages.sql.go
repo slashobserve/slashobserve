@@ -88,6 +88,23 @@ func (q *Queries) EditMessageBody(ctx context.Context, arg EditMessageBodyParams
 	return err
 }
 
+const getDigestRoot = `-- name: GetDigestRoot :one
+SELECT body, refs, (resolved_at IS NOT NULL)::boolean AS resolved FROM messages WHERE id = $1
+`
+
+type GetDigestRootRow struct {
+	Body     string
+	Refs     []byte
+	Resolved bool
+}
+
+func (q *Queries) GetDigestRoot(ctx context.Context, id pgtype.UUID) (GetDigestRootRow, error) {
+	row := q.db.QueryRow(ctx, getDigestRoot, id)
+	var i GetDigestRootRow
+	err := row.Scan(&i.Body, &i.Refs, &i.Resolved)
+	return i, err
+}
+
 const getSharedConversation = `-- name: GetSharedConversation :one
 SELECT id FROM conversations
 WHERE visibility = 'shared' AND subject_kind = $1::text
@@ -621,6 +638,20 @@ func (q *Queries) ReadThreadMessages(ctx context.Context, ids []pgtype.UUID) ([]
 	return items, nil
 }
 
+const setMessageDigest = `-- name: SetMessageDigest :exec
+UPDATE messages SET digest = $1::jsonb WHERE id = $2
+`
+
+type SetMessageDigestParams struct {
+	Digest []byte
+	ID     pgtype.UUID
+}
+
+func (q *Queries) SetMessageDigest(ctx context.Context, arg SetMessageDigestParams) error {
+	_, err := q.db.Exec(ctx, setMessageDigest, arg.Digest, arg.ID)
+	return err
+}
+
 const setMessageRefusalRef = `-- name: SetMessageRefusalRef :exec
 UPDATE messages SET refs = refs || jsonb_build_object('run_refusal', jsonb_build_object('code', $1::text, 'message', $2::text)) WHERE id = $3
 `
@@ -679,7 +710,8 @@ UPDATE messages m SET
       AND NOT a.builtin AND a.owner_id IS NULL AND a.grant_id IS NULL AND a.service_account_id IS NULL)),
   agent_off = t.agent_off,
   refs = CASE WHEN t.resolved_origin IS NULL AND t.resolved_origin_client IS NULL THEN m.refs - 'resolution'
-    ELSE m.refs || jsonb_build_object('resolution', jsonb_strip_nulls(jsonb_build_object('origin', t.resolved_origin, 'client', t.resolved_origin_client))) END
+    ELSE m.refs || jsonb_build_object('resolution', jsonb_strip_nulls(jsonb_build_object('origin', t.resolved_origin, 'client', t.resolved_origin_client))) END,
+  digest = CASE WHEN m.digest IS NULL THEN NULL WHEN t.resolved_at IS NULL THEN m.digest - 'resolved' ELSE m.digest || '{"resolved": true}'::jsonb END
 FROM threads t JOIN thread_id_map mp ON mp.thread_id = t.id
 WHERE t.id = $1 AND m.id = mp.message_id
 `

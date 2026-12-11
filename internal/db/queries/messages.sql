@@ -92,9 +92,16 @@ UPDATE messages m SET
       AND NOT a.builtin AND a.owner_id IS NULL AND a.grant_id IS NULL AND a.service_account_id IS NULL)),
   agent_off = t.agent_off,
   refs = CASE WHEN t.resolved_origin IS NULL AND t.resolved_origin_client IS NULL THEN m.refs - 'resolution'
-    ELSE m.refs || jsonb_build_object('resolution', jsonb_strip_nulls(jsonb_build_object('origin', t.resolved_origin, 'client', t.resolved_origin_client))) END
+    ELSE m.refs || jsonb_build_object('resolution', jsonb_strip_nulls(jsonb_build_object('origin', t.resolved_origin, 'client', t.resolved_origin_client))) END,
+  digest = CASE WHEN m.digest IS NULL THEN NULL WHEN t.resolved_at IS NULL THEN m.digest - 'resolved' ELSE m.digest || '{"resolved": true}'::jsonb END
 FROM threads t JOIN thread_id_map mp ON mp.thread_id = t.id
 WHERE t.id = @thread_id AND m.id = mp.message_id;
+
+-- name: GetDigestRoot :one
+SELECT body, refs, (resolved_at IS NOT NULL)::boolean AS resolved FROM messages WHERE id = @id;
+
+-- name: SetMessageDigest :exec
+UPDATE messages SET digest = @digest::jsonb WHERE id = @id;
 
 -- name: DeleteThreadMessages :exec
 WITH mapped AS (DELETE FROM thread_id_map mp WHERE mp.thread_id = @thread_id::uuid)

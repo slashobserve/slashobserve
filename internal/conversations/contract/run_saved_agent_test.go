@@ -30,6 +30,9 @@ func TestASavedAgentRunAnswersInAThreadUnderItsWakeOrRunNowMessage(t *testing.T)
 	}
 	c := w.claimBuiltIn(ran)
 	w.finish(w.harness, c, "failed", "The model gave up")
+	if got := w.one(`SELECT concat_ws('|', count(*), min(m.kind), min(r.body), min(r.digest #>> '{run,state}')) FROM messages m JOIN runs x ON x.id = m.run_id JOIN messages r ON r.id = x.thread_id WHERE m.run_id = $1 AND m.thread_id = x.thread_id`, ran); got != "1|run|Run now by Ada|failed" {
+		t.Errorf("the ended run left %v, want one run message in its thread and the digest on the root", got)
+	}
 	retried := runOf(w.want(w.ada, "POST", "/observe/"+ran+"/retry", nil, 202))
 	if got, want := w.one(`SELECT concat_ws('|', r.conversation_id, r.message_id, r.thread_id) FROM runs r WHERE r.id = $1`, retried["id"]), w.one(`SELECT concat_ws('|', r.conversation_id, r.message_id, r.thread_id) FROM runs r WHERE r.id = $1`, ran); got != want {
 		t.Errorf("the retry answers at %v, want the thread of the run it repeats, %v", got, want)
@@ -58,7 +61,7 @@ func TestASavedAgentRunAnswersInAThreadUnderItsWakeOrRunNowMessage(t *testing.T)
 		FROM agent_trigger_firings f JOIN runs r ON r.id = f.run_id JOIN messages m ON m.id = r.message_id WHERE f.id = $1`, woke["id"]); got != "t|t|event" {
 		t.Errorf("the firing and its wake message link as %v, want each naming the other", got)
 	}
-	if got := w.one(`SELECT count(*)::text FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.subject_kind = 'agent' AND c.agent_id = $1`, agent); got != "2" {
+	if got := w.one(`SELECT count(*)::text FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.subject_kind = 'agent' AND c.agent_id = $1 AND m.thread_id IS NULL`, agent); got != "2" {
 		t.Errorf("the agent's chat holds %v messages, want 2: a refused wake posts nothing", got)
 	}
 }
