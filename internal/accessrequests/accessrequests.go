@@ -167,11 +167,14 @@ func requesterOf(by auth.Principal) (Requester, pgtype.UUID, error) {
 	if err != nil {
 		return Requester{}, pgtype.UUID{}, folders.ErrForbidden
 	}
-	name := by.Name
-	if name == "" {
-		name = by.Email
+	return Requester{Kind: string(by.Kind), ID: by.ID, Name: nameOf(by)}, id, nil
+}
+
+func nameOf(by auth.Principal) string {
+	if by.Name != "" {
+		return by.Name
 	}
-	return Requester{Kind: string(by.Kind), ID: by.ID, Name: name}, id, nil
+	return by.Email
 }
 
 type target struct {
@@ -269,9 +272,12 @@ func (s *Service) Request(ctx context.Context, by auth.Principal, obj Object, ra
 			return err
 		}
 		out.Folder = folderOf(levels, t.folder)
-		slot := dbsqlc.LockAccessRequestSlotParams{ObjectID: obj.ID, RequesterKind: requester.Kind, RequesterID: requesterID}
+		slot := dbsqlc.LockAccessRequestSlotParams{TargetKind: string(obj.Kind), TargetID: obj.ID, RequesterKind: requester.Kind, RequesterID: requesterID}
 		if err := q.LockAccessRequestSlot(ctx, slot); err != nil {
 			return fmt.Errorf("lock access request: %w", err)
+		}
+		if err := q.ExpireAccessRequests(ctx, dbsqlc.ExpireAccessRequestsParams(slot)); err != nil {
+			return fmt.Errorf("expire access requests: %w", err)
 		}
 		open, err := q.OpenAccessRequestFor(ctx, dbsqlc.OpenAccessRequestForParams(slot))
 		if err == nil {
@@ -295,16 +301,10 @@ func (s *Service) Request(ctx context.Context, by auth.Principal, obj Object, ra
 		if err != nil {
 			return err
 		}
-		params := dbsqlc.InsertAccessRequestParams{
-			ID: id, RequesterKind: requester.Kind, RequesterID: requesterID, RequesterName: requester.Name,
-			Note: note, Granters: granters, ActivitySeq: seq,
-		}
-		if obj.Kind == KindObservation {
-			params.ObservationID = obj.ID
-		} else {
-			params.DashboardID = obj.ID
-		}
-		created, err := q.InsertAccessRequest(ctx, params)
+		created, err := q.InsertAccessRequest(ctx, dbsqlc.InsertAccessRequestParams{
+			ID: id, TargetKind: string(obj.Kind), TargetID: obj.ID, RequesterKind: requester.Kind, RequesterID: requesterID,
+			RequesterName: requester.Name, Note: note, Granters: granters, ActivitySeq: seq,
+		})
 		if err != nil {
 			return fmt.Errorf("insert access request: %w", err)
 		}
@@ -334,13 +334,9 @@ func (s *Service) List(ctx context.Context, by auth.Principal) ([]Request, error
 	}
 	out := make([]Request, 0, len(rows))
 	for _, r := range rows {
-		obj := Object{Kind: KindDashboard, ID: r.DashboardID}
-		if r.ObservationID.Valid {
-			obj = Object{Kind: KindObservation, ID: r.ObservationID}
-		}
 		out = append(out, Request{
 			ID:          r.ID.String(),
-			Object:      obj,
+			Object:      Object{Kind: Kind(r.TargetKind), ID: r.TargetID},
 			Title:       r.Title,
 			Folder:      folderOf(levels, r.FolderID),
 			RequestedBy: Requester{Kind: r.RequesterKind, ID: r.RequesterID.String(), Name: r.RequesterName},
@@ -369,13 +365,9 @@ func (s *Service) Mine(ctx context.Context, by auth.Principal) ([]Request, error
 	}
 	out := make([]Request, 0, len(rows))
 	for _, r := range rows {
-		obj := Object{Kind: KindDashboard, ID: r.DashboardID}
-		if r.ObservationID.Valid {
-			obj = Object{Kind: KindObservation, ID: r.ObservationID}
-		}
 		out = append(out, Request{
 			ID:          r.ID.String(),
-			Object:      obj,
+			Object:      Object{Kind: Kind(r.TargetKind), ID: r.TargetID},
 			Title:       r.Title,
 			Folder:      folderOf(levels, r.FolderID),
 			RequestedBy: Requester{Kind: r.RequesterKind, ID: r.RequesterID.String(), Name: r.RequesterName},

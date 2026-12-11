@@ -318,6 +318,9 @@ func (st store) delete(ctx context.Context, id pgtype.UUID, by actor.Actor) erro
 		if err := q.DeleteDashboardStars(ctx, id); err != nil {
 			return fmt.Errorf("delete dashboard stars: %w", err)
 		}
+		if err := q.DeleteDashboardDrafts(ctx, id); err != nil {
+			return fmt.Errorf("delete the build drafts of the dashboard: %w", err)
+		}
 		return nil
 	})
 }

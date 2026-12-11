@@ -46,6 +46,7 @@
   When the Spec moves datasources, replace the function in a new migration that then runs `UPDATE dashboard_versions SET spec = spec`.
 - `observespec_search_text` and `observespec_search_code` follow the Spec shape the same way, and `message_search_text` follows the mention syntax of `conversations`.
 - Full-text search uses the GIN expression indexes over the `*_search_vector` functions; a query uses an index only when it calls the same function on the same columns.
+- A migration that redefines `schema_problems()` starts from the latest definition, not from an older migration's copy, and updates `schemaProblemRules` in `internal/db/schema_problems_rules_test.go` for each rule it adds or drops (`TestSchemaProblemsKeepsExactlyTheRulesListedBesideThisTest`).
 - Changing a function an index reaches is a new migration with `CREATE OR REPLACE FUNCTION` and a `REINDEX INDEX` of every index that reaches it.
 - A function an index reaches that calls another function declares `SET search_path FROM CURRENT`, because index maintenance and `pg_restore` run with a `pg_catalog`-only path (`TestEveryFunctionAnIndexReachesThatCallsAnotherDeclaresItsSearchPath`).
 - Every `*_search_vector` function declares `COST 1000`, or the planner evaluates it on every version before joining to the latest (`TestEverySearchVectorFunctionDeclaresCost1000`).

@@ -20,7 +20,7 @@
 
 ## Builds
 
-- `agent_request_builds` holds one build per request with its progress fields, so nothing parses the Spec to show progress.
+- The run's `draft` output on `run_outputs` (one per run, `run_outputs_draft_key`) holds the build with its progress fields in `body`, so nothing parses the Spec to show progress.
 - Fence every build write on the claim epoch (`status = 'running' AND claim_epoch = @claim_epoch`).
 - A build save or rebase also compares the build it read (`BuildRevision`: `saves` and `base_version`, or no build) in SQL, so a write that lost a race answers `ErrBuildChanged` and never overwrites; `AgentRequestBuildHeld` tells it from `ErrBuildLost`.
   `BuildSave.Expected` is the build the caller derived its Spec from, the agent tools re-read and re-apply up to three times (`savingBuild`), and `RebaseBuild` re-reads up to three times.
