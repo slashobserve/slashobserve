@@ -1,8 +1,12 @@
 package tools_test
 
 import (
+	"maps"
+	"strings"
 	"testing"
 )
+
+func copyOf(m map[string]any) map[string]any { return maps.Clone(m) }
 
 func TestMergeAgentDraftSavesTheChangeAsOneVersion(t *testing.T) {
 	t.Parallel()
@@ -18,7 +22,20 @@ func TestMergeAgentDraftSavesTheChangeAsOneVersion(t *testing.T) {
 	wantCode(t, w.call(w.editor, "merge_agent_draft", map[string]any{"agent_id": w.savedAgent(map[string]any{"name": "Other watcher"}).str("id"), "draft": draft}), "invalid_request")
 	wantCode(t, w.call(w.editor, "merge_agent_draft", map[string]any{"agent_id": id, "draft": map[string]any{"number": 1, "name": "Checkout watcher"}}), "invalid_request")
 
-	merged := w.ok(w.editor, "merge_agent_draft", map[string]any{"agent_id": id, "draft": draft})
+	partial := map[string]any{"number": draft["number"], "change": draft["change"], "cost_cap_usd": 0.25}
+	wantCode(t, w.call(w.editor, "merge_agent_draft", map[string]any{"agent_id": id, "draft": partial}), "invalid_request")
+	badFolder := copyOf(draft)
+	badFolder["folder_ids"] = []string{"not-a-folder"}
+	wantCode(t, w.call(w.editor, "merge_agent_draft", map[string]any{"agent_id": id, "draft": badFolder}), "invalid_request")
+	keepsHourly := copyOf(draft)
+	keepsHourly["change"] = copyOf(changeOf(t, draft))
+	keepsHourly["change"].(map[string]any)["remove_triggers"] = []string{}
+	wantCode(t, w.call(w.editor, "merge_agent_draft", map[string]any{"agent_id": id, "draft": keepsHourly}), "version_conflict")
+	upper := copyOf(draft)
+	upper["change"] = copyOf(changeOf(t, draft))
+	upper["change"].(map[string]any)["agent_id"] = strings.ToUpper(id)
+
+	merged := w.ok(w.editor, "merge_agent_draft", map[string]any{"agent_id": id, "draft": upper})
 	if merged.body["version"] != version+1 || merged.body["cost_cap_usd"] != 0.25 {
 		t.Errorf("merged = %s, want version %v with the new budget", merged.raw, version+1)
 	}
@@ -41,4 +58,14 @@ func TestMergeAgentDraftRefusesADraftThatChangesNothing(t *testing.T) {
 	draft["cost_cap_usd"] = 0.3
 	wantCode(t, w.call(w.editor, "merge_agent_draft", map[string]any{"agent_id": id, "draft": draft}), "invalid_request")
 	wantCode(t, w.call(w.editor, "merge_agent_draft", map[string]any{"agent_id": "nope", "draft": draft}), "not_found")
+}
+
+func TestMergeAgentDraftRefusesADraftWhoseTriggerWasEditedSince(t *testing.T) {
+	t.Parallel()
+	model := &scriptedModel{}
+	w := newWorld(t, nil, model.option)
+	id := w.savedAgent(map[string]any{"datasource_uids": []string{"prom"}, "cost_cap_usd": 0.5, "monthly_cap_usd": 20, "triggers": []any{everyHour}}).str("id")
+	draft := draftOf(t, w.agentDraft(model, map[string]any{"request": "spend less", "agent_id": id}, called("submit_agent", agentSubmission(map[string]any{"cost_cap_usd": 0.25, "triggers": []any{everyHour}}))))
+	w.ok(w.editor, "update_agent_trigger", map[string]any{"id": id, "trigger_id": w.triggerIDs(id)["schedule"], "schedule": map[string]any{"interval_seconds": 7200}})
+	wantCode(t, w.call(w.editor, "merge_agent_draft", map[string]any{"agent_id": id, "draft": draft}), "version_conflict")
 }

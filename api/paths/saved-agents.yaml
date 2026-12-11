@@ -509,12 +509,13 @@ saved-agents-id-apply-draft:
       mcp: [merge_agent_draft]
     summary: Apply a drafted change to a saved agent as one version.
     description: >-
-      Send a draft that `POST /saved-agents/draft` returned with this agent's `agent_id`, as it is or as edited.
+      Send a draft that `POST /saved-agents/draft` returned with this agent's `agent_id`, as it is or as edited, with every field: one left out would clear it, so an incomplete draft answers 400.
+      `change.remove_triggers` must name every existing trigger the draft leaves out.
       The server compares the draft with the agent again and applies the fields that differ, the triggers to add and the triggers to remove in one transaction, as one new version recorded on one `saved_agent.update` event.
       Everything is checked the way `PATCH /saved-agents/{id}` and `POST /saved-agents/{id}/triggers` check it, as the agent's owner.
-      When the agent has moved past the draft's `change.base_version`, it answers 409 `version_conflict` and changes nothing.
+      When the agent has moved past the draft's `change.base_version`, or one of its triggers changed after the draft was made, it answers 409 `version_conflict` and changes nothing.
       A removed trigger loses its rule state and wake history, and a trigger whose filter or cooldown changed is removed and added again.
-      The owner or an Admin may call it; an A2A agent answers 422 `invalid`, because it is changed field by field.
+      The owner or an Admin may call it; an A2A agent answers 422 `invalid_saved_agent`, because it is changed field by field.
       It makes no model call, so it answers with the built-in agent off too.
     requestBody:
       required: true

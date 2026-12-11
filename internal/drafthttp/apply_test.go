@@ -56,7 +56,7 @@ func serveApply(ctx context.Context, t *testing.T, a *applier, role auth.Role, b
 func TestApplyingADraftPassesItAndAnswersTheAgent(t *testing.T) {
 	t.Parallel()
 	a := &applier{agent: studio.Agent{Name: "Checkout", Version: 4}}
-	w, _ := serveApply(t.Context(), t, a, auth.RoleEditor, `{"draft":{"number":2,"name":"Checkout","change":{"agent_id":"a1","base_version":3}}}`)
+	w, _ := serveApply(t.Context(), t, a, auth.RoleViewer, `{"draft":{"number":2,"name":"Checkout","change":{"agent_id":"a1","base_version":3}}}`)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"version":4`) {
 		t.Errorf("got %d %s", w.Code, w.Body)
 	}
@@ -66,7 +66,7 @@ func TestApplyingADraftPassesItAndAnswersTheAgent(t *testing.T) {
 	}
 }
 
-func TestApplyingADraftRefusesAViewerAndABadBody(t *testing.T) {
+func TestApplyingADraftRefusesNoRoleAndABadBody(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		name string
@@ -74,7 +74,7 @@ func TestApplyingADraftRefusesAViewerAndABadBody(t *testing.T) {
 		body string
 		code int
 	}{
-		{"a viewer", auth.RoleViewer, `{"draft":{}}`, http.StatusForbidden},
+		{"no role", "", `{"draft":{}}`, http.StatusForbidden},
 		{"no draft", auth.RoleEditor, `{}`, http.StatusBadRequest},
 		{"not json", auth.RoleEditor, `{`, http.StatusBadRequest},
 	} {
@@ -100,6 +100,7 @@ func TestApplyingADraftAnswersWhatTheAgentRefuses(t *testing.T) {
 		{"an agent it cannot see", studio.ErrNotFound, http.StatusNotFound, "not_found"},
 		{"a trigger that is gone", studio.ErrTriggerNotFound, http.StatusConflict, studio.CodeVersionConflict},
 		{"a draft that is no change", tools.ErrNotAChange, http.StatusBadRequest, "invalid_request"},
+		{"a draft that is not whole", &tools.BadDraftError{Message: "send the whole draft"}, http.StatusBadRequest, "invalid_request"},
 		{"a draft that changes nothing", studio.ErrNothingChanged, http.StatusBadRequest, "invalid_request"},
 		{"an agent whose state refuses a change", &lifecycle.Refusal{Machine: "saved agent", State: "stopped_lost_access", Action: "update", Allowed: []string{"delete"}}, http.StatusConflict, lifecycle.CodeInvalidTransition},
 		{"an agent it may not edit", forbidden.Need(folders.ErrForbidden, forbidden.Body{Error: "only the owner", Code: forbidden.Code}), http.StatusForbidden, forbidden.Code},

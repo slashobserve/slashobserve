@@ -126,7 +126,8 @@ A change is drafted from one version of the agent, so when the agent changes aft
 Over the API, send `agent_id` with `POST /api/v1/saved-agents/draft`, and over MCP with `draft_agent`.
 
 Applying a drafted change saves it as one new version of the agent, all or nothing: the fields it moves, the triggers it adds and the triggers it takes away.
-The server compares the draft with the agent again and checks it as it checks any edit, so an edited draft is fine.
+The server compares the draft with the agent again and checks it as it checks any edit, so an edited draft is fine, as long as it keeps every field and its `remove_triggers` names every trigger it leaves out.
+When the agent or one of its triggers changed after the draft was made, the server answers `version_conflict` and you draft it again.
 Over the API, send the draft to `POST /api/v1/saved-agents/{id}/apply-draft`, and over MCP use `merge_agent_draft`.
 Applying works with the built-in agent off.
 

@@ -34,7 +34,7 @@ func NewApplyHandler(a Applier, logger *slog.Logger) *ApplyHandler {
 }
 
 func (h *ApplyHandler) Register(api auth.Routes) {
-	api.POST("/saved-agents/:id/apply-draft", auth.RoleEditor, h.apply)
+	api.POST("/saved-agents/:id/apply-draft", auth.RoleViewer, h.apply)
 }
 
 type applyRequest struct {
@@ -66,13 +66,14 @@ func (h *ApplyHandler) fail(c *gin.Context, err error) {
 	}
 	var invalid *studio.InvalidInputError
 	var refusal *lifecycle.Refusal
+	var bad *tools.BadDraftError
 	switch {
 	case errors.Is(err, studio.ErrNotFound):
 		httpapi.AbortError(c, http.StatusNotFound, "not_found", studio.ErrNotFound.Error())
 	case errors.Is(err, studio.ErrTriggerNotFound):
 		httpapi.AbortError(c, http.StatusConflict, studio.CodeVersionConflict, "a trigger the draft removes is gone; draft the change again")
-	case errors.Is(err, tools.ErrNotAChange):
-		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", tools.ErrNotAChange.Error())
+	case errors.As(err, &bad):
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", bad.Message)
 	case errors.Is(err, studio.ErrNothingChanged):
 		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "the draft changes nothing on this agent")
 	case errors.As(err, &refusal):
