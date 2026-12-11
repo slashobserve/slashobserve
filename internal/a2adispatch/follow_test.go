@@ -543,6 +543,35 @@ func TestAStreamedRunIsHeldOnceAndRenewedByEveryPass(t *testing.T) {
 	}
 }
 
+func TestAStreamOfAnEarlierClaimChangesNothingOnceTheRunIsTakenAgain(t *testing.T) {
+	t.Parallel()
+	work, started, release := holdWork(t)
+	w := newWorld(t, a2atest.Script{Streaming: true, States: []a2a.State{a2a.StateWorking, a2a.StateCompleted}, Work: work})
+	run := w.ask(w.owner, "Why is checkout slow?")
+	w.pass()
+	<-started
+	stale := w.state(run.ID)
+	if !w.dispatcher().streams.live(stale) {
+		t.Fatal("the run is not followed by its stream")
+	}
+	w.d.Exec(t, `UPDATE runs SET lease_until = clock_timestamp() - interval '1 second' WHERE id = $1`, run.ID)
+	taken, found, err := w.claims.Take(t.Context(), claimerOf(w.agentRow()))
+	if err != nil || !found || taken.Claimed.Row.ClaimEpoch != stale.ClaimEpoch+1 {
+		t.Fatalf("take again = %v, %v", found, err)
+	}
+	w.saveFinding(run)
+	before := w.snapshot(run.ID)
+	release()
+	<-w.fake.Settled()
+	w.followersEnd()
+	if after := w.snapshot(run.ID); after != before || after.state != string(revisions.StateRunning) || after.epoch != stale.ClaimEpoch+1 {
+		t.Errorf("the earlier claim's stream changed the run from %+v to %+v", before, after)
+	}
+	if _, found, err := w.claims.Authenticate(t.Context(), "Bearer "+taken.Session.Token); err != nil || !found {
+		t.Errorf("the next holder's token = %v, %v", found, err)
+	}
+}
+
 func TestAServerThatNoLongerRunsThePassesLeavesTheStreamAndCloseEndsIt(t *testing.T) {
 	t.Parallel()
 	work, started, release := holdWork(t)
@@ -886,19 +915,20 @@ func TestAPushWithoutTheRunsBearerIsRefusedAndChangesNothing(t *testing.T) {
 	eventually(t, "both runs' pushes", func() bool { return len(pushes.deliveries()) >= 4 })
 	w.dispatcher().applying.Wait()
 	before := w.snapshot(run.ID)
-	for name, c := range map[string]struct {
+	for _, c := range []struct {
+		name          string
 		run           pgtype.UUID
 		authorization string
 	}{
-		"a wrong bearer":            {run.ID, "Bearer " + stranger},
-		"no bearer":                 {run.ID, ""},
-		"a run token":               {run.ID, "Bearer sot_" + strings.Repeat("x", 43)},
-		"an unknown run":            {pgtype.UUID{Bytes: [16]byte{9}, Valid: true}, pushes.bearerOf(run.ID)},
-		"the bearer of another run": {run.ID, pushes.bearerOf(other.ID)},
+		{"a wrong bearer", run.ID, "Bearer " + stranger},
+		{"no bearer", run.ID, ""},
+		{"a run token", run.ID, "Bearer sot_" + strings.Repeat("x", 43)},
+		{"an unknown run", pgtype.UUID{Bytes: [16]byte{9}, Valid: true}, pushes.bearerOf(run.ID)},
+		{"the bearer of another run", run.ID, pushes.bearerOf(other.ID)},
 	} {
 		resp := pushes.post(c.run, c.authorization, completed)
 		if resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("WWW-Authenticate") != "Bearer" {
-			t.Errorf("%s: answered %d", name, resp.StatusCode)
+			t.Errorf("%s: answered %d", c.name, resp.StatusCode)
 		}
 	}
 	for _, path := range []string{"/a2a/push/" + workspace.Default().ID.String() + "/not-a-run", "/a2a/push/not-a-workspace/" + run.ID.String()} {
