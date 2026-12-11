@@ -10,6 +10,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/config"
+	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
@@ -95,7 +96,7 @@ func (s *Store) Apply(ctx context.Context, settings, limits []Change) (Applied, 
 		return Applied{}, ErrNothingToChange
 	}
 	var done Applied
-	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+	err := s.db.InTxWithSavepoints(ctx, func(q *dbsqlc.Queries, savepoint db.Savepoint) error {
 		done = Applied{}
 		if err := q.LockWorkspaceSettings(ctx); err != nil {
 			return err
@@ -121,7 +122,7 @@ func (s *Store) Apply(ctx context.Context, settings, limits []Change) (Applied, 
 		if err := s.checkCeiling(ctx, q, settings); err != nil {
 			return err
 		}
-		return recordModuleToggle(ctx, q, settings)
+		return s.moduleToggled(ctx, q, savepoint, stored, settings)
 	})
 	return done, err
 }
@@ -146,17 +147,27 @@ func (s *Store) apply(ctx context.Context, q *dbsqlc.Queries, stored map[string]
 	return q.UpsertWorkspaceSetting(ctx, dbsqlc.UpsertWorkspaceSettingParams{Key: change.Key, Value: value, Source: SourceWorkspace})
 }
 
-func recordModuleToggle(ctx context.Context, q *dbsqlc.Queries, settings []Change) error {
+func (s *Store) moduleToggled(ctx context.Context, q *dbsqlc.Queries, savepoint db.Savepoint, stored map[string]dbsqlc.ListWorkspaceSettingsRow, settings []Change) error {
 	for _, c := range settings {
 		if c.Key != config.KeyBuiltinAgent {
 			continue
 		}
+		was := stored[c.Key].Value != "off"
 		enabled := c.Value == nil || strings.TrimSpace(*c.Value) == "on"
+		if was == enabled {
+			return nil
+		}
 		target := audit.Target{Kind: "workspace"}
 		if w, ok := workspace.From(ctx); ok {
 			target.ID = w.ID.String()
 		}
-		return audit.Record(ctx, q, audit.Event{Action: ActionAgentModuleToggle, Target: target, Data: map[string]any{"enabled": enabled}})
+		if err := audit.Record(ctx, q, audit.Event{Action: ActionAgentModuleToggle, Target: target, Data: map[string]any{"enabled": enabled}}); err != nil {
+			return err
+		}
+		if enabled || s.whenOff == nil {
+			return nil
+		}
+		return s.whenOff(ctx, q, savepoint)
 	}
 	return nil
 }

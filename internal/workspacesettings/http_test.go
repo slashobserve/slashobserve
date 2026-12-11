@@ -348,6 +348,26 @@ func TestAnAdminTurnsTheBuiltInAgentOffForOneWorkspaceAndTheToggleIsAudited(t *t
 	}
 }
 
+func TestASettingThatDoesNotChangeTheBuiltInAgentIsNotAudited(t *testing.T) {
+	e := newHTTPEnv(t, nil)
+	for _, body := range []string{
+		`{"settings":{"builtin_agent":"on"}}`,
+		`{"settings":{"builtin_agent":null}}`,
+		`{"settings":{"builtin_agent":"off"}}`,
+		`{"settings":{"builtin_agent":"off"}}`,
+		`{"settings":{"builtin_agent":"on"}}`,
+		`{"settings":{"builtin_agent":null}}`,
+	} {
+		if w := e.call(http.MethodPatch, "/workspace/settings", body); w.Code != http.StatusOK {
+			t.Fatalf("PATCH %s = %d %s", body, w.Code, w.Body)
+		}
+	}
+	rows := e.auditRows()
+	if got := strings.Count(rows, "agent_module.toggle"); got != 2 {
+		t.Errorf("%d toggle rows, want one off and one on:\n%s", got, rows)
+	}
+}
+
 func TestAnEditorCannotToggleTheBuiltInAgent(t *testing.T) {
 	e := newHTTPEnv(t, nil)
 	e.caller = e.user("Ed", auth.RoleEditor)

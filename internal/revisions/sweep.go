@@ -51,6 +51,25 @@ func (s *Service) sweep(ctx context.Context, q *dbsqlc.Queries, savepoint db.Sav
 	return nil
 }
 
+const AgentOffMessage = "the built-in agent was turned off for this workspace before the run started"
+
+func (s *Service) RefuseQueuedBuiltIn(ctx context.Context, q *dbsqlc.Queries, savepoint db.Savepoint) error {
+	ids, err := q.LockQueuedBuiltInRuns(ctx)
+	if err != nil {
+		return fmt.Errorf("lock queued built-in runs: %w", err)
+	}
+	refused, err := endRuns(ctx, q, ids, StateFailed, AgentOffMessage, FailureAgentOff, nil)
+	if err != nil {
+		return fmt.Errorf("refuse queued built-in runs: %w", err)
+	}
+	for _, row := range refused {
+		if err := s.recordEnded(ctx, q, savepoint, row, ActionExpire); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Service) retryThreadReplies(ctx context.Context, q *dbsqlc.Queries, savepoint db.Savepoint) error {
 	if s.conversations == nil {
 		return nil

@@ -26,12 +26,17 @@ type Store struct {
 	logger      *slog.Logger
 	environment map[string]string
 	installOff  bool
+	whenOff     func(ctx context.Context, q *dbsqlc.Queries, savepoint db.Savepoint) error
 }
 
 type Option func(*Store)
 
 func WithBuiltinAgentOffForInstall() Option {
 	return func(s *Store) { s.installOff = true }
+}
+
+func (s *Store) WhenBuiltInAgentTurnedOff(fn func(ctx context.Context, q *dbsqlc.Queries, savepoint db.Savepoint) error) {
+	s.whenOff = fn
 }
 
 func New(database *db.DB, logger *slog.Logger, environment map[string]string, opts ...Option) *Store {
