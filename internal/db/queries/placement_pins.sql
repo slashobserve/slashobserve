@@ -10,7 +10,9 @@ SELECT EXISTS (
   SELECT 1 FROM run_rows r
   JOIN chats c ON c.id = r.chat_id
   JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL
+  JOIN runs t ON t.id = r.id
   WHERE r.id = @agent_request_id AND c.id = @chat_id AND c.archived_at IS NULL
+    AND (sqlc.narg('thread_id')::uuid IS NULL OR t.thread_id = sqlc.narg('thread_id')::uuid OR t.id = sqlc.narg('thread_id')::uuid)
     AND c.owner_kind = 'user' AND c.owner_id = @user_id
     AND r.requested_by_kind = 'user' AND r.requested_by_id = @user_id
     AND EXISTS (SELECT 1 FROM jsonb_array_elements(f.evidence) e WHERE e->>'id' = @evidence_id::text)
@@ -62,6 +64,7 @@ LEFT JOIN dashboards d ON o.ref_kind = 'dashboard' AND d.id = o.ref_id AND d.fol
 LEFT JOIN observations ob ON o.ref_kind = 'observation' AND ob.id = o.ref_id AND ob.folder_id = ANY(@folders::uuid[])
 LEFT JOIN observation_blocks b ON b.id = (o.body ->> 'block_id')::uuid
 WHERE o.kind = 'placement' AND r.conversation_id = @chat_id
+  AND (sqlc.narg('thread_id')::uuid IS NULL OR r.thread_id = sqlc.narg('thread_id')::uuid OR r.id = sqlc.narg('thread_id')::uuid)
   AND (
     d.id IS NOT NULL
     OR (ob.id IS NOT NULL AND b.id IS NOT NULL AND b.observation_id = ob.id AND (b.state = 'live' OR (b.created_by_kind = 'user' AND b.created_by_id = @user_id) OR ob.folder_id = ANY(@editable::uuid[])))

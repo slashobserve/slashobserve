@@ -363,6 +363,10 @@ The queued follow-up shows under the running turn as a row with its kind, "Queue
 
 A queued follow-up that cannot start, because you lost access, reached a request cap or no model is connected, shows as a failed turn of the chat with the reason, never silently.
 
+Through the API, a chat's threads hold a queued follow-up of their own.
+`PUT /api/v1/chats/{id}/queued-turn` with a `thread_id` queues the question in that thread, where it waits only for the thread's turns and starts as the thread's next turn; the chat's own queued follow-up is not replaced.
+`DELETE /api/v1/chats/{id}/queued-turn?thread_id=` removes it, and `GET /api/v1/chats/{id}/pins?thread_id=` lists only the pins of answers in that thread.
+
 ## Watch the build
 
 A large dashboard is not written in one model call.

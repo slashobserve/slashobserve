@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type namedThreadKey struct{}
@@ -26,12 +27,9 @@ func (s *Service) inNamedThread(ctx context.Context, req *StartRequest) (context
 	if req.NewChat != nil && *req.NewChat {
 		return ctx, refused("thread_id needs a chat that already exists; leave out new_chat")
 	}
-	chat, err := s.db.Queries().GetChatThreadRoot(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ctx, refused("thread_id must be the id of a top-level message in a chat")
-	}
+	chat, err := s.chatOfThread(ctx, id)
 	if err != nil {
-		return ctx, fmt.Errorf("read the thread's chat: %w", err)
+		return ctx, err
 	}
 	if req.ChatID != nil {
 		given, err := uuidField("chat_id", req.ChatID)
@@ -45,4 +43,30 @@ func (s *Service) inNamedThread(ctx context.Context, req *StartRequest) (context
 	chatID := chat.String()
 	req.ChatID = &chatID
 	return context.WithValue(ctx, namedThreadKey{}, priorThread{id: id, chat: chat}), nil
+}
+
+func (s *Service) chatOfThread(ctx context.Context, thread pgtype.UUID) (pgtype.UUID, error) {
+	chat, err := s.db.Queries().GetChatThreadRoot(ctx, thread)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return pgtype.UUID{}, refused("thread_id must be the id of a top-level message in a chat")
+	}
+	if err != nil {
+		return pgtype.UUID{}, fmt.Errorf("read the thread's chat: %w", err)
+	}
+	return chat, nil
+}
+
+func (s *Service) threadOfChat(ctx context.Context, chat pgtype.UUID, raw *string) (pgtype.UUID, error) {
+	thread, err := uuidField("thread_id", raw)
+	if err != nil || !thread.Valid {
+		return pgtype.UUID{}, err
+	}
+	home, err := s.chatOfThread(ctx, thread)
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	if home != chat {
+		return pgtype.UUID{}, refused("thread_id is not a thread of this chat")
+	}
+	return thread, nil
 }

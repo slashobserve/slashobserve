@@ -7247,6 +7247,10 @@ components:
         prompt:
           type: string
           description: The question; the prompt rules of `POST /observe` apply.
+        thread_id:
+          type: string
+          format: uuid
+          description: The thread of the chat to queue in, the id of a top-level message of the chat; the question then waits for that thread's turns instead of the whole chat's and starts in the thread. Absent, it is the chat's own queued question.
         kind:
           type: string
           enum: [ask, revise, investigate]

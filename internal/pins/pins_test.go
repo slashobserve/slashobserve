@@ -240,7 +240,7 @@ func TestAPinThatCannotBeMadeSaysWhy(t *testing.T) {
 	if _, err := e.service.Pin(t.Context(), key, chat, Input{RequestID: run, EvidenceID: "e1", DashboardID: dashID, Version: 2}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a key pins: %v", err)
 	}
-	if _, err := e.service.List(t.Context(), key, chat); !errors.Is(err, ErrNotFound) {
+	if _, err := e.service.List(t.Context(), key, chat, pgtype.UUID{}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a key lists: %v", err)
 	}
 
@@ -319,10 +319,10 @@ func TestAWorkspaceCannotPinOrListAnotherWorkspacesChatDashboardOrBlock(t *testi
 			t.Errorf("pinning %s = %v, want %v", c.name, err, c.want)
 		}
 	}
-	if _, err := e.service.List(t.Context(), w.pat, id(b.chat)); !errors.Is(err, ErrNotFound) {
+	if _, err := e.service.List(t.Context(), w.pat, id(b.chat), pgtype.UUID{}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("listing the other workspace's chat = %v, want not found", err)
 	}
-	if pins, err := e.service.List(inOther, w.pat, id(b.chat)); err != nil || len(pins) != 1 {
+	if pins, err := e.service.List(inOther, w.pat, id(b.chat), pgtype.UUID{}); err != nil || len(pins) != 1 {
 		t.Errorf("listing inside the other workspace = %v, %v, want its one pin", pins, err)
 	}
 }
@@ -369,4 +369,64 @@ func TestAPinOnARunDeletedWhileItWasBeingMadeIsNotFound(t *testing.T) {
 	if err := <-pinned; !errors.Is(err, ErrNotFound) {
 		t.Errorf("pinning a run deleted under it = %v, want not found", err)
 	}
+}
+
+func TestAPinAndTheListTakeAnOptionalThreadOfTheChat(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	w := e.world(t)
+	const ws = "00000000-0000-0000-0000-000000000001"
+	reply := scalar[string](t, e.d, `INSERT INTO messages (workspace_id, conversation_id, thread_id, author_kind, author_id, author_name, body) VALUES ('`+ws+`', $1, $2, 'user', $3, 'Pat', 'and then') RETURNING id::text`, w.chat, w.run, w.pat.ID)
+	e.d.Exec(t, `INSERT INTO runs (id, workspace_id, conversation_id, message_id, thread_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin) VALUES ($1, '`+ws+`', $2, $1, $3, 'ask', 'ask', 'user', $4, 'Pat', 'person')`, reply, w.chat, w.run, w.pat.ID)
+	e.d.Exec(t, `INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, evidence, time_from, time_to, created_by_kind, created_by_id, created_by_name)
+VALUES ('`+ws+`', $1, $1, 'Follow-up', 'text', '[{"id":"e1"}]', now() - interval '1 hour', now(), 'user', $2, 'Pat')`, reply, w.pat.ID)
+	e.d.Exec(t, dbtest.AnswersOfFindings)
+	path := "/api/v1/chats/" + w.chat + "/pins"
+	pin := func(request, thread string) *httptest.ResponseRecorder {
+		body := `{"request_id":"` + request + `","evidence_id":"e1","dashboard_id":"` + w.dash + `","version":2`
+		if thread != "" {
+			body += `,"thread_id":"` + thread + `"`
+		}
+		return e.do("Pat", http.MethodPost, path, body+`}`)
+	}
+	stranger := uuid.NewString()
+
+	if rec := pin(reply, stranger); rec.Code != http.StatusNotFound {
+		t.Errorf("a pin of a run outside the thread = %d %s", rec.Code, rec.Body)
+	}
+	if rec := pin(reply, w.run); rec.Code != http.StatusCreated {
+		t.Errorf("a pin of a run in the thread = %d %s", rec.Code, rec.Body)
+	}
+	if rec := pin(w.run, w.run); rec.Code != http.StatusCreated {
+		t.Errorf("a pin of the thread's own first run = %d %s", rec.Code, rec.Body)
+	}
+	if rec := e.do("Pat", http.MethodPost, path, `{"request_id":"`+w.run+`","evidence_id":"e1","dashboard_id":"`+w.dash+`","version":2,"thread_id":"nope"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("a pin with a thread that is no id = %d %s", rec.Code, rec.Body)
+	}
+
+	requests := func(query string) []string {
+		rec := e.do("Pat", http.MethodGet, path+query, "")
+		var body listJSON
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("list %q: %d %s", query, rec.Code, rec.Body)
+		}
+		var out []string
+		for _, p := range body.Pins {
+			out = append(out, p.RequestID)
+		}
+		return out
+	}
+	if got := requests(""); len(got) != 2 {
+		t.Errorf("every pin of the chat = %v", got)
+	}
+	if got := requests("?thread_id=" + w.run); len(got) != 2 {
+		t.Errorf("the pins of the thread = %v", got)
+	}
+	if got := requests("?thread_id=" + reply); !reflect.DeepEqual(got, []string{reply}) {
+		t.Errorf("the pins of the run that is its own thread = %v", got)
+	}
+	if got := requests("?thread_id=" + stranger); len(got) != 0 {
+		t.Errorf("the pins of another thread = %v", got)
+	}
+	wantBody(t, e.do("Pat", http.MethodGet, path+"?thread_id=nope", ""), 400, `{"error":"thread_id must be a UUID","code":"invalid_request"}`)
 }

@@ -2977,7 +2977,7 @@ export interface paths {
         get?: never;
         /**
          * Queue, or replace, the one question a chat starts as its next turn once its running turn ends.
-         * @description While a turn of the chat is queued or running, its owner can hold one more question on the server; a second call replaces its `prompt` and `kind`. The chat's dashboard or observation and its scope are the turn's, as for a turn sent with `chat_id`. When the chat's last queued or running turn ends, whether it succeeded, failed or was canceled, the server starts the question as the chat's next turn, as the owner, with every check `POST /observe` makes when it starts: access, write scope, the caps and the daily spend limit at its first claim. Starting it survives a server restart and runs once across servers. A check that refuses it ends it as a failed turn of the chat instead, never silently: `requester_forbidden` when the owner lost access, `requester_gone` when the owner was removed, `too_many_requests` at a cap, `agent_unavailable` without a configured LLM provider, `invalid_task` when the chat cannot take that question any more, and `internal` when it could not start after three tries. Once every turn ended the question is `starting` and can no longer change: a call then answers 409 `queued_turn_starting`. A chat with no queued or running turn answers 409 `no_active_turn`, because the question can be sent as a turn at once. Archiving the chat removes it. Only the chat's owner may queue; an Admin who can read the chat gets 403 `chat_read_only`, anyone else, an archived chat and an unknown id 404. The prompt rules of `POST /observe` apply (400 `invalid_request` with a `reason`), and `kind` `revise` needs a chat about a dashboard (400 `invalid_request`). A `model` the server does not allow answers 400 `model_not_allowed`, naming the ones it does, and an `effort` its model does not take 400 `effort_not_allowed`. Each call is recorded in the audit trail as `chat.queue_turn`.
+         * @description While a turn of the chat is queued or running, its owner can hold one more question on the server; a second call replaces its `prompt` and `kind`. The chat's dashboard or observation and its scope are the turn's, as for a turn sent with `chat_id`. When the chat's last queued or running turn ends, whether it succeeded, failed or was canceled, the server starts the question as the chat's next turn, as the owner, with every check `POST /observe` makes when it starts: access, write scope, the caps and the daily spend limit at its first claim. Starting it survives a server restart and runs once across servers. A check that refuses it ends it as a failed turn of the chat instead, never silently: `requester_forbidden` when the owner lost access, `requester_gone` when the owner was removed, `too_many_requests` at a cap, `agent_unavailable` without a configured LLM provider, `invalid_task` when the chat cannot take that question any more, and `internal` when it could not start after three tries. Once every turn ended the question is `starting` and can no longer change: a call then answers 409 `queued_turn_starting`. A chat with no queued or running turn answers 409 `no_active_turn`, because the question can be sent as a turn at once. Archiving the chat removes it. With `thread_id`, the question belongs to that thread of the chat: it waits only for the thread's turns (the thread's own first turn included), starts as the thread's next turn, and a thread with no queued or running turn answers 409 `no_active_turn` even when the chat is busy. The chat and each of its threads hold one queued question each, so queueing in a thread never replaces the chat's. The answer is the chat with `queued_turn` set to the question just queued, the thread's when `thread_id` is sent. A `thread_id` that is not the id of a top-level message of this chat answers 400 `invalid_request`. Only the chat's owner may queue; an Admin who can read the chat gets 403 `chat_read_only`, anyone else, an archived chat and an unknown id 404. The prompt rules of `POST /observe` apply (400 `invalid_request` with a `reason`), and `kind` `revise` needs a chat about a dashboard (400 `invalid_request`). A `model` the server does not allow answers 400 `model_not_allowed`, naming the ones it does, and an `effort` its model does not take 400 `effort_not_allowed`. Each call is recorded in the audit trail as `chat.queue_turn`.
          */
         put: operations["queueChatTurn"];
         post?: never;
@@ -9399,6 +9399,11 @@ export interface components {
         QueueTurnInput: {
             /** @description The question; the prompt rules of `POST /observe` apply. */
             prompt: string;
+            /**
+             * Format: uuid
+             * @description The thread of the chat to queue in, the id of a top-level message of the chat; the question then waits for that thread's turns instead of the whole chat's and starts in the thread. Absent, it is the chat's own queued question.
+             */
+            thread_id?: string;
             /**
              * @description What the turn may do; `revise` needs a chat about a dashboard.
              * @default ask
@@ -20709,7 +20714,10 @@ export interface operations {
     };
     removeQueuedChatTurn: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Remove the question queued in this thread of the chat instead of the chat's own; the same rules as `thread_id` on the queueing call. */
+                thread_id?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -20775,7 +20783,10 @@ export interface operations {
     };
     listChatPins: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only the pins of answers in this thread of the chat, the thread's own first turn included. */
+                thread_id?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -20814,6 +20825,11 @@ export interface operations {
                 "application/json": {
                     /** Format: uuid */
                     request_id: string;
+                    /**
+                     * Format: uuid
+                     * @description The thread of the chat the answer is in; a `request_id` that is not a turn of that thread answers 404 `not_found`.
+                     */
+                    thread_id?: string;
                     evidence_id: string;
                     /** Format: uuid */
                     dashboard_id?: string;

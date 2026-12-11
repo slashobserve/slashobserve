@@ -44,6 +44,7 @@ type listJSON struct {
 }
 
 type createBody struct {
+	ThreadID      *string `json:"thread_id"`
 	RequestID     string  `json:"request_id"`
 	EvidenceID    string  `json:"evidence_id"`
 	DashboardID   *string `json:"dashboard_id"`
@@ -60,7 +61,7 @@ func (b createBody) input() (Input, bool) {
 	for _, f := range []struct {
 		raw    *string
 		target *pgtype.UUID
-	}{{&b.RequestID, &in.RequestID}, {b.DashboardID, &in.DashboardID}, {b.ObservationID, &in.ObservationID}, {b.BlockID, &in.BlockID}} {
+	}{{&b.RequestID, &in.RequestID}, {b.ThreadID, &in.ThreadID}, {b.DashboardID, &in.DashboardID}, {b.ObservationID, &in.ObservationID}, {b.BlockID, &in.BlockID}} {
 		if f.raw == nil {
 			continue
 		}
@@ -107,7 +108,11 @@ func (h *Handler) list(c *gin.Context) {
 	if !ok {
 		return
 	}
-	pins, err := h.service.List(c.Request.Context(), httpapi.Caller(c), id)
+	thread, ok := threadParam(c)
+	if !ok {
+		return
+	}
+	pins, err := h.service.List(c.Request.Context(), httpapi.Caller(c), id, thread)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		httpapi.AbortError(c, http.StatusNotFound, "not_found", "chat not found")
@@ -122,6 +127,19 @@ func (h *Handler) list(c *gin.Context) {
 	}
 }
 
+func threadParam(c *gin.Context) (pgtype.UUID, bool) {
+	raw, present := c.GetQuery("thread_id")
+	if !present {
+		return pgtype.UUID{}, true
+	}
+	id, err := db.ParseUUID(raw)
+	if err != nil {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "thread_id must be a UUID")
+		return pgtype.UUID{}, false
+	}
+	return id, true
+}
+
 func (h *Handler) create(c *gin.Context) {
 	id, ok := httpapi.UUIDParam(c, "id")
 	if !ok {
@@ -133,7 +151,7 @@ func (h *Handler) create(c *gin.Context) {
 	}
 	in, ok := body.input()
 	if !ok {
-		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "request_id, dashboard_id, observation_id and block_id must be UUIDs")
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "request_id, thread_id, dashboard_id, observation_id and block_id must be UUIDs")
 		return
 	}
 	pin, err := h.service.Pin(c.Request.Context(), httpapi.Caller(c), id, in)
