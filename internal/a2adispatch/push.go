@@ -83,7 +83,12 @@ func (d *Dispatcher) push(base context.Context, served workspace.Set, w http.Res
 		return
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, pushBytes))
-	if err != nil {
+	var tooLarge *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooLarge):
+		writeError(w, http.StatusRequestEntityTooLarge, "too_large", "the push is larger than 1 MiB")
+		return
+	case err != nil:
 		writeError(w, http.StatusBadRequest, "invalid_request", "the push could not be read")
 		return
 	}

@@ -753,6 +753,7 @@ func TestAPushAlreadyAppliedIsNotAppliedAgain(t *testing.T) {
 	post(fmt.Sprintf(`{"artifactUpdate":{"taskId":%q,"contextId":"c1","artifact":{"artifactId":"a1","parts":[{"text":"one"}]}}}`, w.taskOf(run)), http.StatusNoContent)
 	post(`{"statusUpdate":{}}`, http.StatusBadRequest)
 	post(`not json`, http.StatusBadRequest)
+	post(`{"pad":"`+strings.Repeat("x", pushBytes)+`"}`, http.StatusRequestEntityTooLarge)
 	if after := w.snapshot(run.ID); after != before {
 		t.Errorf("a push about another task, an artifact or a malformed push changed the run: %+v, then %+v", before, after)
 	}
