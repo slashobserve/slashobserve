@@ -8716,7 +8716,7 @@ components:
           type: array
           items:
             type: string
-          description: The tools a run may call besides `save_answer`, `note_hypotheses` and `list_more_tools`. A call to any other tool is refused with a plain reason.
+          description: The tools a run may call besides `save_answer`, `note_hypotheses`, `list_more_tools`, `react` and `unreact`. A call to any other tool is refused with a plain reason.
         tell:
           type: object
           additionalProperties: false

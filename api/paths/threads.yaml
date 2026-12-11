@@ -708,15 +708,16 @@ messages-messageid-reactions-emoji:
     operationId: reactToMessage
     x-audit: { none: "a reaction is a quick acknowledgement, not a change to saved work", target: { kind: message, id: path.message_id } }
     x-surfaces:
+      mcp: [react]
       cli: [observe react]
     summary: React to a message with an emoji.
     description: >-
-      Adds the caller's reaction to any message they can read: a message of a thread whose target they can view, or a turn of a chat they own or, as an Admin, can read.
+      Adds the caller's reaction to any message they can read: a message of a thread whose target they can view, a turn of a chat they own or, as an Admin, can read, or a message of the chat of a saved agent they can view.
       A person reacts as themselves; a service-account key reacts as its agent, never as a person.
       Reacting again with the same emoji answers 200 and changes nothing.
       A message has at most 20 different emojis, and a new one beyond that answers 422 `too_many_reactions`; anything but one emoji answers 422 `invalid_emoji`.
       A reaction never starts a run, never creates an Inbox item and is not audited; on a dashboard thread it sends `comment.updated` naming the message to the dashboard's event stream.
-      Needs View on the thread's target.
+      On a thread it needs View on the thread's target.
     responses:
       "200":
         description: The message's reactions after the change.
@@ -744,6 +745,7 @@ messages-messageid-reactions-emoji:
     operationId: unreactToMessage
     x-audit: { none: "a reaction is a quick acknowledgement, not a change to saved work", target: { kind: message, id: path.message_id } }
     x-surfaces:
+      mcp: [unreact]
       cli: [observe react]
     summary: Remove your reaction from a message.
     description: >-

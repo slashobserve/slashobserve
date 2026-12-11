@@ -36,6 +36,14 @@
 - `ReadablePerson` and `ReadableAgent` (`contextrefs.go`) are how `revisions` resolves a `person` or `agent` context reference by the same rules as a mention: the person must view the thread's target, the agent follows the grant and service account rules above.
 - A grant mention must be the author's live connected agent, and a service account must take runs (`recordMentions`); a key author may not mention a grant.
 
+## Reactions
+
+- A reaction is one canonical emoji (`CanonicalEmoji`) per actor on one message, at most 20 different emoji a message; it starts no run, writes no audit row and notifies nobody, and a dashboard thread's reaction sends `comment.updated` with the actor's principal as author.
+- A person reacts as themselves where they read the thread; in a chat only the owner or an Admin, and only while the chat is open.
+- A service-account key or a connected agent reacts as its own agent row (`revisions.AgentOf`), never as the person it acts for.
+- A run reacts as its own agent (the run's agent, or the workspace's built-in one) only on a message of the run's own conversation (`outside_run` otherwise), and with no message id on the message that asked it; `runsession` keeps its limit.
+- A message of a saved agent's conversation (`subject_kind` `agent`) is reacted to by whoever can view the agent (its owner, an Admin and whoever views its observation), the readers `studio` gives the agent's Runs tab.
+
 ## Run replies
 
 - `Runs.RunEnded` is the one answer to a terminal run: a mention run posts one server-written reply in its thread and never resolves it; other runs answer nowhere.

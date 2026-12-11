@@ -1653,7 +1653,7 @@ When the thread was already resolved, `--version` is not applied and the command
 
 #### React to a message
 
-`react <message-id> <emoji>` adds your reaction to a comment or a chat message that you can read, and `react --remove <message-id> <emoji>` takes it away.
+`react <message-id> <emoji>` adds your reaction to a comment, a chat message or a saved agent's post that you can read, and `react --remove <message-id> <emoji>` takes it away.
 It prints `Reacted <emoji> to message <id>` or `Removed <emoji> from message <id>`, then the message's reactions on one line when it has any, such as `👍 3, 👀 1`.
 Add `--json` to print the API response unchanged, and `-q` to print only the reactions.
 Reacting twice with the same emoji, or removing one you have not added, changes nothing and prints the same.

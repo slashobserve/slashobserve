@@ -485,17 +485,17 @@ func (th *Threads) unreact(c *gin.Context) {
 	th.toggleReaction(c, th.service.Unreact)
 }
 
-func (th *Threads) toggleReaction(c *gin.Context, toggle func(context.Context, auth.Principal, Reactor, pgtype.UUID, string) ([]Reaction, error)) {
+func (th *Threads) toggleReaction(c *gin.Context, toggle func(context.Context, auth.Principal, Reactor, pgtype.UUID, string) (MessageReactions, error)) {
 	id, ok := httpapi.UUIDParam(c, "message_id")
 	if !ok {
 		return
 	}
-	reactions, err := toggle(c.Request.Context(), httpapi.Caller(c), Reactor{}, id, c.Param("emoji"))
+	got, err := toggle(c.Request.Context(), httpapi.Caller(c), Reactor{}, id, c.Param("emoji"))
 	if err != nil {
 		th.fail(c, "react to a message", err)
 		return
 	}
-	c.JSON(http.StatusOK, reactionsEnvelopeJSON{MessageID: id.String(), Reactions: newReactionsJSON(reactions)})
+	c.JSON(http.StatusOK, reactionsEnvelopeJSON{MessageID: got.MessageID.String(), Reactions: newReactionsJSON(got.Reactions)})
 }
 
 func (th *Threads) withdraw(c *gin.Context) {

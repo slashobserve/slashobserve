@@ -136,7 +136,7 @@ The agent decides the type once, when the run's session starts, and keeps it wit
 The agent doesn't sort a new-dashboard request, a revision, or a suggestion.
 
 A sorted run offers only its type's tools, and only the built-in agent sorts its runs, so a connected agent's run is never narrowed.
-Every type gets `list_services`, `list_metrics`, `list_labels`, `list_label_values`, `save_answer`, `note_hypotheses` when the setting turns it on, the three MCP source tools, and `list_more_tools`, plus `get_panels` when a dashboard is the subject and `get_observation` when an observation is the subject.
+Every type gets `list_services`, `list_metrics`, `list_labels`, `list_label_values`, `save_answer`, `note_hypotheses` when the setting turns it on, the three MCP source tools, `react` and `unreact`, and `list_more_tools`, plus `get_panels` when a dashboard is the subject and `get_observation` when an observation is the subject.
 The following table lists the tools each type adds:
 
 | Task type | Its own tools |

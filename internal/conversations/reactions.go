@@ -20,6 +20,7 @@ import (
 const (
 	CodeInvalidEmoji     = "invalid_emoji"
 	CodeTooManyReactions = "too_many_reactions"
+	CodeOutsideRun       = "outside_run"
 )
 
 const (
@@ -31,10 +32,18 @@ const (
 var (
 	errInvalidEmoji  = &InvalidInputError{Code: CodeInvalidEmoji, Message: "a reaction is one emoji"}
 	errTooManyEmojis = &InvalidInputError{Code: CodeTooManyReactions, Message: "a message has at most 20 different reactions; add yours to one it already has"}
+	errOutsideRun    = &InvalidInputError{Code: CodeOutsideRun, Message: "in a run, an agent reacts only to messages in the run's own conversation"}
 )
 
 type Reactor struct {
 	Agent revisions.Assignee
+	RunID pgtype.UUID
+}
+
+type MessageReactions struct {
+	MessageID pgtype.UUID
+	Reactions []Reaction
+	Changed   bool
 }
 
 type Reaction struct {
@@ -54,37 +63,44 @@ type reacting struct {
 	kind string
 	id   pgtype.UUID
 	name string
+	in   pgtype.UUID
 }
 
-func (s *Service) React(ctx context.Context, by auth.Principal, as Reactor, messageID pgtype.UUID, emoji string) ([]Reaction, error) {
+func (s *Service) React(ctx context.Context, by auth.Principal, as Reactor, messageID pgtype.UUID, emoji string) (MessageReactions, error) {
 	return s.toggleReaction(ctx, by, as, messageID, emoji, true)
 }
 
-func (s *Service) Unreact(ctx context.Context, by auth.Principal, as Reactor, messageID pgtype.UUID, emoji string) ([]Reaction, error) {
+func (s *Service) Unreact(ctx context.Context, by auth.Principal, as Reactor, messageID pgtype.UUID, emoji string) (MessageReactions, error) {
 	return s.toggleReaction(ctx, by, as, messageID, emoji, false)
 }
 
-func (s *Service) toggleReaction(ctx context.Context, by auth.Principal, as Reactor, messageID pgtype.UUID, emoji string, on bool) ([]Reaction, error) {
+func (s *Service) toggleReaction(ctx context.Context, by auth.Principal, as Reactor, messageID pgtype.UUID, emoji string, on bool) (MessageReactions, error) {
 	emoji, ok := CanonicalEmoji(emoji)
 	if !ok {
-		return nil, errInvalidEmoji
+		return MessageReactions{}, errInvalidEmoji
+	}
+	if !messageID.Valid {
+		asked, err := s.askedMessage(ctx, as)
+		if err != nil {
+			return MessageReactions{}, err
+		}
+		messageID = asked
 	}
 	live, err := s.reactionTarget(ctx, by, messageID)
 	if err != nil {
-		return nil, err
+		return MessageReactions{}, err
 	}
 	var out []Reaction
+	var changed bool
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		who, err := reactorOf(ctx, q, by, as)
 		if err != nil {
 			return err
 		}
-		if _, err := q.LockReactedMessage(ctx, messageID); errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
-		} else if err != nil {
-			return fmt.Errorf("lock the reacted message: %w", err)
+		if err := lockReacted(ctx, q, who, messageID); err != nil {
+			return err
 		}
-		changed, err := applyReaction(ctx, q, who, messageID, emoji, on)
+		changed, err = applyReaction(ctx, q, who, messageID, emoji, on)
 		if err != nil {
 			return err
 		}
@@ -100,9 +116,44 @@ func (s *Service) toggleReaction(ctx context.Context, by auth.Principal, as Reac
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return MessageReactions{}, err
 	}
-	return nonNilReactions(out), nil
+	return MessageReactions{MessageID: messageID, Reactions: nonNilReactions(out), Changed: changed}, nil
+}
+
+func lockReacted(ctx context.Context, q *dbsqlc.Queries, who reacting, messageID pgtype.UUID) error {
+	if who.in.Valid {
+		row, err := q.GetMessageForReaction(ctx, messageID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("read the reacted message: %w", err)
+		}
+		if row.ConversationID != who.in {
+			return errOutsideRun
+		}
+	}
+	if _, err := q.LockReactedMessage(ctx, messageID); errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
+		return fmt.Errorf("lock the reacted message: %w", err)
+	}
+	return nil
+}
+
+func (s *Service) askedMessage(ctx context.Context, as Reactor) (pgtype.UUID, error) {
+	if !as.RunID.Valid {
+		return pgtype.UUID{}, ErrNotFound
+	}
+	row, err := s.db.Queries().ReactingAgentOfRun(ctx, as.RunID)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && !row.AskedMessageID.Valid {
+		return pgtype.UUID{}, ErrNotFound
+	}
+	if err != nil {
+		return pgtype.UUID{}, fmt.Errorf("read the run's asking message: %w", err)
+	}
+	return row.AskedMessageID, nil
 }
 
 func applyReaction(ctx context.Context, q *dbsqlc.Queries, who reacting, messageID pgtype.UUID, emoji string, on bool) (bool, error) {
@@ -137,6 +188,9 @@ func (s *Service) reactionTarget(ctx context.Context, by auth.Principal, message
 	if err != nil {
 		return nil, fmt.Errorf("read the reacted message: %w", err)
 	}
+	if row.InAgentChat {
+		return nil, s.readsAgentChat(ctx, by, row)
+	}
 	if !row.InThread {
 		if !row.OpenChat || !by.Role.AtLeast(auth.RoleAdmin) && !ownsChat(by, row) {
 			return nil, ErrNotFound
@@ -167,6 +221,21 @@ func (s *Service) reactionTarget(ctx context.Context, by auth.Principal, message
 	return live, nil
 }
 
+func (s *Service) readsAgentChat(ctx context.Context, by auth.Principal, row dbsqlc.GetMessageForReactionRow) error {
+	if by.Role.AtLeast(auth.RoleAdmin) || row.AgentOwnerKind.String == string(by.Kind) && row.AgentOwnerID.String() == by.ID {
+		return nil
+	}
+	if !row.AgentObservationID.Valid {
+		return ErrNotFound
+	}
+	if _, err := s.scopeOf(ctx, by, Target{Kind: KindObservation, ID: row.AgentObservationID}); errors.Is(err, ErrTargetNotFound) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	return nil
+}
+
 func ownsChat(by auth.Principal, row dbsqlc.GetMessageForReactionRow) bool {
 	id, err := db.ParseUUID(by.ID)
 	return err == nil && row.ChatOwnerKind.String == string(by.Kind) && row.ChatOwnerID == id
@@ -174,6 +243,18 @@ func ownsChat(by auth.Principal, row dbsqlc.GetMessageForReactionRow) bool {
 
 func reactorOf(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, as Reactor) (reacting, error) {
 	switch {
+	case as.RunID.Valid:
+		row, err := q.ReactingAgentOfRun(ctx, as.RunID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return reacting{}, ErrNotFound
+		}
+		if err != nil {
+			return reacting{}, fmt.Errorf("read the agent of the run: %w", err)
+		}
+		if !row.ConversationID.Valid {
+			return reacting{}, errOutsideRun
+		}
+		return reacting{kind: ReactorAgent, id: row.ID, name: row.Name, in: row.ConversationID}, nil
 	case as.Agent.Kind == revisions.AssignGrant || as.Agent.Kind == revisions.AssignServiceAccount:
 		return agentReactor(ctx, q, as.Agent)
 	case by.Kind == auth.KindServiceAccount:

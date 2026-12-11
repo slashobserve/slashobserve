@@ -74,6 +74,7 @@
     "publish_rca",
     "query_instant",
     "query_range",
+    "react",
     "read_series",
     "recheck_datasource",
     "rename_folder",
@@ -93,6 +94,7 @@
     "trace_stats",
     "unpin_dashboard",
     "unpin_run",
+    "unreact",
     "update_annotation",
     "update_block",
     "update_observation",
@@ -179,6 +181,7 @@
         "publish_rca",
         "query_instant",
         "query_range",
+        "react",
         "read_series",
         "recheck_datasource",
         "rename_folder",
@@ -198,6 +201,7 @@
         "trace_stats",
         "unpin_dashboard",
         "unpin_run",
+        "unreact",
         "update_annotation",
         "update_block",
         "update_observation",
@@ -284,6 +288,7 @@
         "publish_rca",
         "query_instant",
         "query_range",
+        "react",
         "read_series",
         "recheck_datasource",
         "rename_folder",
@@ -303,6 +308,7 @@
         "trace_stats",
         "unpin_dashboard",
         "unpin_run",
+        "unreact",
         "update_annotation",
         "update_block",
         "update_observation",
@@ -329,7 +335,9 @@
         "note_hypotheses",
         "query_instant",
         "query_range",
-        "save_answer"
+        "react",
+        "save_answer",
+        "unreact"
       ]
     },
     {
@@ -354,7 +362,9 @@
         "note_hypotheses",
         "query_instant",
         "query_range",
-        "save_answer"
+        "react",
+        "save_answer",
+        "unreact"
       ]
     },
     {
@@ -378,8 +388,10 @@
         "measure_aggregate",
         "note_hypotheses",
         "query_range",
+        "react",
         "sample_rows",
-        "save_answer"
+        "save_answer",
+        "unreact"
       ]
     },
     {
@@ -405,8 +417,10 @@
         "measure_aggregate",
         "note_hypotheses",
         "query_range",
+        "react",
         "sample_rows",
-        "save_answer"
+        "save_answer",
+        "unreact"
       ]
     },
     {
@@ -428,10 +442,12 @@
         "list_services",
         "logs_for_trace",
         "note_hypotheses",
+        "react",
         "save_answer",
         "trace_error_origins",
         "trace_slow_path",
-        "trace_stats"
+        "trace_stats",
+        "unreact"
       ]
     },
     {
@@ -455,10 +471,12 @@
         "list_services",
         "logs_for_trace",
         "note_hypotheses",
+        "react",
         "save_answer",
         "trace_error_origins",
         "trace_slow_path",
-        "trace_stats"
+        "trace_stats",
+        "unreact"
       ]
     },
     {
@@ -482,10 +500,12 @@
         "measure_window",
         "note_hypotheses",
         "query_range",
+        "react",
         "save_answer",
         "trace_error_origins",
         "trace_slow_path",
-        "trace_stats"
+        "trace_stats",
+        "unreact"
       ]
     },
     {
@@ -511,10 +531,12 @@
         "measure_window",
         "note_hypotheses",
         "query_range",
+        "react",
         "save_answer",
         "trace_error_origins",
         "trace_slow_path",
-        "trace_stats"
+        "trace_stats",
+        "unreact"
       ]
     },
     {
@@ -537,8 +559,10 @@
         "list_observations",
         "list_services",
         "note_hypotheses",
+        "react",
         "save_answer",
-        "search_workspace"
+        "search_workspace",
+        "unreact"
       ]
     },
     {
@@ -563,8 +587,10 @@
         "list_observations",
         "list_services",
         "note_hypotheses",
+        "react",
         "save_answer",
-        "search_workspace"
+        "search_workspace",
+        "unreact"
       ]
     },
     {
@@ -590,8 +616,10 @@
         "list_services",
         "note_hypotheses",
         "query_range",
+        "react",
         "save_answer",
-        "search_workspace"
+        "search_workspace",
+        "unreact"
       ]
     },
     {
@@ -617,8 +645,10 @@
         "list_services",
         "note_hypotheses",
         "query_range",
+        "react",
         "save_answer",
-        "search_workspace"
+        "search_workspace",
+        "unreact"
       ]
     }
   ]
