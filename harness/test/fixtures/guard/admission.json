@@ -114,12 +114,12 @@
       ]
     },
     {
-      "name": "save_finding is refused once the run builds",
+      "name": "save_answer is refused once the run builds",
       "source": "TestAdmitRefusesSaveFindingOnceBuilding",
       "start": {"mode":"create","building":true},
       "steps": [
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{}},"expect":{"verdict":"refuse","step":"The save_finding call was sent back for a fix: this run is building a dashboard, so it cannot save an answer","message":"this run already saved panels; finish the dashboard instead of saving a finding"}}
+        {"call":{"name":"save_answer","input":{}},"expect":{"verdict":"refuse","step":"The save_answer call was sent back for a fix: this run is building a dashboard, so it cannot save an answer","message":"this run already saved panels; finish the dashboard instead of saving a finding"}}
       ]
     },
     {

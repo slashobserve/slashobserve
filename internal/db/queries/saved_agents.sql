@@ -99,6 +99,32 @@ LEFT JOIN LATERAL (SELECT q.session AS state FROM runs q
 WHERE a.id = ANY(@agent_ids::uuid[])
 GROUP BY a.id;
 
+-- name: InsertA2AAgent :one
+INSERT INTO agents (id, name, owner_kind, owner_id, datasource_uids, folder_ids, tell_user_ids, tell_team_ids,
+  cost_cap_usd, monthly_cap_usd, observation_id, protocol, builtin, role, write_mode, allow_private,
+  card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret)
+VALUES (@id, @name, @owner_kind, @owner_id, @datasource_uids::text[], @folder_ids::uuid[], @tell_user_ids::uuid[], @tell_team_ids::uuid[],
+  @cost_cap_usd, @monthly_cap_usd, sqlc.narg('observation_id')::uuid, 'a2a', false, @role, @write_mode, @allow_private,
+  @card_url, @card, clock_timestamp(), @skills, @binding, @endpoint_url, sqlc.narg('auth_kind')::text, sqlc.narg('secret')::bytea)
+RETURNING *;
+
+-- name: UpdateA2AAgent :one
+UPDATE agents
+SET name = @name, datasource_uids = @datasource_uids::text[], folder_ids = @folder_ids::uuid[],
+    tell_user_ids = @tell_user_ids::uuid[], tell_team_ids = @tell_team_ids::uuid[],
+    role = @role, write_mode = @write_mode, allow_private = @allow_private,
+    card_url = @card_url, card = @card, card_fetched_at = @card_fetched_at, skills = @skills, binding = @binding, endpoint_url = @endpoint_url,
+    auth_kind = sqlc.narg('auth_kind')::text, secret = sqlc.narg('secret')::bytea,
+    version = version + 1, updated_at = clock_timestamp()
+WHERE id = @id AND protocol = 'a2a' AND owner_id IS NOT NULL
+RETURNING *;
+
+-- name: CountA2AAgents :one
+SELECT count(*)::integer FROM agents WHERE protocol = 'a2a';
+
+-- name: LockA2AAgents :exec
+SELECT pg_advisory_xact_lock(hashtextextended('a2a_agents:' || current_setting('slashobserve.workspace_id'), 0));
+
 -- name: ListSavedAgentVersions :many
 SELECT e.id, e.occurred_at, e.actor_kind, e.actor_id, e.actor_name, e.data
 FROM audit_events e

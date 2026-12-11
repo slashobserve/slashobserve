@@ -3285,6 +3285,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/observe/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of the request that gave the answer. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the answer a request gave.
+         * @description An answer is named by the request that gave it, and its `id` in the response is that request's id. An answer follows the folder of its observation: anyone who can view that folder may read it, on a dashboard or not. `folder` is that folder and `permissions` what the caller may do with the answer. A request with no answer, or an answer the caller cannot read, gives 404, never 403. The answer to a plain question has no observation until its requester saves it: only the requester and an Admin read it, on a dashboard only while they can view that dashboard, `folder` is null and `permissions` allow viewing only. A read of such an answer is recorded in the audit trail as `run.view` of its request, once per reader and request in 10 minutes. A refused read is recorded every time, as a denied `run.view`. The `Link` header names the observation as the `successor-version`, and is absent while there is none.
+         */
+        get: operations["getObserveAnswer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/observe/{id}/answer/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of the request that gave the answer. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save an answer's evidence panels as a new dashboard.
+         * @description Anyone who can read the finding may call it; the dashboard lands in the caller's My Dashboards and every evidence query is run again before it is saved. The caller's own chat that the answer came from becomes a chat about the new dashboard, when it is about no dashboard or observation yet; it stays private to the caller, and a failure to attach it does not fail the call. A finding without evidence gives 409 `finding_has_no_evidence`.
+         */
+        post: operations["saveObserveAnswerAsDashboard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/observe/{id}/answer/panels/{panel_id}/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of the request that gave the answer. */
+                id: string;
+                panel_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Run the queries of one evidence panel of an answer and return their frames.
+         * @description Runs one evidence panel of a finding. Only browser sessions may call it; a key gets 403 `user_session_required`. Evidence queries are stored with the finding and were checked when it was saved. Anyone who can read the finding may call it, `from` and `to` default to the panel's window in the finding's `evidence_windows` (its own window, else the finding's), nothing is cached, and the response has the shape of panel data.
+         */
+        get: operations["getObserveAnswerPanelData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/observe/{id}/share-targets": {
         parameters: {
             query?: never;
@@ -3928,7 +3998,7 @@ export interface paths {
         put?: never;
         /**
          * Save an agent that watches part of your data and runs when someone presses Run now.
-         * @description Needs the Editor role. The caller becomes the owner, so a person owns the agent they save and a service-account key owns the agent it saves. Saving creates exactly one observation named after the agent; the agent's findings land there, and it follows the rules of every observation. `datasource_uids` and `folder_ids` narrow what its runs may read and must be readable by the owner (422 `scope_not_readable`); both empty means everything the owner can read. `tools` is the list of tools its runs may call besides `save_finding`, `note_hypotheses` and `list_more_tools`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner. `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`), and the model must have a price, or the budget could not be enforced (422 `model_unpriced`). `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies. `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet. A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`. `triggers` saves the agent's triggers in the same transaction: each is checked like `POST /saved-agents/{id}/triggers`, and one that is refused saves neither the agent nor its observation (422 `invalid_trigger`, `scope_not_readable` or `trigger_limit`). `build_new` true records, in the `saved_agent.create` event, that the person built the agent although a saved agent already watched the same rule; a draft made with `build_new` carries it. The agent starts `active` with the activation `manual`: it runs only when someone presses Run now.
+         * @description Needs the Editor role. The caller becomes the owner, so a person owns the agent they save and a service-account key owns the agent it saves. Saving creates exactly one observation named after the agent; the agent's findings land there, and it follows the rules of every observation. `datasource_uids` and `folder_ids` narrow what its runs may read and must be readable by the owner (422 `scope_not_readable`); both empty means everything the owner can read. `tools` is the list of tools its runs may call besides `save_answer`, `note_hypotheses` and `list_more_tools`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner. `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`), and the model must have a price, or the budget could not be enforced (422 `model_unpriced`). `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies. `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet. A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`. `triggers` saves the agent's triggers in the same transaction: each is checked like `POST /saved-agents/{id}/triggers`, and one that is refused saves neither the agent nor its observation (422 `invalid_trigger`, `scope_not_readable` or `trigger_limit`). `build_new` true records, in the `saved_agent.create` event, that the person built the agent although a saved agent already watched the same rule; a draft made with `build_new` carries it. The agent starts `active` with the activation `manual`: it runs only when someone presses Run now. With `protocol` `a2a` the caller adds an outside agent from its card instead, which needs the Admin role. The server fetches the card through the outbound allowlist, keeps the first interface over JSONRPC or HTTP+JSON, and seals `secret` with the workspace's data key; the secret is never returned or logged. A card the server cannot use answers 422 with a code: `a2a_card_unreachable`, `a2a_card_refused` (a host off the allowlist, a private address without `allow_private`, or a URL that is not https), `a2a_card_invalid`, `a2a_no_supported_binding` or `a2a_auth_not_offered`. A workspace has at most 20 A2A agents (422 `a2a_agent_limit`). An A2A agent has no budget, so its `cost_cap_usd` and `monthly_cap_usd` are not enforced, and Run now answers 422 `a2a_runs_not_dispatched` until the server hands runs to A2A agents.
          */
         post: operations["createSavedAgent"];
         delete?: never;
@@ -4035,14 +4105,14 @@ export interface paths {
         post?: never;
         /**
          * Delete a saved agent.
-         * @description Open to the owner and Admins, in any state. The agent's observation and its findings stay. Runs already queued for the agent end as failed with `saved_agent_refused` when a worker claims them.
+         * @description Open to the owner and Admins, in any state; an A2A agent only to Admins. The agent's observation and its findings stay. Runs already queued for the agent end as failed with `saved_agent_refused` when a worker claims them.
          */
         delete: operations["deleteSavedAgent"];
         options?: never;
         head?: never;
         /**
          * Change a saved agent.
-         * @description Open to the owner and Admins, in any state. A field that is sent replaces the saved value whole, a field left out keeps it, and an empty `model` or `effort` clears it. Only the fields that changed are checked again, against the owner: scope, tools, and model and effort, with the codes of a save. A rename renames the agent's observation too. A body with no field answers 400. Changing a stopped agent does not start it; resume it.
+         * @description Open to the owner and Admins, in any state. A field that is sent replaces the saved value whole, a field left out keeps it, and an empty `model` or `effort` clears it. Only the fields that changed are checked again, against the owner: scope, tools, and model and effort, with the codes of a save. A rename renames the agent's observation too. A body with no field answers 400. Changing a stopped agent does not start it; resume it. An A2A agent is changed only by an Admin and takes no `instructions`, `tools`, `model`, `effort` or budget (422 `invalid_saved_agent`); the A2A fields apply only to it. A new `card_url`, `allow_private` or credential, or `refresh_card`, fetches the card again, with the codes of an add. A card that sends the stored credential to another host answers 422 `a2a_secret_needed` unless the change carries `secret` or clears `auth_kind`; a new `secret` alone keeps the stored `client_id`.
          */
         patch: operations["updateSavedAgent"];
         trace?: never;
@@ -4104,7 +4174,7 @@ export interface paths {
         put?: never;
         /**
          * Run a saved agent now.
-         * @description Open to the owner and Admins while the agent is `active` and under its monthly budget. While the built-in agent is off for the workspace this answers 409 `builtin_agent_off` and starts no run. A paused agent answers 409 `invalid_transition` with a `reason`, and an agent that has used its monthly budget answers 409 `saved_agent_budget_spent` and moves to `paused_budget`; neither starts a run. The run's cost cap is the smaller of the agent's `cost_cap_usd` and what is left of `monthly_cap_usd`. Starts an investigation as the owner with the agent's instructions, datasource scope, model and effort; its tool list, folder scope and cost cap hold for the run, and the finding lands in the agent's observation. The run is an ordinary request: follow it with `GET /observe/{id}` and the run record names the saved agent it ran for. If the owner can no longer read something in the scope the agent moves to `stopped_lost_access` and this answers 409 `saved_agent_stopped` without starting a run. The refusals of `POST /observe` apply too: 429 `too_many_requests` or `agent_busy`, and 503 `agent_unavailable` when no model is set up.
+         * @description Open to the owner and Admins while the agent is `active` and under its monthly budget. While the built-in agent is off for the workspace this answers 409 `builtin_agent_off` and starts no run. A paused agent answers 409 `invalid_transition` with a `reason`, and an agent that has used its monthly budget answers 409 `saved_agent_budget_spent` and moves to `paused_budget`; neither starts a run. The run's cost cap is the smaller of the agent's `cost_cap_usd` and what is left of `monthly_cap_usd`. Starts an investigation as the owner with the agent's instructions, datasource scope, model and effort; its tool list, folder scope and cost cap hold for the run, and the finding lands in the agent's observation. The run is an ordinary request: follow it with `GET /observe/{id}` and the run record names the saved agent it ran for. If the owner can no longer read something in the scope the agent moves to `stopped_lost_access` and this answers 409 `saved_agent_stopped` without starting a run. The refusals of `POST /observe` apply too: 429 `too_many_requests` or `agent_busy`, and 503 `agent_unavailable` when no model is set up. An A2A agent answers 422 `a2a_runs_not_dispatched`, since this server does not hand runs to A2A agents yet.
          */
         post: operations["runSavedAgent"];
         delete?: never;
@@ -6297,7 +6367,7 @@ export interface components {
             kind: "builtin" | "saved" | "mcp" | "service_account" | "a2a";
             name: string;
             /** @enum {string} */
-            state: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access";
+            state: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access" | "unreachable";
             /** @description Null for Observer and for a service account, which owns itself. A connected agent's owner is the person who connected it. */
             owner: {
                 /** @enum {string} */
@@ -9702,7 +9772,7 @@ export interface components {
             run_id: string;
             /**
              * Format: uuid
-             * @description The answer that would be shared.
+             * @description The answer that would be shared, named by the id of its request.
              */
             finding_id: string;
             /** @description The prompt, posted as the requester's message. */
@@ -9904,7 +9974,10 @@ export interface components {
             title: string;
         };
         Finding: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The id of the request that gave the answer, which names the answer in every route and tool; an answer whose request was deleted keeps its own id.
+             */
             id: string;
             /**
              * Format: uuid
@@ -10072,7 +10145,7 @@ export interface components {
             datasource_uids: string[];
             /** @description The folders whose dashboards and observations a run may read; empty for every folder the owner can read. Findings still land in the agent's own observation. */
             folder_ids: string[];
-            /** @description The tools a run may call besides `save_finding`, `note_hypotheses` and `list_more_tools`. A call to any other tool is refused with a plain reason. */
+            /** @description The tools a run may call besides `save_answer`, `note_hypotheses` and `list_more_tools`. A call to any other tool is refused with a plain reason. */
             tools: string[];
             tell: {
                 users: components["schemas"]["SavedAgentPerson"][];
@@ -10094,7 +10167,7 @@ export interface components {
             /** @description What the agent's runs have cost since the month began, from each run's `cost_usd`. A run whose model had no price counts as its cost cap, never as zero. */
             spent_this_month_usd: number;
             /** @enum {string} */
-            state: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access";
+            state: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access" | "unreachable";
             /**
              * @description `builtin_agent_off` while the built-in agent is off for the workspace: the agent then reads as `paused_admin`, no trigger wakes it and Run now is refused. Nothing is stored, so turning the built-in agent back on returns the agent to the state it was in. Null otherwise.
              * @enum {string|null}
@@ -10120,7 +10193,51 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+            /**
+             * @description How the agent connects. `mcp` is a saved agent the Observer runs; `a2a` is an outside agent reached over A2A, which takes no instructions, tools, model, effort or budget.
+             * @enum {string}
+             */
+            protocol: "mcp" | "a2a";
+            a2a: components["schemas"]["SavedAgentA2A"];
         };
+        /** @description How the server reaches an A2A agent; null for any other agent. The secret is never returned. */
+        SavedAgentA2A: {
+            /** @description Where the agent card was fetched from. */
+            card_url: string;
+            /**
+             * @description The first interface on the card with a binding the server speaks.
+             * @enum {string}
+             */
+            binding: "JSONRPC" | "HTTP+JSON";
+            /** @description The URL of that interface. */
+            endpoint_url: string;
+            skills: {
+                id: string;
+                name: string;
+                description: string;
+            }[];
+            /**
+             * @description How the server signs its calls; null when the agent takes none.
+             * @enum {string|null}
+             */
+            auth_kind: "bearer" | "api_key" | "oauth2_client_credentials" | null;
+            /** @description Whether a secret is stored for the agent, sealed with the workspace's data key. */
+            secret_set: boolean;
+            /**
+             * @description The role the agent acts with when it reads and writes through the server's MCP tools.
+             * @enum {string}
+             */
+            role: "viewer" | "editor" | "admin";
+            /**
+             * @description Whether the agent's dashboard changes are saved at once or proposed.
+             * @enum {string}
+             */
+            write_mode: "direct" | "propose";
+            /** @description Whether the agent may be reached at a private address or over plain http. */
+            allow_private: boolean;
+            /** Format: date-time */
+            card_fetched_at: string;
+        } | null;
         SavedAgentList: {
             saved_agents: components["schemas"]["SavedAgent"][];
             next_cursor: components["schemas"]["NextCursor"];
@@ -10138,6 +10255,7 @@ export interface components {
             effort: string | null;
             cost_cap_usd: number;
             monthly_cap_usd: number;
+            a2a: components["schemas"]["SavedAgentA2A"];
             triggers: {
                 /** Format: uuid */
                 id: string;
@@ -10180,9 +10298,39 @@ export interface components {
             next_cursor: components["schemas"]["NextCursor"];
             total_count: components["schemas"]["TotalCount"];
         };
+        /** @description A saved agent needs `name` and `instructions`. An A2A agent (`protocol` `a2a`) needs `card_url` and takes no `instructions`, `tools`, `model`, `effort` or budget. */
         CreateSavedAgentRequest: {
-            name: string;
-            instructions: string;
+            /** @description Required for a saved agent; an A2A agent defaults to the name on its card. */
+            name?: string;
+            instructions?: string;
+            /**
+             * @description Default `mcp`, a saved agent the Observer runs. `a2a` adds an outside agent from its card, which needs the Admin role.
+             * @enum {string}
+             */
+            protocol?: "mcp" | "a2a";
+            /** @description The A2A agent's card, or its base URL, where `/.well-known/agent-card.json` is read. */
+            card_url?: string;
+            /**
+             * @description How the server signs its calls to the A2A agent; empty or absent for none. `api_key` and `oauth2_client_credentials` need a matching scheme on the card.
+             * @enum {string}
+             */
+            auth_kind?: "bearer" | "api_key" | "oauth2_client_credentials" | "";
+            /** @description The bearer token, API key or OAuth client secret. It is sealed with the workspace's data key and never returned or logged. */
+            secret?: string;
+            /** @description The OAuth client id; only with `oauth2_client_credentials`. */
+            client_id?: string;
+            /**
+             * @description The role the A2A agent acts with; default `viewer`.
+             * @enum {string}
+             */
+            role?: "viewer" | "editor" | "admin";
+            /**
+             * @description Whether the A2A agent's dashboard changes are saved at once or proposed; default `propose`.
+             * @enum {string}
+             */
+            write_mode?: "direct" | "propose";
+            /** @description Let the server reach the A2A agent at a private address or over plain http; default false. */
+            allow_private?: boolean;
             datasource_uids?: string[];
             folder_ids?: string[];
             tools?: string[];
@@ -10216,6 +10364,31 @@ export interface components {
             cost_cap_usd?: number;
             /** @description Raising it above what the agent spent lets a `paused_budget` agent run again at once. */
             monthly_cap_usd?: number;
+            /** @description A2A agents only. A new card URL; the card is fetched again. */
+            card_url?: string;
+            /**
+             * @description A2A agents only. Changing the credential needs the whole of it again, `secret` and for OAuth `client_id`.
+             * @enum {string}
+             */
+            auth_kind?: "bearer" | "api_key" | "oauth2_client_credentials" | "";
+            /** @description A2A agents only. Sealed with the workspace's data key and never returned or logged. */
+            secret?: string;
+            /** @description A2A agents only, with `oauth2_client_credentials`. */
+            client_id?: string;
+            /**
+             * @description A2A agents only.
+             * @enum {string}
+             */
+            role?: "viewer" | "editor" | "admin";
+            /**
+             * @description A2A agents only.
+             * @enum {string}
+             */
+            write_mode?: "direct" | "propose";
+            /** @description A2A agents only. The card is fetched again. */
+            allow_private?: boolean;
+            /** @description A2A agents only. Fetch the card again and keep its binding, endpoint and skills. */
+            refresh_card?: boolean;
         };
         SavedAgentsMoved: {
             /** @description How many saved agents changed state. */
@@ -10285,7 +10458,7 @@ export interface components {
             resolved_at: string | null;
             /** @enum {string} */
             outcome: "woke" | "refused";
-            /** @description Why a wake was refused, a code such as `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access`, `budget_spent`, `model_unpriced`, `cooldown`, `duplicate`, `hop_limit`, `builtin_agent_off` or `start_failed`; null when it woke. */
+            /** @description Why a wake was refused, a code such as `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access`, `unreachable`, `budget_spent`, `model_unpriced`, `cooldown`, `duplicate`, `hop_limit`, `builtin_agent_off`, `start_failed` or `a2a_runs_not_dispatched`; null when it woke. */
             reason: string | null;
             reason_text: string | null;
             /** @description What caused it, from names and ids only. */
@@ -10818,6 +10991,8 @@ export interface components {
             url: string;
             format: components["schemas"]["WebhookFormat"];
             event_types: components["schemas"]["ActivityType"][];
+            /** @description Limits the webhook to the `run.*` events of runs an agent took: `agent:<id>` for an agent, `grant:<id>` for a connected agent's grant or `service_account:<id>` for a service account. With it set, the webhook sends no other type of event. Null sends every chosen type, and a webhook whose agent was deleted matches nothing. */
+            assigned_to: string | null;
             owner: components["schemas"]["Actor"];
             enabled: boolean;
             /**
@@ -11036,6 +11211,7 @@ export interface components {
                 grafana_connections: number;
                 webhooks: number;
                 model_providers: number;
+                a2a_agents: number;
                 /** @description Stored values that `SLASHOBSERVE_SECRET_KEY` cannot open, left as they were. */
                 unreadable: number;
             };
@@ -11053,12 +11229,16 @@ export interface components {
             url: string;
             format?: components["schemas"]["WebhookFormat"];
             event_types: components["schemas"]["ActivityType"][];
+            /** @description Limits the webhook to the `run.*` events of runs an agent took: `agent:<id>` for an agent, `grant:<id>` for a connected agent's grant or `service_account:<id>` for a service account. With it set, the webhook sends no other type of event. The id must exist in the workspace, or the request answers 400, and a webhook whose agent is deleted later matches nothing. Leave it out to send every chosen type. */
+            assigned_to?: string;
         };
         UpdateWebhookRequest: {
             name?: string;
             url?: string;
             format?: components["schemas"]["WebhookFormat"];
             event_types?: components["schemas"]["ActivityType"][];
+            /** @description The same as when creating. An empty string clears it, so the webhook sends every chosen type again. */
+            assigned_to?: string;
             enabled?: boolean;
             /**
              * @description `me` makes the caller the webhook's owner; any other value is refused.
@@ -11517,7 +11697,7 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            state: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access";
+            state: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access" | "unreachable";
             /** @enum {string} */
             trigger_kind: "event" | "rule";
         };
@@ -16704,7 +16884,7 @@ export interface operations {
                 "application/json": {
                     /**
                      * Format: uuid
-                     * @description The answer whose suggested change to apply, the `id` of the run's finding.
+                     * @description The answer whose suggested change to apply, named by the id of its run; the id a finding had before v0.1.8 is accepted until v0.1.9.
                      */
                     finding_id: string;
                 };
@@ -19939,7 +20119,7 @@ export interface operations {
                     dashboard_id?: string;
                     /**
                      * Format: uuid
-                     * @description With `kind` `revise`, the answer whose `suggested_change` is the prompt; excludes `prompt`.
+                     * @description With `kind` `revise`, the answer whose `suggested_change` is the prompt, named by the id of its request; the id a finding had before v0.1.8 is accepted until v0.1.9; excludes `prompt`.
                      */
                     applies_finding_id?: string;
                     /** @description A version that exists on the dashboard; only allowed with `kind` `revise`. */
@@ -21025,6 +21205,168 @@ export interface operations {
                 };
             };
             500: components["responses"]["Internal"];
+        };
+    };
+    getObserveAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of the request that gave the answer. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer, under `finding` until the `/findings` routes go. */
+            200: {
+                headers: {
+                    /** @description `</api/v1/observations/{observation_id}>; rel="successor-version"`, absent while the answer has no observation */
+                    Link?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingEnvelope"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    saveObserveAnswerAsDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of the request that gave the answer. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new dashboard and its first version. */
+            201: {
+                headers: {
+                    Location: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardWithVersion"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The finding has no evidence panels (`finding_has_no_evidence`). Or the content reads a datasource only Admins can query and the folder is not one only Admins can read (`restricted_content`, naming the `datasource`). Or the finding is `restricted` and your default folder is not one only Admins can read (`restricted_answer`, saying why). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] | components["schemas"]["RestrictedContentError"];
+                };
+            };
+            422: components["responses"]["InvalidSpec"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    getObserveAnswerPanelData: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                tz?: string;
+                max_data_points?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The id of the request that gave the answer. */
+                id: string;
+                panel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The frames the evidence panel's queries returned. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelData"];
+                };
+            };
+            /** @description The request is malformed or fails validation. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelDataError"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The request carried query text (`query_not_in_spec`), or the caller is not a signed-in user (`user_session_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description There is no such finding for the caller (`not_found`), or the finding has no such evidence panel (`panel_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelDataError"];
+                };
+            };
+            /** @description A query or a variable cannot run, with the codes of panel data. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelDataError"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            /** @description The server failed to handle the request. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelDataError"];
+                };
+            };
+            /** @description A datasource is unavailable. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelDataError"];
+                };
+            };
+            /** @description A datasource did not answer within the query timeout. */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelDataError"];
+                };
+            };
         };
     };
     listObserveRequestShareTargets: {
@@ -22570,7 +22912,7 @@ export interface operations {
     listSavedAgents: {
         parameters: {
             query?: {
-                state?: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access";
+                state?: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access" | "unreachable";
                 /** @description The page size, 1 to 250. The route says its default. */
                 limit?: components["parameters"]["PageLimit"];
                 /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
@@ -22628,7 +22970,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["WorkspaceNotFound"];
             413: components["responses"]["TooLarge"];
-            /** @description A field breaks a rule (`invalid_saved_agent`), the name is taken (`saved_agent_name_taken`), the scope is not readable by the owner (`scope_not_readable`), a tool is not allowed (`tool_not_allowed`), the model has no price (`model_unpriced`) or a trigger is refused (`invalid_trigger`, `trigger_limit`). */
+            /** @description A field breaks a rule (`invalid_saved_agent`), the name is taken (`saved_agent_name_taken`), the scope is not readable by the owner (`scope_not_readable`), a tool is not allowed (`tool_not_allowed`), the model has no price (`model_unpriced`), a trigger is refused (`invalid_trigger`, `trigger_limit`), the A2A card cannot be used (`a2a_card_unreachable`, `a2a_card_refused`, `a2a_card_invalid`, `a2a_no_supported_binding`, `a2a_auth_not_offered`) or the workspace has 20 A2A agents (`a2a_agent_limit`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -22833,7 +23175,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             413: components["responses"]["TooLarge"];
-            /** @description A field breaks a rule, the name is taken, the scope is not readable by the owner or a tool is not allowed, with the codes of a save. */
+            /** @description A field breaks a rule, the name is taken, the scope is not readable by the owner, a tool is not allowed or an A2A card cannot be used, with the codes of a save, or a moved A2A card needs the secret again (`a2a_secret_needed`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -22959,6 +23301,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"] | components["schemas"]["InvalidTransition"];
+                };
+            };
+            /** @description The agent's model has no price (`model_unpriced`), or it is an A2A agent (`a2a_runs_not_dispatched`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Too many requests are running or waiting. */
@@ -26420,7 +26771,7 @@ export interface operations {
                 kind?: "builtin" | "saved" | "mcp" | "service_account" | "a2a";
                 /** @description Only agents this person or service account owns. */
                 owner?: string;
-                state?: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access";
+                state?: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access" | "unreachable";
                 /** @description The page size, 1 to 250. The route says its default. */
                 limit?: components["parameters"]["PageLimit"];
                 /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */

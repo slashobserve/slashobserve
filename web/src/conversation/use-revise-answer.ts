@@ -9,19 +9,19 @@ export function useReviseAnswer({
   subject,
   place,
   revised,
-  findingId,
+  answerId,
   onSent,
 }: {
   subject: Subject | null
   place: Place
   revised: Subject | null
-  findingId: string
+  answerId: string
   onSent?: (sent: SentResult) => Promise<void>
 }) {
   const { deliver, pending } = useDeliver(subject)
 
   async function revise(): Promise<RevisionAsked> {
-    const plan = planRevise(place, revised, findingId, crypto.randomUUID())
+    const plan = planRevise(place, revised, answerId, crypto.randomUUID())
     if ("error" in plan) return plan.error || problemText(null, reviseProblems)
     let sent: SentResult
     try {

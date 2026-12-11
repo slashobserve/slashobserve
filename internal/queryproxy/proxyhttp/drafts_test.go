@@ -202,11 +202,11 @@ func (f *fakeFindings) EvidenceDashboard(context.Context, auth.Principal, pgtype
 	return f.evidence, f.err
 }
 
-func TestFindingDataRunsTheCheckedQueryInItsWindow(t *testing.T) {
+func TestAnswerDataRunsTheCheckedQueryInItsWindow(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	source := &fakeFindings{evidence: answers.Evidence{Dashboard: board(), Windows: map[string]answers.Window{"tbl": {From: t0, To: t0.Add(time.Hour)}}}}
-	NewFindingData(e.h, source).Register(e.api)
+	NewAnswerData(e.h, source).Register(e.api)
 	base := "/api/v1/findings/" + dashID + "/panels/"
 	rec := e.get("viewer", base+"tbl/data")
 	got := decode[dataJSON](t, rec)
@@ -217,7 +217,11 @@ func TestFindingDataRunsTheCheckedQueryInItsWindow(t *testing.T) {
 	if moved.Meta.From != "2024-03-02T00:00:00Z" {
 		t.Errorf("an explicit range wins: %+v", moved.Meta)
 	}
-	wantError(t, e.get("key", base+"tbl/data"), 403, "user_session_required", findingSessionRequiredMessage)
+	byRun := e.get("viewer", "/api/v1/observe/"+dashID+"/answer/panels/tbl/data")
+	if byRun.Code != 200 || byRun.Header().Get("Deprecation") != "" || decode[dataJSON](t, byRun).Meta.From != "2024-03-01T00:00:00Z" {
+		t.Errorf("the run route = %d %s, want the same data without a deprecation", byRun.Code, byRun.Header().Get("Deprecation"))
+	}
+	wantError(t, e.get("key", base+"tbl/data"), 403, "user_session_required", answerSessionRequiredMessage)
 	wantError(t, e.get("viewer", base+"tbl/data?query=x"), 403, "query_not_in_spec", "the query proxy only runs saved panel queries")
 	wantError(t, e.get("viewer", base+"tbl/data?x=1"), 400, "invalid_request", "invalid request: unknown query parameter")
 	wantError(t, e.get("viewer", "/api/v1/findings/x/panels/tbl/data"), 400, "invalid_request", "invalid request: id must be a UUID")
@@ -654,7 +658,7 @@ func TestPanelExemplarsAreSentBesideTheFramesUnlessTheyCannotBeConverted(t *test
 func TestEveryStoredAndDraftRouteHoldsTheCallersSlot(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	NewFindingData(e.h, &fakeFindings{evidence: answers.Evidence{Dashboard: board()}}).Register(e.api)
+	NewAnswerData(e.h, &fakeFindings{evidence: answers.Evidence{Dashboard: board()}}).Register(e.api)
 	NewObservationData(e.h, &fakeObservations{dashboard: blockBoard()}).Register(e.api)
 	NewProposalData(e.h, &fakeProposals{dashboard: board()}).Register(e.api)
 	for range maxInFlightPerPrincipal {
@@ -676,7 +680,7 @@ func TestStoredRoutesReportLoadsCutShortAndFailingPanels(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	source := &fakeFindings{err: context.Canceled}
-	NewFindingData(e.h, source).Register(e.api)
+	NewAnswerData(e.h, source).Register(e.api)
 	wantError(t, e.get("viewer", "/api/v1/findings/"+dashID+"/panels/tbl/data"), 500, "internal", "internal error")
 	build := "/api/v1/observe/" + dashID + "/build/panels/"
 	wantError(t, e.get("viewer", build+"bad/data"), 422, "query_invalid", "invalid query: secret parse error near bad")

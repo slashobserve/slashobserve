@@ -8,8 +8,8 @@ import { citeButtonClass } from "@/components/cite-chip"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { DuplicateAction } from "@/dashboards/duplicate-action"
 import { useLatestChange } from "@/dashboards/permissions"
-import { EvidencePanel } from "@/findings/evidence-panel"
-import { evidencePanels, type Finding } from "@/findings/queries"
+import { EvidencePanel } from "@/answers/evidence-panel"
+import { evidencePanels, type Answer } from "@/answers/queries"
 import { observeRequestQuery, type ObserveRequest } from "@/observe/queries"
 import { cn } from "@/lib/utils"
 
@@ -37,9 +37,9 @@ import {
 } from "./thread-answer-model"
 import { SharedAskChip, threadCardClass } from "./thread-chips"
 
-const FindingMarkdown = lazy(() =>
-  import("@/findings/finding-markdown").then((module) => ({
-    default: module.FindingMarkdown,
+const AnswerMarkdown = lazy(() =>
+  import("@/answers/answer-markdown").then((module) => ({
+    default: module.AnswerMarkdown,
   }))
 )
 
@@ -112,7 +112,7 @@ function ReviseAction({
   finding,
   revise,
 }: {
-  finding: Finding
+  finding: Answer
   revise: ThreadRevise
 }) {
   const [refusal, setRefusal] = useState<string | null>(null)
@@ -180,7 +180,7 @@ function RunSummaryLine({
   finding,
   summary,
 }: {
-  finding: Finding
+  finding: Answer
   summary: RunSummary
 }) {
   return (
@@ -203,7 +203,7 @@ export function ThreadAnswer({
   revise,
   actions,
 }: {
-  finding: Finding
+  finding: Answer
   requestId: string
   run: ObserveRequest | undefined
   summary?: RunSummary | null | undefined
@@ -277,7 +277,7 @@ export function ThreadAnswer({
           <Suspense
             fallback={<p className="whitespace-pre-wrap">{finding.markdown}</p>}
           >
-            <FindingMarkdown markdown={finding.markdown} agent />
+            <AnswerMarkdown markdown={finding.markdown} agent />
           </Suspense>
         </div>
       ) : (
@@ -303,7 +303,7 @@ export function ThreadAnswer({
                 </figcaption>
               )}
               <EvidencePanel
-                findingId={finding.id}
+                answerId={finding.id}
                 panel={panel}
                 from={item?.from ?? finding.from}
                 to={item?.to ?? finding.to}

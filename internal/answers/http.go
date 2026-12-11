@@ -347,14 +347,23 @@ func MarkDeprecated(c *gin.Context) {
 	c.Header("Deprecation", deprecationValue)
 }
 
+func deprecated(next gin.HandlerFunc) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		MarkDeprecated(c)
+		next(c)
+	}
+}
+
 func NewHandler(service *Service, answerURL func(ctx context.Context, f Answer) string, logger *slog.Logger) *Handler {
 	return &Handler{service: service, answerURL: answerURL, logger: logger}
 }
 
 func (h *Handler) Register(api auth.Routes) {
 	api.GET("/findings", auth.RoleViewer, h.list)
-	api.GET("/findings/:id", auth.RoleViewer, h.get)
-	api.POST("/findings/:id/dashboard", auth.RoleViewer, h.saveDashboard)
+	api.GET("/findings/:id", auth.RoleViewer, deprecated(h.get))
+	api.POST("/findings/:id/dashboard", auth.RoleViewer, deprecated(h.saveDashboard))
+	api.GET("/observe/:id/answer", auth.RoleViewer, h.get)
+	api.POST("/observe/:id/answer/dashboard", auth.RoleViewer, h.saveDashboard)
 	api.GET("/observe/:id/share-targets", auth.RoleViewer, h.shareTargets)
 }
 
@@ -435,7 +444,6 @@ func (h *Handler) list(c *gin.Context) {
 }
 
 func (h *Handler) get(c *gin.Context) {
-	MarkDeprecated(c)
 	id, ok := httpapi.UUIDParam(c, "id")
 	if !ok {
 		return
@@ -452,7 +460,6 @@ func (h *Handler) get(c *gin.Context) {
 }
 
 func (h *Handler) saveDashboard(c *gin.Context) {
-	MarkDeprecated(c)
 	id, ok := httpapi.UUIDParam(c, "id")
 	if !ok {
 		return

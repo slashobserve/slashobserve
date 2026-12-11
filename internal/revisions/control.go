@@ -43,11 +43,11 @@ type proposalOutcome struct {
 
 func newBuildState(row dbsqlc.ListAgentRequestBuildStateRow) buildState {
 	state := buildState{state: buildStateOf(buildFactsOf(row)), madeCalls: row.MadeCalls}
-	if row.Saves.Valid {
+	if row.Held {
 		state.build = &buildProgressJSON{
-			Saves:         int(row.Saves.Int32),
-			Panels:        int(row.Panels.Int32),
-			PlannedPanels: int(row.PlannedPanels.Int32),
+			Saves:         int(row.Saves),
+			Panels:        int(row.Panels),
+			PlannedPanels: int(row.PlannedPanels),
 			Title:         &row.Title,
 			UpdatedAt:     httpapi.FormatTime(row.UpdatedAt.Time),
 			State:         state.state,

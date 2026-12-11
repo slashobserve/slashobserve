@@ -33,25 +33,25 @@ export const messageReplacement =
 export const messageReplayed =
   "This is the result of the same earlier call. A third identical call is refused."
 export const messageSaveNext =
-  "Save the next panel, or call save_finding if the request only asks a question, in your next call. From then on, reads run only in the same call as a save."
+  "Save the next panel, or call save_answer if the request only asks a question, in your next call. From then on, reads run only in the same call as a save."
 export const messageAnswerNext =
-  "Save the first panel if the request asks for a dashboard, otherwise call save_finding with what you found, in your next call. From then on, reads run only in the same call as a save."
+  "Save the first panel if the request asks for a dashboard, otherwise call save_answer with what you found, in your next call. From then on, reads run only in the same call as a save."
 export const messageProposeNext =
   "Propose the panel in your next call. From then on, reads run only in the same call as a proposal."
 export const messageFindingNext =
-  "One more read at most, then call save_finding."
+  "One more read at most, then call save_answer."
 export const messageConclude =
-  "Your ledger has a supported cause and nothing open. Call save_finding now with the evidence you read, and say what you did not read."
+  "Your ledger has a supported cause and nothing open. Call save_answer now with the evidence you read, and say what you did not read."
 export const stepResumed =
   "Resumed where the earlier run stopped; the ledger and the reads so far are kept"
 export function stepContinued(extra: number, from: number, to: number): string {
   return `Continued with ${String(extra)} more model calls: the budget went from ${String(from)} to ${String(to)}`
 }
 export const messageConcludeAsked =
-  "The person who asked wants the answer now. Stop reading and call save_finding with the evidence you already read; say what you did not check."
+  "The person who asked wants the answer now. Stop reading and call save_answer with the evidence you already read; say what you did not check."
 export const stepConcludeAsked = "Asked to conclude: saving the finding now"
 export const messageReminder =
-  "You read for two turns without changing your hypotheses. Send the updated ledger with your next reads, or call save_finding."
+  "You read for two turns without changing your hypotheses. Send the updated ledger with your next reads, or call save_answer."
 
 export const faultNoEvidence =
   "the finding gives counts but no evidence panel: add 1 to 8 evidence panels whose queries you ran and that returned data, so the numbers can be checked; if no query returned data, send it again unchanged"
@@ -120,7 +120,7 @@ const fixedRules: Record<
   },
   conclude_now: {
     message:
-      "The person who asked wants the answer now; only save_finding can run. Save what you found and the evidence you checked, and say in it what you did not read.",
+      "The person who asked wants the answer now; only save_answer can run. Save what you found and the evidence you checked, and say in it what you did not read.",
     refused: "the requester asked the run to conclude",
     stopped:
       "Stopped: the model kept reading after the requester asked it to conclude",
@@ -147,14 +147,14 @@ export function ruleOf(
       }
     case "finding_now":
       return {
-        message: `${calls} model calls without a finding; only save_finding can run now. Save what you found and the evidence you checked, and say in it what you did not read.`,
+        message: `${calls} model calls without a finding; only save_answer can run now. Save what you found and the evidence you checked, and say in it what you did not read.`,
         refused: `${calls} model calls passed without a finding`,
         stopped: `Stopped: the model kept reading after ${calls} calls without a finding`,
       }
     case "save_now": {
       const choice = answering
-        ? "Save the first panel if the request asks for a dashboard, otherwise call save_finding with what you found"
-        : "Save the panel you have checked, or call save_finding if the request only asks a question"
+        ? "Save the first panel if the request asks for a dashboard, otherwise call save_answer with what you found"
+        : "Save the panel you have checked, or call save_answer if the request only asks a question"
       return {
         message: `${calls} model calls without a save; only a save can run now. ${choice}, and say in it what you did not read; reads in the same call as a save still run.`,
         refused: `${calls} model calls passed without a save`,

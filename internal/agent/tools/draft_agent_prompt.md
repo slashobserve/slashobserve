@@ -19,7 +19,7 @@ The draft:
 - instructions: the brief the agent follows on every wake, in the second person, naming what to look at, what counts as a problem and what to write down. At most 4000 characters.
 - datasource_uids: the datasources the agent reads. Include every datasource a rule trigger names.
 - folder_ids: folders the agent may read, only when the request names a folder.
-- tools: the tools from the list that the brief needs, such as the query tools for its datasources. The server adds save_finding itself.
+- tools: the tools from the list that the brief needs, such as the query tools for its datasources. The server adds save_answer itself.
 - triggers: real rules, never a description of one.
   - A rule trigger reads one signal of one service on a Prometheus datasource that holds span metrics: error_rate, p95_latency_ms or request_rate, compared above or below a threshold, held for hold_seconds, read every interval_seconds.
   - Use the units of the signal: error_rate is a percent from 0 to 100 (2% is 2), p95_latency_ms is milliseconds, request_rate is requests per second.

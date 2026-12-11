@@ -30,7 +30,7 @@ const agentComponents: Components = {
   },
 }
 
-export function FindingMarkdown({
+export function AnswerMarkdown({
   markdown,
   agent,
 }: {

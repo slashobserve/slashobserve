@@ -14,6 +14,7 @@ type secretKeyRotation struct {
 		GrafanaConnections int `json:"grafana_connections"`
 		Webhooks           int `json:"webhooks"`
 		ModelProviders     int `json:"model_providers"`
+		A2AAgents          int `json:"a2a_agents"`
 		Unreadable         int `json:"unreadable"`
 	} `json:"resealed"`
 }
@@ -58,6 +59,7 @@ func (a *app) runWorkspaceRotateSecretKey(cmd *cobra.Command, _ []string) error 
 			{"Grafana connections", fmt.Sprint(r.Resealed.GrafanaConnections)},
 			{"Webhooks", fmt.Sprint(r.Resealed.Webhooks)},
 			{"Model providers", fmt.Sprint(r.Resealed.ModelProviders)},
+			{"A2A agents", fmt.Sprint(r.Resealed.A2AAgents)},
 		})
 		if r.Resealed.Unreadable > 0 {
 			out.notice("%d stored credentials could not be read with SLASHOBSERVE_SECRET_KEY and were left as they are.", r.Resealed.Unreadable)

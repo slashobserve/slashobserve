@@ -90,7 +90,7 @@ Names without a path are `internal/<name>/CLAUDE.md`.
   Only tool-saved Specs (in suggest mode one validated panel) leave a run; other writes go through registry tools and `runsession`, inside the write scope, as steps.
   The one exception is the hypothesis ledger, stored only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on and shown only to the requester and Admins.
   `live_text` stays in server memory and is shown as plain text; no path takes LLM-written HTML or JS into the UI.
-- `save_finding` ends a run with an answer: an investigation that names an observation writes into it, and a question's or a private investigation's (`kind` `investigate` from a chat with no `observation_id`) stays on the run until the requester saves it (`save_run_answer`).
+- `save_answer` ends a run with an answer: an investigation that names an observation writes into it, and a question's or a private investigation's (`kind` `investigate` from a chat with no `observation_id`) stays on the run until the requester saves it (`save_run_answer`).
 - A saved finding takes its text, evidence, placement and access from its observation (`/o/<id>`), so it has no folder.
   A chat-only answer (NULL `observation_id`, `/c/<run id>`) is read only by its requester and Admins, on a dashboard only while they can view it, appears in no list, and never creates an observation.
   A Home request to change a dashboard ends in a finding, never a mode change, with `ask_on_dashboard_id`, which `findings.Save` checks the saver can view and returns as `ask_on` only to readers who can.
@@ -114,6 +114,7 @@ Names without a path are `internal/<name>/CLAUDE.md`.
 - Workspace settings and limits are an Admin's decision, signed in or with an Admin service-account key; no agent or MCP tool reads or changes them.
 - Only an install Admin, signed in in the browser or with `observe login --browser`, creates, renames, suspends, resumes or deletes a workspace, adds, changes or removes its members, grants install Admin, or reads the install's own audit trail; no agent, MCP tool or key does.
 - Only a person signs the observe CLI in, in their own signed-in browser; no agent, MCP tool or key starts, allows or cancels a CLI sign-in or lists a person's CLI sessions.
+- Only an Admin adds, changes or removes an A2A agent, signed in or with an Admin service-account key; no agent or MCP tool adds, changes or removes one.
 - MCP sources are an Admin's decision: no agent or tool registers, changes, discovers, deletes or approves them, and discovery approves nothing; their tool approval is in `internal/inboundmcp/CLAUDE.md`.
 - Tools are defined once in `internal/agent/tools`; MCP and agent wording differ only by the named variants in `wording.go`.
   The one exception is the built-in agent's own `run_code` (Code Mode), a harness-only wrapper over a run's reads with no server tool behind it; see `harness/CLAUDE.md`.

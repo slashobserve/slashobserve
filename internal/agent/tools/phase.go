@@ -43,7 +43,7 @@ var saveTools = map[string]bool{
 	nameUpdateDashboard: true,
 	nameUpdatePanels:    true,
 	nameImportGrafana:   true,
-	nameSaveFinding:     true,
+	nameSaveAnswer:      true,
 }
 
 func Phase(name string) string {

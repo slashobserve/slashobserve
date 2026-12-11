@@ -35,6 +35,14 @@ import {
   type SavedAgent,
   type SavedAgentRun,
 } from "./queries"
+import {
+  authKindText,
+  roleText,
+  writeModeText,
+  type A2AConnection,
+} from "./a2a"
+import { A2ACardSummary } from "./a2a-card"
+import { EditA2AButton } from "./a2a-edit"
 import { RunNowButton } from "./run-now-button"
 import { Muted, Section } from "./section"
 import { budgetText, mayDo, monthText, SavedAgentStatus } from "./state"
@@ -171,7 +179,9 @@ function Actions({ agent }: { agent: SavedAgent }) {
   return (
     <>
       <SavedAgentStatus state={agent.state} />
-      {mayDo(agent, "update") ? (
+      {!mayDo(agent, "update") ? null : agent.a2a !== null ? (
+        <EditA2AButton agent={agent} />
+      ) : (
         <Link
           to="/agents/saved/$savedAgentId/edit"
           params={{ savedAgentId: agent.id }}
@@ -179,7 +189,7 @@ function Actions({ agent }: { agent: SavedAgent }) {
         >
           Edit
         </Link>
-      ) : null}
+      )}
       {mayDo(agent, "pause") ? (
         <Button
           variant="outline"
@@ -206,7 +216,47 @@ function Actions({ agent }: { agent: SavedAgent }) {
   )
 }
 
+function A2ABody({ agent, a2a }: { agent: SavedAgent; a2a: A2AConnection }) {
+  return (
+    <div className="flex max-w-3xl flex-col gap-6">
+      <A2ACardSummary agent={agent} />
+      <Section title="Agent card">
+        <p className="font-mono text-13 wrap-anywhere">{a2a.card_url}</p>
+      </Section>
+      <Section title="Sign-in">
+        <Muted>
+          {authKindText(a2a.auth_kind)}
+          {a2a.secret_set ? ", with a stored secret" : ""}
+        </Muted>
+      </Section>
+      <Section title="Role in this workspace">
+        <Muted>{roleText(a2a.role)}</Muted>
+      </Section>
+      <Section title="Its changes">
+        <Muted>{writeModeText(a2a.write_mode)}</Muted>
+      </Section>
+      <Section title="Network">
+        <Muted>
+          {a2a.allow_private
+            ? "It may be reached at a private address or over plain http."
+            : "It is reached only at a public https address."}
+        </Muted>
+      </Section>
+      <Section title="Owner">
+        <Muted>
+          Added by {agent.owner.name} <RelativeTime iso={agent.created_at} />.
+        </Muted>
+      </Section>
+    </div>
+  )
+}
+
 function Body({ agent }: { agent: SavedAgent }) {
+  if (agent.a2a !== null) return <A2ABody agent={agent} a2a={agent.a2a} />
+  return <ScopedBody agent={agent} />
+}
+
+function ScopedBody({ agent }: { agent: SavedAgent }) {
   const datasources = useQuery(datasourcesQuery()).data
   const folders = useQuery(foldersQuery()).data
   const datasourceNames = agent.datasource_uids.map(
@@ -240,7 +290,7 @@ function Body({ agent }: { agent: SavedAgent }) {
       <Section title="Tools">
         <Names
           items={agent.tools}
-          none="No tools beyond save_finding, note_hypotheses and list_more_tools"
+          none="No tools beyond save_answer, note_hypotheses and list_more_tools"
         />
       </Section>
       <Section title="Tell">

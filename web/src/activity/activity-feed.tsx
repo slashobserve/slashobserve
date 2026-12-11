@@ -32,7 +32,7 @@ import { asDashboardSpec, latestDashboardQuery } from "@/dashboards/queries"
 import { useVersionHistory } from "@/history/use-version-history"
 import { importForDashboardQuery } from "@/import/record-queries"
 import { annotationActivityQuery } from "@/annotations/queries"
-import { findingsForDashboardQuery } from "@/findings/queries"
+import { useDashboardAnswers } from "@/answers/queries"
 import { dashboardProposalsQuery } from "@/proposals/queries"
 import { fixPrompt } from "@/import/record-summary"
 import { useAgentInfo, useMyRequests } from "@/observe/queries"
@@ -68,7 +68,9 @@ import {
 } from "./show-filter"
 import {
   buildTimeline,
+  cutAtLoaded,
   filterTimeline,
+  latestOf,
   showsVersions,
   type TimelineEntry,
   type TimelineShow,
@@ -186,7 +188,11 @@ export function ActivityFeed({
   const panels = useLatestPanelRefs(dashboardId)
   const latestUnverified = useLatestUnverified(dashboardId)
   const importRecord = useQuery(importForDashboardQuery(dashboardId)).data
-  const findingsData = useQuery(findingsForDashboardQuery(dashboardId)).data
+  const {
+    answers: findingsData,
+    loadedThrough: answersLoadedThrough,
+    older: olderAnswers,
+  } = useDashboardAnswers(dashboardId)
   const annotationsData = useQuery(annotationActivityQuery(dashboardId)).data
   const openProposals = useQuery(dashboardProposalsQuery(dashboardId)).data
   const mergedProposals = useQuery(
@@ -238,21 +244,30 @@ export function ActivityFeed({
     () => history.data?.pages.flatMap((page) => page.versions) ?? [],
     [history.data]
   )
+  const moreVersions = history.hasNextPage && showsVersions(show, scopePanelId)
+  const moreAnswers = olderAnswers.available && show !== "open"
+  const loadedThrough = latestOf([
+    moreVersions ? (versions.at(-1)?.created_at ?? null) : null,
+    moreAnswers ? answersLoadedThrough : null,
+  ])
   const entries = useMemo(
     () =>
-      filterTimeline(
-        buildTimeline({
-          threads,
-          requests,
-          versions,
-          imported,
-          investigations,
-          findings: findingsData,
-          proposals: proposalsData,
-          annotations: annotationsData,
-        }),
-        show,
-        scopePanelId
+      cutAtLoaded(
+        filterTimeline(
+          buildTimeline({
+            threads,
+            requests,
+            versions,
+            imported,
+            investigations,
+            findings: findingsData,
+            proposals: proposalsData,
+            annotations: annotationsData,
+          }),
+          show,
+          scopePanelId
+        ),
+        loadedThrough
       ),
     [
       threads,
@@ -265,8 +280,21 @@ export function ActivityFeed({
       annotationsData,
       show,
       scopePanelId,
+      loadedThrough,
     ]
   )
+
+  const older = {
+    available: moreVersions || moreAnswers,
+    fetching: history.isFetchingNextPage || olderAnswers.fetching,
+    error:
+      (history.isFetchNextPageError ? history.error.message : null) ??
+      olderAnswers.error,
+    onLoad: () => {
+      if (moreVersions) void history.fetchNextPage()
+      if (moreAnswers) olderAnswers.onLoad()
+    },
+  }
 
   const permissions = useLatestPermissions(dashboardId)
   const folderTitle = useLatestFolderTitle(dashboardId)
@@ -451,12 +479,7 @@ export function ActivityFeed({
           error={threads.length === 0 && threadsQuery.isError}
           onRetry={() => void threadsQuery.refetch()}
           filtered={filtered}
-          older={{
-            available: history.hasNextPage && showsVersions(show, scopePanelId),
-            fetching: history.isFetchingNextPage,
-            error: history.isFetchNextPageError ? history.error.message : null,
-            onLoad: () => void history.fetchNextPage(),
-          }}
+          older={older}
           renderEntry={renderEntry}
         />
       </ScrollPane>
