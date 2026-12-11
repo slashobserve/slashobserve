@@ -266,17 +266,9 @@ func (r *ask) startOrRefuse(q *dbsqlc.Queries, thread Thread, message Message) e
 	if err != nil {
 		return err
 	}
-	if recipient.Agent != nil && recipient.Agent.Kind == assignAgentRow {
-		resolved, found, err := assigneeOfRow(r.ctx, q, recipient.Agent.ID)
-		if err != nil {
-			return err
-		}
-		if !found {
-			r.asked = true
-			r.refusal = &RunRefusal{Code: RefusalAgentUnavailable, Message: revisions.ErrAssigneeUnavailable.Error()}
-			return nil
-		}
-		recipient = asking(resolved, recipient.Sticky, r.asks.queue.BuiltIn(r.ctx))
+	recipient, err = r.withAgentRowResolved(q, recipient)
+	if err != nil {
+		return err
 	}
 	if recipient.Unavailable {
 		r.asked = true
@@ -315,12 +307,8 @@ func (r *ask) startOrRefuse(q *dbsqlc.Queries, thread Thread, message Message) e
 		return err
 	}
 	row, err := r.enqueue(q, thread, message, *recipient.Agent)
-	if refusal := capRefusal(err); refusal != nil {
+	if refusal := startRefusal(err); refusal != nil {
 		r.refusal = refusal
-		return nil
-	}
-	if errors.Is(err, errA2AUnavailable) {
-		r.refusal = &RunRefusal{Code: RefusalAgentUnavailable, Message: revisions.ErrAssigneeUnavailable.Error()}
 		return nil
 	}
 	if err != nil {
@@ -379,6 +367,13 @@ func agentMentions(body string) []Mention {
 		return nil
 	}
 	return mentions.Agents()
+}
+
+func startRefusal(err error) *RunRefusal {
+	if errors.Is(err, errA2AUnavailable) {
+		return &RunRefusal{Code: RefusalAgentUnavailable, Message: revisions.ErrAssigneeUnavailable.Error()}
+	}
+	return capRefusal(err)
 }
 
 func capRefusal(err error) *RunRefusal {

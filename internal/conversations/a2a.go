@@ -106,6 +106,20 @@ func assigneeOfRow(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) (revi
 	return revisions.Assignee{}, false, nil
 }
 
+func (r *ask) withAgentRowResolved(q *dbsqlc.Queries, recipient Recipient) (Recipient, error) {
+	if recipient.Agent == nil || recipient.Agent.Kind != assignAgentRow {
+		return recipient, nil
+	}
+	resolved, found, err := assigneeOfRow(r.ctx, q, recipient.Agent.ID)
+	if err != nil {
+		return Recipient{}, err
+	}
+	if !found {
+		return Recipient{}, errInvalidMention
+	}
+	return asking(resolved, recipient.Sticky, r.asks.queue.BuiltIn(r.ctx)), nil
+}
+
 func (r *ask) withA2AScope(agent revisions.Assignee) (context.Context, error) {
 	if agent.Kind != revisions.AssignA2A {
 		return r.ctx, nil
