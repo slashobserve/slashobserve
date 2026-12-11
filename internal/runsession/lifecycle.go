@@ -365,7 +365,7 @@ func (s *Service) keepSeen(ctx context.Context, req revisions.Request, in *trans
 	if in == nil || in.Seen == nil {
 		return
 	}
-	err := s.with(ctx, req, func(_ context.Context, sess *session) error {
+	err := s.with(context.WithoutCancel(ctx), req, func(_ context.Context, sess *session) error {
 		sess.state.Seen = in.Seen
 		return nil
 	})

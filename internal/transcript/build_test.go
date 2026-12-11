@@ -37,7 +37,7 @@ func newBuildEnv(t *testing.T) *buildEnv {
 	mustScan(t, e.d, &id, `WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('test', 'Ada', 'ada@example.com', 'Ada', 'editor') RETURNING id, role),
 m AS (INSERT INTO workspace_members (workspace_id, user_id, role) SELECT $1, id, role FROM u) SELECT id::text FROM u`, workspaceID)
 	e.ada = auth.Principal{Kind: auth.KindUser, ID: id, Name: "Ada", Role: auth.RoleEditor}
-	mustScan(t, e.d, &folder, `SELECT folder_ids[1]::text FROM agents WHERE id = $1`, e.agent)
+	mustScan(t, e.d, &folder, `UPDATE agents SET owner_id = $2 WHERE id = $1 RETURNING folder_ids[1]::text`, e.agent, id)
 	e.folder = parse(t, folder)
 	cards := objects.New(
 		shelf{name: "saved_agent", cards: map[string]objects.Card{e.agent: {Title: "Latency watcher", Text: "Saved agent, version 3."}}},
@@ -150,6 +150,17 @@ func TestBuildAssemblesASavedAgentWakeFromEveryLayer(t *testing.T) {
 	if len(again.Layers.Changes) != 0 {
 		t.Errorf("a second run saw %v again", again.Layers.Changes)
 	}
+
+	other := e.source(t, own)
+	other.Requester.ID = "44444444-4444-4444-8444-444444444444"
+	other.Access.By = other.Requester
+	asked, err := e.builder.Build(t.Context(), e.d.Queries(), other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(asked.Layers.Changes) != 1 || asked.Seen != nil {
+		t.Errorf("a run for someone other than the agent's owner saw %v and kept %+v", asked.Layers.Changes, asked.Seen)
+	}
 }
 
 func threadIDs(ds []Digest) []string {
@@ -199,6 +210,13 @@ VALUES ($1, 'home', 'private', 'user', $2) RETURNING id::text`, workspaceID, e.a
 	src.MessageID = parse(t, "33333333-3333-4333-8333-333333333333")
 	if _, err := e.builder.Build(t.Context(), e.d.Queries(), src); !errors.Is(err, ErrNoInput) {
 		t.Errorf("a run whose start message is gone: %v", err)
+	}
+	src.MessageID = ask
+	if _, err := e.d.SQLDB(t).ExecContext(t.Context(), `UPDATE conversations SET visibility = 'shared' WHERE id = $1`, home); err != nil {
+		t.Fatal(err)
+	}
+	if in, err := e.builder.Build(t.Context(), e.d.Queries(), src); err != nil || in.Seen != nil || len(in.Layers.Changes) != 1 {
+		t.Errorf("a shared chat kept %+v and saw %v, %v", in.Seen, in.Layers.Changes, err)
 	}
 }
 

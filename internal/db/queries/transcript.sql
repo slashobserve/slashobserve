@@ -95,10 +95,10 @@ SELECT c.subject_kind, coalesce(c.dashboard_id, c.observation_id, c.proposal_id,
 FROM conversations c WHERE c.id = @id::uuid;
 
 -- name: GetAgentBookmark :one
-SELECT a.seen_xid, a.seen_seq FROM agents a WHERE a.id = @id::uuid;
+SELECT a.seen_xid, a.seen_seq, a.owner_id FROM agents a WHERE a.id = @id::uuid;
 
 -- name: GetConversationBookmark :one
-SELECT c.seen_xid, c.seen_seq FROM conversations c WHERE c.id = @id::uuid;
+SELECT c.seen_xid, c.seen_seq, (c.visibility = 'private')::boolean AS private, c.owner_id FROM conversations c WHERE c.id = @id::uuid;
 
 -- name: MoveAgentBookmark :exec
 UPDATE agents SET seen_xid = @seen_xid::xid8, seen_seq = @seen_seq::bigint
