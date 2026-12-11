@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"iter"
 	"net/url"
+	"sync"
 	"time"
 
 	"github.com/slashobserve/slashobserve/internal/a2a"
 	"github.com/slashobserve/slashobserve/internal/a2a/serve"
+	"github.com/slashobserve/slashobserve/internal/auth"
 )
 
 const (
@@ -33,6 +35,7 @@ const (
 const (
 	defaultPageSize = 50
 	defaultPoll     = 2 * time.Second
+	defaultStreams  = 10
 	answerArtifact  = "answer"
 	linksArtifact   = "links"
 	defaultPushID   = "default"
@@ -96,8 +99,13 @@ type Runs interface {
 }
 
 type Tasks struct {
-	runs Runs
-	poll time.Duration
+	runs    Runs
+	poll    time.Duration
+	streams int
+	allowed func(context.Context) (bool, error)
+
+	mu   sync.Mutex
+	open map[string]int
 }
 
 var _ serve.Tasks = (*Tasks)(nil)
@@ -106,8 +114,14 @@ type Option func(*Tasks)
 
 func WithPoll(d time.Duration) Option { return func(t *Tasks) { t.poll = d } }
 
+func WithStreamLimit(n int) Option { return func(t *Tasks) { t.streams = n } }
+
+func WithStillAllowed(allowed func(context.Context) (bool, error)) Option {
+	return func(t *Tasks) { t.allowed = allowed }
+}
+
 func New(runs Runs, opts ...Option) *Tasks {
-	t := &Tasks{runs: runs, poll: defaultPoll}
+	t := &Tasks{runs: runs, poll: defaultPoll, streams: defaultStreams, open: map[string]int{}}
 	for _, opt := range opts {
 		opt(t)
 	}
@@ -225,8 +239,32 @@ func (t *Tasks) Cancel(ctx context.Context, taskID string) (serve.Task, error) {
 	return taskOf(run), nil
 }
 
+func (t *Tasks) openStream(ctx context.Context) (func(), bool) {
+	by, _ := auth.FromContext(ctx)
+	key := string(by.Kind) + "/" + by.ID
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.open[key] >= t.streams {
+		return nil, false
+	}
+	t.open[key]++
+	return func() {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		if t.open[key]--; t.open[key] == 0 {
+			delete(t.open, key)
+		}
+	}, true
+}
+
 func (t *Tasks) Subscribe(ctx context.Context, taskID string) iter.Seq2[serve.Event, error] {
 	return func(yield func(serve.Event, error) bool) {
+		release, ok := t.openStream(ctx)
+		if !ok {
+			yield(serve.Event{}, serve.Unavailable("too many open streams for this caller; close one and retry"))
+			return
+		}
+		defer release()
 		wakes, stop, err := t.runs.Changes(ctx)
 		if err != nil {
 			yield(serve.Event{}, err)
@@ -255,6 +293,16 @@ func (t *Tasks) follow(ctx context.Context, last Run, wakes <-chan struct{}, yie
 			return
 		case <-wakes:
 		case <-tick.C:
+			if t.allowed != nil {
+				on, err := t.allowed(ctx)
+				if err == nil && !on {
+					err = serve.Forbidden("this caller no longer takes A2A tasks")
+				}
+				if err != nil {
+					yield(serve.Event{}, err)
+					return
+				}
+			}
 		}
 		run, err := t.runs.Get(ctx, last.ID, false)
 		if err != nil {
