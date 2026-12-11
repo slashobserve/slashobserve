@@ -125,7 +125,7 @@ const texts: Record<string, FailureText> = {
     next: "Ask it again when one of them ends.",
   },
   no_finding: {
-    meaning: "The agent ended without writing a finding.",
+    meaning: "The agent ended without writing an answer.",
     next: "Ask a narrower question, with the service and the time range.",
   },
 }

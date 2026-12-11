@@ -113,7 +113,8 @@ func (b *Builder) Build(ctx context.Context, q Reads, src Source) (RunInput, err
 		Layers:  Layers{Thread: []Message{}, Siblings: []Digest{}, References: []Card{}, Changes: []string{}},
 		Finish:  Finish{Result: src.Finish, Tool: EndTool},
 	}
-	if err := b.definition(ctx, q, src, levels, reader, &in); err != nil {
+	own, err := b.definition(ctx, q, src, levels, reader, &in)
+	if err != nil {
 		return RunInput{}, err
 	}
 	cause, err := ReadCause(ctx, q, CauseRequest{MessageID: src.MessageID, ObservationID: src.ObservationID, ThreadAsk: src.ThreadAsk, ContinueNote: src.ContinueNote})
@@ -130,7 +131,7 @@ func (b *Builder) Build(ctx context.Context, q Reads, src Source) (RunInput, err
 	if err := b.place(ctx, q, src, cause, &in); err != nil {
 		return RunInput{}, err
 	}
-	if err := b.changes(ctx, q, src, levels, reader, &in); err != nil {
+	if err := b.changes(ctx, q, src, own, levels, reader, &in); err != nil {
 		return RunInput{}, err
 	}
 	return Fit(in, DefaultTotal), nil
@@ -174,18 +175,36 @@ func placeOf(src Source) Place {
 	return p
 }
 
-func (b *Builder) definition(ctx context.Context, q Reads, src Source, levels folders.Levels, reader objects.Reader, in *RunInput) error {
+func (b *Builder) definition(ctx context.Context, q Reads, src Source, levels folders.Levels, reader objects.Reader, in *RunInput) (string, error) {
 	var names []FolderName
 	for _, f := range levels.Folders() {
 		names = append(names, FolderName{Name: f.Title, AdminsOnly: f.AdminsOnly})
 	}
-	if !src.AgentID.Valid {
-		in.Layers.Definition, in.LeftOut.Definition = BuildDefinition(DefinitionInput{Kind: KindObserver, Name: "Observer", Reads: src.Requester.Name, Folders: names}, reader)
-		return nil
+	in.Layers.Definition, in.LeftOut.Definition = BuildDefinition(DefinitionInput{Kind: KindObserver, Name: "Observer", Reads: src.Requester.Name, Folders: names}, reader)
+	if src.AgentID.Valid {
+		def, left, err := ReadDefinition(ctx, q, src.AgentID, src.Requester.Name, names, reader)
+		if err != nil || def.Kind != KindObserver {
+			in.Layers.Definition, in.LeftOut.Definition = def, left
+			return def.Kind, err
+		}
 	}
-	def, left, err := ReadDefinition(ctx, q, src.AgentID, src.Requester.Name, names, reader)
-	in.Layers.Definition, in.LeftOut.Definition = def, left
-	return err
+	agent, err := sharedChatAgent(ctx, q, src.ConversationID)
+	if err != nil || !agent.Valid {
+		return KindObserver, err
+	}
+	in.Layers.Definition, in.LeftOut.Definition, err = ReadDefinition(ctx, q, agent, src.Requester.Name, names, reader)
+	return KindObserver, err
+}
+
+func sharedChatAgent(ctx context.Context, q Reads, conversation pgtype.UUID) (pgtype.UUID, error) {
+	row, err := q.GetTranscriptSubject(ctx, conversation)
+	if err != nil {
+		return pgtype.UUID{}, fmt.Errorf("read the run's subject: %w", err)
+	}
+	if row.SubjectKind == "agent" && row.Visibility == "shared" {
+		return row.SubjectID, nil
+	}
+	return pgtype.UUID{}, nil
 }
 
 func subjectRef(ctx context.Context, q Reads, conversation pgtype.UUID) (objects.Ref, error) {
@@ -227,11 +246,11 @@ func (b *Builder) place(ctx context.Context, q Reads, src Source, cause Cause, i
 	return nil
 }
 
-func (b *Builder) changes(ctx context.Context, q Reads, src Source, levels folders.Levels, reader objects.Reader, in *RunInput) error {
+func (b *Builder) changes(ctx context.Context, q Reads, src Source, own string, levels folders.Levels, reader objects.Reader, in *RunInput) error {
 	if b.Log == nil {
 		return nil
 	}
-	from, owned, err := bookmark(ctx, q, src, in.Layers.Definition.Kind)
+	from, owned, err := bookmark(ctx, q, src, own)
 	if err != nil {
 		return err
 	}
@@ -253,7 +272,7 @@ func (b *Builder) changes(ctx context.Context, q Reads, src Source, levels folde
 	}
 	in.LeftOut.Changes = leftOutIf(summary.Cut)
 	if owned {
-		in.Seen = bookmarkAt(src, in.Layers.Definition.Kind, summary.Position)
+		in.Seen = bookmarkAt(src, own, summary.Position)
 	}
 	return nil
 }

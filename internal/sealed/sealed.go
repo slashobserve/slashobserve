@@ -24,6 +24,7 @@ const (
 	PurposeWebhookSecret    = "slashobserve webhook signing secret v1"
 	PurposeModelProviderKey = "slashobserve model provider key v1"
 	PurposeA2AAgentSecret   = "slashobserve a2a agent secret v1"
+	PurposeA2APushConfig    = "slashobserve a2a push config v1"
 	purposeWorkspaceDataKey = "slashobserve workspace data key v1"
 	dataKeyBytes            = 32
 	headerLen               = 7

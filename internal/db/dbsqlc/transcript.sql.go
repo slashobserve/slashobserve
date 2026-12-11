@@ -169,19 +169,20 @@ func (q *Queries) GetSiblingChat(ctx context.Context, id pgtype.UUID) (GetSiblin
 }
 
 const getTranscriptSubject = `-- name: GetTranscriptSubject :one
-SELECT c.subject_kind, coalesce(c.dashboard_id, c.observation_id, c.proposal_id, c.agent_id) AS subject_id
+SELECT c.subject_kind, c.visibility, coalesce(c.dashboard_id, c.observation_id, c.proposal_id, c.agent_id) AS subject_id
 FROM conversations c WHERE c.id = $1::uuid
 `
 
 type GetTranscriptSubjectRow struct {
 	SubjectKind string
+	Visibility  string
 	SubjectID   pgtype.UUID
 }
 
 func (q *Queries) GetTranscriptSubject(ctx context.Context, id pgtype.UUID) (GetTranscriptSubjectRow, error) {
 	row := q.db.QueryRow(ctx, getTranscriptSubject, id)
 	var i GetTranscriptSubjectRow
-	err := row.Scan(&i.SubjectKind, &i.SubjectID)
+	err := row.Scan(&i.SubjectKind, &i.Visibility, &i.SubjectID)
 	return i, err
 }
 

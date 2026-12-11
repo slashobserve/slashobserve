@@ -352,6 +352,7 @@ func TestPortErrorsBecomeA2AErrors(t *testing.T) {
 		{"invalid", fmt.Errorf("pg: dsn=postgres://u:pw@10.0.0.7: %w", serve.Invalid("subject is not a service")), wire.ErrInvalidParams, "subject is not a service"},
 		{"forbidden", fmt.Errorf("pg: dsn=postgres://u:pw@10.0.0.7: %w", serve.Forbidden("daily cap reached")), wire.ErrUnauthorized, "daily cap reached"},
 		{"content", fmt.Errorf("pg: dsn=postgres://u:pw@10.0.0.7: %w", serve.Unsupported("no images")), wire.ErrUnsupportedContentType, "no images"},
+		{"unavailable", fmt.Errorf("pg: dsn=postgres://u:pw@10.0.0.7: %w", serve.Unavailable("no agent is configured")), wire.ErrUnsupportedOperation, "no agent is configured"},
 		{"other", errors.New("pq: connection refused at 10.0.0.7"), wire.ErrInternalError, ""},
 	}
 	for _, tc := range cases {
@@ -673,5 +674,21 @@ func TestTheRestHandlerAnswersNotFoundOutsideItsRoutes(t *testing.T) {
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status %d", resp.StatusCode)
+	}
+}
+
+func TestAPushBodyIsTheTaskAsAStreamResponse(t *testing.T) {
+	t.Parallel()
+	body, err := serve.PushBody(serve.Task{ID: "t1", ContextID: "c1", State: a2a.StateFailed, Message: "no model", At: time.Unix(100, 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res wire.StreamResponse
+	if err := res.UnmarshalJSON(body); err != nil {
+		t.Fatal(err)
+	}
+	task, ok := res.Event.(*wire.Task)
+	if !ok || task.ID != "t1" || task.ContextID != "c1" || task.Status.State != wire.TaskStateFailed || task.Status.Message == nil || task.Status.Message.Parts[0].Text() != "no model" {
+		t.Fatalf("body %s", body)
 	}
 }

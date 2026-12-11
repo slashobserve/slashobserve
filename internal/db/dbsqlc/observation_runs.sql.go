@@ -60,6 +60,39 @@ func (q *Queries) ChatObservations(ctx context.Context, arg ChatObservationsPara
 	return items, nil
 }
 
+const heldAnswerEvidence = `-- name: HeldAnswerEvidence :many
+SELECT a.evidence
+FROM run_answers a
+JOIN observation_blocks b ON b.observation_id = a.observation_id AND b.run_id = a.run_id
+  AND b.kind = 'run' AND b.state = 'live' AND coalesce(b.body -> 'cites', '[]'::jsonb) IN ('[]'::jsonb, 'null'::jsonb)
+WHERE a.observation_id = $1
+  AND NOT EXISTS (
+    SELECT 1 FROM observation_blocks t
+    WHERE t.observation_id = a.observation_id AND t.run_id = a.run_id AND t.kind = 'text'
+  )
+ORDER BY b.position
+`
+
+func (q *Queries) HeldAnswerEvidence(ctx context.Context, observationID pgtype.UUID) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, heldAnswerEvidence, observationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items [][]byte
+	for rows.Next() {
+		var evidence []byte
+		if err := rows.Scan(&evidence); err != nil {
+			return nil, err
+		}
+		items = append(items, evidence)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const observationHasActiveRun = `-- name: ObservationHasActiveRun :one
 SELECT EXISTS (
   SELECT 1 FROM runs r

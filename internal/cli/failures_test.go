@@ -69,7 +69,7 @@ func TestEveryCommandGroupPrintsItsHelpWhenRunAlone(t *testing.T) {
 
 func TestCommandsReadAHelpFlagAfterTheIDAsAskingForHelp(t *testing.T) {
 	t.Parallel()
-	for _, args := range [][]string{{"threads", "reply", id2, "-h"}, {"threads", "edit", id3, "--help"}, {"saved-searches", "rename", id1, "-h"}} {
+	for _, args := range [][]string{{"threads", "reply", id2, "-h"}, {"threads", "edit", id3, "--help"}, {"saved-searches", "rename", id1, "-h"}, {"chats", "post", id1, "--help"}} {
 		var out, errOut bytes.Buffer
 		code := Main(args, IO{In: strings.NewReader(""), Out: &out, Err: &errOut}, "test")
 		if code != 0 || !strings.Contains(out.String(), "Usage:\n  observe "+strings.Join(args[:2], " ")) || errOut.Len() != 0 {

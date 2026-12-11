@@ -665,7 +665,9 @@ func (q *Queries) ObservationByID(ctx context.Context, id pgtype.UUID) (Observat
 }
 
 const observationThread = `-- name: ObservationThread :one
-SELECT id FROM threads WHERE observation_id = $1 AND anchor IS NULL AND block_id IS NULL
+SELECT mp.thread_id AS id FROM thread_id_map mp
+JOIN conversations c ON c.id = mp.conversation_id
+WHERE c.observation_id = $1 AND c.visibility = 'shared' AND mp.message_id IS NULL
 `
 
 func (q *Queries) ObservationThread(ctx context.Context, observationID pgtype.UUID) (pgtype.UUID, error) {
@@ -676,7 +678,9 @@ func (q *Queries) ObservationThread(ctx context.Context, observationID pgtype.UU
 }
 
 const observationThreads = `-- name: ObservationThreads :many
-SELECT observation_id, id FROM threads WHERE observation_id = ANY($1::uuid[]) AND anchor IS NULL AND block_id IS NULL
+SELECT c.observation_id, mp.thread_id AS id FROM thread_id_map mp
+JOIN conversations c ON c.id = mp.conversation_id
+WHERE c.observation_id = ANY($1::uuid[]) AND c.visibility = 'shared' AND mp.message_id IS NULL
 `
 
 type ObservationThreadsRow struct {

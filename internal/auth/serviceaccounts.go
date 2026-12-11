@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -562,4 +563,19 @@ func optionalTime(t pgtype.Timestamptz) *string {
 
 func formatTime(t time.Time) string {
 	return t.UTC().Format(time.RFC3339Nano)
+}
+
+func (s *Service) TakesA2ATasks(ctx context.Context, accountID string) (bool, error) {
+	id, err := db.ParseUUID(accountID)
+	if err != nil {
+		return false, nil
+	}
+	account, err := s.queries.GetServiceAccount(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read service account: %w", err)
+	}
+	return account.TakesA2aTasks, nil
 }

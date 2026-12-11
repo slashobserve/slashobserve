@@ -115,7 +115,7 @@ The following table shows which parts of each kind Search reads.
 | --- | --- | --- | --- |
 | `dashboard` | Title and tags. | Description, and the titles and descriptions of panels, rows included. | The query of every panel, rows included. |
 | `annotation` | The first line of its text, and its tags. | The text. | None. |
-| `observation` | Title, and the root cause component of an investigation's answer. | The summary, and the Markdown of its live text blocks, which hold an investigation's answer. | None. |
+| `observation` | Title, and the root cause component of an investigation's answer. | The summary, the Markdown of its live text blocks, and the title and text of an answer that a run block holds. | None. |
 | `comment` | None. | One message, with each mention read as `@Name`. | None. |
 | `saved_search` | Title. | The service and span filters of a trace search. | The query of a logs, trace or metrics search. |
 
@@ -124,10 +124,9 @@ The following rules show what Search reads and what it leaves out:
 - Only the latest version of a dashboard is searched, so a word that was removed in a later save finds nothing.
 - A comment is one message, not a whole thread, and a result for it names the object it is on.
 - Search doesn't read folders, text panel content, or prompts.
-- A finding's answer lives in its observation, so Search finds it as that observation, by the words of its text.
-  Search reads only the first 8000 characters of a long answer, because that is all the observation keeps.
-  Search reads the answer's title as part of that text, unless the save created the observation and gave it the title, which then counts as the observation's title.
-  Search finds the answer once its text block is live: when someone who can only comment saves an answer, the save adds a requested block, which Search skips until an editor keeps it.
+- A saved answer lives in its observation, so Search finds it as that observation, by its title and text.
+  Search finds the answer once its run block is live: when someone who can only comment saves an answer, the save adds a requested run block, which Search skips until an editor keeps it.
+  An answer saved before v0.1.8 is found by the words of the text block it was copied into, of which Search reads the first 8000 characters.
 - An answer that is kept in the chat only is private to whoever asked, so Search doesn't find it.
   To make Search find it, save the answer as an observation, with **Create observation** on the answer or with `observe save-answer`.
 - Query text is searched as plain words, so `http_requests_total` is found by `http_requests_total` and by `requests`.

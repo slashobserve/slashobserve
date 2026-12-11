@@ -117,6 +117,28 @@ describe("framesToCsv", () => {
   })
 })
 
+describe("framesToCsv formula neutralising", () => {
+  it.each([
+    ["\tcmd", "'\tcmd"],
+    ["\rcmd", '"\'\rcmd"'],
+    [" =SUM(A1)", "' =SUM(A1)"],
+    ["   @user", "'   @user"],
+    [" +cmd", "' +cmd"],
+    [" -cmd", "' -cmd"],
+    [" -12.5", "' -12.5"],
+    ["-12.5", "-12.5"],
+    ["+Inf", "+Inf"],
+    ["a=b", "a=b"],
+    ["plain", "plain"],
+  ])("writes %j as %s", (value, written) => {
+    const frame = {
+      ref: "A",
+      fields: [{ name: "text", type: "string", values: [value] }],
+    } as PreparedFrame
+    expect(framesToCsv([frame])).toBe(`text\r\n${written}\r\n`)
+  })
+})
+
 describe("panelFileName", () => {
   it.each([
     ["Request rate (p95)", "csv", "request-rate-p95.csv"],

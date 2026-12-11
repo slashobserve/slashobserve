@@ -12,17 +12,23 @@ import (
 )
 
 const archiveChat = `-- name: ArchiveChat :one
-WITH unqueued_messages AS (
+WITH chat AS (
+  SELECT x.id, x.owner_kind, x.owner_id, x.title, x.dashboard_id, x.observation_id, x.pinned_at, x.archived_at, x.created_at, x.last_turn_at, x.scope, x.workspace_id FROM chat_rows x WHERE x.id = $1 AND x.owner_kind = $2 AND x.owner_id = $3
+), unqueued_messages AS (
   DELETE FROM messages m
-  USING chats c
-  WHERE m.conversation_id = c.id AND m.state = 'queued' AND c.id = $1 AND c.owner_kind = $2 AND c.owner_id = $3
+  USING chat c
+  WHERE m.conversation_id = c.id AND m.state = 'queued'
 ), archived AS (
-  UPDATE chats SET archived_at = coalesce(archived_at, clock_timestamp())
-  WHERE chats.id = $1 AND owner_kind = $2 AND owner_id = $3
-  RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope, workspace_id
+  UPDATE chats SET archived_at = coalesce(chats.archived_at, clock_timestamp())
+  FROM chat c WHERE chats.id = c.id
+  RETURNING chats.id
+), archived_for_agent AS (
+  UPDATE conversations v SET archived_at = coalesce(v.archived_at, clock_timestamp())
+  FROM chat c JOIN archived a ON a.id = c.id
+  WHERE v.id = c.id AND c.owner_kind = 'service_account'
 ), archived_for_owner AS (
   INSERT INTO person_state (user_id, kind, target_kind, target_id, archived_at)
-  SELECT c.owner_id, 'archive', 'conversation', c.id, clock_timestamp() FROM archived c
+  SELECT c.owner_id, 'archive', 'conversation', c.id, clock_timestamp() FROM chat c JOIN archived a ON a.id = c.id
   WHERE c.owner_kind = 'user'
   ON CONFLICT (workspace_id, user_id, kind, target_kind, target_id) DO NOTHING
 ), turns AS (
@@ -32,7 +38,7 @@ WITH unqueued_messages AS (
   WHERE r.requested_by_kind = 'user'
   ON CONFLICT (workspace_id, user_id, kind, target_kind, target_id) DO NOTHING
 )
-SELECT id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope, workspace_id FROM archived
+SELECT c.id, c.owner_kind, c.owner_id, c.title, c.dashboard_id, c.observation_id, c.pinned_at, c.archived_at, c.created_at, c.last_turn_at, c.scope, c.workspace_id FROM chat c JOIN archived a ON a.id = c.id
 `
 
 type ArchiveChatParams struct {
@@ -81,12 +87,12 @@ WITH chat AS (
   UPDATE chats SET dashboard_id = $1
   FROM runs r
   WHERE r.id = $2 AND chats.id = r.conversation_id
-    AND chats.owner_kind = $3 AND chats.owner_id = $4
     AND chats.dashboard_id IS NULL AND chats.observation_id IS NULL
+    AND EXISTS (SELECT 1 FROM chat_rows x WHERE x.id = chats.id AND x.owner_kind = $3 AND x.owner_id = $4)
   RETURNING chats.id
 )
 UPDATE conversations SET subject_kind = 'dashboard', dashboard_id = $1
-FROM chat WHERE conversations.id = chat.id AND conversations.subject_kind = 'home'
+FROM chat WHERE conversations.id = chat.id AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL
 `
 
 type AttachRunChatToDashboardParams struct {
@@ -559,12 +565,16 @@ func (q *Queries) LockConversation(ctx context.Context, id pgtype.UUID) (pgtype.
 }
 
 const setChatScope = `-- name: SetChatScope :one
-WITH conversation AS (
-  UPDATE conversations SET scope = $1::jsonb WHERE conversations.id = $2
+WITH chat AS (
+  UPDATE chats SET scope = $1::jsonb
+  WHERE chats.id = $2 AND EXISTS (
+    SELECT 1 FROM chat_rows x WHERE x.id = chats.id AND x.owner_kind = $3 AND x.owner_id = $4 AND x.archived_at IS NULL)
+  RETURNING chats.id
+), conversation AS (
+  UPDATE conversations SET scope = $1::jsonb
+  WHERE conversations.id IN (SELECT id FROM chat)
 )
-UPDATE chats SET scope = $1::jsonb
-WHERE chats.id = $2 AND chats.owner_kind = $3 AND chats.owner_id = $4 AND NOT EXISTS (SELECT 1 FROM chat_rows x WHERE x.id = chats.id AND x.archived_at IS NOT NULL)
-RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope, workspace_id
+SELECT x.id, x.owner_kind, x.owner_id, x.title, x.dashboard_id, x.observation_id, x.pinned_at, x.archived_at, x.created_at, x.last_turn_at, x.scope, x.workspace_id FROM chat_rows x JOIN chat ON chat.id = x.id
 `
 
 type SetChatScopeParams struct {
@@ -574,14 +584,14 @@ type SetChatScopeParams struct {
 	OwnerID   pgtype.UUID
 }
 
-func (q *Queries) SetChatScope(ctx context.Context, arg SetChatScopeParams) (Chat, error) {
+func (q *Queries) SetChatScope(ctx context.Context, arg SetChatScopeParams) (ChatRow, error) {
 	row := q.db.QueryRow(ctx, setChatScope,
 		arg.Scope,
 		arg.ID,
 		arg.OwnerKind,
 		arg.OwnerID,
 	)
-	var i Chat
+	var i ChatRow
 	err := row.Scan(
 		&i.ID,
 		&i.OwnerKind,
@@ -606,7 +616,7 @@ WITH chat AS (
   RETURNING chats.id
 )
 UPDATE conversations SET subject_kind = 'dashboard', dashboard_id = $1
-FROM chat WHERE conversations.id = chat.id AND conversations.subject_kind = 'home'
+FROM chat WHERE conversations.id = chat.id AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL
 `
 
 type SetChatSubjectDashboardParams struct {
@@ -620,13 +630,16 @@ func (q *Queries) SetChatSubjectDashboard(ctx context.Context, arg SetChatSubjec
 }
 
 const touchChat = `-- name: TouchChat :one
-WITH conversation AS (
+WITH chat AS (
+  UPDATE chats SET last_turn_at = clock_timestamp()
+  WHERE chats.id = $1 AND EXISTS (
+    SELECT 1 FROM chat_rows x WHERE x.id = chats.id AND x.owner_kind = $2 AND x.owner_id = $3 AND x.archived_at IS NULL)
+  RETURNING chats.id
+), conversation AS (
   UPDATE conversations SET last_message_at = clock_timestamp()
-  WHERE conversations.id = $1
+  WHERE conversations.id IN (SELECT id FROM chat)
 )
-UPDATE chats SET last_turn_at = clock_timestamp()
-WHERE chats.id = $1 AND chats.owner_kind = $2 AND chats.owner_id = $3 AND NOT EXISTS (SELECT 1 FROM chat_rows x WHERE x.id = chats.id AND x.archived_at IS NOT NULL)
-RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope, workspace_id
+SELECT x.id, x.owner_kind, x.owner_id, x.title, x.dashboard_id, x.observation_id, x.pinned_at, x.archived_at, x.created_at, x.last_turn_at, x.scope, x.workspace_id FROM chat_rows x JOIN chat ON chat.id = x.id
 `
 
 type TouchChatParams struct {
@@ -635,9 +648,9 @@ type TouchChatParams struct {
 	OwnerID   pgtype.UUID
 }
 
-func (q *Queries) TouchChat(ctx context.Context, arg TouchChatParams) (Chat, error) {
+func (q *Queries) TouchChat(ctx context.Context, arg TouchChatParams) (ChatRow, error) {
 	row := q.db.QueryRow(ctx, touchChat, arg.ID, arg.OwnerKind, arg.OwnerID)
-	var i Chat
+	var i ChatRow
 	err := row.Scan(
 		&i.ID,
 		&i.OwnerKind,
@@ -656,15 +669,20 @@ func (q *Queries) TouchChat(ctx context.Context, arg TouchChatParams) (Chat, err
 }
 
 const touchLatestDashboardChat = `-- name: TouchLatestDashboardChat :one
-UPDATE chats SET last_turn_at = clock_timestamp()
-WHERE id = (
-  SELECT l.id FROM chats l
-  WHERE l.owner_kind = $1 AND l.owner_id = $2 AND l.dashboard_id = $3 AND NOT EXISTS (SELECT 1 FROM chat_rows x WHERE x.id = l.id AND x.archived_at IS NOT NULL)
+WITH latest AS (
+  SELECT l.id FROM chat_rows l
+  WHERE l.owner_kind = $1 AND l.owner_id = $2 AND l.dashboard_id = $3 AND l.archived_at IS NULL
   ORDER BY l.last_turn_at DESC, l.id DESC
   LIMIT 1
-  FOR UPDATE
+), chat AS (
+  UPDATE chats SET last_turn_at = clock_timestamp()
+  WHERE chats.id = (SELECT id FROM latest)
+  RETURNING chats.id
+), conversation AS (
+  UPDATE conversations SET last_message_at = clock_timestamp()
+  WHERE conversations.id IN (SELECT id FROM chat)
 )
-RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope, workspace_id
+SELECT x.id, x.owner_kind, x.owner_id, x.title, x.dashboard_id, x.observation_id, x.pinned_at, x.archived_at, x.created_at, x.last_turn_at, x.scope, x.workspace_id FROM chat_rows x JOIN chat ON chat.id = x.id
 `
 
 type TouchLatestDashboardChatParams struct {
@@ -673,9 +691,9 @@ type TouchLatestDashboardChatParams struct {
 	DashboardID pgtype.UUID
 }
 
-func (q *Queries) TouchLatestDashboardChat(ctx context.Context, arg TouchLatestDashboardChatParams) (Chat, error) {
+func (q *Queries) TouchLatestDashboardChat(ctx context.Context, arg TouchLatestDashboardChatParams) (ChatRow, error) {
 	row := q.db.QueryRow(ctx, touchLatestDashboardChat, arg.OwnerKind, arg.OwnerID, arg.DashboardID)
-	var i Chat
+	var i ChatRow
 	err := row.Scan(
 		&i.ID,
 		&i.OwnerKind,

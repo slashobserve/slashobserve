@@ -88,6 +88,9 @@ func (s *Service) Delete(ctx context.Context, by auth.Principal, messageID pgtyp
 			return ErrCannotDelete
 		}
 		if root {
+			if err := q.DeleteThreadReads(ctx, row.ID); err != nil {
+				return fmt.Errorf("delete thread reads: %w", err)
+			}
 			err = deleteThread(ctx, q, row.ID)
 		} else {
 			err = deleteMessage(ctx, q, messageID)

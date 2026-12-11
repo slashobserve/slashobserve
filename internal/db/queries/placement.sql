@@ -111,9 +111,9 @@ WHERE r.id IN (
     UNION SELECT d.created_run_id FROM dashboards d WHERE d.id = @id::uuid
     UNION SELECT f.agent_request_id FROM run_answers f WHERE f.dashboard_id = @id::uuid AND f.annotation_id IS NOT NULL
     UNION SELECT p.run_id FROM proposals p WHERE p.dashboard_id = @id::uuid
-    UNION SELECT m.run_id FROM threads t JOIN thread_messages m ON m.thread_id = t.id WHERE t.dashboard_id = @id::uuid
-    UNION SELECT m.run_id FROM annotations n JOIN threads t ON t.annotation_id = n.id JOIN thread_messages m ON m.thread_id = t.id WHERE n.dashboard_id = @id::uuid
-    UNION SELECT m.run_id FROM proposals p JOIN threads t ON t.proposal_id = p.id JOIN thread_messages m ON m.thread_id = t.id WHERE p.dashboard_id = @id::uuid
+    UNION SELECT m.run_id FROM messages m JOIN conversations c ON c.id = m.conversation_id
+      WHERE m.run_id IS NOT NULL AND c.visibility = 'shared'
+        AND (c.dashboard_id = @id::uuid OR c.proposal_id IN (SELECT p.id FROM proposals p WHERE p.dashboard_id = @id::uuid))
     UNION SELECT a.id FROM run_rows a WHERE a.dashboard_id = @id::uuid)
   AND run_answer_kept_with_admins(r.id, ARRAY[@id::uuid])
 ORDER BY r.created_at, r.id LIMIT 1;
@@ -123,7 +123,8 @@ SELECT r.id, r.prompt, r.requested_by_kind, r.requested_by_id FROM run_rows r
 WHERE r.id IN (
     SELECT b.run_id FROM observation_blocks b WHERE b.observation_id = @id::uuid
     UNION SELECT f.agent_request_id FROM run_answers f WHERE f.observation_id = @id::uuid
-    UNION SELECT m.run_id FROM threads t JOIN thread_messages m ON m.thread_id = t.id WHERE t.observation_id = @id::uuid
+    UNION SELECT m.run_id FROM messages m JOIN conversations c ON c.id = m.conversation_id
+      WHERE m.run_id IS NOT NULL AND c.visibility = 'shared' AND c.observation_id = @id::uuid
     UNION SELECT a.id FROM run_rows a WHERE a.observation_id = @id::uuid OR a.subject_observation_id = @id::uuid)
   AND run_answer_kept_with_admins(r.id, ARRAY[@id::uuid])
 ORDER BY r.created_at, r.id LIMIT 1;
