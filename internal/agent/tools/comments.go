@@ -51,7 +51,6 @@ func (r *Registry) commentEntries() []entry {
 		{Tool{Name: nameListMentionable, Description: descListMentionable, InputSchema: json.RawMessage(schemaListMentionable), ReadOnly: true, MinRole: auth.RoleViewer}, r.listMentionable},
 		{Tool{Name: nameListThreads, Description: descListComments, InputSchema: json.RawMessage(schemaListComments), ReadOnly: true, MinRole: auth.RoleViewer}, r.listComments},
 		{Tool{Name: nameReopenThread, Description: descReopenComment, InputSchema: json.RawMessage(schemaReopenComment), MinRole: auth.RoleViewer}, r.reopenComment},
-		{Tool{Name: nameReplyToComment, Description: descReplyToComment, InputSchema: json.RawMessage(schemaReplyToComment), MinRole: auth.RoleViewer}, r.replyToComment},
 		{Tool{Name: nameResolveThread, Description: descResolveComment, InputSchema: json.RawMessage(schemaResolveComment), MinRole: auth.RoleViewer}, r.resolveComment},
 	}
 }
@@ -499,41 +498,6 @@ func deliveryOf(to string, rawClientID *string) (conversations.To, pgtype.UUID, 
 	}
 	parsed, err := conversations.ParseTo(to)
 	return parsed, clientID, err
-}
-
-func (r *Registry) replyToComment(ctx context.Context, input json.RawMessage) (Result, error) {
-	principal, res, ok, err := r.commentWriter(ctx)
-	if err != nil || !ok {
-		return res, err
-	}
-	var in struct {
-		CommentID string  `json:"comment_id"`
-		Body      string  `json:"body"`
-		BlockID   *string `json:"block_id"`
-		ReplyToID *string `json:"reply_to_id"`
-		To        string  `json:"to"`
-		ClientID  *string `json:"client_id"`
-	}
-	if res, ok := decodeInput(input, &in); !ok {
-		return res, nil
-	}
-	if r.deps.Asks == nil {
-		return Result{}, errCommentsNotConfigured
-	}
-	commentID, res, ok := parseCommentID(in.CommentID)
-	if !ok {
-		return res, nil
-	}
-	to, clientID, err := deliveryOf(in.To, in.ClientID)
-	if err != nil {
-		return commentFailure(err)
-	}
-	reply := conversations.ReplyInput{Body: in.Body, BlockID: in.BlockID, ReplyToID: in.ReplyToID, ClientID: clientID}
-	sent, err := r.deps.Asks.Reply(ctx, principal, commentID, reply, to)
-	if err != nil {
-		return commentFailure(err)
-	}
-	return success(startedStep("Replied to a comment", sent.Run), commentResult(commentRef{sent.Thread, sent.Message}, sent)), nil
 }
 
 func (r *Registry) editComment(ctx context.Context, input json.RawMessage) (Result, error) {
