@@ -79,7 +79,7 @@ WITH running AS (
     AND NOT run_saved(r.id)
     AND r.attempt < @max_attempts::integer
     AND CASE @assigned_kind::text
-      WHEN 'builtin' THEN r.agent_id IS NULL OR EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id IS NULL AND a.service_account_id IS NULL)
+      WHEN 'builtin' THEN r.agent_id IS NULL OR EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol = 'mcp')
       WHEN 'grant' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id = sqlc.narg('assigned_id')::uuid)
       WHEN 'service_account' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.service_account_id = sqlc.narg('assigned_id')::uuid)
       ELSE false END
@@ -162,7 +162,7 @@ FOR NO KEY UPDATE OF r;
 -- name: LockQueuedBuiltInRuns :many
 SELECT r.id, (r.cancel_requested_at IS NOT NULL)::boolean AS cancel_requested FROM runs r
 WHERE r.state = 'queued'
-  AND (r.agent_id IS NULL OR EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id IS NULL AND a.service_account_id IS NULL))
+  AND (r.agent_id IS NULL OR EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol = 'mcp'))
 ORDER BY r.id
 FOR NO KEY UPDATE OF r;
 
@@ -627,17 +627,17 @@ LIMIT 50;
 SELECT (
   coalesce((SELECT sum((f.usage ->> 'cost_usd')::float8) FROM runs f
     LEFT JOIN agents a ON a.id = f.agent_id
-    WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND f.usage IS NOT NULL AND f.finished_at >= @since), 0)
+    WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol IS DISTINCT FROM 'a2a' AND f.usage IS NOT NULL AND f.finished_at >= @since), 0)
   + coalesce((SELECT sum((r.session -> 'live' ->> 'cost_usd')::float8) FROM runs r
     LEFT JOIN agents a ON a.id = r.agent_id
-    WHERE r.state IN ('running', 'canceling') AND a.grant_id IS NULL AND a.service_account_id IS NULL AND r.usage IS NULL
+    WHERE r.state IN ('running', 'canceling') AND a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol IS DISTINCT FROM 'a2a' AND r.usage IS NULL
       AND (r.session ->> 'attempt')::integer = r.attempt), 0)
 )::float8 AS cost_usd;
 
 -- name: CountBuiltinRunsStartedSince :one
 SELECT count(*)::bigint FROM runs r
 LEFT JOIN agents a ON a.id = r.agent_id
-WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND r.started_at >= @since AND r.origin <> 'system'
+WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol IS DISTINCT FROM 'a2a' AND r.started_at >= @since AND r.origin <> 'system'
   AND coalesce(r.failure_code, '') NOT IN ('daily_run_limit', 'daily_spend_limit', 'daily_spend_unread');
 
 -- name: ListSavedAgentRuns :many

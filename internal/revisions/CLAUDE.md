@@ -14,6 +14,7 @@ It takes builds through its `Builds` interface (`buildStore` in `internal/app/ap
 
 - A run's `state` changes only through `RunMachine` moves, and each queue query is fenced by `RunMachine.From(action)`.
 - Every claim names a `Claimant` and takes only rows of its assignee under the claim lock, which is per workspace (`workspace.LockKey`).
+- A run is the built-in agent's when it has no agent, or its agent has no grant, no service account and protocol `mcp`; every query that claims, refuses or counts built-in runs says all three, so a run assigned to an A2A agent is never claimed, refused or counted as built-in (`TestARunAssignedToAnA2AAgentIsNeverTreatedAsABuiltInRun`).
 - `Service.admit` is the one place a claimed run is checked.
 - The daily checks (`spend.go`) run only in `admit`, at a built-in run's first claim (`checksDailySpend`), because a release would skip them at the next claim.
   The daily spend limit is checked first, against `BuiltinSpendSince` from midnight UTC: the cost of finished built-in runs plus each running one's live session cost (`runs.session->'live'`, current attempt); over it the run fails with `daily_spend_limit` and no steps.
