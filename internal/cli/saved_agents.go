@@ -19,8 +19,14 @@ var savedAgentStates = []string{"active", "paused", "paused_budget", "paused_adm
 
 const savedAgentStateList = "active, paused, paused_budget, paused_admin, stopped_lost_access or unreachable"
 
+var agentKinds = []string{"builtin", "saved", "mcp", "service_account", "a2a"}
+
+const agentKindList = "builtin, saved, mcp, service_account or a2a"
+
 type savedAgentListOptions struct {
 	pageOptions
+	kind  string
+	owner string
 	state string
 }
 
@@ -67,10 +73,26 @@ type savedAgentRow struct {
 	} `json:"runs"`
 }
 
-type savedAgentListBody struct {
-	SavedAgents []savedAgentRow `json:"saved_agents"`
-	NextCursor  *string         `json:"next_cursor"`
-	TotalCount  *int            `json:"total_count"`
+type agentListRow struct {
+	ID    string `json:"id"`
+	Kind  string `json:"kind"`
+	Name  string `json:"name"`
+	State string `json:"state"`
+	Owner *struct {
+		Name string `json:"name"`
+	} `json:"owner"`
+	LastRun *struct {
+		State     string `json:"state"`
+		CreatedAt string `json:"created_at"`
+	} `json:"last_run"`
+	MonthCostUSD      *float64 `json:"month_cost_usd"`
+	MonthUnpricedRuns int      `json:"month_unpriced_runs"`
+}
+
+type agentListBody struct {
+	Agents     []agentListRow `json:"agents"`
+	NextCursor *string        `json:"next_cursor"`
+	TotalCount *int           `json:"total_count"`
 }
 
 type savedAgentsMovedBody struct {
@@ -99,12 +121,15 @@ func (a *app) agentsCommand() *cobra.Command {
 
 func (a *app) agentsListCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "list [--state active|paused|paused_budget|paused_admin|stopped_lost_access|unreachable]",
-		Short: "List the saved agents you can see, most recently changed first",
+		Use:   "list [--kind " + agentKindList + "] [--owner <id>] [--state active|paused|paused_budget|paused_admin|stopped_lost_access|unreachable]",
+		Short: "List every agent you can see: Observer, saved, connected and A2A agents and service accounts",
+		Long:  "list shows one row per agent with its kind, owner, state, last run and this month's cost.\nA cost of `unknown` means finished runs exist and none has a recorded cost; the count of runs without one follows it.",
 		Args:  noArgs,
 		RunE:  a.runAgentsList,
 	}
 	addNumberedPageFlags(cmd, &a.agentList.pageOptions, maxSavedAgentPage)
+	cmd.Flags().StringVar(&a.agentList.kind, "kind", "", "only agents of this kind: "+agentKindList)
+	cmd.Flags().StringVar(&a.agentList.owner, "owner", "", "only agents this person or service account owns, by id")
 	cmd.Flags().StringVar(&a.agentList.state, "state", "", "only agents in this state: "+savedAgentStateList)
 	return cmd
 }
@@ -114,6 +139,19 @@ func (a *app) runAgentsList(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	query := a.agentList.query()
+	if kind := a.agentList.kind; kind != "" {
+		if !containsString(agentKinds, kind) {
+			return usagef("--kind must be %s, not %q", agentKindList, text(kind))
+		}
+		query.Set("kind", kind)
+	}
+	if owner := a.agentList.owner; owner != "" {
+		id, err := parseID(owner)
+		if err != nil {
+			return err
+		}
+		query.Set("owner", id)
+	}
 	if state := a.agentList.state; state != "" {
 		if !containsString(savedAgentStates, state) {
 			return usagef("--state must be %s, not %q", savedAgentStateList, text(state))
@@ -124,20 +162,38 @@ func (a *app) runAgentsList(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	data, err := c.getPages(cmd.Context(), "saved-agents", query, a.agentList.all)
+	data, err := c.getPages(cmd.Context(), "agents", query, a.agentList.all)
 	if err != nil {
 		return err
 	}
 	out := a.output()
-	return render(out, data, func(page savedAgentListBody) error {
-		rows := make([][]string, 0, len(page.SavedAgents))
-		for _, s := range page.SavedAgents {
-			rows = append(rows, []string{text(s.ID), text(s.Name), text(s.Owner.Name), text(s.State), when(s.UpdatedAt)})
+	return render(out, data, func(page agentListBody) error {
+		rows := make([][]string, 0, len(page.Agents))
+		for _, g := range page.Agents {
+			owner, last := "-", "-"
+			if g.Owner != nil {
+				owner = text(g.Owner.Name)
+			}
+			if g.LastRun != nil {
+				last = g.LastRun.State + " " + when(g.LastRun.CreatedAt)
+			}
+			rows = append(rows, []string{text(g.ID), g.Kind, text(g.Name), owner, g.State, last, monthCost(g)})
 		}
-		out.table([]string{"ID", "NAME", "OWNER", "STATE", "UPDATED"}, rows)
-		a.agentList.footer(out, len(page.SavedAgents), page.TotalCount, page.NextCursor)
+		out.table([]string{"ID", "KIND", "NAME", "OWNER", "STATE", "LAST RUN", "MONTH COST"}, rows)
+		a.agentList.footer(out, len(page.Agents), page.TotalCount, page.NextCursor)
 		return nil
 	})
+}
+
+func monthCost(g agentListRow) string {
+	cost := "unknown"
+	if g.MonthCostUSD != nil {
+		cost = money(g.MonthCostUSD)
+	}
+	if g.MonthUnpricedRuns > 0 {
+		return fmt.Sprintf("%s (%d without a cost)", cost, g.MonthUnpricedRuns)
+	}
+	return cost
 }
 
 func containsString(list []string, v string) bool {

@@ -31,7 +31,7 @@ Packages with their own guide are left out below, and so are those whose name sa
 - `webhooks`: the one writer of `webhooks` and `webhook_deliveries`; `Worker` delivers from a per-webhook `(cursor_xid, cursor_seq)` through `activity.Store.Next` as the owner, so nothing is written in a change's transaction.
   A request goes through `egress.Client.Send`; never log or store its URL, headers, body or the response, only status, error code and duration.
 - `grafanaconn`: the one writer of the `datasources` rows of kind `import` (type `grafana`, uid `grafana-<id without dashes>`, `config.url`, the token in `secrets` sealed under `sealed.DatasourcePurpose(datasource.KindImport)`, the last test in `checked_at`, `check_ok`, `check_message` and `check_failure_kind`); imports are `grafana_syncs` rows moved only by `SyncMachine`, held by a 60 s lease renewed every 10 s; a second lease expiry fails the import.
-- `datasourceadmin` (`access.go`): the one writer of `datasource_access_requests`; only a signed-in person asks (`auth.RequireUser`), one open request per person and datasource, and only an Admin grants or declines.
+- `datasourceadmin` (`access.go`): the one writer of `access_requests` rows of `target_kind` `datasource`; only a signed-in person asks (`auth.RequireUser`), one open request per person and datasource, and only an Admin grants or declines.
   A datasource has no per-person access, so a grant goes through `Service.Update` to the `everyone` audience, and every audience change from `admins` to `everyone` grants the datasource's open requests in its transaction (`settleAccessRequests`).
 - `stars`: starred dashboards; keys get 403 `user_session_required`.
 - `pins`: the one writer of the `placement` rows of `run_outputs` (`ref_kind` dashboard or observation; `body.pin_id` is the pin's stable id), a person's record that a chat's evidence went into a dashboard version or an observation block they added; `List` returns only pins whose target the reader can view, and keys get 403 (`RequireUser`).
@@ -44,8 +44,8 @@ Packages with their own guide are left out below, and so are those whose name sa
 
 `TestPackagesKeepTheirImportBoundaries` (in `internal/surface`, which has tests only) holds these:
 
-- `revisions` never imports `dashboards`, `answers`, `observations` or `threads`; it takes them through interfaces and `ObserveOptions` funcs adapted in `internal/app/app.go`.
-- `threads` and `search` never import `answers`; `auth` never imports `mcpauth`; `public` never imports `queryproxy/proxyhttp`.
+- `revisions` never imports `dashboards`, `answers`, `observations` or `conversations`; it takes them through interfaces and `ObserveOptions` funcs adapted in `internal/app/app.go`.
+- `conversations` and `search` never import `answers`; `auth` never imports `mcpauth`; `public` never imports `queryproxy/proxyhttp`.
 - `a2aproject/a2a-go` is imported only under `internal/a2a`, which never imports `runs`, `conversations` or `revisions`.
 - `mark3labs/mcp-go` is a server only in `internal/server/mcp`, `internal/mcpauth` (the protected-resource metadata) and `tools/codeserver`, and a client only in `internal/inboundmcp`.
 

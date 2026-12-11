@@ -22,11 +22,13 @@ import (
 	"github.com/slashobserve/slashobserve/internal/accessrequests"
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
+	"github.com/slashobserve/slashobserve/internal/agentsview"
 	"github.com/slashobserve/slashobserve/internal/annotations"
 	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/audit/trail"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/claims"
+	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/datasource/clickhouse"
@@ -59,7 +61,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/stars"
 	"github.com/slashobserve/slashobserve/internal/studio"
 	"github.com/slashobserve/slashobserve/internal/tctest"
-	"github.com/slashobserve/slashobserve/internal/threads"
 	"github.com/slashobserve/slashobserve/internal/viewers"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
@@ -162,7 +163,7 @@ type world struct {
 	props    *proposals.Service
 	obs      *observations.Service
 	answers  *answers.Service
-	threads  *threads.Service
+	threads  *conversations.Service
 	runs     *revisions.Service
 	searches *savedsearches.Service
 	general  pgtype.UUID
@@ -212,7 +213,7 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 	if err != nil {
 		t.Fatal(err)
 	}
-	th := threads.NewService(d.DB, access, dash, notes, obs, props)
+	th := conversations.NewService(d.DB, access, dash, notes, obs, props)
 	props.OnClosed(th)
 	th.ShowAnswersWith(answerSvc.ShowIn, answerSvc.HideFrom)
 	answerSvc.ReadThreadsWith(func(ctx context.Context, by auth.Principal, id pgtype.UUID) error {
@@ -237,14 +238,14 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 	models := catalogue.New(catalogue.Input{Provider: "anthropic", Models: []string{"claude", "haiku"}, Efforts: []string{"low", "medium", "high"}, Effort: "medium", QuestionEffort: "high"})
 	runs := revisions.NewService(d.DB, logger,
 		revisions.WithCatalogue(models), revisions.WithPanels(dash), revisions.WithSpecs(dash), revisions.WithPrincipals(principals), revisions.WithAccess(access),
-		revisions.WithThreads(threads.NewRuns()), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0),
+		revisions.WithThreads(conversations.NewRuns()), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0),
 		revisions.WithObservations(runObservations{obs}), revisions.WithBuilds(buildStore{dash}),
 		revisions.WithDatasourceCheck(func(ctx context.Context, by auth.Principal, uid string) bool {
 			_, err := registry.Describe(datasource.WithAccess(ctx, datasource.Access{By: by}), uid)
 			return err == nil
 		}))
 	answerSvc.RecordAnswerReadsWith(runs.RecordAnswerRead)
-	asks := threads.NewAsks(th, runs, true)
+	asks := conversations.NewAsks(th, runs, true)
 	claimService := claims.New(claims.Config{DB: d.DB, Runs: runs, Listen: d.Listen, Served: workspace.NewServed(workspace.Default()), Links: linkBase, InstanceID: "test", Logger: logger})
 	sessions := runsession.New(runsession.Config{
 		DB: d.DB, Runs: runs, Claims: claimService, Builds: dash, Dashboards: dash, Imports: imp, Statuses: registry, Datasources: registry, Steps: claimService, Logger: logger,
@@ -273,6 +274,7 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 	runs.ObjectsWith(objectKinds)
 	deps := tools.Deps{
 		SavedAgents:    savedAgents,
+		AgentList:      agentsview.NewHandler(d.DB, agentsview.Observe{}, logger),
 		Datasources:    registry,
 		Runner:         runner,
 		Dashboards:     dash,
@@ -575,20 +577,20 @@ func eventually(t *testing.T, what string, done func() bool) {
 	}
 }
 
-func previewShare(service *threads.Service, source *answers.Service) revisions.SharePreviewer {
+func previewShare(service *conversations.Service, source *answers.Service) revisions.SharePreviewer {
 	return func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target revisions.ShareTarget) (json.RawMessage, error) {
-		preview, err := service.PreviewShare(ctx, by, threads.ShareInput{RunID: requestID, ThreadID: target.ThreadID, ObservationID: target.ObservationID})
-		var invalid *threads.InvalidInputError
+		preview, err := service.PreviewShare(ctx, by, conversations.ShareInput{RunID: requestID, ThreadID: target.ThreadID, ObservationID: target.ObservationID})
+		var invalid *conversations.InvalidInputError
 		switch {
-		case errors.Is(err, threads.ErrAlreadyShared):
+		case errors.Is(err, conversations.ErrAlreadyShared):
 			return nil, revisions.ErrAlreadyShared
-		case errors.Is(err, threads.ErrRunNotFound), errors.Is(err, threads.ErrTargetNotFound):
+		case errors.Is(err, conversations.ErrRunNotFound), errors.Is(err, conversations.ErrTargetNotFound):
 			return nil, revisions.ErrRequestNotFound
-		case errors.Is(err, threads.ErrNoAnswer):
+		case errors.Is(err, conversations.ErrNoAnswer):
 			return nil, revisions.ErrNoAnswerToShare
-		case errors.Is(err, threads.ErrNotShareable):
+		case errors.Is(err, conversations.ErrNotShareable):
 			return nil, revisions.ErrNotShareable
-		case errors.Is(err, threads.ErrNotFound), errors.As(err, &invalid) && invalid.Code == threads.CodeWrongThread:
+		case errors.Is(err, conversations.ErrNotFound), errors.As(err, &invalid) && invalid.Code == conversations.CodeWrongThread:
 			return nil, revisions.ErrShareThread
 		case err != nil:
 			return nil, err

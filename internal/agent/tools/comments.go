@@ -14,12 +14,12 @@ import (
 	"github.com/slashobserve/slashobserve/internal/anchor"
 	"github.com/slashobserve/slashobserve/internal/annotations"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/proposals"
-	"github.com/slashobserve/slashobserve/internal/threads"
 )
 
 const (
@@ -130,7 +130,7 @@ type commentResultOut struct {
 	RunRefusal *runRefusalOut `json:"run_refusal,omitempty"`
 }
 
-func commentResult(ref commentRef, sent threads.Sent) commentResultOut {
+func commentResult(ref commentRef, sent conversations.Sent) commentResultOut {
 	out := commentResultOut{Comment: targetedCommentItem(ref), To: string(sent.To), Replayed: sent.Replayed}
 	if sent.Run != nil {
 		out.Run = &runOut{ID: sent.Run.ID, Status: sent.Run.Status, AssignedKind: sent.Run.AssignedKind}
@@ -141,7 +141,7 @@ func commentResult(ref commentRef, sent threads.Sent) commentResultOut {
 	return out
 }
 
-func startedStep(step string, run *threads.StartedRun) string {
+func startedStep(step string, run *conversations.StartedRun) string {
 	if run == nil {
 		return step
 	}
@@ -154,8 +154,8 @@ type commentChangedOut struct {
 }
 
 type commentRef struct {
-	thread  threads.Thread
-	message threads.Message
+	thread  conversations.Thread
+	message conversations.Message
 }
 
 func commentItem(ref commentRef) commentOut {
@@ -220,7 +220,7 @@ func targetedCommentItem(ref commentRef) commentOut {
 
 func formatCommentTime(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
-func mentionItems(mentions []threads.Mention) []mentionOut {
+func mentionItems(mentions []conversations.Mention) []mentionOut {
 	out := make([]mentionOut, len(mentions))
 	for i, m := range mentions {
 		out[i] = mentionOut{Kind: m.Kind(), ID: m.RefID(), Name: clip(m.Name, maxMentionNameBytes)}
@@ -228,7 +228,7 @@ func mentionItems(mentions []threads.Mention) []mentionOut {
 	return out
 }
 
-func authorLabel(m threads.Message) string {
+func authorLabel(m conversations.Message) string {
 	if m.Author.Name == "" {
 		return m.AuthorEmail
 	}
@@ -251,38 +251,38 @@ func rejectAgentRun(ctx context.Context) (Result, bool) {
 }
 
 func commentFailure(err error) (Result, error) {
-	var bad *threads.InvalidInputError
+	var bad *conversations.InvalidInputError
 	switch {
 	case errors.As(err, &bad):
 		return invalid("%s", bad.Message), nil
 	case errors.Is(err, dashboards.ErrInvalidCursor):
 		return invalid("cursor is not valid"), nil
-	case errors.Is(err, threads.ErrNotFound), errors.Is(err, threads.ErrTargetNotFound), errors.Is(err, dashboards.ErrNotFound), errors.Is(err, annotations.ErrNotFound), errors.Is(err, proposals.ErrNotFound), errors.Is(err, folders.ErrNoAccess):
+	case errors.Is(err, conversations.ErrNotFound), errors.Is(err, conversations.ErrTargetNotFound), errors.Is(err, dashboards.ErrNotFound), errors.Is(err, annotations.ErrNotFound), errors.Is(err, proposals.ErrNotFound), errors.Is(err, folders.ErrNoAccess):
 		return toolError(codeNotFound, commentNotFoundNotice), nil
 	case errors.Is(err, folders.ErrForbidden):
 		return toolError(codeForbiddenRole, roleDeniedMessage), nil
-	case errors.Is(err, threads.ErrNotAuthor):
+	case errors.Is(err, conversations.ErrNotAuthor):
 		return toolError(codeNotAuthor, err.Error()), nil
-	case errors.Is(err, threads.ErrNotStarter):
+	case errors.Is(err, conversations.ErrNotStarter):
 		return toolError(codeNotStarter, err.Error()), nil
-	case errors.Is(err, threads.ErrUnknownPanel):
+	case errors.Is(err, conversations.ErrUnknownPanel):
 		return toolError(codeUnknownPanel, err.Error()), nil
-	case errors.Is(err, threads.ErrUnknownVersion):
+	case errors.Is(err, conversations.ErrUnknownVersion):
 		return toolError(codeUnknownVersion, err.Error()), nil
 	}
 	return Result{}, err
 }
 
 func versionFailure(err error) (Result, error) {
-	var bad *threads.InvalidInputError
-	if errors.As(err, &bad) && bad.Code == threads.CodeInvalidVersion {
+	var bad *conversations.InvalidInputError
+	if errors.As(err, &bad) && bad.Code == conversations.CodeInvalidVersion {
 		return invalid("%s", strings.ReplaceAll(bad.Message, "resolved_by_version", "version")), nil
 	}
 	return commentFailure(err)
 }
 
 type commentQuery struct {
-	target   threads.Target
+	target   conversations.Target
 	byTarget bool
 	status   string
 	panelID  string
@@ -307,7 +307,7 @@ func parseCommentQuery(input json.RawMessage) (commentQuery, Result, bool) {
 	case (in.Target == "") == (in.DashboardID == ""):
 		return commentQuery{}, invalid("give exactly one of target and dashboard_id"), false
 	case q.byTarget:
-		target, err := threads.ParseTarget(in.Target)
+		target, err := conversations.ParseTarget(in.Target)
 		if err != nil {
 			res, _ := commentFailure(err)
 			return commentQuery{}, res, false
@@ -318,7 +318,7 @@ func parseCommentQuery(input json.RawMessage) (commentQuery, Result, bool) {
 		if !ok {
 			return commentQuery{}, res, false
 		}
-		q.target = threads.Target{Kind: threads.KindDashboard, ID: id}
+		q.target = conversations.Target{Kind: conversations.KindDashboard, ID: id}
 	}
 	limit, res, ok := boundedInt(in.Limit, defaultListComments, 1, maxListComments, "limit")
 	if !ok {
@@ -326,7 +326,7 @@ func parseCommentQuery(input json.RawMessage) (commentQuery, Result, bool) {
 	}
 	q.limit = limit
 	if q.status == "" {
-		q.status = threads.StatusOpen
+		q.status = conversations.StatusOpen
 	}
 	if in.PanelID != nil {
 		if *in.PanelID == "" {
@@ -371,7 +371,7 @@ func (r *Registry) listComments(ctx context.Context, input json.RawMessage) (Res
 		return commentFailure(err)
 	}
 	for {
-		page, err := r.deps.Threads.List(ctx, principal, threads.ListQuery{Target: q.target, Status: q.status, PanelID: q.panelID, Limit: q.limit, Cursor: q.cursor, WithAnswers: true})
+		page, err := r.deps.Threads.List(ctx, principal, conversations.ListQuery{Target: q.target, Status: q.status, PanelID: q.panelID, Limit: q.limit, Cursor: q.cursor, WithAnswers: true})
 		if err != nil {
 			return commentFailure(err)
 		}
@@ -383,8 +383,8 @@ func (r *Registry) listComments(ctx context.Context, input json.RawMessage) (Res
 	}
 }
 
-func commentRefs(page threads.Page) []commentRef {
-	byID := make(map[string]threads.Thread, len(page.Threads))
+func commentRefs(page conversations.Page) []commentRef {
+	byID := make(map[string]conversations.Thread, len(page.Threads))
 	for _, t := range page.Threads {
 		byID[t.ID] = t
 	}
@@ -397,7 +397,7 @@ func commentRefs(page threads.Page) []commentRef {
 
 func commentPage(q commentQuery, refs []commentRef, next string) (commentListOut, int, bool) {
 	out := commentListOut{Comments: make([]commentOut, 0, len(refs))}
-	if q.target.Kind == threads.KindDashboard {
+	if q.target.Kind == conversations.KindDashboard {
 		out.DashboardID = q.target.ID.String()
 	}
 	if q.byTarget {
@@ -470,7 +470,7 @@ func (r *Registry) createComment(ctx context.Context, input json.RawMessage) (Re
 	if r.deps.Asks == nil {
 		return Result{}, errCommentsNotConfigured
 	}
-	target, err := threads.ParseTarget(in.Target)
+	target, err := conversations.ParseTarget(in.Target)
 	if err != nil {
 		return commentFailure(err)
 	}
@@ -478,7 +478,7 @@ func (r *Registry) createComment(ctx context.Context, input json.RawMessage) (Re
 	if err != nil {
 		return commentFailure(err)
 	}
-	open := threads.OpenInput{Target: target, Version: in.Version, PanelID: in.PanelID, BlockID: in.BlockID, Anchor: in.Anchor, ClientID: clientID, Body: in.Body}
+	open := conversations.OpenInput{Target: target, Version: in.Version, PanelID: in.PanelID, BlockID: in.BlockID, Anchor: in.Anchor, ClientID: clientID, Body: in.Body}
 	sent, err := r.deps.Asks.Open(ctx, principal, open, to)
 	if err != nil {
 		return commentFailure(err)
@@ -486,15 +486,15 @@ func (r *Registry) createComment(ctx context.Context, input json.RawMessage) (Re
 	return success(startedStep("Opened a comment", sent.Run), commentResult(commentRef{sent.Thread, sent.Message}, sent)), nil
 }
 
-func deliveryOf(to string, rawClientID *string) (threads.To, pgtype.UUID, error) {
-	clientID, err := threads.ParseClientID(rawClientID)
+func deliveryOf(to string, rawClientID *string) (conversations.To, pgtype.UUID, error) {
+	clientID, err := conversations.ParseClientID(rawClientID)
 	if err != nil {
 		return "", pgtype.UUID{}, err
 	}
 	if to == "" {
-		return threads.ToEveryone, clientID, nil
+		return conversations.ToEveryone, clientID, nil
 	}
-	parsed, err := threads.ParseTo(to)
+	parsed, err := conversations.ParseTo(to)
 	return parsed, clientID, err
 }
 
@@ -525,7 +525,7 @@ func (r *Registry) replyToComment(ctx context.Context, input json.RawMessage) (R
 	if err != nil {
 		return commentFailure(err)
 	}
-	reply := threads.ReplyInput{Body: in.Body, BlockID: in.BlockID, ReplyToID: in.ReplyToID, ClientID: clientID}
+	reply := conversations.ReplyInput{Body: in.Body, BlockID: in.BlockID, ReplyToID: in.ReplyToID, ClientID: clientID}
 	sent, err := r.deps.Asks.Reply(ctx, principal, commentID, reply, to)
 	if err != nil {
 		return commentFailure(err)
@@ -572,7 +572,7 @@ func (r *Registry) resolveComment(ctx context.Context, input json.RawMessage) (R
 	if res, ok := decodeInput(input, &in); !ok {
 		return res, nil
 	}
-	return r.changeStatus(ctx, principal, in.CommentID, threads.StatusResolved, in.Version)
+	return r.changeStatus(ctx, principal, in.CommentID, conversations.StatusResolved, in.Version)
 }
 
 func (r *Registry) reopenComment(ctx context.Context, input json.RawMessage) (Result, error) {
@@ -586,7 +586,7 @@ func (r *Registry) reopenComment(ctx context.Context, input json.RawMessage) (Re
 	if res, ok := decodeInput(input, &in); !ok {
 		return res, nil
 	}
-	return r.changeStatus(ctx, principal, in.CommentID, threads.StatusOpen, nil)
+	return r.changeStatus(ctx, principal, in.CommentID, conversations.StatusOpen, nil)
 }
 
 func (r *Registry) changeStatus(ctx context.Context, principal auth.Principal, rawID, status string, version *int) (Result, error) {
@@ -607,7 +607,7 @@ func (r *Registry) changeStatus(ctx context.Context, principal auth.Principal, r
 		return commentFailure(err)
 	}
 	step := "Resolved a comment"
-	if status == threads.StatusOpen {
+	if status == conversations.StatusOpen {
 		step = "Reopened a comment"
 	}
 	if !changed {
@@ -640,7 +640,7 @@ func (r *Registry) listMentionable(ctx context.Context, input json.RawMessage) (
 	if res, ok := decodeInput(input, &in); !ok {
 		return res, nil
 	}
-	target, err := threads.ParseTarget(in.Target)
+	target, err := conversations.ParseTarget(in.Target)
 	if err != nil {
 		return commentFailure(err)
 	}

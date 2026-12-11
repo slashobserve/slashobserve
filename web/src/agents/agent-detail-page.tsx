@@ -224,7 +224,7 @@ export function AgentDetailPage({ agentRef }: { agentRef: AgentRef | null }) {
     kind === "grant" ? grants : kind === "service_account" ? accounts : observe
   if (agentRef === null) return <NotFound />
   const found = findAgent(agentRef, {
-    observe: observe.data?.observe_agent,
+    observe: observe.data?.observe_agent ?? undefined,
     connected: grants.data,
     serviceAccounts: accounts.data,
   })

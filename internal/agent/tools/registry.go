@@ -26,6 +26,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/audit/trail"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/folders"
@@ -46,7 +47,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/search"
 	"github.com/slashobserve/slashobserve/internal/stars"
 	"github.com/slashobserve/slashobserve/internal/studio"
-	"github.com/slashobserve/slashobserve/internal/threads"
 	"github.com/slashobserve/slashobserve/internal/viewers"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
@@ -180,8 +180,8 @@ type Deps struct {
 	Datasources    *datasource.Registry
 	Runner         *queryproxy.Runner
 	Dashboards     *dashboards.Service
-	Threads        *threads.Service
-	Asks           *threads.Asks
+	Threads        *conversations.Service
+	Asks           *conversations.Asks
 	Proposals      *proposals.Service
 	Imports        *imports.Service
 	Folders        *folders.Access
@@ -189,6 +189,7 @@ type Deps struct {
 	Observations   *observations.Service
 	SavedSearches  *savedsearches.Service
 	SavedAgents    *studio.Service
+	AgentList      AgentLister
 	Objects        *objects.Registry
 	Health         *health.Service
 	StartHealthRun func(context.Context)
@@ -684,6 +685,7 @@ var runEnding = []error{
 	errFindingsNotConfigured,
 	errSavedSearchesNotConfigured,
 	errSavedAgentsNotConfigured,
+	errAgentListNotConfigured,
 	errHealthNotConfigured,
 	errAnnotationsNotConfigured,
 	errClaimsNotConfigured,

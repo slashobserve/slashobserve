@@ -2239,6 +2239,7 @@ Every command takes `--json` to print the API response, and needs an Admin key.
 ### Saved agents
 
 `observe agents` manages the saved agents of [Agent Studio](studio.md), which are standing instructions that Observer follows when someone runs them.
+`observe agents list` lists every agent you can see, not only saved ones, with its kind, owner, state, last run and this month's cost; `--kind`, `--owner` and `--state` narrow it.
 The following commands draft an agent, save it, add a trigger and run it:
 
 ```sh
@@ -2872,7 +2873,7 @@ The following table lists the commands that manage folders, access, connections,
 | `mcp-sources add <uid>` | `--url`, `--name`, `--description`, `--audience`, `--secret-header`, `--secret-stdin` |
 | `mcp-sources edit <uid>` | `--url`, `--name`, `--description`, `--audience`, `--secret-header`, `--secret-stdin`, `--clear-secret` |
 | `mcp-sources approve <uid> [<tool>]` | `--all-read-only` |
-| `agents list` | `--state`, `--limit` (50), `--page`, `--cursor`, `--all` |
+| `agents list` | `--kind`, `--owner`, `--state`, `--limit` (50), `--page`, `--cursor`, `--all` |
 | `agents get <saved-agent-id>`, `pause <saved-agent-id>`, `resume <saved-agent-id>`, `run <saved-agent-id>`, `delete <saved-agent-id>`, `pause-all`, `resume-all` | None. |
 | `agents create`, `agents update <saved-agent-id>` | `--name`, `--instructions`, `--instructions-file`, `--datasource`, `--folder`, `--tool`, `--tell-user`, `--tell-team`, `--model`, `--effort`, `--budget`, `--monthly-budget`; `create` adds `--triggers-file` and `--build-new` |
 | `agents draft <request>` | `--previous-file`, `--build-new` |
