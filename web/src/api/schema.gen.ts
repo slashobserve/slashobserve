@@ -2939,6 +2939,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chats/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Read one of your chats as messages, newest first, with each thread's reply count and digest.
+         * @description Lists the chat's top-level messages, newest first, so a client shows the latest and pages back with `next_cursor`. A thread's replies are not listed; `thread` gives how many there are, when the last came, whether it was resolved and its digest. `run` is the run that wrote the message, else the latest run the message started, with its kind and state. `limit` is 50 by default and at most 200; `total_count` counts every top-level message in the chat. The same people read it as `GET /chats/{id}`: the owner, or an Admin read only, when `read_only` is true. A chat of someone else's for anyone but an Admin, an archived chat or an unknown id answers 404. Every read is recorded in the audit trail as one `chat.view`, once per reader and chat in 10 minutes, as `GET /chats/{id}` records it.
+         */
+        get: operations["listChatMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chats/{id}/queued-turn": {
         parameters: {
             query?: never;
@@ -9391,6 +9413,73 @@ export interface components {
         ChatDetail: {
             chat: components["schemas"]["Chat"];
             turns: components["schemas"]["AgentRequest"][];
+        };
+        ChatMessages: {
+            /** Format: uuid */
+            chat_id: string;
+            /** @description True when the caller reads someone else's chat as an Admin. */
+            read_only: boolean;
+            /** @description The chat's top-level messages, newest first; a thread's replies are not listed. */
+            messages: components["schemas"]["ChatMessage"][];
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
+        };
+        ChatMessage: {
+            /** Format: uuid */
+            id: string;
+            /** @description `message` for a person's or agent's message, `run` for a reply a run wrote, `wake` for what woke a saved agent and `system` for a note from SlashObserve. */
+            kind: string;
+            body: string;
+            actor: components["schemas"]["Actor"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            edited_at: string | null;
+            /** @description The objects the message was sent with. */
+            context: components["schemas"]["ContextRef"][];
+            /** @description The run that wrote the message, else the latest run it started. */
+            run: components["schemas"]["ChatMessageRun"] | null;
+            /** @description The thread under the message, when it has replies, a digest or was resolved. */
+            thread: components["schemas"]["ChatMessageThread"] | null;
+        };
+        ChatMessageRun: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            state: string;
+        };
+        ChatMessageThread: {
+            replies: number;
+            /** Format: date-time */
+            last_reply_at: string | null;
+            /** Format: date-time */
+            resolved_at: string | null;
+            digest: components["schemas"]["ThreadDigest"] | null;
+        };
+        /** @description A short summary of a thread for its chat, kept as the thread changes. */
+        ThreadDigest: {
+            v: number;
+            root: string;
+            run?: {
+                id: string;
+                state: string;
+                result_kind: string;
+            };
+            answer?: {
+                title?: string;
+                leading_cause?: string;
+            };
+            proposal?: {
+                title: string;
+            };
+            refs?: components["schemas"]["ThreadDigestRef"][];
+            links?: components["schemas"]["ThreadDigestRef"][];
+            resolved?: boolean;
+        };
+        ThreadDigestRef: {
+            kind: string;
+            id: string;
+            parent?: string;
         };
         RequestSummary: {
             /** Format: uuid */
@@ -20372,6 +20461,36 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    listChatMessages: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the chat's messages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessages"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["Internal"];
         };

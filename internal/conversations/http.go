@@ -226,6 +226,7 @@ func (th *Threads) Register(api auth.Routes) {
 	api.POST("/threads/:thread_id/apply", auth.RoleViewer, th.apply)
 	api.PATCH("/messages/:message_id", auth.RoleViewer, th.edit)
 	api.DELETE("/messages/:message_id", auth.RoleViewer, th.deleteMessage)
+	api.GET("/chats/:id/messages", auth.RoleViewer, th.chatMessages)
 }
 
 func (th *Threads) list(c *gin.Context) {
