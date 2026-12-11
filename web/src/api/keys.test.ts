@@ -53,8 +53,8 @@ describe("query keys", () => {
       keys.installKeys.membersPage("w1", 2, 50),
       keys.installKeys.members("w1")
     )
-    under(keys.savedAgentKeys.page(2, 50), keys.savedAgentKeys.list())
     under(keys.savedAgentKeys.every(), keys.savedAgentKeys.list())
+    under(keys.agentKeys.listPage({ kind: "mcp" }, 2, 50), keys.agentKeys.all)
     under(
       keys.savedSearchKeys.page({ kind: "logs" }, 2, 50),
       keys.savedSearchKeys.all

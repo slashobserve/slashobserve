@@ -9,6 +9,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 
 ### Added
 
+- Service accounts have a **Takes A2A tasks** switch, off by default, which an Admin turns on in the **Create key** panel, with `takes_a2a_tasks` in `PATCH /api/v1/service-accounts/{id}` or with `takesA2ATasks` in the service-accounts file; only such an account's keys may hand tasks to the built-in agent over A2A.
 - React to a comment or a chat message with an emoji: `PUT` and `DELETE /api/v1/messages/{message_id}/reactions/{emoji}` and `observe react`, and every message carries its reactions with the reader's own marked. A reaction starts no run and is not audited.
 - Connected agents, the built-in agent and saved agents react with the MCP tools `react` and `unreact`, always as their own agent: a run reacts only in its own conversation, at most 10 times, and without `message_id` to the message that asked.
   Saved agents have both tools by default, and a saved agent's chat can be reacted to by whoever can view the agent: its owner, an Admin and whoever can view its observation.
@@ -41,6 +42,8 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 - The inbox bell shows its count beside the bell, up to 99+, and the button grows to fit it, so the count never covers the icon.
 - Settings sets its group labels apart from its items and indents the items under them.
 - A focused field with an error keeps a red focus ring instead of the teal one, so the error stays visible while you type.
+- Install audit events are rows of `audit_events` with no workspace and the scope `install`, and retention drops them with their daily partition.
+  Migration 00090 copies the `install_audit_events` rows into `audit_events`; no workspace's trail or the audit export shows them.
 - Servers and outside agent workers record their heartbeats only in the `presence` table, so the query that lists the servers reads `presence` where `kind = 'server'` instead of `server_instances`.
 
 ### Fixed

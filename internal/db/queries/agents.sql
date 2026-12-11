@@ -38,6 +38,7 @@ WITH listed AS (
     AND (sqlc.narg('kind')::text IS NULL OR a.kind = sqlc.narg('kind')::text)
     AND (sqlc.narg('state')::text IS NULL OR (CASE WHEN @module_off::boolean AND a.kind = 'saved' AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = sqlc.narg('state')::text)
     AND (sqlc.narg('owner')::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = sqlc.narg('owner')::uuid)
+    AND (sqlc.narg('q')::text IS NULL OR strpos(lower(a.name), lower(sqlc.narg('q')::text)) > 0)
   ORDER BY (a.kind = 'builtin') DESC, a.updated_at DESC, a.id DESC
   LIMIT @row_limit OFFSET @row_offset
 )
@@ -48,7 +49,7 @@ SELECT l.id, l.name, l.kind, l.state, l.updated_at, l.owner_id, coalesce(l.owner
        rr.observation_id AS last_run_observation_id, rr.committed_kind AS last_run_committed_kind,
        rr.committed_version AS last_run_committed_version, rr.committed_dashboard_id AS last_run_committed_dashboard_id,
        l.monthly_cap_usd, l.write_mode, l.endpoint_url, l.role,
-       l.connected_at,
+       l.connected_at, l.grant_id, l.service_account_id,
        coalesce(tr.triggers, '[]'::jsonb)::jsonb AS triggers,
        coalesce(tr.trigger_count, 0)::int AS trigger_count,
        coalesce(sp.cost_usd, 0)::float8 AS month_cost_usd,
@@ -117,7 +118,8 @@ FROM (SELECT x.*, CASE
         OR o.folder_id = ANY(@folders::uuid[]))))
     AND (sqlc.narg('kind')::text IS NULL OR a.kind = sqlc.narg('kind')::text)
     AND (sqlc.narg('state')::text IS NULL OR (CASE WHEN @module_off::boolean AND a.kind = 'saved' AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = sqlc.narg('state')::text)
-    AND (sqlc.narg('owner')::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = sqlc.narg('owner')::uuid);
+    AND (sqlc.narg('owner')::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = sqlc.narg('owner')::uuid)
+    AND (sqlc.narg('q')::text IS NULL OR strpos(lower(a.name), lower(sqlc.narg('q')::text)) > 0);
 
 -- name: ConnectedGrantsOf :many
 SELECT g.id, c.name AS client_name, g.mode, g.created_at,

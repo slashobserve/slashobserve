@@ -8,7 +8,7 @@ import { toast } from "sonner"
 
 import { api } from "@/api/client"
 import { unwrap, problemText } from "@/api/errors"
-import { grantKeys } from "@/api/keys"
+import { agentKeys, grantKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 
 import type { ConnectedAgent, GrantMode, GrantScope } from "./rows"
@@ -52,7 +52,11 @@ export function useDisconnect(scope: GrantScope) {
           : api.DELETE("/grants/{id}", params)
       ).then(unwrap)
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: grantKeys.all }),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: grantKeys.all }),
+        queryClient.invalidateQueries({ queryKey: agentKeys.all }),
+      ]),
   })
 }
 
@@ -83,6 +87,10 @@ export function useSetGrantMode() {
       toast.error(
         problemText(error, { fallback: "Could not change the mode" })
       ),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: grantKeys.all }),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: grantKeys.all }),
+        queryClient.invalidateQueries({ queryKey: agentKeys.all }),
+      ]),
   })
 }

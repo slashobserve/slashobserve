@@ -64,8 +64,7 @@
       "agent": null,
       "agent_off": false,
       "allowed_actions": [
-        "reply",
-        "resolve"
+        "reply"
       ],
       "anchor": null,
       "block_id": null,

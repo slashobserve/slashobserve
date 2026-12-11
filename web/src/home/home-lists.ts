@@ -1,7 +1,8 @@
 import type { components } from "@/api/schema.gen"
 import type { InboxItem } from "@/inbox/inbox-item"
 import {
-  markOfAuthor,
+  clientMark,
+  keyAgentMark,
   observeAgentMark,
   type AuthorMarkModel,
 } from "@/lib/author"
@@ -45,12 +46,14 @@ export type WorkingTarget =
   | { kind: "observation"; id: string }
 
 export function agentMark(agent: WorkingRun["agent"]): AuthorMarkModel {
-  if (agent.kind === "builtin") return observeAgentMark
-  return markOfAuthor({
-    kind: "service_account",
-    id: agent.name,
-    name: agent.name,
-  })
+  switch (agent.kind) {
+    case "builtin":
+      return observeAgentMark
+    case "grant":
+      return clientMark(agent.name, null)
+    case "service_account":
+      return keyAgentMark(agent.name)
+  }
 }
 
 export function workingTitle(run: WorkingRun): string {

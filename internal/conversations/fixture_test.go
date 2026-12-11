@@ -171,6 +171,7 @@ func newWorld(t *testing.T, builtin bool) *world {
 		return err
 	})
 	w.svc.ReadAnswersWith(w.queue, threadAnswers{findings: w.answers})
+	w.svc.ReadChatsWith(w.queue)
 	w.asks = conversations.NewAsks(w.svc, w.queue)
 	w.general = w.uuid(t, `SELECT general_folder_id()`)
 	w.api = newClient(conversations.NewThreads(w.svc, w.asks, w.sharePreview).Register)

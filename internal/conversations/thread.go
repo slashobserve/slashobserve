@@ -101,7 +101,7 @@ func threadOf(row dbsqlc.Thread, latestPanels map[string]struct{}, r rights) Thr
 		PanelID:        row.PanelID.String,
 		PanelPresent:   !row.PanelID.Valid || present,
 		Status:         row.Status,
-		AllowedActions: allowedActions(row.Status, r),
+		AllowedActions: allowedActions(row.Status, r, isTopLevel(row)),
 		CreatedAt:      row.CreatedAt.Time.UTC(),
 		UpdatedAt:      row.UpdatedAt.Time.UTC(),
 	}

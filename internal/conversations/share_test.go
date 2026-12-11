@@ -211,13 +211,13 @@ func TestAHomeAnswerIsSharedIntoAnObservationThreadAndAQuestionAboutAnObservatio
 	if err != nil || onPage.Thread.ID != shared.Thread.ID {
 		t.Fatalf("on the page = %+v %v", onPage, err)
 	}
-	if n := w.count(t, `SELECT count(*) FROM findings WHERE agent_request_id = $1 AND observation_id = $2`, about, obs); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM run_answers WHERE agent_request_id = $1 AND observation_id = $2`, about, obs); n != 1 {
 		t.Errorf("the answer was not shown on the page")
 	}
 
 	wantStatus(t, w.api.do(t, "ed", "DELETE", "/api/v1/threads/"+shared.Thread.ID+"/share", ""), http.StatusNoContent)
 
-	if n := w.count(t, `SELECT count(*) FROM findings WHERE agent_request_id = $1 AND observation_id IS NULL`, about); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM run_answers WHERE agent_request_id = $1 AND observation_id IS NULL`, about); n != 1 {
 		t.Errorf("the withdraw left the answer on the page")
 	}
 	if n := w.count(t, `SELECT count(*) FROM threads`); n != 0 {

@@ -109,6 +109,7 @@ type Firing struct {
 	Reason      string
 	Summary     string
 	RunID       string
+	ThreadID    string
 	Hop         int
 }
 
@@ -743,6 +744,9 @@ func firingOf(f dbsqlc.AgentTriggerFiring) Firing {
 	}
 	if f.RunID.Valid {
 		out.RunID = f.RunID.String()
+	}
+	if f.MessageID.Valid {
+		out.ThreadID = f.MessageID.String()
 	}
 	return out
 }
