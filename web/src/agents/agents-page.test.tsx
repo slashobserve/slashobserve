@@ -451,6 +451,32 @@ describe("Agent Studio list", () => {
     ).not.toBeInTheDocument()
   })
 
+  it("keeps a held agent's state while a run of it is still going", async () => {
+    agentsApp("/agents", {
+      "GET /agents": listed([
+        row({
+          id: savedId,
+          kind: "saved",
+          name: "Checkout watcher",
+          state: "paused_budget",
+          last_run: {
+            id: "r2",
+            state: "running",
+            result_kind: "none",
+            investigation: false,
+            created_at: "2026-12-10T10:00:00Z",
+          },
+        }),
+      ]),
+    })
+    const grid = await screen.findByRole("grid", { name: "Agents" })
+    const watcher = cellOf(grid, "Checkout watcher")
+    expect(
+      within(watcher).getByText("Paused: budget spent")
+    ).toBeInTheDocument()
+    expect(within(watcher).getAllByText("Running")).toHaveLength(1)
+  })
+
   it("says when there are no agents", async () => {
     agentsApp("/agents", { "GET /agents": listed([]) }, asRole("viewer"))
     expect(await screen.findByText("No agents")).toBeInTheDocument()
@@ -580,7 +606,17 @@ describe("Agent Studio with the built-in agent off", () => {
   }
 
   it("lists the agents but links no saved agent and offers no New agent or Run now", async () => {
-    agentsApp("/agents", off)
+    agentsApp("/agents", {
+      ...off,
+      "GET /saved-agents": pageOf("saved_agents", [
+        fixture(componentSchemas.SavedAgent, {
+          id: savedId,
+          name: "Checkout watcher",
+          state: "paused_admin",
+          allowed_actions: ["update", "delete"],
+        }),
+      ]),
+    })
     const grid = await screen.findByRole("grid", { name: "Agents" })
     expect(
       within(grid).getByRole("link", { name: "Claude Code" })
@@ -595,6 +631,9 @@ describe("Agent Studio with the built-in agent off", () => {
     expect(
       screen.queryByRole("link", { name: "New agent" })
     ).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Pause all" })).toBeNull()
+    expect(screen.queryByText(/paused by an Admin/)).toBeNull()
+    expect(screen.queryByRole("button", { name: "Resume all" })).toBeNull()
   })
 
   it.each(["/agents/new", "/agents/saved/s1", "/agents/saved/s1/edit"])(
@@ -651,6 +690,41 @@ describe("Agent page", () => {
     ).toHaveAttribute("href", "/o/o1")
     expect(calls("GET", "/agents/runs")[0]?.search.get("kind")).toBe("builtin")
     expect(calls("GET", "/agents/runs")[0]?.search.has("id")).toBe(false)
+  })
+
+  it("says when Observer has no model", async () => {
+    agentsApp("/agents/observe", {
+      "GET /agents": {
+        ...overview,
+        observe_agent: { ...observeAgent, enabled: false, model: null },
+      },
+      "GET /agents/runs": { scope: "you", items: [], next_cursor: null },
+    })
+    expect(await screen.findByText("No model configured")).toBeInTheDocument()
+    expect(screen.getByText("Off")).toBeInTheDocument()
+  })
+
+  it("changes a connected agent's mode and reads the agents again", async () => {
+    const { user, calls } = agentsApp(`/agents/grant-${grantId}`, {
+      "GET /agents/runs": { scope: "you", items: [], next_cursor: null },
+      [`PATCH /me/grants/${grantId}`]: fixture(
+        componentSchemas.ConnectedAgent,
+        { id: grantId, mode: "propose" }
+      ),
+    })
+    await user.click(
+      await screen.findByRole("combobox", { name: "Mode for Claude Code" })
+    )
+    const before = calls("GET", "/agents/connected").length
+    await user.click(await screen.findByRole("option", { name: /Propose/ }))
+    await waitFor(() => {
+      expect(calls("PATCH", `/me/grants/${grantId}`)[0]?.body).toEqual({
+        mode: "propose",
+      })
+    })
+    await waitFor(() => {
+      expect(calls("GET", "/agents/connected").length).toBeGreaterThan(before)
+    })
   })
 
   it("shows a connected agent with its mode, writes and runs", async () => {

@@ -2,7 +2,7 @@ import { StatusLabel, type StatusTone } from "@/components/status-label"
 
 import type { SavedAgent, SavedAgentState } from "./queries"
 
-const stateText: Record<SavedAgentState, string> = {
+export const savedAgentStateText: Record<SavedAgentState, string> = {
   active: "Active",
   paused: "Paused",
   paused_budget: "Paused: budget spent",
@@ -21,7 +21,11 @@ const stateTone: Record<SavedAgentState, StatusTone> = {
 }
 
 export function SavedAgentStatus({ state }: { state: SavedAgentState }) {
-  return <StatusLabel tone={stateTone[state]}>{stateText[state]}</StatusLabel>
+  return (
+    <StatusLabel tone={stateTone[state]}>
+      {savedAgentStateText[state]}
+    </StatusLabel>
+  )
 }
 
 export function mayDo(

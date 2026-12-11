@@ -407,7 +407,7 @@ Anyone who can view the agent's observation can read the agent, and only the own
 ## See also
 
 - [Observations](observations.md) hold an agent's findings.
-- [Agents](agents.md) shows Observer, connected agents, and service accounts beside saved agents.
+- [Agents](agents.md) describes the pages of Observer, connected agents, and service accounts.
 - [Activity](activity.md) records every wake and every refused wake.
 - [States](../reference/states.md) lists every move of a saved agent.
 - [How the agent builds a dashboard](../concepts/agent.md) explains the tool loop of a run.

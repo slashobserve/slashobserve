@@ -50,7 +50,12 @@ import {
   type SavedAgent,
 } from "@/studio/queries"
 import { RunNowButton } from "@/studio/run-now-button"
-import { SavedAgentStatus, mayDo, usdText } from "@/studio/state"
+import {
+  SavedAgentStatus,
+  mayDo,
+  savedAgentStateText,
+  usdText,
+} from "@/studio/state"
 
 import {
   agentKinds,
@@ -74,15 +79,6 @@ import {
 import { agentListPageQuery, type AgentListItem } from "./queries"
 
 const noSavedAgents: SavedAgent[] = []
-
-const stateText: Record<AgentState, string> = {
-  active: "Active",
-  paused: "Paused",
-  paused_budget: "Paused: budget spent",
-  paused_admin: "Paused by an Admin",
-  stopped_lost_access: "Stopped: owner lost access",
-  unreachable: "Unreachable",
-}
 
 const all = "all"
 
@@ -119,14 +115,15 @@ export function AgentList({ search, onSearch }: Props) {
     onSearch({ ...next, page: undefined })
   }
 
-  const clear = () => onSearch({ page_size: search.page_size })
+  const clear = () =>
+    onSearch({ page_size: search.page_size, connect: search.connect })
   const folderTitle = (id: string) =>
     folders?.find((folder) => folder.id === id)?.title ?? "one folder"
   const columns = agentColumns(savedById, folderTitle, studio)
 
   return (
     <>
-      <PausedByAdmin agents={saved} />
+      {studio ? <PausedByAdmin agents={saved} /> : null}
       <FilterToolbar
         label="Agent filters"
         onClear={filtered ? clear : undefined}
@@ -157,10 +154,10 @@ export function AgentList({ search, onSearch }: Props) {
           value={search.state}
           options={agentStates}
           allText="all"
-          text={(state: AgentState) => stateText[state]}
+          text={(state: AgentState) => savedAgentStateText[state]}
           onChange={(state) => changeFilter({ ...search, state })}
         />
-        {roleAtLeast(principal.role, "admin") ? (
+        {studio && roleAtLeast(principal.role, "admin") ? (
           <PauseAll agents={saved} />
         ) : null}
       </FilterToolbar>
@@ -278,7 +275,7 @@ function agentColumns(
       width: 190,
       status: true,
       cell: (row) =>
-        isWorking(row) ? (
+        row.state === "active" && isWorking(row) ? (
           <StatusLabel tone="running">Running</StatusLabel>
         ) : (
           <SavedAgentStatus state={row.state} />
@@ -356,7 +353,7 @@ function AgentName({
     <span className="flex min-w-0 flex-col py-1.5">
       <span className="flex items-center gap-2">
         {name}
-        <span className="inline-flex h-5 items-center rounded-full bg-muted px-1.5 text-11 whitespace-nowrap text-muted-foreground">
+        <span className="inline-flex h-5 items-center rounded-chip bg-muted px-1.5 text-11 whitespace-nowrap text-muted-foreground">
           {agentKindText[row.kind]}
         </span>
       </span>

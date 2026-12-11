@@ -25,7 +25,7 @@ Before you use the Agents page, check the following:
 
 To see your agents, follow these steps:
 
-1. In the sidebar, select **Agents**, which opens Agent Studio at `/agents`.
+1. In the sidebar, select **Agent Studio**, which opens `/agents`.
 2. Read the list, which [Open Agent Studio](studio.md#open-agent-studio) describes, and select an agent's name to open its page.
 
 **Observer**'s page shows whether the agent is On or Off, and the provider and model that it uses, or "No model configured".
@@ -49,7 +49,7 @@ The page, `GET /api/v1/agents/connected` and `GET /api/v1/agents/service-account
 
 To connect an agent, follow these steps:
 
-1. On the **Agents** page, select **Connect an agent**.
+1. In **Agent Studio**, select **Connect an agent**.
    A side panel opens with the following command and the text "Waiting for Claude Code to connect":
 
    ```sh
@@ -159,7 +159,7 @@ The page follows these rules:
 
 ### What the agents routes hold
 
-The agents page reads the three routes in the following table.
+Agent Studio lists the agents from `GET /api/v1/agents`, and the agent pages also read the other two routes in the following table.
 
 | Route | Shows |
 | --- | --- |
