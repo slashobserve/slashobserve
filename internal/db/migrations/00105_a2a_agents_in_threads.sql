@@ -102,6 +102,20 @@ CREATE OR REPLACE FUNCTION conversation_mirror_problems() RETURNS SETOF text
         JOIN messages m ON m.workspace_id = tm.workspace_id AND m.id = tm.id
         WHERE tm.run_refusal_code IS DISTINCT FROM m.refs #>> '{run_refusal,code}'
         UNION ALL
+        SELECT t.workspace_id, 'observation page threads that are resolved or keep an agent turned off'
+        FROM threads t
+        WHERE t.observation_id IS NOT NULL AND t.anchor IS NULL AND t.block_id IS NULL AND (t.status <> 'open' OR t.agent_off)
+        UNION ALL
+        SELECT t.workspace_id, 'observation page threads whose following agent is not their conversation''s responder'
+        FROM threads t
+        JOIN thread_id_map mp ON mp.workspace_id = t.workspace_id AND mp.thread_id = t.id AND mp.message_id IS NULL
+        JOIN conversations v ON v.workspace_id = mp.workspace_id AND v.id = mp.conversation_id
+        WHERE t.observation_id IS NOT NULL AND t.anchor IS NULL AND t.block_id IS NULL
+          AND ((v.responder_id IS NULL) <> (t.agent_kind IS NULL) OR v.responder_id <> (SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND (
+              (t.agent_kind = 'builtin' AND a.builtin AND a.owner_id IS NULL)
+              OR (t.agent_kind = 'grant' AND a.grant_id = t.agent_id)
+              OR (t.agent_kind = 'service_account' AND a.service_account_id = t.agent_id))))
+        UNION ALL
         SELECT t.workspace_id, 'threads without a thread_id_map row'
         FROM threads t
         WHERE NOT EXISTS (SELECT 1 FROM thread_id_map mp WHERE mp.workspace_id = t.workspace_id AND mp.thread_id = t.id)
@@ -111,6 +125,14 @@ CREATE OR REPLACE FUNCTION conversation_mirror_problems() RETURNS SETOF text
     GROUP BY workspace_id, what
 $$;
 -- +goose StatementEnd
+
+UPDATE messages m SET refs = (m.refs - 'mentions') || COALESCE((SELECT jsonb_build_object('mentions', jsonb_agg(e.value ORDER BY e.ord))
+    FROM jsonb_array_elements(m.refs -> 'mentions') WITH ORDINALITY e(value, ord)
+    WHERE NOT EXISTS (SELECT 1 FROM agents a WHERE a.workspace_id = m.workspace_id AND a.protocol = 'a2a' AND a.id::text = e.value ->> 'id')
+    HAVING count(*) > 0), '{}'::jsonb)
+WHERE EXISTS (SELECT 1 FROM thread_mentions x WHERE x.workspace_id = m.workspace_id AND x.message_id = m.id AND x.a2a_agent_id IS NOT NULL);
+UPDATE conversations SET responder_id = NULL
+WHERE id IN (SELECT mp.conversation_id FROM thread_id_map mp JOIN threads t ON t.id = mp.thread_id WHERE mp.message_id IS NULL AND t.agent_kind = 'a2a');
 
 DELETE FROM thread_mentions WHERE a2a_agent_id IS NOT NULL;
 DROP INDEX thread_mentions_a2a_agent_key;
