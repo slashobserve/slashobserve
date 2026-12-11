@@ -10,5 +10,6 @@
   `Service.Update` renames the chat only for the chat's requester, and `RenameFromChat` renames the observation only when the caller may update it.
 - `Move` goes through `folders.MayMoveInto` and `placement.refuseRestrictedAnswerMove`.
 - An observation's `query_terms` row is written only by `Service`, in the block write's transaction after `LockObservation`, and holds the terms of every `live` panel block and of the evidence of each answer a live run block holds (`HeldAnswerEvidence`: no cites, no text block of the run) at version 0; the row lock is the guard, so the upsert always replaces an observation's row.
-  `createObservation` writes the empty row, and `reindex` runs after a panel or run block is inserted, updated, kept or deleted.
+  `createObservation` writes the empty row, and `reindex` runs after a panel block, a run block or a run's text block is inserted, updated, kept or deleted.
+  Terms can keep an answer's evidence after the answer stops being held without a block change (taken back, deleted, or its run deleted), until the next reindex.
   `BackfillTerms` takes the same `LockObservation` before it recomputes, so it never replaces what a block write just stored.

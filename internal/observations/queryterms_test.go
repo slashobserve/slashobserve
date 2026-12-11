@@ -105,14 +105,19 @@ func TestAnObservationsQueryTermsIncludeAnAnswerHeldInARunBlock(t *testing.T) {
 	ed := w.user(t, "ed", auth.RoleEditor)
 	o := w.create(t, ed, w.general, "Held", panelBlock(uptimePanel("node_load1")))
 	run := w.run(t, ed, nil, "why")
-	w.db.Exec(t, `INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, evidence, time_from, time_to, created_by_kind, created_by_id, created_by_name, observation_id)
-		VALUES ('00000000-0000-0000-0000-000000000001', $1, $1, 'f', 'm', jsonb_build_array($4::jsonb), now() - interval '1 hour', now(), 'user', $2, 'ed', $3)`, run, ed.ID, o.ID, uptimePanel("node_load5"))
-	w.db.Exec(t, dbtest.AnswersOfFindings)
 	if _, err := w.open(t, observations.RunOpen{Run: w.request(t, run), By: ed, ObservationID: id(t, o.ID), Strict: true}); err != nil {
 		t.Fatal(err)
 	}
+	own := w.uuid(t, `INSERT INTO observation_blocks (workspace_id, observation_id, kind, state, position, width, body, created_by_kind, created_by_id, created_by_name, run_id)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'text', 'live', 2, 'full', '{"markdown":"the run wrote this"}', 'user', $2, 'ed', $3) RETURNING id`, o.ID, ed.ID, run)
+	w.db.Exec(t, `INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, evidence, time_from, time_to, created_by_kind, created_by_id, created_by_name, observation_id)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, $1, 'f', 'm', jsonb_build_array($4::jsonb), now() - interval '1 hour', now(), 'user', $2, 'ed', $3)`, run, ed.ID, o.ID, uptimePanel("node_load5"))
+	w.db.Exec(t, dbtest.AnswersOfFindings)
+	if err := w.svc.RemoveBlock(ctxAs(t, ed), ed, own, 1, pgtype.UUID{}); err != nil {
+		t.Fatal(err)
+	}
 	if got := w.termsOf(t, o.ID); got != "node_load1,node_load5|2" {
-		t.Errorf("with the answer held = %q", got)
+		t.Errorf("once the run's own text is removed = %q", got)
 	}
 	w.db.Exec(t, `UPDATE observation_blocks SET body = jsonb_set(body, '{cites}', '["x"]') WHERE observation_id = $1 AND kind = 'run'`, o.ID)
 	w.db.Exec(t, `UPDATE query_terms SET extractor = 0 WHERE observation_id = $1`, o.ID)

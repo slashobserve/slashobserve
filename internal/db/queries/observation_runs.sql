@@ -19,7 +19,7 @@ SELECT EXISTS (
 SELECT a.evidence
 FROM run_answers a
 JOIN observation_blocks b ON b.observation_id = a.observation_id AND b.run_id = a.agent_request_id
-  AND b.kind = 'run' AND b.state = 'live' AND b.body -> 'cites' = '[]'::jsonb
+  AND b.kind = 'run' AND b.state = 'live' AND coalesce(b.body -> 'cites', '[]'::jsonb) IN ('[]'::jsonb, 'null'::jsonb)
 WHERE a.observation_id = @observation_id
   AND NOT EXISTS (
     SELECT 1 FROM observation_blocks t
