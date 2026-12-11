@@ -195,14 +195,12 @@ func TestARunAssignedToAnAccountOrGrantWithNoAgentRowGetsOneOnce(t *testing.T) {
 	}
 }
 
-func TestACopiedQueuedTurnStartsOnceFromItsQueuedMessage(t *testing.T) {
+func TestAQueuedTurnStartsOnceFromItsQueuedMessage(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ada := w.user("Ada", auth.RoleEditor)
 	chat := w.start(ada, map[string]any{"prompt": "Why is checkout slow?"})["chat_id"].(string)
 	w.want(ada, http.MethodPut, "/chats/"+chat+"/queued-turn", map[string]any{"prompt": "Then compare to last week"}, http.StatusOK)
-	w.d.Exec(t, `INSERT INTO messages (workspace_id, conversation_id, kind, state, author_kind, author_id, author_name, body, client_id)
-		SELECT workspace_id, chat_id, 'message', 'queued', 'user', $2, 'Ada', prompt, client_id::text FROM chat_queued_turns WHERE chat_id = $1`, chat, ada.ID)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
@@ -283,16 +281,17 @@ func TestAnAnswerSavedWithoutARunHasASystemRunThatCountsNowhereAndCannotRunAgain
 	ada := w.user("Ada", auth.RoleEditor)
 	admin := w.user("Root", auth.RoleAdmin)
 	dash := w.dashboard("Checkout", pgtype.UUID{})
-	var finding pgtype.UUID
-	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO findings (id, answer_id, workspace_id, dashboard_id, observation_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name)
-		SELECT n.id, n.id, $1, $2, $3, 'Slow checkout', 'The cache is cold.', now() - interval '1 hour', now(), 'user', $4, 'Ada' FROM (SELECT gen_random_uuid() AS id) n RETURNING id`, workspace.DefaultID, dash, w.observation(pgtype.UUID{}, ada), ada.ID).Scan(&finding); err != nil {
-		t.Fatal(err)
-	}
 	ctx := workspace.With(t.Context(), workspace.Default())
 	q := w.d.Queries()
-	if err := q.InsertFindingSystemRun(ctx, finding); err != nil {
+	saved, err := q.InsertFinding(ctx, dbsqlc.InsertFindingParams{
+		DashboardID: dash, ObservationID: w.observation(pgtype.UUID{}, ada), Title: "Slow checkout", Markdown: "The cache is cold.", Evidence: []byte(`[]`),
+		TimeFrom: pgtype.Timestamptz{Time: time.Now().Add(-time.Hour), Valid: true}, TimeTo: pgtype.Timestamptz{Time: time.Now(), Valid: true},
+		CreatedByKind: "user", CreatedByID: mustUUID(t, ada.ID), CreatedByName: "Ada",
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
+	finding := saved.ID
 
 	for path, p := range map[string]auth.Principal{"/observe": ada, "/observe?scope=all": admin} {
 		list := w.want(p, http.MethodGet, path, nil, http.StatusOK)

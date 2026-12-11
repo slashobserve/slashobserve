@@ -50,9 +50,7 @@ SELECT r.id, r.workspace_id, r.dashboard_id,
             )
             SELECT up.rerun_of FROM up WHERE NOT up.retry ORDER BY up.depth LIMIT 1)
     END)::uuid AS rerun_of,
-    (CASE WHEN r.applies_run_id IS NOT NULL THEN COALESCE(
-        (SELECT x.id FROM findings x WHERE x.agent_request_id = r.applies_run_id ORDER BY x.created_at, x.id LIMIT 1),
-        (SELECT x.id FROM findings x WHERE x.id = r.applies_run_id AND x.agent_request_id IS NULL)) END)::uuid AS applies_finding_id,
+    (SELECT x.id FROM run_answers x WHERE x.run_id = r.applies_run_id)::uuid AS applies_finding_id,
     r.title,
     pin.pinned_at,
     archive.archived_at,
@@ -93,11 +91,7 @@ LEFT JOIN messages t ON t.id = r.message_id
 LEFT JOIN agents a ON a.id = r.agent_id
 LEFT JOIN person_state pin ON r.requested_by_kind = 'user' AND pin.user_id = r.requested_by_id AND pin.kind = 'pin' AND pin.target_kind = 'run' AND pin.target_id = r.id
 LEFT JOIN person_state archive ON r.requested_by_kind = 'user' AND archive.user_id = r.requested_by_id AND archive.kind = 'archive' AND archive.target_kind = 'run' AND archive.target_id = r.id
-LEFT JOIN LATERAL (
-    SELECT COALESCE(
-        (SELECT x.id FROM findings x WHERE x.agent_request_id = r.id ORDER BY x.created_at, x.id LIMIT 1),
-        (SELECT x.id FROM findings x WHERE x.id = r.id AND x.agent_request_id IS NULL)) AS id
-) f ON true
+LEFT JOIN LATERAL (SELECT x.id FROM run_answers x WHERE x.run_id = r.id) f ON true
 LEFT JOIN LATERAL (
     SELECT o.ref_id, o.ref_version, COALESCE((o.body ->> 'partial')::boolean, false) AS partial,
         COALESCE((o.body ->> 'saved_at')::timestamptz, o.created_at) AS saved_at
@@ -165,9 +159,7 @@ SELECT r.id, r.workspace_id, r.dashboard_id,
             )
             SELECT up.rerun_of FROM up WHERE NOT up.retry ORDER BY up.depth LIMIT 1)
     END)::uuid AS rerun_of,
-    (CASE WHEN r.applies_run_id IS NOT NULL THEN COALESCE(
-        (SELECT x.id FROM findings x WHERE x.agent_request_id = r.applies_run_id ORDER BY x.created_at, x.id LIMIT 1),
-        (SELECT x.id FROM findings x WHERE x.id = r.applies_run_id AND x.agent_request_id IS NULL)) END)::uuid AS applies_finding_id,
+    (SELECT x.id FROM run_answers x WHERE x.run_id = r.applies_run_id)::uuid AS applies_finding_id,
     r.title,
     pin.pinned_at,
     archive.archived_at,
@@ -208,11 +200,7 @@ LEFT JOIN messages t ON t.id = r.message_id
 LEFT JOIN agents a ON a.id = r.agent_id
 LEFT JOIN person_state pin ON r.requested_by_kind = 'user' AND pin.user_id = r.requested_by_id AND pin.kind = 'pin' AND pin.target_kind = 'run' AND pin.target_id = r.id
 LEFT JOIN person_state archive ON r.requested_by_kind = 'user' AND archive.user_id = r.requested_by_id AND archive.kind = 'archive' AND archive.target_kind = 'run' AND archive.target_id = r.id
-LEFT JOIN LATERAL (
-    SELECT COALESCE(
-        (SELECT x.id FROM findings x WHERE x.agent_request_id = r.id ORDER BY x.created_at, x.id LIMIT 1),
-        (SELECT x.id FROM findings x WHERE x.id = r.id AND x.agent_request_id IS NULL)) AS id
-) f ON true
+LEFT JOIN LATERAL (SELECT x.id FROM run_answers x WHERE x.run_id = r.id) f ON true
 LEFT JOIN LATERAL (
     SELECT o.ref_id, o.ref_version, COALESCE((o.body ->> 'partial')::boolean, false) AS partial,
         COALESCE((o.body ->> 'saved_at')::timestamptz, o.created_at) AS saved_at

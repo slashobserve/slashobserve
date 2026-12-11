@@ -72,6 +72,12 @@ The switch applies to every key of the account, like the role, and the panel sav
 A service account that takes runs works inside the run's lifecycle that the server keeps, with guards of its own.
 For details, see [MCP](../use/mcp.md#the-run-session-keeps-the-lifecycle).
 
+## Let an account hand tasks over A2A
+
+An account's keys hand tasks to the built-in agent over A2A only when an Admin turns on **Takes A2A tasks** in the **Create key** panel, or sets `takes_a2a_tasks` with `PATCH /api/v1/service-accounts/{id}`.
+The switch is off for every account until an Admin turns it on, and it applies to every key of the account, like the role.
+A person who signs an A2A client in through OAuth needs no switch.
+
 ## Declare service accounts in a file
 
 A tool that must start with a key and no person in the loop, such as a deploy pipeline or the demo's load generator, gets its key from a file that the server reads at boot.
@@ -96,7 +102,7 @@ To declare a service account in a file, follow these steps:
 3. Set `SLASHOBSERVE_SERVICE_ACCOUNTS_FILE` to the path of the file and start the server.
    On Kubernetes, see [Service accounts from a file](kubernetes.md#service-accounts-from-a-file).
 
-At each start, the server creates every listed account, marked as provisioned, or updates the account's role, description, and `takesRuns` to match the file.
+At each start, the server creates every listed account, marked as provisioned, or updates the account's role, description, `takesRuns`, and `takesA2ATasks` to match the file.
 The server keeps the key from `keyFile` as the account's one active key named `From file`, stored only as a SHA-256 hash, and never writes the key to a log or an error.
 
 Each entry takes the fields in the following table.
@@ -107,6 +113,7 @@ Each entry takes the fields in the following table.
 | `role` | Required. `viewer`, `editor`, or `admin`. |
 | `description` | Optional, up to 256 characters. |
 | `takesRuns` | Optional, `false` by default. `true` lets the account claim its assigned runs over MCP with `claim_run`. |
+| `takesA2ATasks` | Optional, `false` by default. `true` lets the account's keys hand tasks to the built-in agent over A2A. |
 | `keyFile` | Required. Names a file that holds one key. Each account needs its own key. |
 
 The `keyFile` has these rules:
@@ -122,11 +129,11 @@ The server also refuses to start when an account with a listed name already exis
 You manage a provisioned account through the file only.
 These requests answer 409 `provisioned`:
 
-- Changing the account's role in the web app, or its role or `takes_runs` with `PATCH /api/v1/service-accounts/{id}`.
+- Changing the account's role in the web app, or its role, `takes_runs` or `takes_a2a_tasks` with `PATCH /api/v1/service-accounts/{id}`.
 - Creating a key for the account, or revoking one of its keys.
 
 The web app lists such a key as "from file" and offers no **Revoke** for it.
-The web app also locks the **Takes agent runs** switch.
+The web app also locks the **Takes agent runs** and **Takes A2A tasks** switches.
 
 To rotate the file key, write a new key to its file and restart the server.
 The server revokes the old file key, and the new key replaces it.

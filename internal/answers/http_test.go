@@ -241,8 +241,8 @@ func TestASavedAnswerWhoseObservationIsHiddenStaysReadableThroughItsThread(t *te
 	reader := w.user(t, "reader", auth.RoleViewer)
 	run := w.run(t, admin, nil)
 	hidden := w.observation(t, admin, foldertest.AdminsOnly(t, w.db, "Admins"), "Hidden")
-	w.exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body)
-		SELECT workspace_id, id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $2), 'block', 'observation', $1, '{}' FROM runs WHERE id = $2`, hidden, run)
+	w.exec(t, `WITH n AS (UPDATE runs SET last_output_seq = last_output_seq + 1 WHERE id = $2 RETURNING workspace_id, id, last_output_seq)
+		INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body) SELECT workspace_id, id, last_output_seq, 'block', 'observation', $1, '{}' FROM n`, hidden, run)
 	f := w.save(t, admin, answers.SaveInput{AgentRequestID: run})
 	thread := w.uuid(t, `INSERT INTO threads (workspace_id, observation_id) VALUES ('00000000-0000-0000-0000-000000000001', $1) RETURNING id`, hidden)
 	message := w.uuid(t, `INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name, run_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'see', 'user', $2, 'admin', $3) RETURNING id`, thread, admin.ID, run)
@@ -317,7 +317,7 @@ func TestDatasourceNamesComeFromTheReaderOnEveryRead(t *testing.T) {
 	if len(notChecked) != 1 || notChecked[0].(map[string]any)["datasource_name"] != "Tempo" || notChecked[0].(map[string]any)["name"] != "tempo" {
 		t.Errorf("not_checked = %v", got["not_checked"])
 	}
-	if n := w.count(t, `SELECT count(*) FROM findings WHERE coverage::text LIKE '%Prometheus%'`); n != 0 {
+	if n := w.count(t, `SELECT count(*) FROM run_answers WHERE coverage::text LIKE '%Prometheus%'`); n != 0 {
 		t.Error("a datasource name was stored")
 	}
 }
@@ -388,7 +388,7 @@ func TestAFailingStoreAnswersInternalAndLogsNoText(t *testing.T) {
 	w := newWorld(t)
 	ed := w.user(t, "ed", auth.RoleEditor)
 	f := w.save(t, ed, answers.SaveInput{FolderID: w.general})
-	w.exec(t, `ALTER TABLE findings RENAME TO findings_gone`)
+	w.exec(t, `ALTER VIEW run_answers RENAME TO answers_gone`)
 
 	wantError(t, w.api.do(t, "ed", "GET", "/api/v1/observe/"+f.ID+"/answer"), 500, "internal", "internal error")
 

@@ -158,7 +158,17 @@ func (draftBodyTooLargeError) Error() string {
 
 func (draftBodyTooLargeError) Unwrap() error { return ErrDraftTooLarge }
 
+type ChatOpening struct {
+	ID            pgtype.UUID
+	OwnerKind     string
+	OwnerID       pgtype.UUID
+	DashboardID   pgtype.UUID
+	ObservationID pgtype.UUID
+	Scope         []byte
+}
+
 type Conversations interface {
+	OpenChat(ctx context.Context, q *dbsqlc.Queries, chat ChatOpening) error
 	RunEnded(ctx context.Context, q *dbsqlc.Queries, run Run) error
 	RetryReplies(ctx context.Context, q *dbsqlc.Queries) ([]Run, error)
 	AbandonReplies(ctx context.Context, q *dbsqlc.Queries) (int64, error)
