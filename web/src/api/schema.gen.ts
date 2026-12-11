@@ -5598,7 +5598,7 @@ export interface paths {
         };
         /**
          * List every agent the signed-in person can see.
-         * @description `agents` is one list of every agent the caller can see, each with its `kind`, `owner`, `state`, `last_run` and this month's spend: Observer, saved agents, the caller's own connected agents, the service accounts that take runs and A2A agents. Observer is first, then agents by last change, newest first. Everyone sees Observer and the service accounts that take runs; a saved or A2A agent is seen by its owner, by an Admin and by anyone who can see its observation's folder; a connected agent is seen by the person who connected it. Filter with `kind`, `owner` (a person's or service account's id) and `state`; while the built-in agent is off for the workspace, saved agents read and filter as `paused_admin`, as in `GET /saved-agents`; `limit` is 50 by default, `total_count` counts every agent that matches, regardless of the page, and `cursor` carries only the next offset. `GET /agents/connected` and `GET /agents/service-accounts` still list those two kinds with their seven day numbers, and `GET /saved-agents` still lists saved agents with their definitions. `observe_agent` names the configured provider and model (never an address or a key); `provider` and `model` are null while the agent is off. `runtime` is always `sidecar`, the `harness` process. Its `last_7_days` covers every run a person or a mention started with Observer in the workspace for an Admin (`scope` is `workspace`) and only the caller's own for anyone else (`scope` is `you`); runs of saved agents, other agents and the server itself are not Observer's. `last_7_days` counts the runs created in the last seven days assigned to the agent: `failed` leaves out canceled runs, `cost_usd` is the sum of the recorded run costs and null when finished runs exist and none has one, `unpriced_runs` counts the finished runs without a recorded cost, which the sum leaves out because an unknown price is never counted as zero, and `median_queue_wait_seconds` is the median time from request to start over the runs that started, null when none did. `observe_agent` is the signed-in person's view and is null for a service-account key, which reads `agents` alone: a key sees the agents it may see, and the saved agents it owns.
+         * @description `agents` is one list of every agent the caller can see, each with its `kind`, `owner`, `state`, `last_run` and this month's spend: Observer, saved agents, the caller's own connected agents, the service accounts that take runs and A2A agents. Observer is first, then agents by last change, newest first. Everyone sees Observer and the service accounts that take runs; a saved or A2A agent is seen by its owner, by an Admin and by anyone who can see its observation's folder; a connected agent is seen by the person who connected it. Each row also carries what Agent Studio's list shows for its kind: a saved or A2A agent's first three switched-on `triggers`, its `trigger_count` and `monthly_cap_usd`, a service account's or A2A agent's `role`, an A2A agent's `endpoint_host` and `write_mode`, a connected agent's `connected_at`, and the last run's `result_kind`. Filter with `kind`, `owner` (a person's or service account's id) and `state`; while the built-in agent is off for the workspace, saved agents read and filter as `paused_admin`, as in `GET /saved-agents`; `limit` is 50 by default, `total_count` counts every agent that matches, regardless of the page, and `cursor` carries only the next offset. `GET /agents/connected` and `GET /agents/service-accounts` still list those two kinds with their seven day numbers, and `GET /saved-agents` still lists saved agents with their definitions. `observe_agent` names the configured provider and model (never an address or a key); `provider` and `model` are null while the agent is off. `runtime` is always `sidecar`, the `harness` process. Its `last_7_days` covers every run a person or a mention started with Observer in the workspace for an Admin (`scope` is `workspace`) and only the caller's own for anyone else (`scope` is `you`); runs of saved agents, other agents and the server itself are not Observer's. `last_7_days` counts the runs created in the last seven days assigned to the agent: `failed` leaves out canceled runs, `cost_usd` is the sum of the recorded run costs and null when finished runs exist and none has one, `unpriced_runs` counts the finished runs without a recorded cost, which the sum leaves out because an unknown price is never counted as zero, and `median_queue_wait_seconds` is the median time from request to start over the runs that started, null when none did. `observe_agent` is the signed-in person's view and is null for a service-account key, which reads `agents` alone: a key sees the agents it may see, and the saved agents it owns.
          */
         get: operations["listAgents"];
         put?: never;
@@ -6296,6 +6296,9 @@ export interface components {
                 /** Format: uuid */
                 id: string;
                 state: components["schemas"]["RunState"];
+                result_kind: components["schemas"]["RunResultKind"];
+                /** @description True when the run is an investigation. */
+                investigation: boolean;
                 /** Format: date-time */
                 created_at: string;
             } | null;
@@ -6303,6 +6306,29 @@ export interface components {
             month_cost_usd: number | null;
             /** @description How many finished runs of the month have no recorded cost, not counted in `month_cost_usd`. */
             month_unpriced_runs: number;
+            /** @description The monthly budget of a saved or A2A agent; null for the other kinds, which have no cap. */
+            monthly_cap_usd: number | null;
+            /** @description The first three switched-on triggers of a saved or A2A agent, oldest first; empty for the other kinds. */
+            triggers: components["schemas"]["AgentListTrigger"][];
+            /** @description How many switched-on triggers the agent has; 0 for kinds without triggers. */
+            trigger_count: number;
+            /**
+             * @description The role an A2A agent acts with, or a service account's role shown to an Admin only; null otherwise.
+             * @enum {string|null}
+             */
+            role: "admin" | "editor" | "commenter" | "viewer" | null;
+            /** @description The host of an A2A agent's endpoint; null for the other kinds. */
+            endpoint_host: string | null;
+            /**
+             * @description Whether an A2A agent's writes are direct or proposed; null for the other kinds.
+             * @enum {string|null}
+             */
+            write_mode: "direct" | "propose" | null;
+            /**
+             * Format: date-time
+             * @description When the person connected an `mcp` agent; null for the other kinds.
+             */
+            connected_at: string | null;
             /**
              * @description Only for kinds `mcp` and `service_account`; null for the rest. See `GET /agents/connected`.
              * @enum {string|null}
@@ -6315,6 +6341,13 @@ export interface components {
             last_seen_at: string | null;
             /** Format: date-time */
             updated_at: string;
+        };
+        AgentListTrigger: {
+            /** @enum {string} */
+            kind: "event" | "rule" | "schedule";
+            event: components["schemas"]["SavedAgentEventFilter"] | null;
+            rule: components["schemas"]["SavedAgentRuleFilter"] | null;
+            schedule: components["schemas"]["SavedAgentScheduleFilter"] | null;
         };
         AgentConnectedList: {
             connected: {
