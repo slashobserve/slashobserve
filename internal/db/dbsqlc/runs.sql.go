@@ -118,10 +118,10 @@ const builtinSpendSince = `-- name: BuiltinSpendSince :one
 SELECT (
   coalesce((SELECT sum((f.usage ->> 'cost_usd')::float8) FROM runs f
     LEFT JOIN agents a ON a.id = f.agent_id
-    WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND f.usage IS NOT NULL AND f.finished_at >= $1), 0)
+    WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol IS DISTINCT FROM 'a2a' AND f.usage IS NOT NULL AND f.finished_at >= $1), 0)
   + coalesce((SELECT sum((r.session -> 'live' ->> 'cost_usd')::float8) FROM runs r
     LEFT JOIN agents a ON a.id = r.agent_id
-    WHERE r.state IN ('running', 'canceling') AND a.grant_id IS NULL AND a.service_account_id IS NULL AND r.usage IS NULL
+    WHERE r.state IN ('running', 'canceling') AND a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol IS DISTINCT FROM 'a2a' AND r.usage IS NULL
       AND (r.session ->> 'attempt')::integer = r.attempt), 0)
 )::float8 AS cost_usd
 `
@@ -199,7 +199,7 @@ WITH running AS (
     AND NOT run_saved(r.id)
     AND r.attempt < $2::integer
     AND CASE $3::text
-      WHEN 'builtin' THEN r.agent_id IS NULL OR EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id IS NULL AND a.service_account_id IS NULL)
+      WHEN 'builtin' THEN r.agent_id IS NULL OR EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol = 'mcp')
       WHEN 'grant' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id = $4::uuid)
       WHEN 'service_account' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.service_account_id = $4::uuid)
       ELSE false END
@@ -352,7 +352,7 @@ func (q *Queries) CountActiveSuggestRequestsBy(ctx context.Context, requestedByI
 const countBuiltinRunsStartedSince = `-- name: CountBuiltinRunsStartedSince :one
 SELECT count(*)::bigint FROM runs r
 LEFT JOIN agents a ON a.id = r.agent_id
-WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND r.started_at >= $1 AND r.origin <> 'system'
+WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol IS DISTINCT FROM 'a2a' AND r.started_at >= $1 AND r.origin <> 'system'
   AND coalesce(r.failure_code, '') NOT IN ('daily_run_limit', 'daily_spend_limit', 'daily_spend_unread')
 `
 
@@ -2224,6 +2224,7 @@ SELECT r.id FROM runs r
 WHERE r.state IN ('queued', 'running', 'canceling') AND r.state = ANY($1::text[])
   AND r.cancel_requested_at IS NOT NULL
   AND (r.state = 'queued' OR r.lease_until IS NULL OR r.lease_until < clock_timestamp())
+ORDER BY r.id
 FOR NO KEY UPDATE OF r
 `
 
@@ -2251,6 +2252,7 @@ const lockExhaustedRuns = `-- name: LockExhaustedRuns :many
 SELECT r.id FROM runs r
 WHERE r.state IN ('running', 'canceling') AND r.state = ANY($1::text[])
   AND r.lease_until < clock_timestamp() AND (r.attempt >= $2::integer OR run_saved(r.id))
+ORDER BY r.id
 FOR NO KEY UPDATE OF r
 `
 
@@ -2315,6 +2317,39 @@ func (q *Queries) LockHeldRunToSettle(ctx context.Context, arg LockHeldRunToSett
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const lockQueuedBuiltInRuns = `-- name: LockQueuedBuiltInRuns :many
+SELECT r.id, (r.cancel_requested_at IS NOT NULL)::boolean AS cancel_requested FROM runs r
+WHERE r.state = 'queued'
+  AND (r.agent_id IS NULL OR EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol = 'mcp'))
+ORDER BY r.id
+FOR NO KEY UPDATE OF r
+`
+
+type LockQueuedBuiltInRunsRow struct {
+	ID              pgtype.UUID
+	CancelRequested bool
+}
+
+func (q *Queries) LockQueuedBuiltInRuns(ctx context.Context) ([]LockQueuedBuiltInRunsRow, error) {
+	rows, err := q.db.Query(ctx, lockQueuedBuiltInRuns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockQueuedBuiltInRunsRow
+	for rows.Next() {
+		var i LockQueuedBuiltInRunsRow
+		if err := rows.Scan(&i.ID, &i.CancelRequested); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockRun = `-- name: LockRun :one
@@ -2391,10 +2426,11 @@ const lockUnclaimedRuns = `-- name: LockUnclaimedRuns :many
 SELECT r.id FROM runs r
 WHERE r.state IN ('queued', 'running', 'canceling')
   AND r.state = ANY($1::text[])
-  AND EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND (a.grant_id IS NOT NULL OR a.service_account_id IS NOT NULL))
+  AND EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND (a.grant_id IS NOT NULL OR a.service_account_id IS NOT NULL OR a.protocol <> 'mcp'))
   AND r.cancel_requested_at IS NULL
   AND (r.state = 'queued' OR r.lease_until < clock_timestamp())
   AND greatest(r.created_at, coalesce(r.lease_until, r.created_at)) < clock_timestamp() - make_interval(secs => $2::double precision)
+ORDER BY r.id
 FOR NO KEY UPDATE OF r
 `
 

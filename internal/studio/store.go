@@ -54,8 +54,8 @@ func (s *store) nameTaken(ctx context.Context, name string, except pgtype.UUID) 
 	return taken, nil
 }
 
-func (s *store) list(ctx context.Context, by auth.Principal, seesAll bool, folderIDs []pgtype.UUID, state State, after *httpapi.TimeCursor, rows, offset int) ([]dbsqlc.Agent, int, error) {
-	count := dbsqlc.CountSavedAgentsParams{SeesAll: seesAll, OwnerKind: string(by.Kind), Folders: folderIDs}
+func (s *store) list(ctx context.Context, by auth.Principal, seesAll bool, folderIDs []pgtype.UUID, state State, moduleOff bool, after *httpapi.TimeCursor, rows, offset int) ([]dbsqlc.Agent, int, error) {
+	count := dbsqlc.CountSavedAgentsParams{SeesAll: seesAll, OwnerKind: string(by.Kind), Folders: folderIDs, ModuleOff: moduleOff}
 	if err := count.OwnerID.Scan(by.ID); err != nil {
 		return nil, 0, fmt.Errorf("owner id %q: %w", by.ID, err)
 	}
@@ -68,6 +68,7 @@ func (s *store) list(ctx context.Context, by auth.Principal, seesAll bool, folde
 		OwnerID:   count.OwnerID,
 		Folders:   count.Folders,
 		State:     count.State,
+		ModuleOff: moduleOff,
 		RowLimit:  httpapi.Int32(rows),
 		RowOffset: httpapi.Int32(offset),
 	}

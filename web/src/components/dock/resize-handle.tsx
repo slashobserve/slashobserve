@@ -24,7 +24,7 @@ type Props = {
   width: number
   bounds: WidthBounds
   onChange: (width: number) => void
-  storageKey?: string
+  storageKey?: string | undefined
   side?: HandleSide
   label?: string
   fitViewport?: boolean
@@ -132,20 +132,25 @@ export function ResizeHandle({
       title="Drag to resize, double-click to reset"
       data-dragging={dragging ? "" : undefined}
       className={cn(
-        "group absolute inset-y-0 z-10 grid w-2.5 cursor-col-resize touch-none place-items-center outline-none",
-        side === "left" ? "-left-[9px]" : "-right-[9px]",
+        "group absolute inset-y-0 z-10 flex w-2 cursor-col-resize touch-none justify-center outline-none",
+        side === "left" ? "-left-1" : "-right-1",
         className
       )}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
+      onLostPointerCapture={endDrag}
       onDoubleClick={() => changeAndCommit(bounds.initial)}
       onKeyDown={onKeyDown}
     >
       <span
         aria-hidden="true"
-        className="h-9 w-1 rounded-sm bg-border group-hover:bg-ring group-focus-visible:bg-ring group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-ring group-data-[dragging]:bg-ring"
+        className="h-full w-0.5 group-hover:bg-primary group-focus-visible:bg-primary group-data-[dragging]:bg-primary"
+      />
+      <span
+        aria-hidden="true"
+        className="absolute top-1/2 h-8 w-1.5 -translate-y-1/2 rounded-sm bg-border group-hover:bg-primary group-focus-visible:bg-primary group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-ring group-data-[dragging]:bg-primary"
       />
     </div>
   )

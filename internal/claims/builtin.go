@@ -105,9 +105,12 @@ func (s *Service) claimsIn(ctx context.Context, c Claimer) []context.Context {
 	}
 	served := s.served.All()
 	start := int(s.nextWorkspace.Add(1))
-	out := make([]context.Context, len(served))
+	out := make([]context.Context, 0, len(served))
 	for i := range served {
-		out[i] = workspace.With(ctx, served[(start+i)%len(served)])
+		in := workspace.With(ctx, served[(start+i)%len(served)])
+		if s.builtIn == nil || s.builtIn(in) {
+			out = append(out, in)
+		}
 	}
 	return out
 }

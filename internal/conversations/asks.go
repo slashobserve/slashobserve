@@ -66,13 +66,12 @@ type Sent struct {
 }
 
 type Asks struct {
-	service      *Service
-	queue        *revisions.Service
-	builtinAgent bool
+	service *Service
+	queue   *revisions.Service
 }
 
-func NewAsks(service *Service, queue *revisions.Service, builtinAgent bool) *Asks {
-	return &Asks{service: service, queue: queue, builtinAgent: builtinAgent}
+func NewAsks(service *Service, queue *revisions.Service) *Asks {
+	return &Asks{service: service, queue: queue}
 }
 
 func (a *Asks) Open(ctx context.Context, by auth.Principal, in OpenInput, to To) (Sent, error) {
@@ -134,7 +133,7 @@ func (a *Asks) newAsk(ctx context.Context, by auth.Principal, sc scope, to To) *
 }
 
 func (r *ask) precheck(state threadAgent, body string) error {
-	recipient, err := recipientOf(state, body, r.to, r.asks.builtinAgent)
+	recipient, err := recipientOf(state, body, r.to, r.asks.queue.BuiltIn(r.ctx))
 	if err != nil || recipient.Agent == nil {
 		return err
 	}
@@ -172,7 +171,7 @@ func (r *ask) storeRefusal(q *dbsqlc.Queries, message Message) error {
 	if err != nil {
 		return fmt.Errorf("message id: %w", err)
 	}
-	if err := q.SetMessageRunRefusal(r.ctx, dbsqlc.SetMessageRunRefusalParams{ID: id, Code: r.refusal.Code, Message: r.refusal.Message}); err != nil {
+	if err := writeRefusal(r.ctx, q, id, *r.refusal); err != nil {
 		return fmt.Errorf("store the run refusal: %w", err)
 	}
 	return nil
@@ -252,7 +251,7 @@ func (r *ask) hook(q *dbsqlc.Queries, thread Thread, message Message) error {
 
 func (r *ask) startOrRefuse(q *dbsqlc.Queries, thread Thread, message Message) error {
 	state := thread.recipientState()
-	recipient, err := recipientOf(state, message.Body, r.to, r.asks.builtinAgent)
+	recipient, err := recipientOf(state, message.Body, r.to, r.asks.queue.BuiltIn(r.ctx))
 	if err != nil {
 		return err
 	}
@@ -330,7 +329,7 @@ func (r *ask) writeSticky(q *dbsqlc.Queries, thread Thread, agent *revisions.Ass
 		params.AgentKind = pgtype.Text{String: string(agent.Kind), Valid: true}
 		params.AgentID = agent.ID
 	}
-	if _, err := q.SetThreadAgent(r.ctx, params); err != nil {
+	if err := writeAgent(r.ctx, q, params); err != nil {
 		return fmt.Errorf("set the thread's agent: %w", err)
 	}
 	cols, err := actorOf(r.ctx, r.by).Columns()

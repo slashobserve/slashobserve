@@ -368,7 +368,7 @@ func (s *Service) continueBuild(ctx context.Context, row Run, by auth.Principal,
 		return Run{}, err
 	}
 	assignee := assigneeOf(row)
-	if assignee.builtin() && !s.Available() {
+	if assignee.builtin() && !s.BuiltIn(ctx) {
 		return Run{}, ErrUnavailable
 	}
 	if err := s.continueBlocker(ctx, row, by); err != nil {
@@ -458,7 +458,7 @@ func (s *Service) continueInvestigation(ctx context.Context, row Run, by auth.Pr
 		return Run{}, err
 	}
 	assignee := assigneeOf(row)
-	if assignee.builtin() && !s.Available() {
+	if assignee.builtin() && !s.BuiltIn(ctx) {
 		return Run{}, ErrUnavailable
 	}
 	states, err := s.buildStates(ctx, []pgtype.UUID{row.ID})
@@ -504,7 +504,7 @@ func (s *Service) Retry(ctx context.Context, id pgtype.UUID, by auth.Principal) 
 		return Run{}, err
 	}
 	assignee := assigneeOf(row)
-	if assignee.builtin() && !s.Available() {
+	if assignee.builtin() && !s.BuiltIn(ctx) {
 		return Run{}, ErrUnavailable
 	}
 	states, err := s.buildStates(ctx, []pgtype.UUID{row.ID})

@@ -13,7 +13,7 @@
 - `renamedTools` keeps a v0.1.7 name answering until v0.1.9; a row's `out` turns the current result into the old name's v0.1.7 shape (`save_finding` answers `finding_id` where `save_answer` answers `answer_id`, both the run id).
 - A tool that can overwrite or discard saved work is listed in `destructiveTools` (`hints.go`, `TestEveryToolHintFollowsWhatItDoes`).
 - A rule that lives only in a schema description belongs in the authoring guide, because `prompts.Schema()` strips annotations.
-- A renamed tool is a row of `renamedTools` (`renamed.go`): `Registry.call` resolves the old name first, so every check, allowlist and run offer sees only the current name, `Registry.Renamed` lists the aliases for `/mcp` with a deprecation sentence, and `List()`, the counts and the roles table never hold one; `docs/use/mcp.md` has the old-name table (`TestTheMCPDocsListEveryOldNameWithItsReplacement`).
+- A renamed tool is a row of `renamedTools` (`renamed.go`): `Registry.call` resolves the old name first, so every check, allowlist and run offer sees only the current name, `Registry.Renamed` lists the aliases for `/mcp` with a deprecation sentence, and `List()`, the counts and the roles table never hold one; `docs/use/mcp.md` and `docs/reference/api-behavior.md` have the old-name table (`TestTheDocsListEveryOldNameWithItsReplacement`), and `testdata/v0.1.7-tool-names.txt` lists every v0.1.7 tool, each of which must still answer (`TestEveryToolNameOfV017StillAnswers`).
 
 ## Offering
 

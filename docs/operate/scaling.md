@@ -113,7 +113,7 @@ Or read the first three on the **Are the servers sharing the work?** row of the 
 No HTTP endpoint lists the servers, so to list them, run this query in Postgres:
 
 ```sql
-SELECT id, version, started_at, seen_at FROM server_instances;
+SELECT id, version, started_at, seen_at FROM presence WHERE kind = 'server';
 ```
 
 [Metrics](metrics.md) lists the series.

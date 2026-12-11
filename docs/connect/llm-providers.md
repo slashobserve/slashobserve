@@ -135,7 +135,10 @@ These behaviors change when the agent is off:
   A workspace folder's `model-providers.yaml` is skipped with one warning, so a provision directory that other installs share still starts.
 - The `saved_agent_triggers` job isn't registered, so no saved agent wakes on a trigger.
 
-`agent_off` differs from `503 agent_unavailable`: the first means the install switched the agent off, and the second means it is on but has no model.
+`agent_off` differs from `503 agent_unavailable`: the first means the install or the workspace switched the agent off, and the second means it is on but has no model.
+
+An Admin can also turn the built-in agent off for one workspace with the `builtin_agent` [workspace setting](../operate/workspace-settings.md), while the install keeps it on.
+In that workspace the routes, the `/me` flags, the MCP tools and the web app behave as listed above, and other workspaces keep the agent.
 
 ## Allow the agent's network calls
 

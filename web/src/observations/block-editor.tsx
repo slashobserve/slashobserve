@@ -14,7 +14,6 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 
-import { useActivityStore, usePanelLayout } from "@/activity/activity-store"
 import { EditorBoundary } from "@/activity/editor-boundary"
 import { EditorViewSwitch } from "@/activity/editor-view-switch"
 import type { DraftLocation } from "@/activity/leaves-draft"
@@ -293,8 +292,6 @@ function BlockEditorPane({
   const headingId = useId()
   const headingRef = useRef<HTMLHeadingElement>(null)
   const page = useContext(PageRangeContext)
-  const layout = usePanelLayout()
-  const setPanelWidth = useActivityStore((state) => state.setPanelWidth)
   const [view, setView] = useState<EditorView>("editor")
   const returnFocus = useRef(false)
   const savedId = useRef<string | null>(null)
@@ -443,10 +440,8 @@ function BlockEditorPane({
       panelKey="block-editor"
       hidden={hidden}
       labelledBy={headingId}
-      width={layout.width}
-      bounds={layout.bounds}
-      onWidthChange={setPanelWidth}
-      stacked={layout.stacked}
+      size={{ kind: "block-editor", name: "the block editor" }}
+      stacked="container"
     >
       <div
         ref={root}
