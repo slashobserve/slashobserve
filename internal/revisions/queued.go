@@ -76,7 +76,28 @@ type QueueTurnInput struct {
 	Context []ContextRef `json:"context"`
 }
 
-func queuedTurnOf(row dbsqlc.ChatQueuedTurn) *QueuedTurn {
+type queuedTurnRow = dbsqlc.ReadChatQueuedTurnsRow
+
+func readQueuedTurns(ctx context.Context, q *dbsqlc.Queries, chats []pgtype.UUID) ([]queuedTurnRow, error) {
+	rows, err := q.ReadChatQueuedTurns(ctx, chats)
+	if err != nil {
+		return nil, fmt.Errorf("read queued chat turns: %w", err)
+	}
+	return rows, nil
+}
+
+func readQueuedTurn(ctx context.Context, q *dbsqlc.Queries, chat pgtype.UUID) (queuedTurnRow, error) {
+	rows, err := readQueuedTurns(ctx, q, []pgtype.UUID{chat})
+	if err != nil {
+		return queuedTurnRow{}, err
+	}
+	if len(rows) == 0 {
+		return queuedTurnRow{}, pgx.ErrNoRows
+	}
+	return rows[0], nil
+}
+
+func queuedTurnOf(row queuedTurnRow) *QueuedTurn {
 	return &QueuedTurn{
 		Prompt:    row.Prompt,
 		Kind:      row.Kind,
@@ -87,7 +108,7 @@ func queuedTurnOf(row dbsqlc.ChatQueuedTurn) *QueuedTurn {
 	}
 }
 
-func queuedTurnStateOf(row dbsqlc.ChatQueuedTurn) QueuedTurnState {
+func queuedTurnStateOf(row queuedTurnRow) QueuedTurnState {
 	if row.DueAt.Valid || row.StartingUntil.Valid {
 		return QueuedTurnStarting
 	}
@@ -202,7 +223,7 @@ func (s *Service) RemoveQueuedTurn(ctx context.Context, by auth.Principal, id pg
 }
 
 func queuedTurnGone(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) error {
-	_, err := q.GetChatQueuedTurn(ctx, id)
+	_, err := readQueuedTurn(ctx, q, id)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return ErrNoQueuedTurn
@@ -213,7 +234,7 @@ func queuedTurnGone(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) erro
 }
 
 func (s *Service) queuedTurnFor(ctx context.Context, id pgtype.UUID) (*QueuedTurn, error) {
-	row, err := s.db.Queries().GetChatQueuedTurn(ctx, id)
+	row, err := readQueuedTurn(ctx, s.db.Queries(), id)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil, nil
@@ -231,7 +252,7 @@ func (s *Service) queuedTurnsOfChats(ctx context.Context, chats []dbsqlc.ListCha
 	for i, row := range chats {
 		ids[i] = row.ID
 	}
-	rows, err := s.db.Queries().ListChatQueuedTurns(ctx, ids)
+	rows, err := readQueuedTurns(ctx, s.db.Queries(), ids)
 	if err != nil {
 		return nil, fmt.Errorf("list queued chat turns: %w", err)
 	}
@@ -302,7 +323,11 @@ func (s *Service) RunQueuedTurns(ctx context.Context, served *workspace.Served) 
 func (s *Service) startChatQueuedTurn(ctx context.Context, id pgtype.UUID) {
 	waitCtx, cancel := context.WithTimeout(ctx, queuedTurnWaitForEnd)
 	defer cancel()
-	row, err := s.db.Queries().ClaimChatQueuedTurn(waitCtx, dbsqlc.ClaimChatQueuedTurnParams{ChatID: id, LeaseSeconds: QueuedTurnStartLease.Seconds()})
+	claimed, err := s.db.Queries().ClaimChatQueuedTurn(waitCtx, dbsqlc.ClaimChatQueuedTurnParams{ChatID: id, LeaseSeconds: QueuedTurnStartLease.Seconds()})
+	var row queuedTurnRow
+	if err == nil {
+		row, err = readQueuedTurn(waitCtx, s.db.Queries(), claimed)
+	}
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return
@@ -316,9 +341,13 @@ func (s *Service) startChatQueuedTurn(ctx context.Context, id pgtype.UUID) {
 }
 
 func (s *Service) StartDueQueuedTurns(ctx context.Context) (int, error) {
-	rows, err := s.db.Queries().ClaimDueChatQueuedTurns(ctx, dbsqlc.ClaimDueChatQueuedTurnsParams{RowLimit: queuedTurnBatch, LeaseSeconds: QueuedTurnStartLease.Seconds()})
+	claimed, err := s.db.Queries().ClaimDueChatQueuedTurns(ctx, dbsqlc.ClaimDueChatQueuedTurnsParams{RowLimit: queuedTurnBatch, LeaseSeconds: QueuedTurnStartLease.Seconds()})
 	if err != nil {
 		return 0, fmt.Errorf("claim queued chat turns: %w", err)
+	}
+	rows, err := readQueuedTurns(ctx, s.db.Queries(), claimed)
+	if err != nil {
+		return 0, err
 	}
 	for _, row := range rows {
 		s.startQueuedTurn(ctx, row)
@@ -331,7 +360,7 @@ type queuedRefusal struct {
 	message string
 }
 
-func (s *Service) startQueuedTurn(ctx context.Context, turn dbsqlc.ChatQueuedTurn) {
+func (s *Service) startQueuedTurn(ctx context.Context, turn queuedTurnRow) {
 	attrs := []any{slog.String("chat_id", turn.ChatID.String())}
 	if err := s.startQueued(ctx, turn); err != nil && ctx.Err() == nil {
 		s.logger.WarnContext(ctx, "start queued chat turn", logattrs.Failure("queued_turn_start_failed", err, attrs...)...)
@@ -340,7 +369,7 @@ func (s *Service) startQueuedTurn(ctx context.Context, turn dbsqlc.ChatQueuedTur
 
 var errQueuedModelProviderGone = errors.New(modelProviderGoneMessage)
 
-func (s *Service) startQueued(ctx context.Context, turn dbsqlc.ChatQueuedTurn) error {
+func (s *Service) startQueued(ctx context.Context, turn queuedTurnRow) error {
 	q := s.db.Queries()
 	chat, err := q.GetChatOfQueuedTurn(ctx, turn.ChatID)
 	switch {
@@ -349,7 +378,7 @@ func (s *Service) startQueued(ctx context.Context, turn dbsqlc.ChatQueuedTurn) e
 	case err != nil:
 		return s.queuedTurnFailed(ctx, turn, chat, fmt.Errorf("get chat of queued turn: %w", err))
 	case chat.ArchivedAt.Valid:
-		_, err := q.DeleteStartedChatQueuedTurn(ctx, dbsqlc.DeleteStartedChatQueuedTurnParams{ChatID: turn.ChatID, ClientID: turn.ClientID})
+		_, err := q.DeleteStartedChatQueuedTurn(ctx, dbsqlc.DeleteStartedChatQueuedTurnParams{ChatID: turn.ChatID, ClientID: turn.ClientID.String()})
 		return err
 	}
 	requester, err := s.principals.Principal(ctx, auth.PrincipalKind(chat.OwnerKind), chat.OwnerID.String())
@@ -368,7 +397,7 @@ func (s *Service) startQueued(ctx context.Context, turn dbsqlc.ChatQueuedTurn) e
 	}
 	_, err = s.Start(queuedTurnContext(ctx, requester, turn), requester, start)
 	if err == nil {
-		if _, err := q.DeleteStartedChatQueuedTurn(ctx, dbsqlc.DeleteStartedChatQueuedTurnParams{ChatID: turn.ChatID, ClientID: turn.ClientID}); err != nil {
+		if _, err := q.DeleteStartedChatQueuedTurn(ctx, dbsqlc.DeleteStartedChatQueuedTurnParams{ChatID: turn.ChatID, ClientID: turn.ClientID.String()}); err != nil {
 			return fmt.Errorf("delete started queued chat turn: %w", err)
 		}
 		return nil
@@ -379,13 +408,13 @@ func (s *Service) startQueued(ctx context.Context, turn dbsqlc.ChatQueuedTurn) e
 	return s.queuedTurnFailed(ctx, turn, chat, err)
 }
 
-func queuedTurnContext(ctx context.Context, requester auth.Principal, turn dbsqlc.ChatQueuedTurn) context.Context {
+func queuedTurnContext(ctx context.Context, requester auth.Principal, turn queuedTurnRow) context.Context {
 	ctx = auth.WithPrincipal(ctx, requester)
 	ctx = origin.With(ctx, origin.Origin{Kind: origin.Kind(turn.Origin.String)})
 	return datasource.WithAccess(ctx, datasource.Access{By: requester})
 }
 
-func (s *Service) queuedStartRequest(ctx context.Context, turn dbsqlc.ChatQueuedTurn, chat dbsqlc.GetChatOfQueuedTurnRow) (StartRequest, error) {
+func (s *Service) queuedStartRequest(ctx context.Context, turn queuedTurnRow, chat dbsqlc.GetChatOfQueuedTurnRow) (StartRequest, error) {
 	prompt, kind, chatID, clientID := turn.Prompt, turn.Kind, turn.ChatID.String(), turn.ClientID.String()
 	req := StartRequest{Prompt: &prompt, Kind: &kind, ChatID: &chatID, ClientID: &clientID, Context: decodeContext(turn.Context)}
 	models, err := s.catalogue.For(ctx)
@@ -450,7 +479,7 @@ func capMessage(err error) string {
 	return "the queued question could not start: too many agent requests are queued or running"
 }
 
-func (s *Service) queuedTurnFailed(ctx context.Context, turn dbsqlc.ChatQueuedTurn, chat dbsqlc.GetChatOfQueuedTurnRow, cause error) error {
+func (s *Service) queuedTurnFailed(ctx context.Context, turn queuedTurnRow, chat dbsqlc.GetChatOfQueuedTurnRow, cause error) error {
 	if turn.StartAttempts < MaxQueuedTurnAttempts || !chat.ID.Valid {
 		return cause
 	}
@@ -458,13 +487,13 @@ func (s *Service) queuedTurnFailed(ctx context.Context, turn dbsqlc.ChatQueuedTu
 	return s.refuseQueuedTurn(ctx, turn, chat, queuedRefusal{failure: FailureInternal, message: queuedFailedMessage})
 }
 
-func (s *Service) refuseQueuedTurn(ctx context.Context, turn dbsqlc.ChatQueuedTurn, chat dbsqlc.GetChatOfQueuedTurnRow, refusal queuedRefusal) error {
+func (s *Service) refuseQueuedTurn(ctx context.Context, turn queuedTurnRow, chat dbsqlc.GetChatOfQueuedTurnRow, refusal queuedRefusal) error {
 	return s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		deleted, err := q.DeleteStartedChatQueuedTurn(ctx, dbsqlc.DeleteStartedChatQueuedTurnParams{ChatID: turn.ChatID, ClientID: turn.ClientID})
+		queued, err := q.HasQueuedChatTurn(ctx, dbsqlc.HasQueuedChatTurnParams{ChatID: turn.ChatID, ClientID: turn.ClientID.String()})
 		if err != nil {
-			return fmt.Errorf("delete refused queued chat turn: %w", err)
+			return fmt.Errorf("read refused queued chat turn: %w", err)
 		}
-		if deleted == 0 {
+		if !queued {
 			return nil
 		}
 		params, err := refusedTurnParams(turn, chat, refusal)
@@ -489,7 +518,7 @@ func (s *Service) refuseQueuedTurn(ctx context.Context, turn dbsqlc.ChatQueuedTu
 	})
 }
 
-func refusedTurnParams(turn dbsqlc.ChatQueuedTurn, chat dbsqlc.GetChatOfQueuedTurnRow, refusal queuedRefusal) (dbsqlc.InsertRefusedChatTurnParams, error) {
+func refusedTurnParams(turn queuedTurnRow, chat dbsqlc.GetChatOfQueuedTurnRow, refusal queuedRefusal) (dbsqlc.InsertRefusedChatTurnParams, error) {
 	p := dbsqlc.InsertRefusedChatTurnParams{
 		ChatID:          turn.ChatID,
 		Intent:          string(IntentAsk),

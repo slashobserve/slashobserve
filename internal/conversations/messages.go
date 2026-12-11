@@ -13,6 +13,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
 type threadHome struct {
@@ -60,6 +61,10 @@ func wrapConversation(err error) error {
 
 func pageThread(p dbsqlc.CreateThreadParams) bool {
 	return p.ObservationID.Valid && p.Anchor == nil && !p.BlockID.Valid
+}
+
+func isTopLevel(t dbsqlc.Thread) bool {
+	return t.ObservationID.Valid && t.Anchor == nil && !t.BlockID.Valid
 }
 
 func openThread(ctx context.Context, q *dbsqlc.Queries, sc scope, params dbsqlc.CreateThreadParams) (dbsqlc.Thread, threadHome, error) {
@@ -288,8 +293,35 @@ func writeAgent(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.SetThreadA
 	if err != nil {
 		return err
 	}
+	if isTopLevel(row) {
+		return writeResponder(ctx, q, row, params)
+	}
 	if err := q.SyncThreadRoot(ctx, row.ID); err != nil {
 		return fmt.Errorf("copy agent to the thread root: %w", err)
+	}
+	return nil
+}
+
+func writeResponder(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.Thread, params dbsqlc.SetThreadAgentParams) error {
+	if params.AgentOff {
+		if _, err := mirrorSetAgent(ctx, q, dbsqlc.SetThreadAgentParams{ID: row.ID}); err != nil {
+			return err
+		}
+	}
+	var responder pgtype.UUID
+	var err error
+	switch {
+	case params.AgentOff || !params.AgentKind.Valid:
+	case params.AgentKind.String == string(revisions.AssignBuiltin):
+		responder, err = q.ObserverAgent(ctx)
+	default:
+		responder, err = revisions.AgentOf(ctx, q, revisions.Assignee{Kind: revisions.AssigneeKind(params.AgentKind.String), ID: params.AgentID})
+	}
+	if err != nil {
+		return fmt.Errorf("find the responder's agent row: %w", err)
+	}
+	if err := q.SetThreadConversationResponder(ctx, dbsqlc.SetThreadConversationResponderParams{ThreadID: row.ID, ResponderID: responder}); err != nil {
+		return fmt.Errorf("set the conversation's responder: %w", err)
 	}
 	return nil
 }
@@ -302,6 +334,9 @@ func writeRefusal(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, refusa
 }
 
 func deleteThread(ctx context.Context, q *dbsqlc.Queries, thread pgtype.UUID) error {
+	if err := q.SetThreadConversationResponder(ctx, dbsqlc.SetThreadConversationResponderParams{ThreadID: thread}); err != nil {
+		return fmt.Errorf("clear the conversation's responder: %w", err)
+	}
 	if err := q.DeleteThreadMessages(ctx, thread); err != nil {
 		return err
 	}

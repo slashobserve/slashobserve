@@ -253,6 +253,7 @@ export function SavedAgentForm({ agent, initial }: Props) {
         void navigate({
           to: "/agents/saved/$savedAgentId",
           params: { savedAgentId: agent.id },
+          search: { tab: "setup" },
         }),
       onError: (error) => setShown(problemText(error, savedAgentProblems)),
     })
@@ -434,6 +435,7 @@ export function SavedAgentForm({ agent, initial }: Props) {
         <Link
           to="/agents/saved/$savedAgentId"
           params={{ savedAgentId: agent.id }}
+          search={{ tab: "setup" }}
           className={cn(buttonVariants({ variant: "outline" }))}
         >
           Cancel

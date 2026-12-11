@@ -46,14 +46,14 @@ While Observer is the only agent listed, an Editor or an Admin sees an empty Stu
 It asks what your first agent should watch, offers three requests under **Try one** that fill the composer, and shows Observer under **Agents**.
 Sending the request from its composer opens **New agent** with the draft on its way.
 
-An agent's page shows its name, instructions, datasources, folders, tools, who it tells, model and effort, and budgets, and it also shows the following:
+A saved agent's page shows its state, whose access it acts with, its model and effort, and its version above three tabs:
 
-- The agent's last runs.
-- Its triggers, with each one's last firing and why a wake was refused.
-- A link to the observation where its findings land.
+- **Runs** lists the agent's last runs and the wake history of its triggers.
+- **Setup** shows what wakes it, its instructions, and its access and limits: datasources, folders, tools, who it tells, model, budgets, and the observation where its findings land.
+- **History** lists each version of the agent, who made it, and what changed.
 
-The triggers section adds, edits, pauses, resumes, and deletes triggers, and runs a backtest before you save one.
-**Edit**, **Pause**, **Resume**, **Run now**, and **Delete** appear only where the server allows them for you.
+In **Setup**, **Add trigger** adds a trigger, **Backtest** replays it before you save it, each trigger's switch turns it on or off, and its menu edits or deletes it.
+**Edit**, **Pause**, **Resume**, **Run now**, and **Delete agent** appear only where the server allows them for you.
 
 ## When the built-in agent is off
 
@@ -127,6 +127,16 @@ Once another agent is listed, Agent Studio shows the list and has no composer.
 Over the API, the request is `POST /api/v1/saved-agents/draft`, over MCP the `draft_agent` tool, and over the CLI `observe agents draft`.
 A server with no model answers `agent_unavailable`.
 A request that can't become an agent answers `cannot_draft` with the reason.
+
+### Draft a change to an agent
+
+A draft can also change an agent you own, or any agent if you're an Admin.
+The request starts from the agent as it is, such as "also watch new dashboards" or "spend less", and the draft shows what would move: the fields, the triggers it adds and the triggers it takes away.
+Drafting a change saves nothing, and the agent keeps its version until you apply it.
+A trigger whose filter or cooldown changes is taken away and added again, so it starts over, with no rule state or wake history.
+A request that would change nothing answers `cannot_draft`.
+A change is drafted from one version of the agent, so when the agent changes after that, the server answers `version_conflict` and you draft it again.
+Over the API, send `agent_id` with `POST /api/v1/saved-agents/draft`, and over MCP with `draft_agent`.
 
 ## Run an agent now
 
@@ -328,6 +338,7 @@ The list pages by offset and reports `total_count`.
 Versions are listed by their number, newest first.
 Two edits at once to different fields both apply, and each is its own version; the same edit twice at once is one version.
 
+An agent's page lists them in its **History** tab, with version 1 when the agent was created.
 The server reads the list from the `saved_agent.update` events of the [audit trail](../reference/audit-queries.md), so a change goes when the audit retention removes its event.
 A change made before versions were kept still shows, with its changed fields but without a version number, a before, or an after.
 

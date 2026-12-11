@@ -312,6 +312,7 @@ func TestARunThatReadAdminsOnlyDataWritesOnlyWhereAdminsRead(t *testing.T) {
 		{"dashboard write without a run", RunWriteOnDashboard(ctx, w.q, actor.Actor{}, shared), nil},
 	}
 	finding := w.uuid(`INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, $1, 't', 'm', now() - interval '1 hour', now(), 'user', gen_random_uuid(), 'x') RETURNING id`, kept)
+	w.d.Exec(t, dbtest.AnswersOfFindings)
 	cases = append(cases, struct {
 		name string
 		err  error
@@ -530,6 +531,7 @@ func TestPlacementReportsAFailingRead(t *testing.T) {
 	obs := w.observation("Obs", w.general, `{"panel":{"datasource":"audit"}}`)
 	run := w.run("dashboard_id", dash, "succeeded", true)
 	finding := w.uuid(`INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, $1, 't', 'm', now() - interval '1 hour', now(), 'user', gen_random_uuid(), 'x') RETURNING id`, run)
+	w.d.Exec(t, dbtest.AnswersOfFindings)
 	w.d.Exec(t, `ALTER TABLE snapshots RENAME TO gone_snapshots`)
 	if _, err := w.guard.ObservationDatasource(ctx, w.q, obs); err == nil {
 		t.Error("a failing snapshot read")
@@ -551,7 +553,7 @@ func TestPlacementReportsAFailingRead(t *testing.T) {
 	if _, err := SharedCensus(ctx, w.q, "audit"); err == nil {
 		t.Error("a failing saved search scan")
 	}
-	w.d.Exec(t, `ALTER TABLE findings RENAME TO gone_findings`)
+	w.d.Exec(t, `ALTER VIEW run_answers RENAME TO gone_answers`)
 	if err := AppliedAnswer(ctx, w.q, finding, dash); err == nil {
 		t.Error("a failing finding read")
 	}
