@@ -67,7 +67,7 @@ func (s *Service) Rerun(ctx context.Context, id pgtype.UUID, by auth.Principal, 
 		return Run{}, err
 	}
 	assignee := assigneeOf(row)
-	if assignee.builtin() && !s.Available() {
+	if assignee.builtin() && !s.BuiltIn(ctx) {
 		return Run{}, ErrUnavailable
 	}
 	if err := checkAssignee(ctx, s.db.Queries(), assignee, by); err != nil {
@@ -78,7 +78,7 @@ func (s *Service) Rerun(ctx context.Context, id pgtype.UUID, by auth.Principal, 
 
 func (s *Service) rerunChoice(ctx context.Context, again Run, p RerunParams) (Run, error) {
 	model := p.Model
-	if model == nil && p.Effort != nil && again.Model.Valid && s.Available() {
+	if model == nil && p.Effort != nil && again.Model.Valid && s.BuiltIn(ctx) {
 		models, err := s.catalogue.For(ctx)
 		if err != nil {
 			return again, err

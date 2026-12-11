@@ -38,7 +38,7 @@ type ApplyParams struct {
 
 func (s *Service) EnqueueApply(ctx context.Context, q *dbsqlc.Queries, p ApplyParams) (Run, error) {
 	assignee := assigneeOf(p.Answered)
-	if assignee.builtin() && !s.Available() {
+	if assignee.builtin() && !s.BuiltIn(ctx) {
 		return Run{}, ErrUnavailable
 	}
 	if err := checkAssignee(ctx, q, assignee, p.By); err != nil {

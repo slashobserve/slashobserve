@@ -11,7 +11,7 @@ models:
       Each entry has its `id` in `provider/model` form, which `model` of `POST /observe` takes (the bare model name works too), its `provider`, `model` and display `label`, the `efforts` that model takes, `default_effort` (null when the provider picks one itself), and `priced`, whether the server can compute a run's cost on that model (a model without a complete price is never counted as zero; see `SLASHOBSERVE_LLM_PRICES_FILE`).
       `default_model` is the `id` a run that sends no `model` uses.
       Without a configured LLM provider `models` is empty and `default_model` is null.
-      With `SLASHOBSERVE_BUILTIN_AGENT=off` it answers 404 `agent_off`.
+      With `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`.
       A run that sends a `model` outside this list answers 400 `model_not_allowed`, and an `effort` its model does not take answers 400 `effort_not_allowed`, each naming what the model takes.
     responses:
       "200":

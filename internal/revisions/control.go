@@ -368,7 +368,7 @@ func (s *Service) continueBuild(ctx context.Context, row Run, by auth.Principal,
 		return Run{}, err
 	}
 	assignee := assigneeOf(row)
-	if assignee.builtin() && !s.Available() {
+	if assignee.builtin() && !s.BuiltIn(ctx) {
 		return Run{}, ErrUnavailable
 	}
 	if err := s.continueBlocker(ctx, row, by); err != nil {
@@ -410,10 +410,11 @@ func (s *Service) continueBuild(ctx context.Context, row Run, by auth.Principal,
 
 				AppliesFindingID: row.AppliesFindingID,
 
-				chat: againChat(row, by),
+				chat:   againChat(row, by),
+				thread: againThread(row, by),
 			})
 		} else {
-			next, err = s.enqueueObserve(again, q, by, row.Input.Prompt, observeTurn{chat: againChat(row, by), continues: row.ID, note: note, from: optionalTime(row.Input.ContextFrom), to: optionalTime(row.Input.ContextTo)})
+			next, err = s.enqueueObserve(again, q, by, row.Input.Prompt, observeTurn{chat: againChat(row, by), thread: againThread(row, by), continues: row.ID, note: note, from: optionalTime(row.Input.ContextFrom), to: optionalTime(row.Input.ContextTo)})
 		}
 		if err != nil {
 			return err
@@ -457,7 +458,7 @@ func (s *Service) continueInvestigation(ctx context.Context, row Run, by auth.Pr
 		return Run{}, err
 	}
 	assignee := assigneeOf(row)
-	if assignee.builtin() && !s.Available() {
+	if assignee.builtin() && !s.BuiltIn(ctx) {
 		return Run{}, ErrUnavailable
 	}
 	states, err := s.buildStates(ctx, []pgtype.UUID{row.ID})
@@ -503,7 +504,7 @@ func (s *Service) Retry(ctx context.Context, id pgtype.UUID, by auth.Principal) 
 		return Run{}, err
 	}
 	assignee := assigneeOf(row)
-	if assignee.builtin() && !s.Available() {
+	if assignee.builtin() && !s.BuiltIn(ctx) {
 		return Run{}, ErrUnavailable
 	}
 	states, err := s.buildStates(ctx, []pgtype.UUID{row.ID})
@@ -542,7 +543,7 @@ func (s *Service) resubmit(ctx context.Context, row Run, by auth.Principal, assi
 	}
 	switch SourceOf(row) {
 	case SourceObserve:
-		return s.submitObserve(ctx, by, row.Input.Prompt, observeTurn{chat: againChat(row, by), retries: retries, continues: cont.from, note: cont.note, from: optionalTime(row.Input.ContextFrom), to: optionalTime(row.Input.ContextTo)})
+		return s.submitObserve(ctx, by, row.Input.Prompt, observeTurn{chat: againChat(row, by), thread: againThread(row, by), retries: retries, continues: cont.from, note: cont.note, from: optionalTime(row.Input.ContextFrom), to: optionalTime(row.Input.ContextTo)})
 	case SourceInvestigate:
 		p := InvestigateParams{
 			Prompt:      row.Input.Prompt,
@@ -568,7 +569,8 @@ func (s *Service) resubmit(ctx context.Context, row Run, by auth.Principal, assi
 			Private:         AskedPrivately(row) || PrivateAsk(row),
 			Investigate:     row.Investigation,
 
-			chat: againChat(row, by),
+			chat:   againChat(row, by),
+			thread: againThread(row, by),
 		}
 		if threadMessage.Valid && row.Input.SubjectObservationID.Valid {
 			inThread, err := s.mayComment(ctx, row.Input.SubjectObservationID, by)
@@ -591,7 +593,8 @@ func (s *Service) resubmit(ctx context.Context, row Run, by auth.Principal, assi
 
 			AppliesFindingID: row.AppliesFindingID,
 
-			chat: againChat(row, by),
+			chat:   againChat(row, by),
+			thread: againThread(row, by),
 		}, nil)
 	}
 }

@@ -49,7 +49,7 @@ func ChoiceCode(err error) (string, bool) {
 }
 
 func (s *Service) ResolveChoice(ctx context.Context, model, effort *string) (catalogue.Choice, error) {
-	if (model == nil && effort == nil) || !s.Available() {
+	if (model == nil && effort == nil) || !s.BuiltIn(ctx) {
 		return catalogue.Choice{}, nil
 	}
 	models, err := s.catalogue.For(ctx)
@@ -60,7 +60,7 @@ func (s *Service) ResolveChoice(ctx context.Context, model, effort *string) (cat
 }
 
 func (s *Service) WithRequestedChoice(ctx context.Context, model, effort *string) (context.Context, error) {
-	if !s.Available() {
+	if !s.BuiltIn(ctx) {
 		return withChoice(ctx, catalogue.Choice{}, nil), nil
 	}
 	models, err := s.catalogue.For(ctx)
@@ -87,7 +87,7 @@ func choiceOf(ctx context.Context) catalogue.Choice {
 }
 
 func (s *Service) runColumns(ctx context.Context, assignee Assignee) (model, effort pgtype.Text, err error) {
-	if !assignee.builtin() || !s.Available() {
+	if !assignee.builtin() || !s.BuiltIn(ctx) {
 		return pgtype.Text{}, pgtype.Text{}, nil
 	}
 	models, err := s.CatalogueFor(ctx)
@@ -103,7 +103,7 @@ func (s *Service) effortOf(ctx context.Context, row Run, usage *Usage) string {
 	if usage != nil && usage.Effort != "" {
 		return usage.Effort
 	}
-	if row.Effort.Valid || !row.Model.Valid || !s.Available() {
+	if row.Effort.Valid || !row.Model.Valid || !s.BuiltIn(ctx) {
 		return row.Effort.String
 	}
 	models, err := s.CatalogueFor(ctx)

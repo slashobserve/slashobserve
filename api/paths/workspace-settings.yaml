@@ -39,7 +39,8 @@ workspace-settings:
       A key whose value is given in the server's environment is refused with `409` and the code `set_by_environment`.
       A daily spend above the workspace's daily spend limit is refused with `422` and the code `over_limit`.
       `limits` maps `datasources`, `agent_runs_per_day` or `daily_spend_usd` to a number, or to `null` to remove the limit.
-      Every change is recorded in the audit log with the keys it changed and never the values.
+      `builtin_agent` takes `on` or `off` and turns the built-in agent on or off for this workspace; when the server runs with `SLASHOBSERVE_BUILTIN_AGENT=off` it reads `off` from the `environment` and cannot be changed.
+      Every change is recorded in the audit log with the keys it changed and never the values, and a change to `builtin_agent` is also recorded as `agent_module.toggle`.
     requestBody:
       required: true
       content:

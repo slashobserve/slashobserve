@@ -709,17 +709,81 @@ describe("Settings with the built-in agent off", () => {
     ).not.toBeInTheDocument()
   })
 
+  const builtinEntry = (
+    value: "on" | "off",
+    source: "environment" | "workspace" | "default",
+    environment: string | null
+  ) =>
+    fixture(componentSchemas.WorkspaceSettings, {
+      settings: [
+        { key: "builtin_agent", value, default: "on", source, environment },
+      ],
+    })
+
   it("shows the built-in agent as off, read only, and set by the environment", async () => {
-    settings("/settings#agents-and-models", off)
+    settings("/settings#agents-and-models", {
+      ...off,
+      "GET /workspace/settings": builtinEntry(
+        "off",
+        "environment",
+        "SLASHOBSERVE_BUILTIN_AGENT"
+      ),
+    })
+    await screen.findByRole("heading", { name: "Agents", level: 2 })
     const card = await screen.findByRole("region", { name: "Built-in agent" })
     const toggle = within(card).getByRole("switch", {
       name: "Observer and saved agents",
     })
+    expect(
+      await within(card).findByText("SLASHOBSERVE_BUILTIN_AGENT=off")
+    ).toBeInTheDocument()
     expect(toggle).toHaveAttribute("aria-disabled", "true")
     expect(toggle).not.toBeChecked()
-    expect(
-      within(card).getByText("SLASHOBSERVE_BUILTIN_AGENT=off")
-    ).toBeInTheDocument()
+  })
+
+  it("lets an Admin turn the built-in agent back on for the workspace", async () => {
+    const { user, calls } = settings("/settings#agents-and-models", {
+      ...off,
+      "GET /workspace/settings": builtinEntry("off", "workspace", null),
+      "PATCH /workspace/settings": builtinEntry("on", "workspace", null),
+    })
+    await screen.findByRole("heading", { name: "Agents", level: 2 })
+    const card = await screen.findByRole("region", { name: "Built-in agent" })
+    const toggle = within(card).getByRole("switch", {
+      name: "Observer and saved agents",
+    })
+    await waitFor(() =>
+      expect(toggle).not.toHaveAttribute("aria-disabled", "true")
+    )
+    expect(toggle).not.toBeChecked()
+    await user.click(toggle)
+    await waitFor(() =>
+      expect(calls("PATCH", "/workspace/settings")).toHaveLength(1)
+    )
+    expect(calls("PATCH", "/workspace/settings")[0]?.body).toEqual({
+      settings: { builtin_agent: "on" },
+    })
+  })
+
+  it("lets an Admin turn the built-in agent off from Agents and models", async () => {
+    const { user, calls } = settings("/settings#agents-and-models", {
+      "GET /model-providers": modelProviders,
+      "GET /grants": { grants: [], next_cursor: null, total_count: 0 },
+      "GET /workspace/settings": builtinEntry("on", "default", null),
+      "PATCH /workspace/settings": builtinEntry("off", "workspace", null),
+    })
+    const card = await screen.findByRole("region", { name: "Built-in agent" })
+    const toggle = within(card).getByRole("switch", {
+      name: "Observer and saved agents",
+    })
+    await waitFor(() => expect(toggle).toBeChecked())
+    await user.click(toggle)
+    await waitFor(() =>
+      expect(calls("PATCH", "/workspace/settings")).toHaveLength(1)
+    )
+    expect(calls("PATCH", "/workspace/settings")[0]?.body).toEqual({
+      settings: { builtin_agent: "off" },
+    })
   })
 
   it("keeps Agents and models when the built-in agent is on", async () => {

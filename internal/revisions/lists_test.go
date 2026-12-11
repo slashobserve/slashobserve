@@ -105,7 +105,7 @@ func TestTheAgentShowsSpendOnlyToAdminsAndTheDailyLimitStopsNewRuns(t *testing.T
 
 func TestAnUnavailableAgentTakesNoRuns(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t, func(s *Service) { s.builtInAgent = false })
+	w := newWorld(t, func(s *Service) { s.builtIn = nil })
 	ada := w.user("Ada", auth.RoleEditor)
 	if info := w.want(ada, http.MethodGet, "/agent", nil, http.StatusOK); info["available"] != false || info["model"] != nil || fmt.Sprint(info["models"]) != "[]" {
 		t.Errorf("agent = %v", info)
@@ -330,5 +330,26 @@ func TestTheDailyRunLimitStopsTheRunPastItWithAPlainReason(t *testing.T) {
 	w.svc.settings = runLimit(0)
 	if got := w.get(ada, ids[0])["failure_code"]; got != string(FailureProviderError) {
 		t.Errorf("a run inside the limit = %v", got)
+	}
+}
+
+func TestTheBuiltInCapabilityIsReadForEachRequest(t *testing.T) {
+	t.Parallel()
+	var on atomic.Bool
+	on.Store(true)
+	w := newWorld(t, WithBuiltInAgentWhen(func(context.Context) bool { return on.Load() }))
+	ada := w.user("Ada", auth.RoleEditor)
+	if info := w.want(ada, http.MethodGet, "/agent", nil, http.StatusOK); info["available"] != true {
+		t.Errorf("on: agent = %v", info)
+	}
+	on.Store(false)
+	if info := w.want(ada, http.MethodGet, "/agent", nil, http.StatusOK); info["available"] != false {
+		t.Errorf("off: agent = %v", info)
+	}
+	if got := w.want(ada, http.MethodPost, "/observe", map[string]any{"prompt": "x"}, http.StatusServiceUnavailable); got["code"] != "agent_unavailable" {
+		t.Errorf("off: observe = %v", got)
+	}
+	if (*Service)(nil).BuiltIn(t.Context()) {
+		t.Error("a missing service offers the built-in agent")
 	}
 }

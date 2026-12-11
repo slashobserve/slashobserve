@@ -2398,7 +2398,7 @@ The subcommands and their rules are these:
 - `settings set <key> <value>...` changes settings and limits together or not at all, and prints the result.
   Write a value as the environment does, such as `72h` or `2.5`.
 - `settings reset <key>...` returns a setting to its default and removes a limit.
-- The keys are `activity_retention`, `agent_run_timeout`, `agent_run_max_cost_usd`, `agent_daily_max_cost_usd` and `agent_run_max_model_calls`, and the limits `limit.datasources`, `limit.agent_runs_per_day` and `limit.daily_spend_usd`.
+- The keys are `activity_retention`, `agent_run_timeout`, `agent_run_max_cost_usd`, `agent_daily_max_cost_usd`, `agent_run_max_model_calls` and `builtin_agent` (`on` or `off`), and the limits `limit.datasources`, `limit.agent_runs_per_day` and `limit.daily_spend_usd`.
 - A setting the environment gives fails with `set_by_environment`, and a daily spend above `limit.daily_spend_usd` fails with `over_limit`.
 - `rename <name>` changes the name, 1 to 80 characters on one line, and keeps the slug.
 - The calls are `GET` and `PATCH /api/v1/workspace/settings` and `PATCH /api/v1/workspace`, audited as `workspace.settings_update` and `workspace.rename`.

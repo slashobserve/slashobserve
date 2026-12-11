@@ -211,7 +211,7 @@ func TestTheOverviewCountsOnlyTheCallersOwnRunsUnlessAdminAndNeverPricesAnUnpric
 		observe Observe
 		want    observeJSON
 	}{
-		{ada, Observe{Enabled: true, Provider: "anthropic", Model: "m"}, observeJSON{
+		{ada, Observe{Enabled: func(context.Context) bool { return true }, Provider: "anthropic", Model: "m"}, observeJSON{
 			Enabled: true, Provider: ptr("anthropic"), Model: ptr("m"), Runtime: "sidecar", Scope: "you",
 			Last7Days: statsJSON{Runs: 3, Failed: 1, CostUSD: ptr(0.25), UnpricedRuns: 1, MedianQueueWaitSeconds: ptr(3.0)},
 		}},
@@ -619,5 +619,52 @@ func TestTheObserversStatsCountOnlyPersonAndMentionRunsAndItsListsLeaveOutOnlyAg
 	}
 	if len(working.Items) != 5 || seen[person].Origin != "person" || seen[mention].Origin != "mention" || seen[remote].Origin != "a2a" || seen[onAccount].ID == "" || seen[scheduled].Origin != "agent" {
 		t.Errorf("working = %s, want every run but the system ones, each with its origin", js(working))
+	}
+}
+
+func TestSavedAgentsReadAsAdminPausedInTheListAndItsStateFilterWhileTheModuleIsOff(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	admin := f.user("root", auth.RoleAdmin)
+	active := f.savedAgent(admin, "Active one")
+	paused := f.savedAgent(admin, "Paused one")
+	f.d.Exec(t, `UPDATE agents SET state = 'paused' WHERE id = $1::uuid`, paused)
+	moduleOn := true
+	handler := router(f.d, admin, Observe{ModuleOn: func(context.Context) bool { return moduleOn }})
+	listed := func(state string) map[string]string {
+		t.Helper()
+		var out struct {
+			Agents []struct{ ID, State string } `json:"agents"`
+			Total  int                          `json:"total_count"`
+		}
+		if code := get(t, handler, "/api/v1/agents?kind=saved&state="+state, &out); code != http.StatusOK {
+			t.Fatalf("state=%q = %d", state, code)
+		}
+		got := map[string]string{}
+		for _, a := range out.Agents {
+			got[a.ID] = a.State
+		}
+		if out.Total != len(got) {
+			t.Errorf("state=%q: total_count %d for %d agents", state, out.Total, len(got))
+		}
+		return got
+	}
+
+	if got := listed("active"); got[active] != "active" || len(got) != 1 {
+		t.Errorf("on: state=active lists %v", got)
+	}
+	moduleOn = false
+	if got := listed("active"); len(got) != 0 {
+		t.Errorf("off: state=active lists %v, want none", got)
+	}
+	if got := listed("paused_admin"); got[active] != "paused_admin" || len(got) != 1 {
+		t.Errorf("off: state=paused_admin lists %v, want the active agent as paused_admin", got)
+	}
+	if got := listed("paused"); got[paused] != "paused" || len(got) != 1 {
+		t.Errorf("off: state=paused lists %v, want the owner-paused agent unchanged", got)
+	}
+	moduleOn = true
+	if got := listed("paused_admin"); len(got) != 0 {
+		t.Errorf("on again: state=paused_admin lists %v", got)
 	}
 }
