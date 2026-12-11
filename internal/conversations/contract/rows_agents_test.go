@@ -181,7 +181,13 @@ func TestAWorkspaceThatTurnsTheBuiltInAgentOffRefusesItsQueuedRunsAndTheClaimSki
 		t.Fatalf("the run is %v before the switch, want queued", got)
 	}
 
+	cancelled := id(w.openThread(w.ada, "dashboard:"+dash, "@observe and this one?", "").json(t), "message", "run", "id")
+	w.exec(`UPDATE runs SET cancel_requested_at = clock_timestamp() WHERE id = $1`, cancelled)
+
 	w.want(w.cy, "PATCH", "/workspace/settings", map[string]any{"settings": map[string]any{"builtin_agent": "off"}}, 200)
+	if state, code := w.one(`SELECT state FROM runs WHERE id = $1`, cancelled), w.one(`SELECT failure_code FROM runs WHERE id = $1`, cancelled); state != "canceled" || code != "canceled" {
+		t.Errorf("the queued run whose cancel was requested is %v with failure %v, want canceled like the sweep ends it", state, code)
+	}
 	if leftover := w.mustTool(w.harness, "claim_run", map[string]any{"wait_seconds": 0}); leftover["run"] != nil {
 		t.Errorf("the built-in agent claimed a run of a workspace that turned it off: %v", leftover)
 	}
