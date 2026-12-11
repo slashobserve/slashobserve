@@ -85,16 +85,16 @@ func (d *Dispatcher) handOff(ctx context.Context, row dbsqlc.Agent, agent a2a.Ag
 
 func (d *Dispatcher) answered(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent, run revisions.Run, task a2a.Task, err error) bool {
 	switch {
-	case timedOut(ctx, err):
+	case errors.Is(err, a2a.ErrNotSent):
+		d.unsent(ctx, row, run)
+		d.reachable(ctx, row, false)
+		return false
+	case timedOut(ctx, err) || transportFailed(err):
 		d.reachable(ctx, row, false)
 		d.end(ctx, run, revisions.FailureAgentFailed, messageNoAnswer)
 		return false
 	case cut(err):
 		d.end(ctx, run, revisions.FailureAgentFailed, messageNoAnswer)
-		return false
-	case transportFailed(err):
-		d.unsent(ctx, row, run)
-		d.reachable(ctx, row, false)
 		return false
 	case errors.Is(err, a2a.ErrUnauthenticated):
 		d.end(ctx, run, revisions.FailureA2AAuthRequired, messageAuthRefused)
@@ -136,12 +136,6 @@ func (d *Dispatcher) follow(ctx context.Context, row dbsqlc.Agent, agent a2a.Age
 	}
 	switch {
 	case rec.Epoch != run.ClaimEpoch:
-		d.cancelTask(ctx, run, agent, rec.TaskID)
-		if rec.unanswered() {
-			d.end(ctx, run, revisions.FailureAgentFailed, messageNoAnswer)
-			return
-		}
-		d.release(ctx, row, run)
 		return
 	case rec.unanswered():
 		if d.now().Sub(rec.SentAt) > d.sendFor+cleanupFor {
