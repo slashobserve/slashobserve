@@ -52,6 +52,7 @@ var leftOutOfRuns = map[string]string{
 	nameFinishModelList:         reasonModelLists,
 	nameOpenThread:              reasonComments,
 	nameReplyToComment:          reasonComments,
+	namePostMessage:             reasonComments,
 	nameEditComment:             reasonComments,
 	nameResolveThread:           reasonComments,
 	nameReopenThread:            reasonComments,

@@ -13,42 +13,46 @@ import (
 var pinnedBy = map[string][]string{
 	"R1":  {"TestAPrivateAskIsReadOnlyByItsRequesterAndReadOnlyForAdmins", "TestTheFixtureAnswersAsRecorded"},
 	"R2":  {"TestAnInvestigationFromAChatWithoutAnObservationStaysPrivateUntilSaved"},
-	"R3":  {"TestAThreadMessageAsksWhoTheRecipientRuleSays", "internal/conversations/recipient_test.go:TestTheRecipientRuleMatchesTheSharedCases"},
-	"R4":  {"TestAMentionRunRepliesOnceAndNeverResolvesItsThread", "internal/conversations/runreply_test.go:TestAMentionRunPostsOneServerWrittenReplyThatSaysHowItEnded"},
-	"R5":  {"TestResendingWithTheSameClientIDStoresNothingNewAndStartsNothing"},
-	"R6":  {"TestADeleteNeverDeadlocksWithThreadWrites"},
-	"R7":  {"TestAnObservationKeepsOnePageDiscussion"},
-	"R8":  {"TestADashboardChatReusesThePersonsLatestChatThereAndRefusesAnotherSubject"},
-	"R9":  {"TestAChatHoldsOneQueuedFollowUpThatStartsWhenTheRunningTurnEnds"},
-	"R10": {"TestRetryAndRerunKeepTheChatModelAndEffortOfTheRequestTheyRepeat", "internal/revisions/control_test.go:TestAnInvestigationConcludesContinuesAndResumesOnlyAfterTheRightFailure", "internal/revisions/fences_test.go:TestARunTakesOneSuccessorWhetherItWasRetriedOrContinued"},
-	"R11": {"TestABuiltInRevisionEndsInAProposal"},
-	"R12": {"TestTheClaimProtocolFencesRunsAndKeepsTheBuiltInAgentOffExternalRuns", "internal/agent/tools/claims_ext_test.go:TestAServiceAccountClaimsReportsAndFinishesItsRun"},
-	"R13": {"TestASavedAgentRefusesAWakeItsBrakesForbidAndListsEveryWake", "internal/studio/triggers_test.go:TestAWakeFollowsTheBrakesInOrder", "internal/studio/triggers_test.go:TestARefusedWakeIsRecordedToldAndRateLimited", "internal/studio/triggers_test.go:TestAnEventCauseDropsSelfTriggersAndCarriesTheHop"},
-	"R14": {"TestASavedAgentStopsWakingOnceItsMonthlyBudgetIsSpent", "internal/runsession/rules_test.go:TestTheCostLimitPricesTheModelOrFallsBackToTheReportedCost", "internal/revisions/lists_test.go:TestTheDailyRunLimitStopsTheRunPastItWithAPlainReason", "internal/studio/budget_test.go:TestSpentThisMonthCountsFinishedAndRunningRunsAndNeverAnUnpricedOneAsZero", "internal/llm/pricing/pricing_test.go:TestAModelWithoutACompletePriceIsNeverPricedAsZero"},
-	"R15": {"TestTheInboxExplainsEachItemAndKeepsReadAndDoneState", "TestTheFixtureAnswersAsRecorded"},
-	"R16": {"TestAuditActionsOfConversationsStillRecordAndFilter"},
-	"R17": {"internal/db/isolation_test.go:TestEveryTableIsInAWorkspaceOrListed", "internal/public/workspace_test.go:TestAPublicLinkUnderAWorkspacePathIsFoundOnlyInThatWorkspace"},
-	"R18": {"TestMessageTextFollowsTheSharedTextRules"},
-	"R19": {"TestEvidencePinsAreReadOnlyByTheChatsOwnerAndAdmins", "internal/pins/pins_test.go:TestAPinNamesOneTargetItWasAddedAs"},
-	"R20": {"TestOpenPagesReceiveLiveUpdatesOfThreadsAndChats"},
-	"R21": {"TestAPublicLinkOpensItsDashboardWithoutSignInUntilRevoked", "internal/public/rca_test.go:TestAnRCALinkServesTheStoredRevisionAndItsSnapshots"},
-	"R22": {"TestEveryRecordedMCPToolStillAnswersForSomeCredential"},
-	"R23": {"TestTheFixtureAnswersAsRecorded"},
+	"R4":  {"TestAThreadMessageAsksWhoTheRecipientRuleSays", "internal/conversations/recipient_test.go:TestTheRecipientRuleMatchesTheSharedCases"},
+	"R5":  {"TestAMentionRunRepliesOnceAndNeverResolvesItsThread", "internal/conversations/runreply_test.go:TestAMentionRunPostsOneServerWrittenReplyThatSaysHowItEnded"},
+	"R6":  {"TestResendingWithTheSameClientIDStoresNothingNewAndStartsNothing"},
+	"R7":  {"TestADeleteNeverDeadlocksWithThreadWrites"},
+	"R8":  {"TestAnObservationKeepsOnePageDiscussion"},
+	"R9":  {"TestADashboardChatReusesThePersonsLatestChatThereAndRefusesAnotherSubject"},
+	"R10": {"TestAChatHoldsOneQueuedFollowUpThatStartsWhenTheRunningTurnEnds"},
+	"R11": {"TestRetryAndRerunKeepTheChatModelAndEffortOfTheRequestTheyRepeat", "internal/revisions/control_test.go:TestAnInvestigationConcludesContinuesAndResumesOnlyAfterTheRightFailure", "internal/revisions/fences_test.go:TestARunTakesOneSuccessorWhetherItWasRetriedOrContinued"},
+	"R12": {"TestABuiltInRevisionEndsInAProposal"},
+	"R13": {"TestTheClaimProtocolFencesRunsAndKeepsTheBuiltInAgentOffExternalRuns", "internal/agent/tools/claims_ext_test.go:TestAServiceAccountClaimsReportsAndFinishesItsRun"},
+	"R14": {"TestASavedAgentRefusesAWakeItsBrakesForbidAndListsEveryWake", "internal/studio/triggers_test.go:TestAWakeFollowsTheBrakesInOrder", "internal/studio/triggers_test.go:TestARefusedWakeIsRecordedToldAndRateLimited", "internal/studio/triggers_test.go:TestAnEventCauseDropsSelfTriggersAndCarriesTheHop"},
+	"R15": {"TestASavedAgentStopsWakingOnceItsMonthlyBudgetIsSpent", "internal/runsession/rules_test.go:TestTheCostLimitPricesTheModelOrFallsBackToTheReportedCost", "internal/revisions/lists_test.go:TestTheDailyRunLimitStopsTheRunPastItWithAPlainReason", "internal/studio/budget_test.go:TestSpentThisMonthCountsFinishedAndRunningRunsAndNeverAnUnpricedOneAsZero", "internal/llm/pricing/pricing_test.go:TestAModelWithoutACompletePriceIsNeverPricedAsZero"},
+	"R16": {"TestTheInboxExplainsEachItemAndKeepsReadAndDoneState", "TestTheFixtureAnswersAsRecorded"},
+	"R17": {"TestAuditActionsOfConversationsStillRecordAndFilter"},
+	"R18": {"internal/db/isolation_test.go:TestEveryTableIsInAWorkspaceOrListed", "internal/public/workspace_test.go:TestAPublicLinkUnderAWorkspacePathIsFoundOnlyInThatWorkspace"},
+	"R19": {"TestMessageTextFollowsTheSharedTextRules"},
+	"R20": {"TestEvidencePinsAreReadOnlyByTheChatsOwnerAndAdmins", "internal/pins/pins_test.go:TestAPinNamesOneTargetItWasAddedAs"},
+	"R21": {"TestOpenPagesReceiveLiveUpdatesOfThreadsAndChats"},
+	"R22": {"TestAPublicLinkOpensItsDashboardWithoutSignInUntilRevoked", "internal/public/rca_test.go:TestAnRCALinkServesTheStoredRevisionAndItsSnapshots"},
+	"R23": {"TestEveryRecordedMCPToolStillAnswersForSomeCredential"},
+	"R24": {"TestTheFixtureAnswersAsRecorded"},
+}
+
+var removedRows = map[string]string{
+	"R3": "sharing a private answer into a thread",
 }
 
 var needsTheBuiltInAgent = map[string]string{
 	"R1":  "a private ask is a run of the built-in agent",
 	"R2":  "the investigation is a run of the built-in agent",
-	"R3":  "the steps wake the built-in agent; the shared cases also run without a server in internal/conversations",
-	"R4":  "the mention run is the built-in agent's",
-	"R5":  "a resend repeats an ask to the built-in agent",
-	"R8":  "a dashboard chat opens with an ask to the built-in agent",
-	"R9":  "the queued follow-up is a turn of the built-in agent",
-	"R10": "retry and re-run repeat runs of the built-in agent",
-	"R11": "the revision is the built-in agent's",
-	"R13": "saved agents are Agent Studio, which is part of the agent module",
-	"R14": "the monthly budget is a saved agent's, which is part of the agent module",
-	"R19": "the pins are on a chat that an ask to the built-in agent opens",
+	"R4":  "the steps wake the built-in agent; the shared cases also run without a server in internal/conversations",
+	"R5":  "the mention run is the built-in agent's",
+	"R6":  "a resend repeats an ask to the built-in agent",
+	"R9":  "a dashboard chat opens with an ask to the built-in agent",
+	"R10": "the queued follow-up is a turn of the built-in agent",
+	"R11": "retry and re-run repeat runs of the built-in agent",
+	"R12": "the revision is the built-in agent's",
+	"R14": "saved agents are Agent Studio, which is part of the agent module",
+	"R15": "the monthly budget is a saved agent's, which is part of the agent module",
+	"R20": "the pins are on a chat that an ask to the built-in agent opens",
 }
 
 func TestEveryContractRowRunsInBothModesUnlessItNeedsTheBuiltInAgent(t *testing.T) {
@@ -66,7 +70,7 @@ func TestEveryContractRowRunsInBothModesUnlessItNeedsTheBuiltInAgent(t *testing.
 			}
 		}
 	}
-	for i := 1; i <= 21; i++ {
+	for i := 1; i <= 22; i++ {
 		row := "R" + itoa(i)
 		if _, ok := needsTheBuiltInAgent[row]; ok {
 			continue
@@ -130,8 +134,11 @@ func TestEveryContractRowIsPinnedByATestThatExists(t *testing.T) {
 		defined[path] = names
 		return names
 	}
-	for i := 1; i <= 23; i++ {
+	for i := 1; i <= 24; i++ {
 		row := "R" + itoa(i)
+		if _, removed := removedRows[row]; removed {
+			continue
+		}
 		tests := pinnedBy[row]
 		if len(tests) == 0 {
 			t.Errorf("%s names no test", row)
@@ -146,7 +153,7 @@ func TestEveryContractRowIsPinnedByATestThatExists(t *testing.T) {
 			}
 		}
 	}
-	if len(pinnedBy) != 23 {
-		t.Errorf("the contract has 23 rows, the index names %d", len(pinnedBy))
+	if len(pinnedBy)+len(removedRows) != 24 {
+		t.Errorf("the contract has 24 rows, the index names %d and %d are removed", len(pinnedBy), len(removedRows))
 	}
 }

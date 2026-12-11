@@ -127,7 +127,13 @@ func (s *Service) Save(ctx context.Context, by auth.Principal, in SaveInput) (An
 	if chatOnly {
 		conclude = func(*dbsqlc.Queries) (pgtype.UUID, bool, error) { return pgtype.UUID{}, false, nil }
 	}
-	return s.store.insert(ctx, actor.In(ctx, by, in.AgentRequestID.String()), in, inheritingRestricted(ctx, in.AgentRequestID, conclude))
+	return s.store.insert(ctx, actor.In(ctx, by, in.AgentRequestID.String()), in, inheritingRestricted(ctx, in.AgentRequestID, conclude), s.holding(ctx, by))
+}
+
+func (s *Service) holding(ctx context.Context, by auth.Principal) hold {
+	return func(q *dbsqlc.Queries, runID, observationID pgtype.UUID) error {
+		return s.observations.HoldAnswer(ctx, q, by, runID, observationID)
+	}
 }
 
 func inheritingRestricted(ctx context.Context, runID pgtype.UUID, next conclude) conclude {
@@ -190,7 +196,7 @@ func (s *Service) SaveAsObservation(ctx context.Context, by auth.Principal, requ
 			return Answer{}, "", err
 		}
 	}
-	outcome, err := s.store.keepInObservation(ctx, id, func(q *dbsqlc.Queries) (pgtype.UUID, bool, error) {
+	outcome, err := s.store.keepInObservation(ctx, id, requestID, func(q *dbsqlc.Queries) (pgtype.UUID, bool, error) {
 		kept, err := folders.RunAnswerKeptWithAdmins(ctx, q, requestID)
 		if err != nil {
 			return pgtype.UUID{}, false, err
@@ -201,7 +207,7 @@ func (s *Service) SaveAsObservation(ctx context.Context, by auth.Principal, requ
 			}
 		}
 		return s.observations.WriteConclusion(ctx, q, by, conclusion)
-	})
+	}, s.holding(ctx, by))
 	if err != nil {
 		return Answer{}, "", err
 	}
@@ -300,6 +306,27 @@ func (s *Service) ForRequest(ctx context.Context, by auth.Principal, requestID p
 	f, found, err := s.store.forRequest(ctx, requestID)
 	if err != nil || !found {
 		return Answer{}, false, err
+	}
+	f, _, _, err = s.readPlace(ctx, by, f)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return Answer{}, false, nil
+	case err != nil:
+		return Answer{}, false, err
+	}
+	f, err = s.resolved(ctx, by, f)
+	return f, err == nil, err
+}
+
+func (s *Service) OfRun(ctx context.Context, by auth.Principal, runID pgtype.UUID) (Answer, bool, error) {
+	f, err := s.store.get(ctx, runID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return Answer{}, false, nil
+	case err != nil:
+		return Answer{}, false, err
+	case f.ID != runID.String():
+		return Answer{}, false, nil
 	}
 	f, _, _, err = s.readPlace(ctx, by, f)
 	switch {

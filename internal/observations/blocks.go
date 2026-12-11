@@ -33,6 +33,7 @@ type preparedBlock struct {
 	height   *int
 	position *int
 	snapshot *frozenSnapshot
+	run      pgtype.UUID
 }
 
 type frozenSnapshot struct {
@@ -391,7 +392,7 @@ func (s *Service) insertBlock(ctx context.Context, q *dbsqlc.Queries, parent dbs
 		CreatedByName: cols.Name,
 		Origin:        cols.Origin,
 		OriginClient:  cols.Client,
-		RunID:         cols.RunID,
+		RunID:         blockRun(p, cols),
 		AgentText:     agentWriter(by),
 	})
 	if err != nil {
@@ -405,6 +406,13 @@ func (s *Service) insertBlock(ctx context.Context, q *dbsqlc.Queries, parent dbs
 	}
 	err = appendEvent(ctx, q, activity.TypeObservationBlockAdded, by, parent.ID, blockEventData{Title: parent.Title, BlockID: row.ID.String(), BlockKind: p.kind, State: state})
 	return row, err
+}
+
+func blockRun(p preparedBlock, cols actor.Columns) pgtype.UUID {
+	if p.run.Valid {
+		return p.run
+	}
+	return cols.RunID
 }
 
 func insertBlockSnapshot(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observation, p preparedBlock, cols actor.Columns) (json.RawMessage, pgtype.UUID, error) {
@@ -684,23 +692,27 @@ func (s *Service) deleteBlock(ctx context.Context, by auth.Principal, blockID pg
 				return err
 			}
 		}
-		n, err := q.DeleteBlock(ctx, dbsqlc.DeleteBlockParams{ID: blockID, FromStates: BlockMachine.From(action)})
-		if err != nil {
-			return fmt.Errorf("delete observation block: %w", err)
-		}
-		if n != 1 {
-			return ErrNotFound
-		}
-		err = q.ShiftBlocks(ctx, dbsqlc.ShiftBlocksParams{ObservationID: parent.ID, Delta: -1, FromPosition: current.Position + 1, ToPosition: math.MaxInt32})
-		if err != nil {
-			return fmt.Errorf("close the gap of a deleted block: %w", err)
-		}
-		if err := q.TouchObservation(ctx, parent.ID); err != nil {
-			return fmt.Errorf("touch observation: %w", err)
-		}
-		if err := s.reindex(ctx, q, parent, current); err != nil {
-			return err
-		}
-		return appendEvent(ctx, q, event, by, parent.ID, blockEvent(parent, current))
+		return s.dropBlock(ctx, q, parent, current, BlockMachine.From(action), by, event)
 	})
+}
+
+func (s *Service) dropBlock(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observation, current dbsqlc.ObservationBlock, from []string, by actor.Actor, event string) error {
+	n, err := q.DeleteBlock(ctx, dbsqlc.DeleteBlockParams{ID: current.ID, FromStates: from})
+	if err != nil {
+		return fmt.Errorf("delete observation block: %w", err)
+	}
+	if n != 1 {
+		return ErrNotFound
+	}
+	err = q.ShiftBlocks(ctx, dbsqlc.ShiftBlocksParams{ObservationID: parent.ID, Delta: -1, FromPosition: current.Position + 1, ToPosition: math.MaxInt32})
+	if err != nil {
+		return fmt.Errorf("close the gap of a deleted block: %w", err)
+	}
+	if err := q.TouchObservation(ctx, parent.ID); err != nil {
+		return fmt.Errorf("touch observation: %w", err)
+	}
+	if err := s.reindex(ctx, q, parent, current); err != nil {
+		return err
+	}
+	return appendEvent(ctx, q, event, by, parent.ID, blockEvent(parent, current))
 }

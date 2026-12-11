@@ -716,6 +716,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `pin_dashboard` | Viewer |
 | `pin_observation` | Viewer |
 | `pin_run` | Viewer |
+| `post_message` | Viewer |
 | `publish_rca` | Viewer |
 | `query_instant` | Viewer |
 | `query_range` | Viewer |
@@ -1987,6 +1988,18 @@ Reads one chat as its messages, newest first, as `GET /api/v1/chats/{id}/message
 - A thread's replies are left out; a message's `thread` gives how many replies it has, when the last came, whether it was resolved and its digest.
 - `run` is the run that wrote the message, else the latest run the message started, with its `kind` and `state`.
 - Each message has its `context`, the objects it was sent with.
+
+#### `post_message`
+
+Posts a message in a chat, at its top level or in one of its threads, as `POST /api/v1/chats/{id}/messages` does.
+
+- It takes `body` and `chat_id`, `thread_id` or both, and optionally `kind`, `to`, `client_id`, `block_id` and `reply_to_id`.
+- `thread_id` is the root message of one of the chat's threads, from `read_chat`; with it, `chat_id` may be left out.
+- In one of your private chats the message is a new turn for the chat's responder, and `kind` picks `ask`, the default, or `investigate`.
+- In a dashboard's, observation's or proposal's shared chat the message starts a thread, or replies in the one `thread_id` names, and `to`, mentions, `block_id` and `reply_to_id` work as in `open_thread` and `reply_to_comment`.
+- `kind` is refused in a shared chat and `block_id` and `reply_to_id` in a private one with `field_not_allowed`, and a saved agent's chat answers `chat_not_postable`.
+- The answer has `chat_id`, `message_id`, `thread_id`, `to`, and the `run` the message started or the `run_refusal` that says why none did.
+- `client_id` works as in `open_thread`.
 
 #### `set_chat_scope`
 

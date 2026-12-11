@@ -666,6 +666,7 @@ The table shows the id, whether it is pinned, the state of the last turn, the nu
 observe chats list --q checkout
 observe chats show CHAT_ID
 observe chats messages CHAT_ID
+observe chats post CHAT_ID "Why did p99 jump at 14:00?"
 observe chats pin CHAT_ID
 observe chats archive CHAT_ID --yes
 ```
@@ -688,6 +689,14 @@ A thread's replies are left out.
 It pages back with `--limit` (at most 200), `--cursor` and `--all`.
 
 The server records every show and every read of a chat's messages in the audit trail as `chat.view` with the owner's id, and every list as `chat.list` with its scope, each once per reader in 10 minutes.
+
+`chats post <chat-id> <text...>` posts a message in a chat.
+In a private chat of yours the message is the chat's next turn, and the command reports the run it started as `observe --chat` does.
+`--kind ask` or `--kind investigate` picks the turn's kind, and `--thread <message-id>` asks it in a thread of the chat.
+In a dashboard's, observation's or proposal's shared chat the message opens a new thread, or replies in the thread that `--thread` names.
+Without `--to`, a mention of an agent in the text decides who answers; `--to agent` asks the thread's agent, `--to everyone` leaves it for the people there, and `--block` and `--reply-to` point it at a block or a message.
+The command refuses `--kind` in a shared chat and `--block` or `--reply-to` in a private one, with `field_not_allowed`.
+The server records every post in the audit trail as `message.post`.
 
 `chats pin <chat-id>` and `chats unpin <chat-id>` pin a chat of yours to the top of the list and take it back, as Pin and Unpin do on the Chats page.
 Pinning a pinned chat changes nothing, and only the chat's owner can do it.
@@ -2687,6 +2696,7 @@ The following table lists the commands that send and manage agent requests.
 | `requests archive <id>` | `--delete-observation`, `--yes` |
 | `chats list` | `--scope` (mine), `--q`, `--pinned`, `--dashboard`, `--observation`, `--limit` (50), `--page`, `--cursor`, `--all` |
 | `chats show <chat-id>`, `chats pin <chat-id>`, `chats unpin <chat-id>` | None. |
+| `chats post <chat-id> <text...>` | `--thread`, `--kind`, `--to`, `--block`, `--reply-to` |
 | `chats archive <chat-id>` | `--yes` |
 | `chats scope <chat-id>` | `--from`, `--to`, `--time-zone`, `--as-of`, `--datasource`, `--service`, `--clear` |
 

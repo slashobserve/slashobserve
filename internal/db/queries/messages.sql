@@ -180,18 +180,6 @@ JOIN messages m ON m.id = tm.id
 WHERE m.kind IN ('message', 'run') AND m.state = 'sent'
   AND NOT (m.author_kind = @author_kind::text AND m.author_id = @author_id::uuid);
 
--- name: DeleteMapOfDeletedThreads :exec
-DELETE FROM thread_id_map mp
-WHERE mp.conversation_id = @conversation_id::uuid AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = mp.thread_id);
-
--- name: DeleteMessagesOfDeletedThreads :exec
-WITH gone AS (
-  DELETE FROM thread_id_map mp
-  WHERE mp.conversation_id = @conversation_id::uuid AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = mp.thread_id)
-)
-DELETE FROM messages m
-WHERE m.conversation_id = @conversation_id::uuid AND m.kind IN ('message', 'run') AND m.state = 'sent'
-  AND NOT EXISTS (SELECT 1 FROM thread_messages tm WHERE tm.id = m.id);
 
 -- name: SetThreadConversationResponder :exec
 UPDATE conversations v SET responder_id = sqlc.narg('responder_id')::uuid
