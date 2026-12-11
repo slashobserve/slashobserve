@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/workspace"
@@ -175,5 +176,23 @@ func TestAnAnswerThreadsTextIsHiddenFromEveryoneButAdmins(t *testing.T) {
 	}
 	if got := texts(true); len(got) != 4 {
 		t.Errorf("an admin gets texts for %v, want all four messages", got)
+	}
+}
+
+func TestTakingTheInboxMigrationBackRestoresTheFunctionsAsTheSavedAgentMigrationLeftThem(t *testing.T) {
+	t.Parallel()
+	const source = `SELECT prosrc FROM pg_proc WHERE proname = $1`
+	left := dbtest.NewUnmigrated(t)
+	if err := db.MigrateTo(t.Context(), open(t, db.Config{URL: left.URL()}), mustVersion(t, "tell_saved_agent_findings")); err != nil {
+		t.Fatal(err)
+	}
+	back := dbtest.New(t)
+	if err := db.MigrateDownTo(t.Context(), back.DB, mustVersion(t, "read_the_inbox_from_messages")-1); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"inbox_reason", "inbox_superseded"} {
+		if got, want := rawScalar[string](t, back, source, name), rawScalar[string](t, left, source, name); got != want {
+			t.Errorf("%s after the way back differs from what the saved agent migration left:\n%s\nwant\n%s", name, got, want)
+		}
 	}
 }
