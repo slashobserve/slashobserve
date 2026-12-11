@@ -93,7 +93,11 @@ function StatList({
   )
 }
 
-function headerOf(found: FoundAgent, personName: string): Header {
+function headerOf(
+  found: FoundAgent,
+  personName: string,
+  personId: string
+): Header {
   switch (found.kind) {
     case "observe":
       return {
@@ -109,7 +113,7 @@ function headerOf(found: FoundAgent, personName: string): Header {
       }
     case "grant":
       return {
-        mark: grantMark(found.row),
+        mark: grantMark(found.row.client_name, personId),
         name: found.row.client_name,
         subtitle: `Acts for ${personName}`,
         controls: (
@@ -183,7 +187,7 @@ function Details({ found }: { found: FoundAgent }) {
 
 function LoadedAgent({ found }: { found: FoundAgent }) {
   const { principal } = useRouteContext({ from: "/_authed" })
-  const header = headerOf(found, principal.name)
+  const header = headerOf(found, principal.name, principal.id)
   return (
     <div className={columnClass}>
       <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
