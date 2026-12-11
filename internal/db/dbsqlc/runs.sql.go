@@ -42,6 +42,7 @@ func (q *Queries) AbandonThreadReplies(ctx context.Context, arg AbandonThreadRep
 const agentOfAssignee = `-- name: AgentOfAssignee :one
 SELECT a.id FROM agents a
 WHERE ($1::text = 'grant' AND a.grant_id = $2::uuid) OR ($1::text = 'service_account' AND a.service_account_id = $2::uuid)
+  OR ($1::text = 'a2a' AND a.id = $2::uuid AND a.protocol = 'a2a')
 `
 
 type AgentOfAssigneeParams struct {
@@ -203,6 +204,9 @@ WITH running AS (
       WHEN 'builtin' THEN r.agent_id IS NULL OR EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol = 'mcp')
       WHEN 'grant' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id = $4::uuid)
       WHEN 'service_account' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.service_account_id = $4::uuid)
+      WHEN 'a2a' THEN r.agent_id = $4::uuid
+        AND EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.protocol = 'a2a')
+        AND (SELECT count(*) FROM runs o WHERE o.agent_id = r.agent_id AND o.state IN ('running', 'canceling') AND o.id <> r.id) < $5::integer
       ELSE false END
     AND (r.dashboard_id IS NULL OR r.intent <> 'apply' OR NOT EXISTS (
       SELECT 1 FROM runs o
@@ -223,7 +227,7 @@ WITH running AS (
   SET state = 'running',
     attempt = attempt + 1,
     claim_epoch = claim_epoch + 1,
-    lease_until = clock_timestamp() + make_interval(secs => $5::double precision),
+    lease_until = clock_timestamp() + make_interval(secs => $6::double precision),
     started_at = coalesce(started_at, clock_timestamp()),
     last_event_seq = last_event_seq + 1
   FROM picked
@@ -232,7 +236,7 @@ WITH running AS (
 ), recorded AS (
   INSERT INTO run_events (workspace_id, run_id, seq, kind, data)
   SELECT c.workspace_id, c.id, c.last_event_seq, 'state',
-    jsonb_build_object('state', 'running', 'claimed_by', $6::text, 'claim_epoch', c.claim_epoch, 'attempt', c.attempt)
+    jsonb_build_object('state', 'running', 'claimed_by', $7::text, 'claim_epoch', c.claim_epoch, 'attempt', c.attempt)
   FROM claimed c
 )
 SELECT id, first_claim::boolean AS first_claim FROM claimed
@@ -243,6 +247,7 @@ type ClaimRunParams struct {
 	MaxAttempts  int32
 	AssignedKind string
 	AssignedID   pgtype.UUID
+	A2aInFlight  int32
 	LeaseSeconds float64
 	ClaimedBy    string
 }
@@ -258,6 +263,7 @@ func (q *Queries) ClaimRun(ctx context.Context, arg ClaimRunParams) (ClaimRunRow
 		arg.MaxAttempts,
 		arg.AssignedKind,
 		arg.AssignedID,
+		arg.A2aInFlight,
 		arg.LeaseSeconds,
 		arg.ClaimedBy,
 	)
@@ -575,6 +581,7 @@ const getAssigneeName = `-- name: GetAssigneeName :one
 SELECT coalesce(
   (SELECT c.name FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id WHERE $1::text = 'grant' AND g.id = $2::uuid),
   (SELECT s.name FROM service_accounts s WHERE $1::text = 'service_account' AND s.id = $2::uuid),
+  (SELECT a.name FROM agents a WHERE $1::text = 'a2a' AND a.id = $2::uuid AND a.protocol = 'a2a'),
   ''
 )::text AS name
 `
@@ -786,6 +793,23 @@ func (q *Queries) GetRun(ctx context.Context, id pgtype.UUID) (RunRow, error) {
 		&i.ThreadID,
 	)
 	return i, err
+}
+
+const getRunA2A = `-- name: GetRunA2A :one
+SELECT coalesce(session -> 'a2a', 'null'::jsonb)::jsonb AS a2a FROM runs
+WHERE id = $1 AND claim_epoch = $2
+`
+
+type GetRunA2AParams struct {
+	ID         pgtype.UUID
+	ClaimEpoch int32
+}
+
+func (q *Queries) GetRunA2A(ctx context.Context, arg GetRunA2AParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getRunA2A, arg.ID, arg.ClaimEpoch)
+	var a2a []byte
+	err := row.Scan(&a2a)
+	return a2a, err
 }
 
 const getRunApplyingFinding = `-- name: GetRunApplyingFinding :one
@@ -2458,6 +2482,39 @@ func (q *Queries) LockUnclaimedRuns(ctx context.Context, arg LockUnclaimedRunsPa
 	return items, nil
 }
 
+const lockUnfinishedRunsOfAgent = `-- name: LockUnfinishedRunsOfAgent :many
+SELECT r.id, r.state, (r.cancel_requested_at IS NOT NULL)::boolean AS cancel_requested FROM runs r
+WHERE r.agent_id = $1 AND r.state IN ('queued', 'running', 'canceling')
+ORDER BY r.id
+FOR NO KEY UPDATE OF r
+`
+
+type LockUnfinishedRunsOfAgentRow struct {
+	ID              pgtype.UUID
+	State           string
+	CancelRequested bool
+}
+
+func (q *Queries) LockUnfinishedRunsOfAgent(ctx context.Context, agentID pgtype.UUID) ([]LockUnfinishedRunsOfAgentRow, error) {
+	rows, err := q.db.Query(ctx, lockUnfinishedRunsOfAgent, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockUnfinishedRunsOfAgentRow
+	for rows.Next() {
+		var i LockUnfinishedRunsOfAgentRow
+		if err := rows.Scan(&i.ID, &i.State, &i.CancelRequested); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markRunReadRestricted = `-- name: MarkRunReadRestricted :exec
 UPDATE runs SET read_restricted = true WHERE id = $1 AND NOT read_restricted
 `
@@ -2675,6 +2732,25 @@ func (q *Queries) SeedRunStep(ctx context.Context, arg SeedRunStepParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const setRunA2A = `-- name: SetRunA2A :execrows
+UPDATE runs SET session = coalesce(session, '{}'::jsonb) || jsonb_build_object('a2a', $1::jsonb)
+WHERE id = $2 AND claim_epoch = $3 AND state IN ('running', 'canceling')
+`
+
+type SetRunA2AParams struct {
+	A2a        []byte
+	ID         pgtype.UUID
+	ClaimEpoch int32
+}
+
+func (q *Queries) SetRunA2A(ctx context.Context, arg SetRunA2AParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setRunA2A, arg.A2a, arg.ID, arg.ClaimEpoch)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setRunObservation = `-- name: SetRunObservation :exec
 WITH next AS (
   UPDATE runs SET last_output_seq = last_output_seq + 1
@@ -2773,6 +2849,7 @@ func (q *Queries) ShareRunTargets(ctx context.Context, id pgtype.UUID) error {
 
 const storeRunSession = `-- name: StoreRunSession :execrows
 UPDATE runs SET session = $1::jsonb || jsonb_build_object('attempt', $2::integer)
+  || CASE WHEN session ? 'a2a' THEN jsonb_build_object('a2a', session -> 'a2a') ELSE '{}'::jsonb END
 WHERE id = $3 AND attempt = $2::integer AND claim_epoch = $4::integer
 `
 

@@ -90,10 +90,10 @@ A dashboard or observation that reads it must live in a folder only Admins can r
 ## Answer comments
 
 list_threads reads the threads on a dashboard, an observation, an annotation or a proposal.
-Fix what a comment asks, then reply_to_comment with your answer and resolve_thread with the version you saved; only resolve_thread takes a version.
+Fix what a comment asks, then post_message with thread_id set to the comment and your answer, and resolve_thread with the version you saved; only resolve_thread takes a version.
 open_thread opens a thread on any of them, edit_comment changes a comment you wrote and reopen_thread reopens a resolved thread.
 A comment that mentions @observer (or the older @observe) addresses Observer, SlashObserve's own agent, and the mention is recorded in the activity log; a comment is for everyone and by default starts no run.
-Set to: agent on open_thread or reply_to_comment to ask the one agent the text mentions, else the thread's agent, else @observer: one of your own connected agents or a service account that takes runs, written as the token the person gave you.
+Set to: agent on open_thread or post_message to ask the one agent the text mentions, else the thread's agent, else @observer: one of your own connected agents or a service account that takes runs, written as the token the person gave you.
 Give each comment a client_id you make, so a retry after a timeout returns the comment already posted instead of a second one.
 A thread on a dashboard or an observation starts a read-only ask that answers in the thread and changes nothing; the result's run_refusal says why none started.
 A run you claim that a message started carries thread_context, the earlier messages of that thread, oldest first: read it before you answer.

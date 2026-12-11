@@ -2,12 +2,14 @@ package tools
 
 import (
 	"bytes"
+	"encoding/json"
 	"slices"
 	"strings"
 )
 
 type renamed struct {
 	old, current string
+	in           func(json.RawMessage) json.RawMessage
 	out          func(Result) Result
 }
 
@@ -16,6 +18,7 @@ var renamedTools = []renamed{
 	{old: "list_comments", current: nameListThreads},
 	{old: "resolve_comment", current: nameResolveThread},
 	{old: "reopen_comment", current: nameReopenThread},
+	{old: "reply_to_comment", current: namePostMessage, in: commentIDAsThreadID},
 	{old: "save_finding", current: nameSaveAnswer, out: asSavedFinding},
 }
 
@@ -71,6 +74,26 @@ func asSavedFinding(res Result) Result {
 	return res
 }
 
+func commentIDAsThreadID(input json.RawMessage) json.RawMessage {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(input, &fields) != nil {
+		return input
+	}
+	id, ok := fields["comment_id"]
+	if !ok {
+		return input
+	}
+	if _, has := fields["thread_id"]; !has {
+		fields["thread_id"] = id
+	}
+	delete(fields, "comment_id")
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return input
+	}
+	return out
+}
+
 var renamedOf = func() map[string]renamed {
 	out := map[string]renamed{}
 	for _, row := range renamedTools {
@@ -78,6 +101,13 @@ var renamedOf = func() map[string]renamed {
 	}
 	return out
 }()
+
+func asCurrentInput(asked string, input json.RawMessage) json.RawMessage {
+	if old, aliased := renamedOf[asked]; aliased && old.in != nil {
+		return old.in(input)
+	}
+	return input
+}
 
 func asOldName(asked string, res Result) Result {
 	if old, aliased := renamedOf[asked]; aliased && old.out != nil {

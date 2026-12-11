@@ -2476,7 +2476,7 @@ export interface paths {
         put?: never;
         /**
          * Draft a saved agent from a plain request, saving nothing.
-         * @description The server lists the datasources, folders and tools the caller can use and asks the model once for an agent: a name, instructions, those datasources, triggers as real rules and both budgets. Anything the caller cannot use is dropped and named in `left_out`, every draft has both budgets, and the rest is checked the way a create is, with one more model call to correct a draft that fails the check, so a draft spends at most two model calls. Send `previous`, the draft returned before, with the request as a change; the next draft has the next `number` and `changed` names what moved. Nothing is saved and no run starts; the person saves a draft by sending its fields to `POST /api/v1/saved-agents`. When a saved agent the caller can view already has the same event or rule trigger on the same datasources, `existing` lists it and `draft` is null, unless `build_new` is true, which skips that check. The draft then carries `build_new: true`, so a revision of it skips the check too, and sending the draft's fields to `POST /api/v1/saved-agents` with `build_new` records the choice once, on the create event. The check runs after the model has drafted, so it costs that call. Send `agent_id` to draft a change to a saved agent the caller may edit: the first draft starts from the agent, the duplicate check is skipped, and the draft's `change` names the fields that move, the triggers to add and the ids of the triggers to remove, against `base_version`. A revision of a change sends the earlier draft as `previous`, which carries the agent and the version, and with `base_version` older than the agent's current version it answers 409 `version_conflict`. A trigger whose filter or cooldown changes is removed and added again, a request that changes nothing answers 422 `cannot_draft`, and an A2A agent answers 422 `invalid`, because it is changed field by field. The limits of `draftQuery` apply: 3 drafts in flight for each caller, 10 for each server process, 60 drafts each clock hour counted with query drafts, and a 60 second deadline. Editors and above may call it, service-account keys included. Without a configured model it answers 503 `agent_unavailable`. With `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`.
+         * @description The server lists the datasources, folders and tools the caller can use and asks the model once for an agent: a name, instructions, those datasources, triggers as real rules and both budgets. Anything the caller cannot use is dropped and named in `left_out`, every draft has both budgets, and the rest is checked the way a create is, with one more model call to correct a draft that fails the check, so a draft spends at most two model calls. Send `previous`, the draft returned before, with the request as a change; the next draft has the next `number` and `changed` names what moved. Nothing is saved and no run starts; the person saves a draft by sending its fields to `POST /api/v1/saved-agents`. When a saved agent the caller can view already has the same event or rule trigger on the same datasources, `existing` lists it and `draft` is null, unless `build_new` is true, which skips that check. The draft then carries `build_new: true`, so a revision of it skips the check too, and sending the draft's fields to `POST /api/v1/saved-agents` with `build_new` records the choice once, on the create event. The check runs after the model has drafted, so it costs that call. Send `agent_id` to draft a change to a saved agent the caller may edit: the first draft starts from the agent, the duplicate check is skipped, and the draft's `change` names the fields that move, the triggers to add and the ids of the triggers to remove, against `base_version`. A revision of a change sends the earlier draft as `previous`, which carries the agent and the version, and with `base_version` older than the agent's current version it answers 409 `version_conflict`. A trigger whose filter or cooldown changes is removed and added again, a request that changes nothing answers 422 `cannot_draft`, and an A2A agent answers 422 `invalid_saved_agent`, because it is changed field by field. The limits of `draftQuery` apply: 3 drafts in flight for each caller, 10 for each server process, 60 drafts each clock hour counted with query drafts, and a 60 second deadline. Editors and above may call it, service-account keys included. Without a configured model it answers 503 `agent_unavailable`. With `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`.
          */
         post: operations["draftSavedAgent"];
         delete?: never;
@@ -2988,7 +2988,7 @@ export interface paths {
         put?: never;
         /**
          * Post a message in a chat, at its top level or in one of its threads.
-         * @description In one of your private chats the message is a new turn for the chat's responder, as `POST /observe` with `chat_id` and `thread_id` starts it: `kind` picks the run (`ask` by default, or `investigate`), and the answer carries `run`. Only the chat's owner posts there; an Admin who can read it gets 403 `chat_read_only`, and anyone else, an archived chat or an unknown id 404. In a dashboard's, observation's or proposal's shared chat the message goes to everyone who can read the subject, and an agent answers only when the message mentions it or `to` is `agent`, as on `POST /threads`: without `thread_id` it starts a thread on the subject, and with one it is a reply there, as on `POST /threads/{thread_id}/messages`. Writing there needs Comment on the subject, and a subject you cannot read answers 404. `thread_id` names the root message of one of the chat's threads; any other id answers 422 `invalid_thread`. `kind` is refused in a shared chat, and `block_id` and `reply_to_id` in a private one, with 422 `field_not_allowed`; `to` has no effect in a private chat, where every message goes to its responder. In a saved agent's chat a message at the top level is a question for Observer: it runs as the person who posts, with the agent's instructions and scope as its definition, counts against Observer and not the agent's budget, answers inline in the chat and adds nothing to the person's Chats list. The agent's owner, Admins and anyone who can read the agent's observation can post there, and the run needs Comment on that observation; anyone else gets 404. `to` everyone, `thread_id`, `kind`, `block_id` and `reply_to_id` are refused there, and an A2A agent's chat answers 422 `chat_not_postable`. With the built-in agent off the post is refused as a private chat's is, with `agent_unavailable`, and stores nothing. The body rules, mentions, `client_id`, `time_zone`, `model`, `effort` and `context` are those of `POST /threads/{thread_id}/messages`. The post is recorded as that route records it: a run queued in a private chat as `run.queue`, a shared chat's message as `thread.open` or `thread.message`.
+         * @description In one of your private chats the message is a new turn for the chat's responder, as `POST /observe` with `chat_id` and `thread_id` starts it: `kind` picks the run (`ask` by default, or `investigate`), and the answer carries `run`. Only the chat's owner posts there; an Admin who can read it gets 403 `chat_read_only`, and anyone else, an archived chat or an unknown id 404. In a dashboard's, observation's or proposal's shared chat the message goes to everyone who can read the subject, and an agent answers only when the message mentions it or `to` is `agent`, as on `POST /threads`: without `thread_id` it starts a thread on the subject, and with one it is a reply there, as on `POST /threads/{thread_id}/messages`. Writing there needs Comment on the subject, and a subject you cannot read answers 404. `thread_id` names one of the chat's threads by its root message or by any message of it; any other id answers 422 `invalid_thread`. `kind` is refused in a shared chat, and `block_id` and `reply_to_id` in a private one, with 422 `field_not_allowed`; `to` has no effect in a private chat, where every message goes to its responder. In a saved agent's chat a message at the top level is a question for Observer: it runs as the person who posts, with the agent's instructions and scope as its definition, counts against Observer and not the agent's budget, answers inline in the chat and adds nothing to the person's Chats list. The agent's owner, Admins and anyone who can read the agent's observation can post there, and the run needs Comment on that observation; anyone else gets 404. `to` everyone, `thread_id`, `kind`, `block_id` and `reply_to_id` are refused there, and an A2A agent's chat answers 422 `chat_not_postable`. With the built-in agent off the post is refused as a private chat's is, with `agent_unavailable`, and stores nothing. The body rules, mentions, `client_id`, `time_zone`, `model`, `effort` and `context` are those of `POST /threads/{thread_id}/messages`. The post is recorded as that route records it: a run queued in a private chat as `run.queue`, a shared chat's message as `thread.open` or `thread.message`.
          */
         post: operations["postChatMessage"];
         delete?: never;
@@ -3987,7 +3987,7 @@ export interface paths {
         put?: never;
         /**
          * Save an agent that watches part of your data and runs when someone presses Run now.
-         * @description Needs the Editor role. The caller becomes the owner, so a person owns the agent they save and a service-account key owns the agent it saves. Saving creates exactly one observation named after the agent; the agent's findings land there, and it follows the rules of every observation. `datasource_uids` and `folder_ids` narrow what its runs may read and must be readable by the owner (422 `scope_not_readable`); both empty means everything the owner can read. `tools` is the list of tools its runs may call besides `save_answer`, `note_hypotheses`, `list_more_tools`, `react`, `unreact` and `whats_changed`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner. `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`), and the model must have a price, or the budget could not be enforced (422 `model_unpriced`). `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies. `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet. A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`. `triggers` saves the agent's triggers in the same transaction: each is checked like `POST /saved-agents/{id}/triggers`, and one that is refused saves neither the agent nor its observation (422 `invalid_trigger`, `scope_not_readable` or `trigger_limit`). `build_new` true records, in the `saved_agent.create` event, that the person built the agent although a saved agent already watched the same rule; a draft made with `build_new` carries it. The agent starts `active` with the activation `manual`: it runs only when someone presses Run now. With `protocol` `a2a` the caller adds an outside agent from its card instead, which needs the Admin role. The server fetches the card through the outbound allowlist, keeps the first interface over JSONRPC or HTTP+JSON, and seals `secret` with the workspace's data key; the secret is never returned or logged. A card the server cannot use answers 422 with a code: `a2a_card_unreachable`, `a2a_card_refused` (a host off the allowlist, a private address without `allow_private`, or a URL that is not https), `a2a_card_invalid`, `a2a_no_supported_binding` or `a2a_auth_not_offered`. A workspace has at most 20 A2A agents (422 `a2a_agent_limit`). An A2A agent has no budget, so its `cost_cap_usd` and `monthly_cap_usd` are not enforced, and Run now answers 422 `a2a_runs_not_dispatched` until the server hands runs to A2A agents.
+         * @description Needs the Editor role. The caller becomes the owner, so a person owns the agent they save and a service-account key owns the agent it saves. Saving creates exactly one observation named after the agent; the agent's findings land there, and it follows the rules of every observation. `datasource_uids` and `folder_ids` narrow what its runs may read and must be readable by the owner (422 `scope_not_readable`); both empty means everything the owner can read. `tools` is the list of tools its runs may call besides `save_answer`, `note_hypotheses`, `list_more_tools`, `react`, `unreact` and `whats_changed`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner. `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`), and the model must have a price, or the budget could not be enforced (422 `model_unpriced`). `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies. `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet. A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`. `triggers` saves the agent's triggers in the same transaction: each is checked like `POST /saved-agents/{id}/triggers`, and one that is refused saves neither the agent nor its observation (422 `invalid_trigger`, `scope_not_readable` or `trigger_limit`). `build_new` true records, in the `saved_agent.create` event, that the person built the agent although a saved agent already watched the same rule; a draft made with `build_new` carries it. The agent starts `active` with the activation `manual`: it runs only when someone presses Run now. With `protocol` `a2a` the caller adds an outside agent from its card instead, which needs the Admin role. The server fetches the card through the outbound allowlist, keeps the first interface over JSONRPC or HTTP+JSON, and seals `secret` with the workspace's data key; the secret is never returned or logged. A card the server cannot use answers 422 with a code: `a2a_card_unreachable`, `a2a_card_refused` (a host off the allowlist, a private address without `allow_private`, or a URL that is not https), `a2a_card_invalid`, `a2a_no_supported_binding` or `a2a_auth_not_offered`. A workspace has at most 20 A2A agents (422 `a2a_agent_limit`). An A2A agent has no budget, so its `cost_cap_usd` and `monthly_cap_usd` are not enforced; the server hands its runs to it over A2A.
          */
         post: operations["createSavedAgent"];
         delete?: never;
@@ -4166,7 +4166,7 @@ export interface paths {
         put?: never;
         /**
          * Run a saved agent now.
-         * @description Open to the owner and Admins while the agent is `active` and under its monthly budget. While the built-in agent is off for the workspace this answers 409 `builtin_agent_off` and starts no run. A paused agent answers 409 `invalid_transition` with a `reason`, and an agent that has used its monthly budget answers 409 `saved_agent_budget_spent` and moves to `paused_budget`; neither starts a run. The run's cost cap is the smaller of the agent's `cost_cap_usd` and what is left of `monthly_cap_usd`. Starts an investigation as the owner with the agent's instructions, datasource scope, model and effort; its tool list, folder scope and cost cap hold for the run, and the finding lands in the agent's observation. The run is an ordinary request: follow it with `GET /observe/{id}` and the run record names the saved agent it ran for. If the owner can no longer read something in the scope the agent moves to `stopped_lost_access` and this answers 409 `saved_agent_stopped` without starting a run. The refusals of `POST /observe` apply too: 429 `too_many_requests` or `agent_busy`, and 503 `agent_unavailable` when no model is set up. An A2A agent answers 422 `a2a_runs_not_dispatched`, since this server does not hand runs to A2A agents yet.
+         * @description Open to the owner and Admins while the agent is `active` and under its monthly budget. While the built-in agent is off for the workspace this answers 409 `builtin_agent_off` and starts no run. A paused agent answers 409 `invalid_transition` with a `reason`, and an agent that has used its monthly budget answers 409 `saved_agent_budget_spent` and moves to `paused_budget`; neither starts a run. The run's cost cap is the smaller of the agent's `cost_cap_usd` and what is left of `monthly_cap_usd`. Starts an investigation as the owner with the agent's instructions, datasource scope, model and effort; its tool list, folder scope and cost cap hold for the run, and the finding lands in the agent's observation. The run is an ordinary request: follow it with `GET /observe/{id}` and the run record names the saved agent it ran for. If the owner can no longer read something in the scope the agent moves to `stopped_lost_access` and this answers 409 `saved_agent_stopped` without starting a run. The refusals of `POST /observe` apply too: 429 `too_many_requests` or `agent_busy`, and 503 `agent_unavailable` when no model is set up. An A2A agent's run checks no model price or budget and asks with the prompt `Run now`; within about 15 seconds the server sends it to the agent with the run's input and a run token, follows the agent's task and ends the run when the task ends.
          */
         post: operations["runSavedAgent"];
         delete?: never;
@@ -4191,6 +4191,28 @@ export interface paths {
         get: operations["listSavedAgentVersions"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/saved-agents/{id}/apply-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply a drafted change to a saved agent as one version.
+         * @description Send a draft that `POST /saved-agents/draft` returned with this agent's `agent_id`, as it is or as edited, with every field: one left out would clear it, so an incomplete draft answers 400. `change.remove_triggers` must name every existing trigger the draft leaves out. The server compares the draft with the agent again and applies the fields that differ, the triggers to add and the triggers to remove in one transaction, as one new version recorded on one `saved_agent.update` event. Everything is checked the way `PATCH /saved-agents/{id}` and `POST /saved-agents/{id}/triggers` check it, as the agent's owner. When the agent has moved past the draft's `change.base_version`, or one of its triggers changed after the draft was made, it answers 409 `version_conflict` and changes nothing. A removed trigger loses its rule state and wake history, and a trigger whose filter or cooldown changed is removed and added again. The owner or an Admin may call it; an A2A agent answers 422 `invalid_saved_agent`, because it is changed field by field. It makes no model call, so it answers with the built-in agent off too.
+         */
+        post: operations["applySavedAgentDraft"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6338,7 +6360,7 @@ export interface components {
                 title: string | null;
                 agent: {
                     /** @enum {string} */
-                    kind: "builtin" | "grant" | "service_account";
+                    kind: "builtin" | "grant" | "service_account" | "a2a";
                     name: string;
                 };
                 requested_by: {
@@ -8100,10 +8122,10 @@ export interface components {
                 id: string;
                 status: components["schemas"]["RunStatus"];
                 /**
-                 * @description Who takes the run, the built-in agent, a connected agent or a service account.
+                 * @description Who takes the run, the built-in agent, a connected agent, a service account or an A2A agent.
                  * @enum {string}
                  */
-                assigned_kind: "builtin" | "grant" | "service_account";
+                assigned_kind: "builtin" | "grant" | "service_account" | "a2a";
             } | null;
             /** @description The answer the run that wrote this reply saved, read from its finding, on a thread list only. Null for a person's message, a run that saved no answer, an answer the caller cannot read, and on every other route. The reply's `body` is only the status sentence. */
             answer?: {
@@ -8850,10 +8872,10 @@ export interface components {
             /** @description The tool calls the run made through the server, the same count as the run's `usage.tool_calls`; 0 when no usage was recorded. */
             calls: number;
             /**
-             * @description Who worked the run, as in `assigned_to`: the built-in agent, a connected agent acting for the person who connected it (`grant`), or a service account's agent.
+             * @description Who worked the run, as in `assigned_to`: the built-in agent, a connected agent acting for the person who connected it (`grant`), a service account's agent, or an A2A agent the server handed the run to (`a2a`).
              * @enum {string}
              */
-            assigned_kind: "builtin" | "grant" | "service_account";
+            assigned_kind: "builtin" | "grant" | "service_account" | "a2a";
             /** @description The distinct tools its steps name, in the order first used, at most 50, leaving out the agent's own notes and `report_run`. A run's own reported steps can name a tool too, so read this as what the run says it used. */
             tools: {
                 name: string;
@@ -9120,7 +9142,7 @@ export interface components {
             url: string | null;
             /** @description Why the request failed, set when the status is `failed`. */
             error: string | null;
-            /** @description Why the request failed, as one code, set when the status is `failed` and null otherwise; `daily_spend_limit` means the built-in agent had reached `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` for the UTC day when the request was first claimed, so it ended at once with no steps; `daily_spend_unread` means the server could not read today's cost then, so it ended the same way; `daily_run_limit` means the workspace had already started as many built-in runs that UTC day as its agent runs limit allows, so it ended the same way. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_auth`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_off`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `call_ceiling`, `daily_spend_limit`, `daily_spend_unread`, `daily_run_limit` or `too_many_requests`; `too_many_requests` means a question its owner queued in a chat (`PUT /chats/{id}/queued-turn`) reached a cap of `POST /observe` when it started, so it ended at once with no steps. Clients must tolerate codes they do not know. */
+            /** @description Why the request failed, as one code, set when the status is `failed` and null otherwise; `daily_spend_limit` means the built-in agent had reached `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` for the UTC day when the request was first claimed, so it ended at once with no steps; `daily_spend_unread` means the server could not read today's cost then, so it ended the same way; `daily_run_limit` means the workspace had already started as many built-in runs that UTC day as its agent runs limit allows, so it ended the same way. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_auth`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_off`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `call_ceiling`, `daily_spend_limit`, `daily_spend_unread`, `daily_run_limit`, `too_many_requests` or `a2a_auth_required`; `a2a_auth_required` means the A2A agent the run was handed to refused the server's credentials or asked for more; `too_many_requests` means a question its owner queued in a chat (`PUT /chats/{id}/queued-turn`) reached a cap of `POST /observe` when it started, so it ended at once with no steps. Clients must tolerate codes they do not know. */
             failure_code: string | null;
             /** @description The model the built-in agent runs this request on, picked with `model` when it started or else the default; null for a run of a connected agent, whose session uses its own model, and for a request made before requests recorded their model. */
             model?: string | null;
@@ -9210,7 +9232,7 @@ export interface components {
             /** @description The outside agent this run waits for or runs on; null when the server's own agent runs it. */
             assigned_to: {
                 /** @enum {string} */
-                kind: "grant" | "service_account";
+                kind: "grant" | "service_account" | "a2a";
                 /** Format: uuid */
                 id: string;
                 /** @description The client name of the connected agent, or the service account's name; null when the client registered none or the assignee is gone. */
@@ -10660,7 +10682,7 @@ export interface components {
             resolved_at: string | null;
             /** @enum {string} */
             outcome: "woke" | "refused";
-            /** @description Why a wake was refused, a code such as `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access`, `unreachable`, `budget_spent`, `model_unpriced`, `cooldown`, `duplicate`, `hop_limit`, `builtin_agent_off`, `start_failed` or `a2a_runs_not_dispatched`; null when it woke. */
+            /** @description Why a wake was refused, a code such as `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access`, `unreachable`, `budget_spent`, `model_unpriced`, `cooldown`, `duplicate`, `hop_limit`, `builtin_agent_off` or `start_failed`, or `a2a_runs_not_dispatched` on a wake before the server handed runs to A2A agents; null when it woke. */
             reason: string | null;
             reason_text: string | null;
             /** @description What caused it, from names and ids only. */
@@ -11931,6 +11953,9 @@ export interface components {
             agent_id?: string;
             /** @description With `agent_id`, the agent's version the change starts from. */
             base_version?: number;
+        };
+        ApplySavedAgentDraftRequest: {
+            draft: components["schemas"]["SavedAgentDraft"];
         };
         SavedAgentChange: {
             /** Format: uuid */
@@ -20786,7 +20811,7 @@ export interface operations {
                     body: string;
                     /**
                      * Format: uuid
-                     * @description The root message of the thread to post in; absent or null posts at the chat's top level.
+                     * @description The root message of the thread to post in, or any message of it; absent or null posts at the chat's top level.
                      */
                     thread_id?: string | null;
                     /**
@@ -23695,7 +23720,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"] | components["schemas"]["InvalidTransition"];
                 };
             };
-            /** @description The agent's model has no price (`model_unpriced`), or it is an A2A agent (`a2a_runs_not_dispatched`). */
+            /** @description The agent's model has no price (`model_unpriced`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -23755,6 +23780,64 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    applySavedAgentDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplySavedAgentDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description The agent after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgent"];
+                };
+            };
+            /** @description The body is malformed, the draft is not a change to this agent, or it changes nothing (`invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The agent moved past the draft's version (`version_conflict`), or its state refuses a change. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["TooLarge"];
+            /** @description The change fails a check, with the check's code. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             500: components["responses"]["Internal"];
         };
     };

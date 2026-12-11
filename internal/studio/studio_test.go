@@ -103,7 +103,8 @@ func newEnv(t *testing.T) *env {
 			}
 			return principals.Principal(ctx, kind, id)
 		}),
-		Runs: e.runs,
+		Runs:      e.runs,
+		AgentRuns: revisions.NewService(d.DB, slog.New(slog.DiscardHandler)),
 		DatasourceReadable: func(_ context.Context, _ auth.Principal, uid string) bool {
 			return uid != "gone" && !e.hidden[uid]
 		},

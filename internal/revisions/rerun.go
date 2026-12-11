@@ -70,7 +70,7 @@ func (s *Service) Rerun(ctx context.Context, id pgtype.UUID, by auth.Principal, 
 	if assignee.builtin() && !s.BuiltIn(ctx) {
 		return Run{}, ErrUnavailable
 	}
-	if err := checkAssignee(ctx, s.db.Queries(), assignee, by); err != nil {
+	if err := s.checkAssignee(ctx, s.db.Queries(), assignee, by); err != nil {
 		return Run{}, err
 	}
 	return s.resubmit(ctx, again, by, assignee, pgtype.UUID{}, continuation{})

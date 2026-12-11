@@ -135,7 +135,7 @@ func (s *Service) admit(ctx context.Context, c Claimant, row Run) (Request, admi
 	}
 	req := RequestOf(row)
 	req.RequestedBy = requester
-	if row.Model.Valid {
+	if row.Model.Valid && c.Kind != AssignA2A {
 		return s.admitModel(ctx, row, req)
 	}
 	return req, admitted

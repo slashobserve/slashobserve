@@ -273,7 +273,6 @@ export const savedAgentProblems: ProblemTexts = {
       "This model has no price, so the agent's budget cannot be enforced.",
     scope_not_readable: "The owner cannot read part of this scope.",
     tool_not_allowed: "The owner may not give this agent one of these tools.",
-    a2a_runs_not_dispatched: "This server doesn't hand runs to A2A agents yet.",
   },
   notFound: "This saved agent no longer exists.",
 }
