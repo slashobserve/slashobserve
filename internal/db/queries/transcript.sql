@@ -89,3 +89,13 @@ WHERE f.trigger_id = @trigger_id::uuid AND f.message_id IS NOT NULL AND f.fired_
   AND m.id IS DISTINCT FROM sqlc.narg('thread_id')::uuid AND (m.created_at, m.id) < (@before::timestamptz, @before_id::uuid)
 ORDER BY m.created_at DESC, m.id DESC
 LIMIT @most::int;
+
+-- name: GetTranscriptSubject :one
+SELECT c.subject_kind, coalesce(c.dashboard_id, c.observation_id, c.proposal_id, c.agent_id) AS subject_id
+FROM conversations c WHERE c.id = @id::uuid;
+
+-- name: GetAgentBookmark :one
+SELECT a.seen_xid, a.seen_seq FROM agents a WHERE a.id = @id::uuid;
+
+-- name: GetConversationBookmark :one
+SELECT c.seen_xid, c.seen_seq FROM conversations c WHERE c.id = @id::uuid;

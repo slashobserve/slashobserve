@@ -134,6 +134,16 @@ func orDefault(value, fallback string) string {
 	return value
 }
 
+func dotSegments(escapedPath string) int {
+	n := 0
+	for _, segment := range strings.Split(escapedPath, "/") {
+		if segment == "." || segment == ".." {
+			n++
+		}
+	}
+	return n
+}
+
 func expandActionURL(a Action, env ActionEnv) (string, string, error) {
 	template, err := url.Parse(a.URL)
 	if err != nil {
@@ -155,6 +165,9 @@ func expandActionURL(a Action, env ActionEnv) (string, string, error) {
 	}
 	if u.Scheme != template.Scheme || u.User != nil || !strings.EqualFold(u.Host, template.Host) {
 		return "", "", errors.New("action url changed its scheme or host after expansion")
+	}
+	if dotSegments(u.EscapedPath()) > dotSegments(template.EscapedPath()) {
+		return "", "", errors.New("action url expanded into a dot segment")
 	}
 	var extra []string
 	for _, p := range a.Query {

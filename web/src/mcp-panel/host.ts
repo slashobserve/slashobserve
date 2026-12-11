@@ -140,7 +140,12 @@ export function connect(
       openLink: (url) => request("ui/open-link", { url }).then(() => undefined),
       reportSize: (width, height) =>
         notify("ui/notifications/size-changed", { width, height }),
-      disconnect: () => self.removeEventListener("message", listener),
+      disconnect: () => {
+        self.removeEventListener("message", listener)
+        const waiting = [...pending.values()]
+        pending.clear()
+        for (const { reject } of waiting) reject(new Error("disconnected"))
+      },
     }
   })
 }

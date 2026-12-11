@@ -617,8 +617,8 @@ A connected agent never gets `run_code`, and the server's tool list and counts d
 
 ## Where the answer goes
 
-The answer lives in an observation: a text block that starts with `## TITLE`, and one panel block for each evidence panel.
-The server writes the blocks and the finding in one transaction, so a failure leaves neither.
+The answer lives in an observation, where the run's block shows it: its title as `## TITLE`, its text, and one panel for each evidence panel.
+The server writes the finding and adds that run block in one transaction, so a failure leaves neither.
 Each answer has the address of its observation in the app, `/o/OBSERVATION_ID`, where its evidence panels run against the stored queries.
 The `url` of a finding is that address.
 In these examples, `TITLE` is the finding's title, and `OBSERVATION_ID` is the ID of the observation.

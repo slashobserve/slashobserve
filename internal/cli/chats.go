@@ -97,7 +97,7 @@ func (a *app) chatsCommand() *cobra.Command {
 		Args:  groupArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(a.chatsListCommand(), a.chatsShowCommand(), a.chatsMessagesCommand(), a.chatsPinCommand(true), a.chatsPinCommand(false), a.chatsScopeCommand(), a.chatsArchiveCommand())
+	cmd.AddCommand(a.chatsListCommand(), a.chatsShowCommand(), a.chatsMessagesCommand(), a.chatsPostCommand(), a.chatsPinCommand(true), a.chatsPinCommand(false), a.chatsScopeCommand(), a.chatsArchiveCommand())
 	return cmd
 }
 

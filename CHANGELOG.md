@@ -16,6 +16,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 
 ### Changed
 
+- Deleting a dashboard, an observation or a saved agent deletes its shared conversation with every message, reaction and read mark in it (a dashboard's proposals' too), and deleting an annotation deletes its threads' messages; private chats about the subject stay.
 - Every right panel starts 520 pixels wide and resizes from its left edge, by dragging or with the arrow keys, between 360 pixels and 60% of the space beside the sidebar, and this browser remembers each kind of panel's width for each person.
 - The `observe` list commands with numbered pages take `--page N` and print "Page N of M (T total)", and the chats, dashboard versions, saved agents and saved searches MCP tools return `total_count`.
 - The dashboards list's health check moved to the top bar as **Check now** with the time of the last check, and the row under it shows only when a check found something.

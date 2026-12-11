@@ -7336,6 +7336,58 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AgentRequest"
+    ChatPosted:
+      type: object
+      additionalProperties: false
+      required: [chat_id, message_id, thread_id, to, run, run_refusal, replayed]
+      properties:
+        chat_id:
+          type: string
+          format: uuid
+        message_id:
+          type: string
+          format: uuid
+          description: The posted message.
+        thread_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The thread the message was posted in; null at the chat's top level.
+        to:
+          type: string
+          enum: [agent, everyone]
+          description: Whom the message went to; `agent` when it started a run or asked one that refused.
+        run:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [id, status, assigned_kind]
+          description: The run the message started.
+          properties:
+            id:
+              type: string
+              format: uuid
+            status:
+              type: string
+            assigned_kind:
+              type: string
+        run_refusal:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [code, message]
+          description: Why the agent the message asked started no run.
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+        replayed:
+          type: boolean
+          description: True when `client_id` named a message already posted.
+        context_dropped:
+          type: integer
+          description: How many `context` references were left out because they could not be read or no longer exist; absent when none.
     ChatMessages:
       type: object
       additionalProperties: false
