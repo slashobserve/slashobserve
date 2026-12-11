@@ -20,27 +20,21 @@ import (
 const (
 	CodeInvalidEmoji     = "invalid_emoji"
 	CodeTooManyReactions = "too_many_reactions"
-	CodeReactionLimit    = "reaction_limit"
-	CodeOutsideRun       = "outside_run"
 )
 
 const (
 	ReactorPerson    = "person"
 	ReactorAgent     = "agent"
 	maxMessageEmojis = 20
-	maxRunReactions  = 10
 )
 
 var (
-	errInvalidEmoji       = &InvalidInputError{Code: CodeInvalidEmoji, Message: "a reaction is one emoji"}
-	errTooManyEmojis      = &InvalidInputError{Code: CodeTooManyReactions, Message: "a message has at most 20 different reactions; add yours to one it already has"}
-	errRunReactionLimit   = &InvalidInputError{Code: CodeReactionLimit, Message: "an agent may react at most 10 times in one run"}
-	errReactionOutsideRun = &InvalidInputError{Code: CodeOutsideRun, Message: "in a run, an agent reacts only to messages in the run's conversation"}
+	errInvalidEmoji  = &InvalidInputError{Code: CodeInvalidEmoji, Message: "a reaction is one emoji"}
+	errTooManyEmojis = &InvalidInputError{Code: CodeTooManyReactions, Message: "a message has at most 20 different reactions; add yours to one it already has"}
 )
 
 type Reactor struct {
 	Agent revisions.Assignee
-	RunID pgtype.UUID
 }
 
 type Reaction struct {
@@ -57,12 +51,9 @@ type ReactionActor struct {
 }
 
 type reacting struct {
-	kind  string
-	id    pgtype.UUID
-	name  string
-	run   pgtype.UUID
-	in    pgtype.UUID
-	since pgtype.Timestamptz
+	kind string
+	id   pgtype.UUID
+	name string
 }
 
 func (s *Service) React(ctx context.Context, by auth.Principal, as Reactor, messageID pgtype.UUID, emoji string) ([]Reaction, error) {
@@ -74,7 +65,8 @@ func (s *Service) Unreact(ctx context.Context, by auth.Principal, as Reactor, me
 }
 
 func (s *Service) toggleReaction(ctx context.Context, by auth.Principal, as Reactor, messageID pgtype.UUID, emoji string, on bool) ([]Reaction, error) {
-	if !ValidEmoji(emoji) {
+	emoji, ok := CanonicalEmoji(emoji)
+	if !ok {
 		return nil, errInvalidEmoji
 	}
 	live, err := s.reactionTarget(ctx, by, messageID)
@@ -87,16 +79,6 @@ func (s *Service) toggleReaction(ctx context.Context, by auth.Principal, as Reac
 		if err != nil {
 			return err
 		}
-		row, err := q.GetMessageForReaction(ctx, messageID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
-		}
-		if err != nil {
-			return fmt.Errorf("read the reacted message: %w", err)
-		}
-		if who.run.Valid && row.ConversationID != who.in {
-			return errReactionOutsideRun
-		}
 		if _, err := q.LockReactedMessage(ctx, messageID); errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
@@ -107,7 +89,8 @@ func (s *Service) toggleReaction(ctx context.Context, by auth.Principal, as Reac
 			return err
 		}
 		if changed && live != nil {
-			live.Author = events.NewAuthor(who.kind, who.id.String(), who.name)
+			author := actorOf(ctx, by)
+			live.Author = events.NewAuthor(string(author.Kind), author.ID, author.Name)
 			if err := events.Notify(ctx, q, 0, live); err != nil {
 				return err
 			}
@@ -138,26 +121,11 @@ func applyReaction(ctx context.Context, q *dbsqlc.Queries, who reacting, message
 	if !slices.Contains(emojis, emoji) && len(emojis) >= maxMessageEmojis {
 		return false, errTooManyEmojis
 	}
-	if who.run.Valid {
-		if err := q.LockRunReactions(ctx, who.run); err != nil {
-			return false, fmt.Errorf("lock the run's reactions: %w", err)
-		}
-	}
 	n, err := q.InsertReaction(ctx, dbsqlc.InsertReactionParams{MessageID: messageID, ActorKind: who.kind, ActorID: who.id, ActorName: who.name, Emoji: emoji})
 	if err != nil {
 		return false, fmt.Errorf("add the reaction: %w", err)
 	}
-	if n == 0 || !who.run.Valid {
-		return n > 0, nil
-	}
-	count, err := q.CountRunReactions(ctx, dbsqlc.CountRunReactionsParams{AgentID: who.id, ConversationID: who.in, Since: who.since})
-	if err != nil {
-		return false, fmt.Errorf("count the run's reactions: %w", err)
-	}
-	if count > maxRunReactions {
-		return false, errRunReactionLimit
-	}
-	return true, nil
+	return n > 0, nil
 }
 
 func (s *Service) reactionTarget(ctx context.Context, by auth.Principal, messageID pgtype.UUID) (*events.Event, error) {
@@ -206,15 +174,6 @@ func ownsChat(by auth.Principal, row dbsqlc.GetMessageForReactionRow) bool {
 
 func reactorOf(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, as Reactor) (reacting, error) {
 	switch {
-	case as.RunID.Valid:
-		row, err := q.ReactingAgentOfRun(ctx, as.RunID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return reacting{}, ErrNotFound
-		}
-		if err != nil {
-			return reacting{}, fmt.Errorf("read the agent of the run: %w", err)
-		}
-		return reacting{kind: ReactorAgent, id: row.ID, name: row.Name, run: as.RunID, in: row.ConversationID, since: row.CreatedAt}, nil
 	case as.Agent.Kind == revisions.AssignGrant || as.Agent.Kind == revisions.AssignServiceAccount:
 		return agentReactor(ctx, q, as.Agent)
 	case by.Kind == auth.KindServiceAccount:

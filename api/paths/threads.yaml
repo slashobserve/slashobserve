@@ -701,7 +701,7 @@ messages-messageid-reactions-emoji:
     - name: emoji
       in: path
       required: true
-      description: One emoji, percent-encoded, at most 32 bytes.
+      description: One emoji, percent-encoded, at most 64 bytes. A heart or other symbol with or without its emoji style mark (U+FE0F) is the same reaction, and the response names it in one form.
       schema:
         type: string
   put:

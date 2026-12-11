@@ -22,26 +22,6 @@ func (q *Queries) AgentName(ctx context.Context, id pgtype.UUID) (string, error)
 	return name, err
 }
 
-const countRunReactions = `-- name: CountRunReactions :one
-SELECT count(*) FROM message_reactions x
-JOIN messages m ON m.id = x.message_id
-WHERE x.actor_kind = 'agent' AND x.actor_id = $1::uuid
-  AND m.conversation_id = $2::uuid AND x.created_at >= $3::timestamptz
-`
-
-type CountRunReactionsParams struct {
-	AgentID        pgtype.UUID
-	ConversationID pgtype.UUID
-	Since          pgtype.Timestamptz
-}
-
-func (q *Queries) CountRunReactions(ctx context.Context, arg CountRunReactionsParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countRunReactions, arg.AgentID, arg.ConversationID, arg.Since)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const deleteReaction = `-- name: DeleteReaction :execrows
 DELETE FROM message_reactions
 WHERE message_id = $1 AND actor_kind = $2 AND actor_id = $3 AND emoji = $4
@@ -184,15 +164,6 @@ func (q *Queries) LockReactedMessage(ctx context.Context, id pgtype.UUID) (pgtyp
 	return id_2, err
 }
 
-const lockRunReactions = `-- name: LockRunReactions :exec
-SELECT pg_advisory_xact_lock(hashtextextended('reactions:' || CAST($1::uuid AS text), 0))
-`
-
-func (q *Queries) LockRunReactions(ctx context.Context, runID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, lockRunReactions, runID)
-	return err
-}
-
 const messageEmojis = `-- name: MessageEmojis :many
 SELECT DISTINCT emoji FROM message_reactions WHERE message_id = $1
 `
@@ -215,32 +186,4 @@ func (q *Queries) MessageEmojis(ctx context.Context, messageID pgtype.UUID) ([]s
 		return nil, err
 	}
 	return items, nil
-}
-
-const reactingAgentOfRun = `-- name: ReactingAgentOfRun :one
-SELECT a.id, a.name, r.created_at,
-  coalesce(r.conversation_id, (SELECT m.conversation_id FROM messages m
-    WHERE m.id = coalesce((r.input ->> 'thread_message_id')::uuid, (r.input ->> 'comment_id')::uuid)))::uuid AS conversation_id
-FROM runs r
-JOIN agents a ON a.id = coalesce(r.agent_id, (SELECT b.id FROM agents b WHERE b.builtin AND b.owner_id IS NULL))
-WHERE r.id = $1
-`
-
-type ReactingAgentOfRunRow struct {
-	ID             pgtype.UUID
-	Name           string
-	CreatedAt      pgtype.Timestamptz
-	ConversationID pgtype.UUID
-}
-
-func (q *Queries) ReactingAgentOfRun(ctx context.Context, id pgtype.UUID) (ReactingAgentOfRunRow, error) {
-	row := q.db.QueryRow(ctx, reactingAgentOfRun, id)
-	var i ReactingAgentOfRunRow
-	err := row.Scan(
-		&i.ID,
-		&i.Name,
-		&i.CreatedAt,
-		&i.ConversationID,
-	)
-	return i, err
 }

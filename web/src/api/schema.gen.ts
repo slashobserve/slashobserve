@@ -1777,7 +1777,7 @@ export interface paths {
             header?: never;
             path: {
                 message_id: string;
-                /** @description One emoji, percent-encoded, at most 32 bytes. */
+                /** @description One emoji, percent-encoded, at most 64 bytes. A heart or other symbol with or without its emoji style mark (U+FE0F) is the same reaction, and the response names it in one form. */
                 emoji: string;
             };
             cookie?: never;
@@ -17026,7 +17026,7 @@ export interface operations {
             header?: never;
             path: {
                 message_id: string;
-                /** @description One emoji, percent-encoded, at most 32 bytes. */
+                /** @description One emoji, percent-encoded, at most 64 bytes. A heart or other symbol with or without its emoji style mark (U+FE0F) is the same reaction, and the response names it in one form. */
                 emoji: string;
             };
             cookie?: never;
@@ -17064,7 +17064,7 @@ export interface operations {
             header?: never;
             path: {
                 message_id: string;
-                /** @description One emoji, percent-encoded, at most 32 bytes. */
+                /** @description One emoji, percent-encoded, at most 64 bytes. A heart or other symbol with or without its emoji style mark (U+FE0F) is the same reaction, and the response names it in one form. */
                 emoji: string;
             };
             cookie?: never;

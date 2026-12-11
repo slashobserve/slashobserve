@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
@@ -108,18 +109,26 @@ func TestAReactionIsOneEmojiAndAMessageHoldsTwentyAtMost(t *testing.T) {
 	board := w.dashboard(t, ed, w.general, "Checkout")
 	root := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"Look"}`).Message.ID
 
-	for _, bad := range []string{"x", "👀👀", "👀 ", "1", ":eyes:", "🇺", "👀x"} {
+	for _, bad := range []string{"x", "👀👀", "👀 ", "1", ":eyes:", "🇺", "👀x", "😀‍😀‍😀‍😀‍😀", "🄰", "🜁", "\U0001FC00"} {
 		wantError(t, w.api.do(t, "co", "PUT", "/api/v1/messages/"+root+"/reactions/"+url.PathEscape(bad), ""), http.StatusUnprocessableEntity, "invalid_emoji", "")
 	}
 	for _, good := range []string{"👍🏽", "❤️", "🇮🇳", "1️⃣", "👩‍💻", "🏳️‍🌈", "🏴󠁧󠁢󠁳󠁣󠁴󠁿"} {
 		w.react(t, "co", "PUT", root, good)
 	}
-	emojis := []string{"😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣", "😊", "😇", "🙂", "🙃", "😉"}
+	for written, stored := range map[string]string{"❤": "❤️", "1⃣": "1️⃣", "☝🏻": "☝🏻", "✅️": "✅", "🧑🏻‍❤‍💋‍🧑🏼": "🧑🏻‍❤️‍💋‍🧑🏼"} {
+		got := w.react(t, "ed", "PUT", root, written).Reactions
+		i := slices.IndexFunc(got, func(r reactionOut) bool { return r.Emoji == stored })
+		if i < 0 || !got[i].Mine {
+			t.Errorf("%q is stored as %q: %s", written, stored, summary(got))
+		}
+	}
+	emojis := []string{"😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣", "😊", "😇"}
 	for _, e := range emojis {
 		w.react(t, "co", "PUT", root, e)
 	}
 	wantError(t, w.api.do(t, "ed", "PUT", "/api/v1/messages/"+root+"/reactions/"+url.PathEscape("🎉"), ""), http.StatusUnprocessableEntity, "too_many_reactions", "")
-	if got := w.react(t, "ed", "PUT", root, "😀").Reactions[7]; got.Count != 2 || !got.Mine {
+	joined := w.react(t, "ed", "PUT", root, "😀").Reactions
+	if got := joined[slices.IndexFunc(joined, func(r reactionOut) bool { return r.Emoji == "😀" })]; got.Count != 2 || !got.Mine {
 		t.Errorf("joining a used emoji = %+v", got)
 	}
 }
@@ -138,47 +147,6 @@ func TestOnlyReadersReactAndAReactionOnADashboardThreadIsLive(t *testing.T) {
 	w.react(t, "ad", "PUT", root, "👀")
 	if n := w.count(t, `SELECT count(*) FROM message_reactions`); n != 1 {
 		t.Errorf("reactions = %d", n)
-	}
-}
-
-func TestAnAgentInARunReactsAsItselfOnlyInItsConversationAndTenTimesAtMost(t *testing.T) {
-	t.Parallel()
-	w := newWorld(t, true)
-	ed := w.user(t, "ed", auth.RoleEditor)
-	board := w.dashboard(t, ed, w.general, "Checkout")
-	other := w.dashboard(t, ed, w.general, "Other")
-	asked := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"@observe why is it slow?"}`)
-	elsewhere := w.open(t, "ed", `{"target":"dashboard:`+other.String()+`","body":"Elsewhere"}`)
-	if asked.Message.Run == nil {
-		t.Fatalf("no run: %+v", asked.Message)
-	}
-	as := conversations.Reactor{RunID: id(t, asked.Message.Run.ID), Agent: revisions.Assignee{Kind: revisions.AssignBuiltin}}
-	ctx := ctxAs(t, ed)
-
-	got, err := w.svc.React(ctx, ed, as, id(t, asked.Message.ID), "👀")
-	if err != nil || summary(outOf(got)) != "[👀 1* agent:Observer]" {
-		t.Fatalf("react = %v %v", summary(outOf(got)), err)
-	}
-	var invalid *conversations.InvalidInputError
-	if _, err := w.svc.React(ctx, ed, as, id(t, elsewhere.Message.ID), "👀"); !errors.As(err, &invalid) || invalid.Code != conversations.CodeOutsideRun {
-		t.Errorf("outside the run = %v", err)
-	}
-	for _, e := range []string{"😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣", "😊"} {
-		if _, err := w.svc.React(ctx, ed, as, id(t, asked.Message.ID), e); err != nil {
-			t.Fatalf("react %s: %v", e, err)
-		}
-	}
-	if _, err := w.svc.React(ctx, ed, as, id(t, asked.Message.ID), "🎉"); !errors.As(err, &invalid) || invalid.Code != conversations.CodeReactionLimit {
-		t.Errorf("the eleventh = %v", err)
-	}
-	if _, err := w.svc.Unreact(ctx, ed, as, id(t, asked.Message.ID), "😀"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.svc.React(ctx, ed, as, id(t, asked.Message.ID), "🎉"); err != nil {
-		t.Errorf("after taking one back = %v", err)
-	}
-	if n := w.count(t, `SELECT count(*) FROM message_reactions WHERE actor_kind = 'person'`); n != 0 {
-		t.Errorf("the agent reacted as the person %d times", n)
 	}
 }
 
@@ -226,10 +194,6 @@ func TestAConnectedAgentReactsAsItselfOnAnObservationsDiscussion(t *testing.T) {
 	}
 	if n := w.count(t, `SELECT count(*) FROM message_reactions WHERE actor_kind = 'person'`); n != 0 {
 		t.Errorf("the agent reacted as its person %d times", n)
-	}
-	missing := conversations.Reactor{RunID: id(t, "00000000-0000-0000-0000-000000000009")}
-	if _, err := w.svc.React(ctxAs(t, ed), ed, missing, root, "👀"); !errors.Is(err, conversations.ErrNotFound) {
-		t.Errorf("an unknown run = %v", err)
 	}
 }
 

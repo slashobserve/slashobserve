@@ -1659,6 +1659,7 @@ Add `--json` to print the API response unchanged, and `-q` to print only the rea
 Reacting twice with the same emoji, or removing one you have not added, changes nothing and prints the same.
 
 - The emoji is one emoji, such as `👀` or `✅`, and anything else answers 422 `invalid_emoji`.
+  A heart with or without its emoji style mark, `❤` or `❤️`, is the same reaction.
 - A message holds at most 20 different emoji, and a new one past that answers 422 `too_many_reactions`.
 - A reaction starts no run, puts nothing in anyone's inbox and writes no audit entry.
 - A service-account key reacts as its agent, not as a person.
