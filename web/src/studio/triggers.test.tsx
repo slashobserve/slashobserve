@@ -150,7 +150,11 @@ function app(routes: Routes = {}, role = asRole("editor")) {
 
 function backtestReply(patch: Record<string, unknown>) {
   return Response.json(
-    fixture(componentSchemas.SavedAgentTriggerBacktest, patch)
+    fixture(componentSchemas.SavedAgentTriggerBacktest, {
+      from: "2026-11-27T10:00:00Z",
+      to: "2026-12-04T10:00:00Z",
+      ...patch,
+    })
   )
 }
 
