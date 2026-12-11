@@ -447,7 +447,7 @@ func (q *Queries) InsertRunReply(ctx context.Context, arg InsertRunReplyParams) 
 }
 
 const listAnsweredRuns = `-- name: ListAnsweredRuns :many
-SELECT agent_request_id::uuid FROM findings WHERE agent_request_id = ANY($1::uuid[])
+SELECT agent_request_id::uuid FROM run_answers WHERE run_id = ANY($1::uuid[]) AND agent_request_id IS NOT NULL
 `
 
 func (q *Queries) ListAnsweredRuns(ctx context.Context, runIds []pgtype.UUID) ([]pgtype.UUID, error) {

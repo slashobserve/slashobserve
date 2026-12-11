@@ -79,6 +79,13 @@ func TestRunToolsStartListAndControlARequestersRuns(t *testing.T) {
 	wantIn(t, scoped, `"prom"`)
 	wantCode(t, w.call(w.editor, "set_chat_scope", map[string]any{"id": chat, "datasource_uids": []string{""}}), "invalid_request")
 	wantCode(t, w.call(w.viewer, "get_chat", map[string]any{"id": chat}), "not_found")
+	if read := w.ok(w.editor, "read_chat", map[string]any{"id": chat}); len(read.list("messages")) == 0 || read.body["read_only"] != false {
+		t.Errorf("read_chat = %s", read.raw)
+	}
+	if one := w.ok(w.editor, "read_chat", map[string]any{"id": chat, "limit": 1}); len(one.list("messages")) != 1 {
+		t.Errorf("read_chat with a limit = %s", one.raw)
+	}
+	wantCode(t, w.call(w.viewer, "read_chat", map[string]any{"id": chat}), "not_found")
 	if past := w.ok(w.editor, "get_chat", map[string]any{"id": chat, "offset": 50}); len(past.list("turns")) != 0 || past.body["truncated"] == true {
 		t.Errorf("get_chat past its turns = %s", past.raw)
 	}
@@ -89,6 +96,9 @@ func TestRunToolsStartListAndControlARequestersRuns(t *testing.T) {
 	}{
 		{"a chat id", "get_chat", map[string]any{"id": "x"}, "id must be a UUID"},
 		{"a negative offset", "get_chat", map[string]any{"id": chat, "offset": -1}, "offset must be 0 or more"},
+		{"a chat id to read", "read_chat", map[string]any{"id": "x"}, "id must be a UUID"},
+		{"a message cursor", "read_chat", map[string]any{"id": chat, "cursor": "nope"}, "cursor is not valid"},
+		{"a message limit", "read_chat", map[string]any{"id": chat, "limit": 201}, "limit"},
 		{"a chat cursor", "list_chats", map[string]any{"cursor": "nope"}, "cursor is not valid"},
 		{"a chat scope", "list_chats", map[string]any{"scope": "theirs"}, "scope must be mine or all"},
 	} {

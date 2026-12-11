@@ -107,6 +107,12 @@ export function triggerSentence(
   return kindText[trigger.kind]
 }
 
+export function quietText(seconds: number): string {
+  return seconds === 0
+    ? "wakes every time it matches"
+    : `quiet ${durationText(seconds)} after a wake`
+}
+
 export function cooldownText(seconds: number): string {
   return seconds === 0
     ? "Wakes every time it matches."

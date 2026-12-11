@@ -46,7 +46,7 @@ func TestASaveWithoutARunFilesTheAnswerAsItsOwnObservation(t *testing.T) {
 	if got := w.text(t, `SELECT title FROM observations WHERE id = $1 AND folder_id = $2`, f.ObservationID, shop); got != "Checkout errors" {
 		t.Errorf("observation title = %q", got)
 	}
-	if n := w.count(t, `SELECT count(*) FROM findings WHERE id = $1 AND kept_at IS NOT NULL`, f.RowID); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM run_answers WHERE id = $1 AND kept_at IS NOT NULL`, f.RowID); n != 1 {
 		t.Errorf("kept findings = %d, want 1", n)
 	}
 	if n := w.count(t, `SELECT count(*) FROM findings WHERE folder_id IS NOT NULL`); n != 0 {
@@ -70,7 +70,7 @@ func TestASaveInAnUnknownFolderIsRefused(t *testing.T) {
 	if !errors.Is(err, answers.ErrFolderNotFound) {
 		t.Fatalf("err = %v, want ErrFolderNotFound", err)
 	}
-	if n := w.count(t, `SELECT count(*) FROM findings`); n != 0 {
+	if n := w.count(t, `SELECT count(*) FROM run_answers`); n != 0 {
 		t.Errorf("findings = %d, want 0", n)
 	}
 }
@@ -106,7 +106,7 @@ func TestSavingTheSameRunTwiceReturnsTheFirstAnswer(t *testing.T) {
 	if err != nil || !existed || again.ID != first.ID || again.Title != "First" {
 		t.Fatalf("again = %+v %v %v, want the first answer", again, existed, err)
 	}
-	if n := w.count(t, `SELECT count(*) FROM findings`); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM run_answers`); n != 1 {
 		t.Errorf("findings = %d, want 1", n)
 	}
 }
@@ -169,7 +169,7 @@ func TestASaveFromALostClaimLeavesNothing(t *testing.T) {
 	if !errors.Is(err, answers.ErrRunLost) {
 		t.Fatalf("err = %v, want ErrRunLost", err)
 	}
-	if n := w.count(t, `SELECT count(*) FROM findings`); n != 0 {
+	if n := w.count(t, `SELECT count(*) FROM run_answers`); n != 0 {
 		t.Fatalf("findings = %d, want 0", n)
 	}
 
@@ -186,8 +186,8 @@ func TestARunWithAnObservationWritesItsConclusionThere(t *testing.T) {
 	obs := w.observation(t, ed, w.general, "Checkout incident")
 	run := w.run(t, ed, nil)
 	w.exec(t, `UPDATE runs SET kind = 'investigate' WHERE id = $1`, run)
-	w.exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body)
-		SELECT workspace_id, id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $2), 'block', 'observation', $1, '{}' FROM runs WHERE id = $2`, obs, run)
+	w.exec(t, `WITH n AS (UPDATE runs SET last_output_seq = last_output_seq + 1 WHERE id = $2 RETURNING workspace_id, id, last_output_seq)
+		INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body) SELECT workspace_id, id, last_output_seq, 'block', 'observation', $1, '{}' FROM n`, obs, run)
 	in := answers.SaveInput{AgentRequestID: run, Evidence: evidence(t, 1), Structured: answers.Structured{Causes: []answers.Cause{{
 		Component: answers.Component{Kind: "pod", Name: "checkout"}, Kind: "resource", Mechanism: "ran out of memory", Stated: true,
 	}}}}
@@ -216,15 +216,15 @@ func TestAConclusionTheObservationRefusesRollsBackTheAnswer(t *testing.T) {
 	vi := w.user(t, "vi", auth.RoleViewer)
 	obs := w.observation(t, admin, w.general, "Admin notes")
 	run := w.run(t, vi, nil)
-	w.exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body)
-		SELECT workspace_id, id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $2), 'block', 'observation', $1, '{}' FROM runs WHERE id = $2`, obs, run)
+	w.exec(t, `WITH n AS (UPDATE runs SET last_output_seq = last_output_seq + 1 WHERE id = $2 RETURNING workspace_id, id, last_output_seq)
+		INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body) SELECT workspace_id, id, last_output_seq, 'block', 'observation', $1, '{}' FROM n`, obs, run)
 
 	_, _, err := w.svc.Save(ctxAs(t, vi), vi, answers.SaveInput{AgentRequestID: run, Title: "t", Markdown: "m", From: from, To: to})
 
 	if err == nil {
 		t.Fatal("a viewer wrote a conclusion into an observation they cannot comment on")
 	}
-	if n := w.count(t, `SELECT count(*) FROM findings`); n != 0 {
+	if n := w.count(t, `SELECT count(*) FROM run_answers`); n != 0 {
 		t.Errorf("findings = %d, want 0", n)
 	}
 }
@@ -359,8 +359,8 @@ func TestAnotherReaderOfASavedAnswerGetsItUnchanged(t *testing.T) {
 	ed := w.user(t, "ed", auth.RoleEditor)
 	run := w.run(t, ed, nil)
 	obs := w.observation(t, ed, w.general, "Shared")
-	w.exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body)
-		SELECT workspace_id, id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $2), 'block', 'observation', $1, '{}' FROM runs WHERE id = $2`, obs, run)
+	w.exec(t, `WITH n AS (UPDATE runs SET last_output_seq = last_output_seq + 1 WHERE id = $2 RETURNING workspace_id, id, last_output_seq)
+		INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body) SELECT workspace_id, id, last_output_seq, 'block', 'observation', $1, '{}' FROM n`, obs, run)
 	w.save(t, ed, answers.SaveInput{AgentRequestID: run})
 
 	f, outcome, err := w.svc.SaveAsObservation(ctxAs(t, vi), vi, run)
@@ -377,14 +377,15 @@ func TestAnAnswerAnEarlierShareShowedInAnObservationIsKeptThereWhenSaved(t *test
 	run := w.chatRun(t, ed)
 	f := w.save(t, ed, answers.SaveInput{AgentRequestID: run, Evidence: evidence(t, 1)})
 	obs := w.observation(t, ed, w.general, "Incident")
-	w.exec(t, `UPDATE findings SET observation_id = $1 WHERE id = $2`, obs, f.RowID)
+	w.exec(t, `WITH mirror AS (UPDATE findings SET observation_id = $1 WHERE id = $2)
+		UPDATE run_outputs SET ref_kind = 'observation', ref_id = $1 WHERE kind = 'answer' AND (body ->> 'finding_id')::uuid = $2::uuid`, obs, f.RowID)
 
 	saved, outcome, err := w.svc.SaveAsObservation(ctxAs(t, ed), ed, run)
 
 	if err != nil || outcome != answers.SaveKept || saved.ObservationID != obs.String() {
 		t.Fatalf("save = %+v %q %v, want kept", saved, outcome, err)
 	}
-	if n := w.count(t, `SELECT count(*) FROM findings WHERE id = $1 AND kept_at IS NOT NULL`, f.RowID); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM run_answers WHERE id = $1 AND kept_at IS NOT NULL`, f.RowID); n != 1 {
 		t.Error("the answer was not kept")
 	}
 	if n := w.count(t, `SELECT count(*) FROM observation_blocks WHERE observation_id = $1 AND run_id = $2`, obs, run); n != 0 {
