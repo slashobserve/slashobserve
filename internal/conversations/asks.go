@@ -133,7 +133,11 @@ func (a *Asks) newAsk(ctx context.Context, by auth.Principal, sc scope, to To) *
 }
 
 func (r *ask) precheck(state threadAgent, body string) error {
-	recipient, err := recipientOf(state, body, r.to, r.asks.queue.BuiltIn(r.ctx))
+	mentions, _, err := r.mentionsOf(r.asks.service.db.Queries(), body)
+	if err != nil {
+		return err
+	}
+	recipient, err := recipientOf(state, mentions, r.to, r.asks.queue.BuiltIn(r.ctx))
 	if err != nil || recipient.Agent == nil {
 		return err
 	}
@@ -239,18 +243,37 @@ func (r *ask) reachOf(q *dbsqlc.Queries, agent revisions.Assignee) (reach, error
 			return reachGone, fmt.Errorf("read the thread's agent: %w", err)
 		}
 	case revisions.AssignA2A:
-		if r.asks.service.a2a == nil {
-			return reachGone, nil
-		}
-		may, err := r.asks.service.a2a.MayRunA2A(r.ctx, r.by, agent.ID)
-		if err != nil {
-			return reachGone, fmt.Errorf("read the thread's agent: %w", err)
-		}
-		if !may {
-			return reachGone, nil
-		}
+		return r.a2aReach(q, agent)
 	}
 	return reachable, nil
+}
+
+func (r *ask) a2aReach(q *dbsqlc.Queries, agent revisions.Assignee) (reach, error) {
+	row, err := q.MentionableAgentRow(r.ctx, agent.ID)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && !row.A2a {
+		return reachGone, nil
+	}
+	if err != nil {
+		return reachGone, fmt.Errorf("read the thread's agent: %w", err)
+	}
+	if r.asks.service.a2a == nil {
+		return reachNotYours, nil
+	}
+	may, err := r.asks.service.a2a.MayRunA2A(r.ctx, r.by, agent.ID)
+	if err != nil {
+		return reachGone, fmt.Errorf("read the thread's agent: %w", err)
+	}
+	if !may {
+		return reachNotYours, nil
+	}
+	return reachable, nil
+}
+
+func notYourAgentMessage(agent revisions.Assignee) string {
+	if agent.Kind == revisions.AssignA2A {
+		return "this thread's agent is an A2A agent you may not run; mention your own agent or @observer to ask, the message was saved without a run"
+	}
+	return "this thread's agent is someone else's connected agent; mention your own agent or @observer to ask, the message was saved without a run"
 }
 
 func (r *ask) hook(q *dbsqlc.Queries, thread Thread, message Message) error {
@@ -262,11 +285,11 @@ func (r *ask) hook(q *dbsqlc.Queries, thread Thread, message Message) error {
 
 func (r *ask) startOrRefuse(q *dbsqlc.Queries, thread Thread, message Message) error {
 	state := thread.recipientState()
-	recipient, err := recipientOf(state, message.Body, r.to, r.asks.queue.BuiltIn(r.ctx))
+	mentions, rows, err := r.mentionsOf(q, message.Body)
 	if err != nil {
 		return err
 	}
-	recipient, err = r.withAgentRowResolved(q, recipient)
+	recipient, err := recipientOf(state, mentions, r.to, r.asks.queue.BuiltIn(r.ctx))
 	if err != nil {
 		return err
 	}
@@ -286,7 +309,7 @@ func (r *ask) startOrRefuse(q *dbsqlc.Queries, thread Thread, message Message) e
 		return r.setSticky(q, thread, state, recipient)
 	}
 	r.asked = true
-	if len(agentMentions(message.Body)) == 0 {
+	if len(mentions.Agents()) == 0 {
 		if stopped, err := r.stopsAtUnreachableAgent(q, thread, *recipient.Agent); stopped || err != nil {
 			return err
 		}
@@ -299,7 +322,7 @@ func (r *ask) startOrRefuse(q *dbsqlc.Queries, thread Thread, message Message) e
 		r.refusal = denied
 		return err
 	}
-	row, err := r.enqueue(q, thread, message, *recipient.Agent)
+	row, err := r.enqueue(q, thread, message, *recipient.Agent, promptOf(message.Body, mentions.Agents(), rows))
 	if refusal := startRefusal(err); refusal != nil {
 		r.refusal = refusal
 		return nil
@@ -320,7 +343,7 @@ func (r *ask) stopsAtUnreachableAgent(q *dbsqlc.Queries, thread Thread, agent re
 		r.refusal = &RunRefusal{Code: RefusalAgentUnavailable, Message: revisions.ErrAssigneeUnavailable.Error()}
 		return true, r.writeSticky(q, thread, nil, false)
 	case reached == reachNotYours:
-		r.refusal = &RunRefusal{Code: RefusalNotYourAgent, Message: "this thread's agent is someone else's connected agent; mention your own agent or @observer to ask, the message was saved without a run"}
+		r.refusal = &RunRefusal{Code: RefusalNotYourAgent, Message: notYourAgentMessage(agent)}
 		return true, nil
 	}
 	return false, nil
@@ -369,12 +392,14 @@ func (r *ask) writeSticky(q *dbsqlc.Queries, thread Thread, agent *revisions.Ass
 	return audit.Record(r.ctx, q, audit.Event{Action: actionThreadAgentSet, Target: target, Thread: uuid.NullUUID{UUID: threadID.Bytes, Valid: true}, By: cols.AuditBy()})
 }
 
-func agentMentions(body string) []Mention {
-	mentions, err := ParseMentions(body)
-	if err != nil {
-		return nil
+func promptOf(body string, agents []Mention, rows agentRows) string {
+	if len(agents) != 1 {
+		return body
 	}
-	return mentions.Agents()
+	if cut := withoutMention(body, agents[0], rows); cut != "" {
+		return cut
+	}
+	return body
 }
 
 func startRefusal(err error) *RunRefusal {
@@ -391,16 +416,10 @@ func capRefusal(err error) *RunRefusal {
 	return nil
 }
 
-func (r *ask) enqueue(q *dbsqlc.Queries, thread Thread, message Message, agent revisions.Assignee) (revisions.Run, error) {
+func (r *ask) enqueue(q *dbsqlc.Queries, thread Thread, message Message, agent revisions.Assignee, prompt string) (revisions.Run, error) {
 	asked, err := askedIn(r.ctx, q, r.answers, thread, message)
 	if err != nil {
 		return revisions.Run{}, err
-	}
-	prompt := message.Body
-	if mentioned := agentMentions(message.Body); len(mentioned) == 1 {
-		if cut := withoutMention(message.Body, mentioned[0]); cut != "" {
-			prompt = cut
-		}
 	}
 	params := revisions.InvestigateParams{
 		Prompt:          prompt,

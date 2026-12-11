@@ -15,9 +15,13 @@ import (
 type switchableA2A struct {
 	may    atomic.Bool
 	active atomic.Bool
+	only   atomic.Value
 }
 
-func (a *switchableA2A) MayRunA2A(context.Context, auth.Principal, pgtype.UUID) (bool, error) {
+func (a *switchableA2A) MayRunA2A(_ context.Context, by auth.Principal, _ pgtype.UUID) (bool, error) {
+	if only, ok := a.only.Load().(string); ok && only != by.ID {
+		return false, nil
+	}
 	return a.may.Load(), nil
 }
 
@@ -97,8 +101,56 @@ func TestAnAgentTokenReadsAnyAgentRowAsItsOwnKindOrRefusesIt(t *testing.T) {
 	if viaRow.Message.Run == nil || viaRow.Message.Run.AssignedKind != "service_account" || viaRow.Message.Mentions[0].Kind != "service_account" || viaRow.Message.Mentions[0].Name != "pager" {
 		t.Errorf("a service account's row = %+v", viaRow.Message)
 	}
+	twice := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"@[Pager](service_account:`+pager.String()+`) @[Pager](agent:`+row.String()+`) look"}`)
+	if twice.Message.Run == nil || twice.Message.Run.AssignedKind != "service_account" || len(twice.Message.Mentions) != 1 {
+		t.Fatalf("the same agent by its token and by its row = %+v", twice.Message)
+	}
+	if got := w.text(t, `SELECT prompt FROM run_rows WHERE id = $1`, twice.Message.Run.ID); got != "look" {
+		t.Errorf("prompt = %q", got)
+	}
 	for _, token := range []string{`agent:` + saved.String(), `agent:` + unknownID} {
 		wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads", `{"target":"dashboard:`+board.String()+`","body":"@[Nope](`+token+`) look"}`),
 			http.StatusUnprocessableEntity, "invalid_mention", "")
+	}
+}
+
+func TestAPlainReplyFromSomeoneWhoMayNotRunTheA2AAgentLeavesItTheThreadsAgent(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	admin := w.user(t, "ada", auth.RoleAdmin)
+	w.user(t, "bob", auth.RoleEditor)
+	board := w.dashboard(t, admin, w.general, "Checkout")
+	triage := w.a2aAgent(t, admin, "Triage")
+	gate := &switchableA2A{}
+	gate.may.Store(true)
+	gate.active.Store(true)
+	gate.only.Store(admin.ID)
+	w.svc.A2AAgentsWith(gate)
+
+	first := w.open(t, "ada", `{"target":"dashboard:`+board.String()+`","body":"@[Triage](agent:`+triage.String()+`) look"}`)
+	if first.Message.Run == nil {
+		t.Fatalf("first = %+v", first.Message)
+	}
+
+	bobs := w.reply(t, "bob", first.Thread.ID, `{"body":"and the latency?"}`)
+	if bobs.Message.Run != nil || bobs.Message.RunRefusal == nil || bobs.Message.RunRefusal.Code != "agent_not_yours" {
+		t.Errorf("bob's reply = %+v", bobs.Message)
+	}
+	if a := bobs.Thread.Agent; a == nil || a.Kind != "a2a" || a.ID == nil || *a.ID != triage.String() {
+		t.Errorf("bob's reply changed the thread's agent: %+v", a)
+	}
+	if got := w.text(t, `SELECT coalesce(agent_id::text, '') FROM messages WHERE id = $1`, first.Thread.ID); got != triage.String() {
+		t.Errorf("the thread root's agent = %q", got)
+	}
+
+	again := w.reply(t, "ada", first.Thread.ID, `{"body":"and now?"}`)
+	if again.Message.Run == nil || again.Message.Run.AssignedKind != "a2a" {
+		t.Errorf("ada's next reply = %+v", again.Message)
+	}
+
+	w.exec(t, `DELETE FROM agents WHERE id = $1`, triage)
+	gone := w.reply(t, "ada", first.Thread.ID, `{"body":"still there?"}`)
+	if gone.Message.Run != nil || gone.Message.RunRefusal == nil || gone.Message.RunRefusal.Code != "agent_unavailable" || gone.Thread.Agent != nil {
+		t.Errorf("after the delete = %+v %+v", gone.Thread, gone.Message)
 	}
 }

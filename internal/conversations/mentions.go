@@ -149,14 +149,18 @@ func ParseMentions(body string) (Mentions, error) {
 	return mentions, nil
 }
 
-func withoutMention(body string, target Mention) string {
+func withoutMention(body string, target Mention, rows agentRows) string {
 	tokens := tokensOf(body)
 	var cuts [][2]int
 	if target.Kind() == mentionAgent {
 		cuts = handleSpans(maskTokens(body, tokens))
 	}
 	for _, t := range tokens {
-		if t.mention.Kind() == target.Kind() && t.mention.RefID() == target.RefID() {
+		token := t.mention
+		if resolved, ok := rows[token.AgentRowID]; ok && token.AgentRowID.Valid {
+			token = resolved
+		}
+		if token.Kind() == target.Kind() && token.RefID() == target.RefID() {
 			cuts = append(cuts, [2]int{t.start, t.end})
 		}
 	}

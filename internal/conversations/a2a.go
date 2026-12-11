@@ -24,15 +24,28 @@ func (s *Service) A2AAgentsWith(agents A2AAgents) {
 	s.a2a = agents
 }
 
-func (s *Service) resolveAgentRows(ctx context.Context, q *dbsqlc.Queries, parsed []Mention) ([]Mention, error) {
-	out := make([]Mention, 0, len(parsed))
+type agentRows map[pgtype.UUID]Mention
+
+func (s *Service) agentRowsOf(ctx context.Context, q *dbsqlc.Queries, parsed Mentions) (agentRows, error) {
+	rows := agentRows{}
+	for _, m := range parsed {
+		if !m.AgentRowID.Valid {
+			continue
+		}
+		resolved, err := mentionOfAgentRow(ctx, q, m)
+		if err != nil {
+			return nil, err
+		}
+		rows[m.AgentRowID] = resolved
+	}
+	return rows, nil
+}
+
+func (rows agentRows) resolve(parsed Mentions) Mentions {
+	out := make(Mentions, 0, len(parsed))
 	seen := map[string]bool{}
 	for _, m := range parsed {
-		if m.AgentRowID.Valid {
-			resolved, err := mentionOfAgentRow(ctx, q, m)
-			if err != nil {
-				return nil, err
-			}
+		if resolved, ok := rows[m.AgentRowID]; ok && m.AgentRowID.Valid {
 			m = resolved
 		}
 		if key := m.Kind() + ":" + m.RefID(); !seen[key] {
@@ -40,7 +53,19 @@ func (s *Service) resolveAgentRows(ctx context.Context, q *dbsqlc.Queries, parse
 			out = append(out, m)
 		}
 	}
-	return out, nil
+	return out
+}
+
+func (r *ask) mentionsOf(q *dbsqlc.Queries, body string) (Mentions, agentRows, error) {
+	parsed, err := ParseMentions(body)
+	if err != nil {
+		return nil, nil, err
+	}
+	rows, err := r.asks.service.agentRowsOf(r.ctx, q, parsed)
+	if err != nil {
+		return nil, nil, err
+	}
+	return rows.resolve(parsed), rows, nil
 }
 
 func mentionOfAgentRow(ctx context.Context, q *dbsqlc.Queries, m Mention) (Mention, error) {
@@ -83,41 +108,6 @@ func (s *Service) mentionableA2A(ctx context.Context, q *dbsqlc.Queries, by auth
 		return "", fmt.Errorf("read the mentioned A2A agent: %w", err)
 	}
 	return row.Name, nil
-}
-
-func assigneeOfRow(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) (revisions.Assignee, bool, error) {
-	row, err := q.MentionableAgentRow(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return revisions.Assignee{}, false, nil
-	}
-	if err != nil {
-		return revisions.Assignee{}, false, fmt.Errorf("read the asked agent: %w", err)
-	}
-	switch {
-	case row.Observer:
-		return revisions.Assignee{Kind: revisions.AssignBuiltin}, true, nil
-	case row.GrantID.Valid:
-		return revisions.Assignee{Kind: revisions.AssignGrant, ID: row.GrantID}, true, nil
-	case row.ServiceAccountID.Valid:
-		return revisions.Assignee{Kind: revisions.AssignServiceAccount, ID: row.ServiceAccountID}, true, nil
-	case row.A2a:
-		return revisions.Assignee{Kind: revisions.AssignA2A, ID: id}, true, nil
-	}
-	return revisions.Assignee{}, false, nil
-}
-
-func (r *ask) withAgentRowResolved(q *dbsqlc.Queries, recipient Recipient) (Recipient, error) {
-	if recipient.Agent == nil || recipient.Agent.Kind != assignAgentRow {
-		return recipient, nil
-	}
-	resolved, found, err := assigneeOfRow(r.ctx, q, recipient.Agent.ID)
-	if err != nil {
-		return Recipient{}, err
-	}
-	if !found {
-		return Recipient{}, errInvalidMention
-	}
-	return asking(resolved, recipient.Sticky, r.asks.queue.BuiltIn(r.ctx)), nil
 }
 
 func (r *ask) withA2AScope(agent revisions.Assignee) (context.Context, error) {

@@ -1069,10 +1069,11 @@ func checkBody(body string) (string, []Mention, error) {
 }
 
 func (s *Service) recordMentions(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, on Target, messageID pgtype.UUID, parsed, already []Mention) ([]Mention, error) {
-	parsed, err := s.resolveAgentRows(ctx, q, parsed)
+	rows, err := s.agentRowsOf(ctx, q, parsed)
 	if err != nil {
 		return nil, err
 	}
+	parsed = rows.resolve(parsed)
 	names, err := s.viewableUserNames(ctx, q, on, parsed)
 	if err != nil {
 		return nil, err
