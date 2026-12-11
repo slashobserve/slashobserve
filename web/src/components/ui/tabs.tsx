@@ -16,7 +16,7 @@ const variants = {
     list: "flex w-full items-end gap-[18px] border-b",
     tab: cn(
       withCount,
-      "relative -mb-px inline-flex items-center justify-center border-b-2 border-transparent px-0 pb-2 text-13 font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-disabled:pointer-events-none data-disabled:opacity-50 data-active:border-foreground data-active:text-foreground"
+      "relative -mb-px inline-flex h-8.5 items-end justify-center border-b-2 border-transparent px-0 pb-2 text-13 font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-disabled:pointer-events-none data-disabled:opacity-50 data-active:border-foreground data-active:text-foreground"
     ),
   },
 }

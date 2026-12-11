@@ -470,11 +470,15 @@ function RailTabs({
         {...(sheet ? { [sheetGrabAttribute]: "" } : {})}
         className={
           sheet
-            ? "flex h-11 flex-none touch-none items-center border-b pr-14 pl-4"
+            ? "flex min-h-11 flex-none touch-none items-center border-b py-2 pr-14 pl-4"
             : "sticky top-0 z-10 -mx-4 flex h-11 flex-none items-center border-b bg-background pr-12 pl-4"
         }
       >
-        <TabsList activateOnFocus aria-label="Evidence rail">
+        <TabsList
+          activateOnFocus
+          aria-label="Evidence rail"
+          className="max-w-full [scrollbar-width:none] overflow-x-auto"
+        >
           {run === null ? null : (
             <TabsTrigger value="evidence">
               Evidence
