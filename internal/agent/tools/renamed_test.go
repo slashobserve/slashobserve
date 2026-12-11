@@ -2,6 +2,7 @@ package tools
 
 import (
 	"encoding/json"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -56,25 +57,27 @@ func TestARenamedToolIsNeverCountedInTheRegistry(t *testing.T) {
 	}
 }
 
-func TestTheMCPDocsListEveryOldNameWithItsReplacement(t *testing.T) {
+func TestTheDocsListEveryOldNameWithItsReplacement(t *testing.T) {
 	t.Parallel()
-	doc := readDoc(t, "docs/use/mcp.md")
-	start := strings.Index(doc, "| Old name | Use instead |\n")
-	if start < 0 {
-		t.Fatal("docs/use/mcp.md has no old-name table")
-	}
-	table, _, _ := strings.Cut(doc[start:], "\n\n")
-	var got []string
-	for _, line := range strings.Split(table, "\n")[2:] {
-		got = append(got, strings.NewReplacer("| `", "", "` | `", " ", "` |", "").Replace(line))
-	}
 	var want []string
 	for _, row := range renamedTools {
 		want = append(want, row.old+" "+row.current)
 	}
 	slices.Sort(want)
-	if !slices.Equal(got, want) {
-		t.Errorf("the old-name table lists %v, want %v", got, want)
+	for _, path := range []string{"docs/use/mcp.md", "docs/reference/api-behavior.md"} {
+		doc := readDoc(t, path)
+		start := strings.Index(doc, "| Old name | Use instead |\n")
+		if start < 0 {
+			t.Fatalf("%s has no old-name table", path)
+		}
+		table, _, _ := strings.Cut(doc[start:], "\n\n")
+		var got []string
+		for _, line := range strings.Split(table, "\n")[2:] {
+			got = append(got, strings.NewReplacer("| `", "", "` | `", " ", "` |", "").Replace(line))
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("the old-name table of %s lists %v, want %v", path, got, want)
+		}
 	}
 }
 
@@ -117,5 +120,20 @@ func TestAnOldSaveFindingNamesItsAnswerAsAFindingAndALeavesAnErrorAlone(t *testi
 	refused := Result{IsError: true, Content: errorBody{Code: "invalid_request"}}
 	if _, same := asSavedFinding(refused).Content.(errorBody); !same {
 		t.Errorf("an error became %T", asSavedFinding(refused).Content)
+	}
+}
+
+func TestEveryToolNameOfV017StillAnswers(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("testdata/v0.1.7-tool-names.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := registry(true)
+	answering := slices.Concat(r.List(), r.Renamed())
+	for _, name := range strings.Fields(string(raw)) {
+		if !slices.ContainsFunc(answering, func(tl Tool) bool { return tl.Name == name }) {
+			t.Errorf("%s answered in v0.1.7 and answers to nothing now", name)
+		}
 	}
 }
