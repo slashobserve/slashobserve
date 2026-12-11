@@ -255,10 +255,34 @@ func (th *Threads) Register(api auth.Routes) {
 	api.POST("/chats/:id/messages", auth.RoleViewer, th.postMessage)
 }
 
-func (th *Threads) list(c *gin.Context) {
-	target, err := ParseTarget(c.Query("target"))
+func (th *Threads) listTarget(c *gin.Context) (Target, bool) {
+	raw, byChat := c.GetQuery("chat_id")
+	if _, byTarget := c.GetQuery("target"); byTarget && byChat {
+		th.fail(c, "list threads", invalidTarget("give target or chat_id, not both"))
+		return Target{}, false
+	}
+	if !byChat {
+		target, err := ParseTarget(c.Query("target"))
+		if err != nil {
+			th.fail(c, "list threads", err)
+		}
+		return target, err == nil
+	}
+	chatID, err := db.ParseUUID(raw)
+	if err != nil {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "chat_id must be a UUID")
+		return Target{}, false
+	}
+	target, err := th.service.ChatTarget(c.Request.Context(), httpapi.Caller(c), chatID)
 	if err != nil {
 		th.fail(c, "list threads", err)
+	}
+	return target, err == nil
+}
+
+func (th *Threads) list(c *gin.Context) {
+	target, ok := th.listTarget(c)
+	if !ok {
 		return
 	}
 	limit, ok := httpapi.LimitParam(c, defaultCommentLimit, maxCommentLimit)

@@ -27,7 +27,7 @@ func (s *Service) RunNow(ctx context.Context, by auth.Principal, id pgtype.UUID)
 	if err != nil {
 		return Started{}, err
 	}
-	if s.builtInOff(ctx) {
+	if s.offFor(ctx, row) {
 		return Started{}, &InvalidInputError{Code: ReasonBuiltinAgentOff, Message: row.Name + " cannot run: " + ReasonText(ReasonBuiltinAgentOff)}
 	}
 	if err := permit(by, row, ActionRun); err != nil {
@@ -231,7 +231,7 @@ func (s *Service) Admit(ctx context.Context, agentID string) error {
 	case err != nil:
 		return err
 	}
-	if s.builtInOff(ctx) {
+	if s.offFor(ctx, row) {
 		return &revisions.SavedAgentRefusal{Message: row.Name + " cannot run: " + ReasonText(ReasonBuiltinAgentOff)}
 	}
 	if why, blocked := noRunReasons[State(row.State)]; blocked {

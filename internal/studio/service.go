@@ -109,6 +109,10 @@ type Service struct {
 
 func (s *Service) builtInOff(ctx context.Context) bool { return s.BuiltIn != nil && !s.BuiltIn(ctx) }
 
+func (s *Service) offFor(ctx context.Context, row dbsqlc.Agent) bool {
+	return s.builtInOff(ctx) && !isA2A(row)
+}
+
 func New(cfg Config) *Service {
 	return &Service{store: &store{db: cfg.DB}, Config: cfg}
 }

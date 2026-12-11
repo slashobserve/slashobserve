@@ -1572,7 +1572,7 @@ export interface paths {
         };
         /**
          * List the comment threads on a dashboard, an annotation, an observation or a proposal.
-         * @description Pages through the messages of the target's threads, oldest first, and returns each message with the thread it belongs to. `limit` counts messages, so a thread can continue on the next page; `threads` holds only the threads that appear on this page. `can_comment` says whether the caller may start threads and write messages on the target. Reading needs View on the target: a dashboard follows its folder, an annotation on a dashboard follows that dashboard, a global annotation follows the General folder, an observation follows the folder it is in, and a proposal follows its dashboard. A target the caller cannot see answers 404, never 403.
+         * @description Pages through the messages of the target's threads, oldest first, and returns each message with the thread it belongs to. `limit` counts messages, so a thread can continue on the next page; `threads` holds only the threads that appear on this page. `can_comment` says whether the caller may start threads and write messages on the target. Reading needs View on the target: a dashboard follows its folder, an annotation on a dashboard follows that dashboard, a global annotation follows the General folder, an observation follows the folder it is in, and a proposal follows its dashboard. A target the caller cannot see answers 404, never 403. With `chat_id` the target is the subject of that shared chat, so the threads are the ones a chat's messages call its threads. A private chat, or a chat with no dashboard, observation or proposal as its subject, has no threads to list here and answers 422 `invalid_target` to anyone who may read it, and 404 to anyone who may not; read a private chat with `GET /chats/{id}/messages`.
          */
         get: operations["listThreads"];
         put?: never;
@@ -16596,9 +16596,11 @@ export interface operations {
     };
     listThreads: {
         parameters: {
-            query: {
-                /** @description The object to read, as `<kind>:<id>` with kind `dashboard`, `annotation`, `observation` or `proposal`. */
-                target: string;
+            query?: {
+                /** @description The object to read, as `<kind>:<id>` with kind `dashboard`, `annotation`, `observation` or `proposal`. Give this or `chat_id`. */
+                target?: string;
+                /** @description The shared chat of a dashboard, observation or proposal, in place of `target`; it lists the threads of that subject, read with the same rights as `target`. Giving both answers 422 `invalid_target`. */
+                chat_id?: string;
                 status?: "open" | "resolved" | "all";
                 /** @description Only threads on this panel; dashboards only. */
                 panel_id?: string;
@@ -16623,7 +16625,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
-            /** @description `target` is not `<kind>:<id>` (`invalid_target`), `status` is not open, resolved or all (`invalid_status`), or `panel_id` is not a panel id (`invalid_panel_id`). */
+            /** @description `target` is not `<kind>:<id>`, both `target` and `chat_id` are given, or `chat_id` names a chat with no shared subject (`invalid_target`), `status` is not open, resolved or all (`invalid_status`), or `panel_id` is not a panel id (`invalid_panel_id`). */
             422: {
                 headers: {
                     [name: string]: unknown;

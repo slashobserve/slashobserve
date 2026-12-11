@@ -160,11 +160,10 @@ func (s *Service) render(ctx context.Context, by auth.Principal, rows []dbsqlc.A
 	if err != nil {
 		return nil, err
 	}
-	off := s.builtInOff(ctx)
 	out := make([]Agent, len(rows))
 	for i, row := range rows {
 		state, reason, actions := State(row.State), "", offeredActions(Machine.Allowed(State(row.State), capabilities(by, row)))
-		if off && (state == StateActive || state == StatePausedBudget || state == StatePausedAdmin) {
+		if s.offFor(ctx, row) && (state == StateActive || state == StatePausedBudget || state == StatePausedAdmin) {
 			state, reason = StatePausedAdmin, ReasonBuiltinAgentOff
 			actions = slices.DeleteFunc(actions, func(a Action) bool { return a == ActionRun })
 		}

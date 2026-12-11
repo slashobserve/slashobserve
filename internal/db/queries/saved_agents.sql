@@ -22,7 +22,7 @@ WHERE a.owner_id IS NOT NULL
   AND (@sees_all::boolean
     OR (a.owner_kind = @owner_kind::text AND a.owner_id = @owner_id::uuid)
     OR o.folder_id = ANY(@folders::uuid[]))
-  AND (sqlc.narg('state')::text IS NULL OR (CASE WHEN @module_off::boolean AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = sqlc.narg('state')::text)
+  AND (sqlc.narg('state')::text IS NULL OR (CASE WHEN @module_off::boolean AND a.protocol <> 'a2a' AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = sqlc.narg('state')::text)
   AND (sqlc.narg('cursor_updated_at')::timestamptz IS NULL
     OR (a.updated_at, a.id) < (sqlc.narg('cursor_updated_at')::timestamptz, sqlc.narg('cursor_id')::uuid))
 ORDER BY a.updated_at DESC, a.id DESC
@@ -35,7 +35,7 @@ WHERE a.owner_id IS NOT NULL
   AND (@sees_all::boolean
     OR (a.owner_kind = @owner_kind::text AND a.owner_id = @owner_id::uuid)
     OR o.folder_id = ANY(@folders::uuid[]))
-  AND (sqlc.narg('state')::text IS NULL OR (CASE WHEN @module_off::boolean AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = sqlc.narg('state')::text);
+  AND (sqlc.narg('state')::text IS NULL OR (CASE WHEN @module_off::boolean AND a.protocol <> 'a2a' AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = sqlc.narg('state')::text);
 
 -- name: UpdateSavedAgent :one
 UPDATE agents
