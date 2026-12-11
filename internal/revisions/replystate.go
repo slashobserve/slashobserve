@@ -1,10 +1,7 @@
 package revisions
 
 import (
-	"sync"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
 )
@@ -41,34 +38,4 @@ func replyStateOf(row Run, now time.Time) ReplyState {
 		return ReplyAbandoned
 	}
 	return ReplyOwed
-}
-
-type replyCursor struct {
-	finishedAt pgtype.Timestamptz
-	id         pgtype.UUID
-}
-
-type replyRounds struct {
-	mu    sync.Mutex
-	after replyCursor
-}
-
-func (r *replyRounds) start() replyCursor {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.after
-}
-
-func (r *replyRounds) visited(page []Run, batch int) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.after = nextReplyCursor(page, batch)
-}
-
-func nextReplyCursor(page []Run, batch int) replyCursor {
-	if len(page) < batch {
-		return replyCursor{}
-	}
-	last := page[len(page)-1]
-	return replyCursor{finishedAt: last.FinishedAt, id: last.ID}
 }

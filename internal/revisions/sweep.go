@@ -52,43 +52,24 @@ func (s *Service) sweep(ctx context.Context, q *dbsqlc.Queries, savepoint db.Sav
 }
 
 func (s *Service) retryThreadReplies(ctx context.Context, q *dbsqlc.Queries, savepoint db.Savepoint) error {
-	if s.threads == nil {
+	if s.conversations == nil {
 		return nil
 	}
-	after := s.replies.start()
-	rows, err := RunsResult(q.ListRunsAwaitingReply(ctx, dbsqlc.ListRunsAwaitingReplyParams{
-		Terminal: stateNames(RunMachine.Terminal), WithinSeconds: ReplyRetryFor.Seconds(), MaxRows: ReplyRetryBatch,
-		AfterFinishedAt: after.finishedAt, AfterID: after.id,
-	}))
+	due, err := s.conversations.RetryReplies(ctx, q)
 	if err != nil {
-		return fmt.Errorf("list runs awaiting a thread reply: %w", err)
+		return err
 	}
-	for _, row := range rows {
+	for _, row := range due {
 		s.runEnded(ctx, savepoint, row)
 	}
-	s.replies.visited(rows, ReplyRetryBatch)
 	return nil
 }
 
 func (s *Service) abandonThreadReplies(ctx context.Context, q *dbsqlc.Queries) (int64, error) {
-	if s.threads == nil {
+	if s.conversations == nil {
 		return 0, nil
 	}
-	abandoned, err := q.AbandonThreadReplies(ctx, dbsqlc.AbandonThreadRepliesParams{
-		Terminal: stateNames(RunMachine.Terminal), WithinSeconds: ReplyRetryFor.Seconds(),
-	})
-	if err != nil {
-		return 0, fmt.Errorf("abandon thread replies past their window: %w", err)
-	}
-	return abandoned, nil
-}
-
-func stateNames(states []State) []string {
-	names := make([]string, len(states))
-	for i, state := range states {
-		names[i] = string(state)
-	}
-	return names
+	return s.conversations.AbandonReplies(ctx, q)
 }
 
 func (s *Service) Sweep(ctx context.Context) error {

@@ -27,10 +27,11 @@ const (
 type Threads struct {
 	service *Service
 	asks    *Asks
+	preview SharePreviewer
 }
 
-func NewThreads(service *Service, asks *Asks) *Threads {
-	return &Threads{service: service, asks: asks}
+func NewThreads(service *Service, asks *Asks, preview SharePreviewer) *Threads {
+	return &Threads{service: service, asks: asks, preview: preview}
 }
 
 type commentRevisionJSON struct {
@@ -220,6 +221,8 @@ func (th *Threads) Register(api auth.Routes) {
 	api.POST("/threads/:thread_id/reopen", auth.RoleViewer, th.reopen)
 	api.POST("/threads/:thread_id/read", auth.RoleViewer, auth.RequireUser, th.markRead)
 	api.DELETE("/threads/:thread_id/share", auth.RoleViewer, th.withdraw)
+	api.POST("/observe/:id/share", auth.RoleViewer, th.shareAnswer)
+	api.GET("/observe/:id/share-preview", auth.RoleViewer, th.previewShare)
 	api.POST("/threads/:thread_id/apply", auth.RoleViewer, th.apply)
 	api.PATCH("/messages/:message_id", auth.RoleViewer, th.edit)
 	api.DELETE("/messages/:message_id", auth.RoleViewer, th.deleteMessage)

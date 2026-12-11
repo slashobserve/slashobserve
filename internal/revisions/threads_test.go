@@ -36,6 +36,22 @@ func (f *threadsFake) RunEnded(ctx context.Context, q *dbsqlc.Queries, run Run) 
 	return err
 }
 
+func (f *threadsFake) RetryReplies(ctx context.Context, q *dbsqlc.Queries) ([]Run, error) {
+	return RunsResult(q.ListRunsAwaitingReply(ctx, dbsqlc.ListRunsAwaitingReplyParams{Terminal: terminalStates(), WithinSeconds: ReplyRetryFor.Seconds(), MaxRows: 50}))
+}
+
+func (f *threadsFake) AbandonReplies(ctx context.Context, q *dbsqlc.Queries) (int64, error) {
+	return q.AbandonThreadReplies(ctx, dbsqlc.AbandonThreadRepliesParams{Terminal: terminalStates(), WithinSeconds: ReplyRetryFor.Seconds()})
+}
+
+func terminalStates() []string {
+	names := make([]string, len(RunMachine.Terminal))
+	for i, state := range RunMachine.Terminal {
+		names[i] = string(state)
+	}
+	return names
+}
+
 func (f *threadsFake) calls() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -69,7 +85,7 @@ func (w *world) threadMessage(dash pgtype.UUID, by auth.Principal) pgtype.UUID {
 func TestAThreadReplyIsRetriedUntilItPostsAndAbandonedAfterADay(t *testing.T) {
 	t.Parallel()
 	threads, metrics := &threadsFake{fail: true}, &abandonedMetrics{}
-	w := newWorld(t, WithThreads(threads), WithMetrics(metrics))
+	w := newWorld(t, WithConversations(threads), WithMetrics(metrics))
 	ada, vic := w.user("Ada", auth.RoleCommenter), w.user("Vic", auth.RoleViewer)
 	dash := w.dashboard("Checkout", pgtype.UUID{})
 	submit := func(by auth.Principal) (Run, error) {

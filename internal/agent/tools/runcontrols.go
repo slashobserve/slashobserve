@@ -357,7 +357,7 @@ func (r *Registry) previewShareAnswer(ctx context.Context, input json.RawMessage
 	if err != nil {
 		return invalid("run_id must be a UUID"), nil
 	}
-	var target revisions.ShareTarget
+	target := conversations.ShareInput{RunID: runID}
 	if in.ThreadID != nil {
 		if target.ThreadID, err = db.ParseUUID(*in.ThreadID); err != nil {
 			return invalid("thread_id must be a UUID"), nil
@@ -372,39 +372,12 @@ func (r *Registry) previewShareAnswer(ctx context.Context, input json.RawMessage
 		return toolError(codeWrongThread, "send thread_id or observation_id, not both"), nil
 	}
 	principal, _ := auth.FromContext(ctx)
-	raw, err := r.deps.SharePreview(ctx, principal, runID, target)
-	if res, ok := sharePreviewRefusal(ctx, err); ok {
+	raw, err := r.deps.SharePreview(ctx, principal, target)
+	if res, ok := shareRefusal(ctx, err); ok {
 		return res, nil
 	}
 	if err != nil {
 		return Result{}, err
 	}
 	return success("Previewed the share of run "+in.RunID, raw), nil
-}
-
-func sharePreviewRefusal(ctx context.Context, err error) (Result, bool) {
-	var target *revisions.ShareTargetError
-	switch {
-	case err == nil:
-		return Result{}, false
-	case errors.As(err, &target):
-		return toolError(codeWrongThread, target.Message), true
-	case errors.Is(err, revisions.ErrShareThread):
-		return toolError(codeWrongThread, "thread_id must be a thread you can comment in, on the dashboard or observation the question was about"), true
-	case errors.Is(err, revisions.ErrAlreadyShared):
-		return toolError("already_shared", err.Error()), true
-	case errors.Is(err, revisions.ErrNoAnswerToShare):
-		return toolError(codeNoAnswer, err.Error()), true
-	case errors.Is(err, revisions.ErrNotShareable):
-		return toolError(codeNotShareable, err.Error()), true
-	case errors.Is(err, revisions.ErrRequestNotFound):
-		return toolError(codeNotFound, "run not found"), true
-	}
-	if res, ok := restrictedRefusal(ctx, err); ok {
-		return res, true
-	}
-	if res, ok := shareRefusal(ctx, err); ok {
-		return res, true
-	}
-	return Result{}, false
 }

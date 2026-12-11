@@ -25,7 +25,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/config"
-	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/datasource/provision"
@@ -258,7 +257,6 @@ func TestTheBootCheckRefusesAnAdminsOnlyFileDatasourceInASharedFolder(t *testing
 
 func TestTheRunAdaptersMapServiceErrorsOntoTheRunErrors(t *testing.T) {
 	t.Parallel()
-	wrongThread := &conversations.InvalidInputError{Code: conversations.CodeWrongThread, Message: "pick a thread on this dashboard"}
 	for _, tc := range []struct {
 		name string
 		got  error
@@ -266,15 +264,6 @@ func TestTheRunAdaptersMapServiceErrorsOntoTheRunErrors(t *testing.T) {
 	}{
 		{"no finding", saveAnswerError(answers.ErrNotFound), revisions.ErrNoAnswer},
 		{"not the requester", saveAnswerError(answers.ErrRequesterOnly), revisions.ErrNotRequester},
-		{"already shared", shareAnswerError(conversations.ErrAlreadyShared), revisions.ErrAlreadyShared},
-		{"wrong thread", shareAnswerError(wrongThread), revisions.ErrShareThread},
-		{"wrong thread that is gone", shareAnswerError(&conversations.InvalidInputError{Code: conversations.CodeWrongThread, Cause: conversations.ErrNotFound}), revisions.ErrShareThread},
-		{"thread gone", shareAnswerError(conversations.ErrNotFound), revisions.ErrShareThread},
-		{"run gone", shareAnswerError(conversations.ErrRunNotFound), revisions.ErrRequestNotFound},
-		{"target gone", shareAnswerError(conversations.ErrTargetNotFound), revisions.ErrRequestNotFound},
-		{"note too long", shareAnswerError(conversations.ErrNoteTooLong), revisions.ErrShareNoteLong},
-		{"no answer", shareAnswerError(conversations.ErrNoAnswer), revisions.ErrNoAnswerToShare},
-		{"not shareable", shareAnswerError(conversations.ErrNotShareable), revisions.ErrNotShareable},
 		{"no build", revisionsBuildError(dashboards.ErrNoBuild), revisions.ErrNoBuild},
 		{"build gone", revisionsBuildError(dashboards.ErrBuildNotFound), revisions.ErrBuildNotFound},
 		{"build empty", revisionsBuildError(dashboards.ErrBuildEmpty), revisions.ErrBuildEmpty},
@@ -286,16 +275,12 @@ func TestTheRunAdaptersMapServiceErrorsOntoTheRunErrors(t *testing.T) {
 			t.Errorf("%s: %v, want %v", tc.name, tc.got, tc.want)
 		}
 	}
-	var target *revisions.ShareTargetError
-	if !errors.As(shareAnswerError(wrongThread), &target) || target.Message != wrongThread.Message {
-		t.Errorf("a wrong thread lost its message: %v", target)
-	}
 	var conflict *revisions.BuildConflictError
 	if !errors.As(revisionsBuildError(&dashboards.ConflictError{Latest: 4}), &conflict) || conflict.Latest != 4 {
 		t.Errorf("conflict = %v", conflict)
 	}
 	other := errors.New("disk full")
-	for _, mapped := range []error{saveAnswerError(other), shareAnswerError(other), revisionsBuildError(other), openObservationError(other)} {
+	for _, mapped := range []error{saveAnswerError(other), revisionsBuildError(other), openObservationError(other)} {
 		if !errors.Is(mapped, other) {
 			t.Errorf("an unknown error became %v", mapped)
 		}
