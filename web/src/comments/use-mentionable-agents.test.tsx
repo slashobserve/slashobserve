@@ -44,10 +44,11 @@ function a2aAgents() {
   })
 }
 
-function server(builtinAgent: boolean) {
+function server(builtinAgent: boolean, role: "admin" | "editor" = "admin") {
   return fakeApi({
     "GET /me": fixture(componentSchemas.Me, {
       ...editor,
+      role,
       builtin_agent: builtinAgent,
       studio: builtinAgent,
     }),
@@ -86,5 +87,17 @@ describe("the agents a person may mention", () => {
     const [listed] = api.sent("GET", "/agents")
     expect(listed?.search.get("kind")).toBe("a2a")
     expect(listed?.search.get("state")).toBe("active")
+  })
+
+  it("does not ask for A2A agents of someone who may not run them", async () => {
+    const api = server(true, "editor")
+    await renderSignedIn(<Names />)
+    await waitFor(() =>
+      expect(screen.getByLabelText("Mentionable")).toHaveTextContent("Observer")
+    )
+    await waitFor(() => expect(api.sent("GET", "/me")).toHaveLength(1))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(api.sent("GET", "/agents")).toHaveLength(0)
+    expect(screen.getByLabelText("Mentionable")).not.toHaveTextContent("Triage")
   })
 })

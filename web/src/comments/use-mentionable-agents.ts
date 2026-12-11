@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query"
 import { useMemo } from "react"
 
-import { useServerOffers } from "@/api/me"
+import { meQuery, useServerOffers } from "@/api/me"
 import {
   activeA2AAgentsQuery,
   connectedQuery,
   runTakingAccountsQuery,
 } from "@/agents/queries"
+import { roleAtLeast } from "@/lib/roles"
 import { useAgentInfo } from "@/observe/queries"
 
 import { observeAgent, type MentionAgent } from "./mentions"
@@ -47,7 +48,12 @@ export function useMentionableAgents(enabled = true): MentionAgent[] {
   const info = useAgentInfo()
   const grants = useQuery({ ...connectedQuery(), enabled })
   const accounts = useQuery({ ...runTakingAccountsQuery(), enabled })
-  const a2a = useQuery({ ...activeA2AAgentsQuery(), enabled })
+  const me = useQuery(meQuery()).data
+  const mayMentionA2A = me !== undefined && roleAtLeast(me.role, "admin")
+  const a2a = useQuery({
+    ...activeA2AAgentsQuery(),
+    enabled: enabled && mayMentionA2A,
+  })
   const builtinAgent = useServerOffers().builtin_agent
   const available = info.data?.available === true && builtinAgent
   const connected = grants.data
