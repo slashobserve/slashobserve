@@ -51,6 +51,7 @@ func TestComments(t *testing.T) {
 		{name: "show needs a thread", args: []string{"threads", "show"}, code: 2, err: "observe threads show takes a thread id\n"},
 		{name: "show refuses a bad id", args: []string{"threads", "show", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
 		{name: "show refuses a bad limit", args: []string{"threads", "show", id2, "--limit", "0"}, code: 2, err: "--limit must be 1 to 500\n"},
+		{name: "show reports a failing read", args: []string{"threads", "show", id2}, calls: []call{{req: "GET threads/" + id2 + "/messages?limit=50", status: 404, reply: notFound}}, code: 1, err: "not found (not_found)\n"},
 		{name: "show reports an unreadable reply", args: []string{"threads", "show", id2}, calls: []call{{req: "*", reply: `[]`, loose: true}}, code: 1, err: unreadableJSON},
 		{name: "list needs a target", args: []string{"threads", "list"}, code: 2, err: "threads list takes a dashboard id or --on <kind>:<id>, one of them\n"},
 		{name: "list refuses both targets", args: []string{"threads", "list", id1, "--on", "dashboard:" + id1}, code: 2, err: "threads list takes a dashboard id or --on <kind>:<id>, one of them\n"},
