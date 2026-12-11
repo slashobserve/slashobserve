@@ -247,6 +247,7 @@ type pushes struct {
 	got  []delivery
 	srv  *httptest.Server
 	push a2a.Push
+	hash []byte
 }
 
 type delivery struct {
@@ -256,7 +257,8 @@ type delivery struct {
 
 func receivePushes(t *testing.T) *pushes {
 	t.Helper()
-	p := &pushes{push: a2a.Push{Token: "run-token"}}
+	token, hash := a2a.NewPushToken()
+	p := &pushes{push: a2a.Push{Token: token}, hash: hash}
 	p.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		p.mu.Lock()
@@ -275,7 +277,7 @@ func (p *pushes) deliveries(t *testing.T) []a2a.Delivery {
 	defer p.mu.Unlock()
 	var deliveries []a2a.Delivery
 	for _, d := range p.got {
-		if !a2a.VerifyPush(d.authorization, p.push.Token) {
+		if !a2a.VerifyPush(d.authorization, p.hash) {
 			t.Fatalf("push authorization %q", d.authorization)
 		}
 		got, err := a2a.ReadPush(d.body)

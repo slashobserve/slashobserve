@@ -171,8 +171,6 @@ paths:
     $ref: "./paths/threads.yaml#/threads-threadid-reopen"
   /threads/{thread_id}/read:
     $ref: "./paths/threads.yaml#/threads-threadid-read"
-  /threads/{thread_id}/share:
-    $ref: "./paths/threads.yaml#/threads-threadid-share"
   /threads/{thread_id}/apply:
     $ref: "./paths/threads.yaml#/threads-threadid-apply"
   /messages/{message_id}:
@@ -313,18 +311,12 @@ paths:
     $ref: "./paths/observe.yaml#/observe-id-build-save"
   /observe/{id}/observation:
     $ref: "./paths/observe.yaml#/observe-id-observation"
-  /observe/{id}/share:
-    $ref: "./paths/observe.yaml#/observe-id-share"
-  /observe/{id}/share-preview:
-    $ref: "./paths/observe.yaml#/observe-id-share-preview"
   /observe/{id}/answer:
     $ref: "./paths/answer.yaml#/observe-id-answer"
   /observe/{id}/answer/dashboard:
     $ref: "./paths/answer.yaml#/observe-id-answer-dashboard"
   /observe/{id}/answer/panels/{panel_id}/data:
     $ref: "./paths/answer.yaml#/observe-id-answer-panels-panel-id-data"
-  /observe/{id}/share-targets:
-    $ref: "./paths/share-targets.yaml#/observe-id-share-targets"
   /observe/{id}/build/panels/{panel_id}/data:
     $ref: "./paths/observe.yaml#/observe-id-build-panels-panel-id-data"
   /observe/{id}/build/variables/{name}/values:
@@ -6545,23 +6537,7 @@ components:
           type: string
           enum: [created, kept, unchanged]
           description: >-
-            `created` when the answer became a new observation, `kept` when it was only shown on an observation's page by a thread share and is now saved there, so withdrawing the share leaves it on that observation, and `unchanged` when it was already saved.
-    AnswerShared:
-      type: object
-      additionalProperties: false
-      required: [thread_id, message_id, replayed]
-      properties:
-        thread_id:
-          type: string
-          format: uuid
-          description: The comment thread that holds the question and the answer.
-        message_id:
-          type: string
-          format: uuid
-          description: The message that holds the question; the agent's answer is the reply under it.
-        replayed:
-          type: boolean
-          description: True when the run was already shared, so this call changed nothing.
+            `created` when the answer became a new observation, `kept` when it was only shown on an observation's page and is now saved there, and `unchanged` when it was already saved.
     AgentBuildSaved:
       type: object
       additionalProperties: false
@@ -6969,7 +6945,7 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: The comment thread this private question's answer is shared in, from `POST /observe/{id}/share`. Shown only to the requester, and null for everyone else, for a run that was never shared and once the requester withdraws it with `DELETE /threads/{id}/share`.
+          description: The comment thread this private question's answer was shared in, by a share made before sharing was removed. Shown only to the requester, and null for everyone else and for a run that was never shared.
         anchor:
           nullable: true
           allOf:
@@ -8144,210 +8120,6 @@ components:
           maxItems: 200
           items:
             $ref: "#/components/schemas/EvidencePin"
-    ShareTargetList:
-      type: object
-      additionalProperties: false
-      required: [targets, next_cursor, restricted]
-      properties:
-        targets:
-          type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [observation_id, title, state, folder_id, folder_title, updated_at, refused]
-            properties:
-              observation_id:
-                type: string
-                format: uuid
-              title:
-                type: string
-              state:
-                $ref: "#/components/schemas/ObservationState"
-              folder_id:
-                type: string
-                format: uuid
-              folder_title:
-                type: string
-              updated_at:
-                type: string
-                format: date-time
-              refused:
-                type: boolean
-                description: True when sharing the answer into this observation would be refused with `restricted_answer` or `restricted_content`, because the answer is restricted and the observation is not in a folder only Admins can read.
-        next_cursor:
-          type: string
-          nullable: true
-        restricted:
-          type: object
-          nullable: true
-          additionalProperties: false
-          required: [code, run_read, datasources, evidence]
-          description: Why the answer can be shared only where only Admins read; null when nothing in it is restricted.
-          properties:
-            code:
-              type: string
-              enum: [restricted_answer, restricted_content]
-              description: The code the share answers where it is refused, `restricted_content` when evidence reads a datasource only Admins can query.
-            run_read:
-              type: boolean
-              description: True when the run read data only Admins can query, such as the audit trail.
-            datasources:
-              type: array
-              items:
-                type: string
-              description: The uids of the datasources only Admins can query that the evidence reads.
-            evidence:
-              type: array
-              items:
-                type: string
-                pattern: "^evidence-[1-8]$"
-              description: The evidence panels that read them.
-    SharePreview:
-      type: object
-      additionalProperties: false
-      required: [run_id, finding_id, question, from, to, as_of, target, shared, not_shared, restricted]
-      description: Exactly what `POST /observe/{id}/share` with the same target would make readable to others; nothing here is written.
-      properties:
-        run_id:
-          type: string
-          format: uuid
-        finding_id:
-          type: string
-          format: uuid
-          description: The answer that would be shared, named by the id of its request.
-        question:
-          type: string
-          description: The prompt, posted as the requester's message.
-        from:
-          type: string
-          format: date-time
-          description: The start of the answer's window.
-        to:
-          type: string
-          format: date-time
-          description: The end of the answer's window.
-        as_of:
-          type: string
-          format: date-time
-          nullable: true
-          description: The time the answer was read at, when the run kept it.
-        target:
-          type: object
-          additionalProperties: false
-          required: [kind, id, thread_id, new_thread, on_the_page]
-          properties:
-            kind:
-              type: string
-              enum: [dashboard, observation]
-              description: What the thread is on.
-            id:
-              type: string
-              format: uuid
-              description: The dashboard or observation.
-            thread_id:
-              type: string
-              format: uuid
-              nullable: true
-              description: The thread the question and answer would join; null when a new thread would be opened.
-            new_thread:
-              type: boolean
-              description: True when a new thread would be opened.
-            on_the_page:
-              type: boolean
-              description: True when the answer would also be written onto the observation's page, which only a question about that observation without `thread_id` does.
-        shared:
-          type: object
-          additionalProperties: false
-          required: [title, lead, claims, evidence, checked, checked_datasources, not_checked]
-          description: The parts of the answer readers of the thread would see.
-          properties:
-            title:
-              type: string
-            lead:
-              type: string
-              description: The answer's first line, as plain text.
-            claims:
-              type: array
-              maxItems: 8
-              items:
-                $ref: "#/components/schemas/FindingClaim"
-            evidence:
-              type: array
-              maxItems: 8
-              items:
-                type: object
-                additionalProperties: false
-                required: [id, title, datasources, from, to]
-                properties:
-                  id:
-                    type: string
-                    pattern: "^evidence-[1-8]$"
-                  title:
-                    type: string
-                  datasources:
-                    type: array
-                    items:
-                      type: string
-                    description: The uids of the datasources the panel's queries read.
-                  from:
-                    type: string
-                    format: date-time
-                  to:
-                    type: string
-                    format: date-time
-              description: Every evidence panel, each in its window; readers run its queries under their own access.
-            checked:
-              type: array
-              items:
-                type: string
-            checked_datasources:
-              type: array
-              items:
-                $ref: "#/components/schemas/FindingCheckedDatasource"
-              description: "`checked` with the name of each datasource the caller can read."
-            not_checked:
-              type: array
-              items:
-                $ref: "#/components/schemas/FindingNotChecked"
-        not_shared:
-          type: array
-          items:
-            type: string
-            enum: [chat, steps, ledger, unverified, usage]
-          description: >-
-            What stays readable only by the requester and Admins whatever the target: the rest of the `chat`, the run's `steps` and the reads behind them, the hypothesis `ledger`, the grounding check's `unverified` list and the run's `usage`.
-        restricted:
-          type: object
-          nullable: true
-          additionalProperties: false
-          required: [code, run_read, datasources, evidence, refused, readers_without_access]
-          description: Null when the answer reads nothing only Admins can query; otherwise why it is kept with Admins.
-          properties:
-            code:
-              type: string
-              enum: [restricted_content, restricted_answer]
-              description: The code `POST /observe/{id}/share` answers when `refused` is true.
-            run_read:
-              type: boolean
-              description: True when the run read a datasource only Admins can query, so the answer's text may carry what it read even where no evidence panel does.
-            datasources:
-              type: array
-              items:
-                type: string
-              description: The uids of the Admins-only datasources the evidence reads.
-            evidence:
-              type: array
-              items:
-                type: string
-                pattern: "^evidence-[1-8]$"
-              description: The evidence panels that read them.
-            refused:
-              type: boolean
-              description: True when the share would be refused because the dashboard or observation is not in a folder only Admins can read; leaving evidence out does not change this, because the answer's text may carry the restricted figures.
-            readers_without_access:
-              type: integer
-              minimum: 0
-              description: How many people who are not Admins wrote in or were mentioned in the target thread, so could not read the restricted evidence; 0 for a new thread.
     FindingHypothesis:
       type: object
       additionalProperties: false

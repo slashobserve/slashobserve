@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { observeKeys } from "@/api/keys"
@@ -21,12 +21,7 @@ import {
   respond,
 } from "@/test/signed-in"
 
-import {
-  AnswerCard,
-  EvidenceInSheet,
-  evidenceChipText,
-  threadLabel,
-} from "./answer-card"
+import { AnswerCard, EvidenceInSheet, evidenceChipText } from "./answer-card"
 import { useRevisionsAsked } from "./revisions-asked"
 import { pageOf } from "@/test/paged"
 
@@ -62,12 +57,6 @@ const twoPanels = finding({
   ],
 })
 
-const menu = {
-  shareTarget: "dashboard:d1",
-  sharedThreadId: null,
-  subjectObservationId: null,
-}
-
 const evidenceRoutes = {
   "GET /datasources": pageOf("datasources", []),
   "GET /observe/f1/answer/panels/E1/data": data,
@@ -97,34 +86,6 @@ function dashboard(provisioned: boolean, edit: boolean) {
   })
 }
 
-function threadPage(bodies: string[]) {
-  return fixture(componentSchemas.ThreadPage, {
-    threads: bodies.map((_, index) =>
-      fixture(componentSchemas.Thread, {
-        id: `t${index + 1}`,
-        status: index === 2 ? "resolved" : "open",
-      })
-    ),
-    messages: bodies.map((body, index) =>
-      fixture(componentSchemas.Message, {
-        id: `m${index + 1}`,
-        thread_id: `t${index + 1}`,
-        body,
-      })
-    ),
-    next_cursor: null,
-    can_comment: true,
-  })
-}
-
-const preview = fixture(componentSchemas.SharePreview, {
-  run_id: "r1",
-  restricted: null,
-})
-
-const shared = (replayed = false) =>
-  created({ thread_id: "t1", message_id: "m1", replayed })
-
 beforeEach(() => {
   useRevisionsAsked.setState({ findingIds: new Set() })
 })
@@ -137,12 +98,7 @@ describe("AnswerCard", () => {
   it("leads with a chart, folds the rest of the evidence open and shows the answer as written", async () => {
     const api = fakeApi(evidenceRoutes)
     const { user } = await renderSignedIn(
-      <AnswerCard
-        finding={twoPanels}
-        requestId="r1"
-        canSave={false}
-        menu={menu}
-      />
+      <AnswerCard finding={twoPanels} requestId="r1" canSave={false} menu />
     )
 
     expect(screen.getByText("Errors rose after the deploy.")).toBeVisible()
@@ -255,134 +211,6 @@ describe("AnswerCard", () => {
     ).toBeVisible()
   })
 
-  it("shows the answer to everyone after a preview", async () => {
-    const api = fakeApi({
-      "GET /observe/r1/share-preview": preview,
-      "POST /observe/r1/share": shared(),
-    })
-    const { user } = await renderSignedIn(
-      <>
-        <Toaster />
-        <AnswerCard
-          finding={finding()}
-          requestId="r1"
-          canSave={false}
-          menu={menu}
-        />
-      </>
-    )
-    await openMenu(user)
-    await user.click(
-      await screen.findByRole("menuitem", { name: /Show to everyone/ })
-    )
-    await user.click(
-      await screen.findByRole("button", { name: "Share answer" })
-    )
-    expect(
-      await screen.findByText("Everyone here can see this answer now")
-    ).toBeInTheDocument()
-    expect(api.sent("POST", "/observe/r1/share")[0]?.body).toEqual({})
-  })
-
-  it("shares into an open thread chosen from the list", async () => {
-    const api = fakeApi({
-      "GET /threads": threadPage(["Slow  checkout?", "x".repeat(80), "Closed"]),
-      "GET /observe/r1/share-preview": preview,
-      "POST /observe/r1/share": shared(),
-    })
-    const { user } = await renderSignedIn(
-      <>
-        <Toaster />
-        <AnswerCard
-          finding={finding()}
-          requestId="r1"
-          canSave={false}
-          menu={menu}
-        />
-      </>
-    )
-    await openMenu(user)
-    await user.click(
-      await screen.findByRole("menuitem", { name: /Share to thread/ })
-    )
-    expect(
-      await screen.findByRole("menuitem", { name: `${"x".repeat(59)}…` })
-    ).toBeVisible()
-    expect(screen.queryByRole("menuitem", { name: "Closed" })).toBeNull()
-    fireEvent.click(screen.getByRole("menuitem", { name: "Slow checkout?" }))
-    await user.click(
-      await screen.findByRole("button", { name: "Share answer" })
-    )
-    expect(await screen.findByText("Shared to the thread")).toBeInTheDocument()
-    expect(api.sent("POST", "/observe/r1/share")[0]?.body).toEqual({
-      thread_id: "t1",
-    })
-
-    await openMenu(user)
-    expect(
-      await screen.findByRole("menuitem", { name: /Shared in the thread/ })
-    ).toHaveAttribute("href", "/d/d1?thread=t1")
-  })
-
-  it("says when there are no open threads to share into", async () => {
-    fakeApi({ "GET /threads": threadPage([]) })
-    const { user } = await renderSignedIn(
-      <AnswerCard
-        finding={finding()}
-        requestId="r1"
-        canSave={false}
-        menu={{ ...menu, showToEveryone: false }}
-      />
-    )
-    await openMenu(user)
-    expect(
-      screen.queryByRole("menuitem", { name: /Show to everyone/ })
-    ).toBeNull()
-    await user.click(
-      await screen.findByRole("menuitem", { name: /Share to thread/ })
-    )
-    expect(
-      await screen.findByRole("menuitem", { name: "No open threads here" })
-    ).toHaveAttribute("aria-disabled", "true")
-  })
-
-  it.each([
-    [undefined, "Only you and Admins can see this answer again"],
-    [
-      problem(409, "others_wrote"),
-      "Someone else wrote in the thread, so the answer stays shared.",
-    ],
-    [problem(404, "not_found"), "This answer is no longer shared in a thread."],
-  ])("withdraws a shared answer %#", async (answer, text) => {
-    const api = fakeApi({ "DELETE /threads/t1/share": answer })
-    const { user } = await renderSignedIn(
-      <>
-        <Toaster />
-        <AnswerCard
-          finding={finding()}
-          requestId="r1"
-          canSave={false}
-          menu={{
-            shareTarget: "observation:o1",
-            sharedThreadId: "t1",
-            subjectObservationId: "o1",
-          }}
-        />
-      </>
-    )
-    await openMenu(user)
-    expect(
-      await screen.findByRole("menuitem", { name: /Shared in the thread/ })
-    ).toHaveAttribute("href", "/o/o1")
-    await user.click(
-      screen.getByRole("menuitem", {
-        name: /Blocks it already wrote on the page stay/,
-      })
-    )
-    expect(await screen.findByText(text)).toBeInTheDocument()
-    expect(api.sent("DELETE", "/threads/t1/share")).toHaveLength(1)
-  })
-
   it.each([
     [() => Promise.resolve(), "Copied the answer"],
     [() => Promise.reject(new Error("denied")), "Could not copy the answer"],
@@ -395,7 +223,7 @@ describe("AnswerCard", () => {
           finding={finding()}
           requestId="r1"
           canSave={false}
-          menu={{ ...menu, shareTarget: null }}
+          menu
           actions={<button type="button">Extra</button>}
         />
       </>
@@ -423,12 +251,7 @@ describe("AnswerCard", () => {
       }),
     })
     const { user } = await renderSignedIn(
-      <AnswerCard
-        finding={finding()}
-        requestId="r1"
-        canSave={false}
-        menu={menu}
-      />,
+      <AnswerCard finding={finding()} requestId="r1" canSave={false} menu />,
       { queryClient }
     )
     const rerun = screen.getByRole("button", { name: "Re-run" })
@@ -562,11 +385,6 @@ describe("answer card helpers", () => {
     [3, "3 evidence panels"],
   ])("counts %i evidence panels", (count, text) => {
     expect(evidenceChipText(count)).toBe(text)
-  })
-
-  it("labels a thread by its first line, shortened", () => {
-    expect(threadLabel("  Why   is it slow?  ")).toBe("Why is it slow?")
-    expect(threadLabel("y".repeat(61))).toBe(`${"y".repeat(59)}…`)
   })
 
   it("shows no sheet button without a routed rail", async () => {

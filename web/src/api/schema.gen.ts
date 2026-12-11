@@ -1572,7 +1572,7 @@ export interface paths {
         };
         /**
          * List the comment threads on a dashboard, an annotation, an observation or a proposal.
-         * @description Pages through the messages of the target's threads, oldest first, and returns each message with the thread it belongs to. `limit` counts messages, so a thread can continue on the next page; `threads` holds only the threads that appear on this page. `can_comment` says whether the caller may start threads and write messages on the target. Reading needs View on the target: a dashboard follows its folder, an annotation on a dashboard follows that dashboard, a global annotation follows the General folder, an observation follows the folder it is in, and a proposal follows its dashboard. A target the caller cannot see answers 404, never 403.
+         * @description Pages through the messages of the target's threads, oldest first, and returns each message with the thread it belongs to. `limit` counts messages, so a thread can continue on the next page; `threads` holds only the threads that appear on this page. `can_comment` says whether the caller may start threads and write messages on the target. Reading needs View on the target: a dashboard follows its folder, an annotation on a dashboard follows that dashboard, a global annotation follows the General folder, an observation follows the folder it is in, and a proposal follows its dashboard. A target the caller cannot see answers 404, never 403. With `chat_id` the target is the subject of that shared chat, so the threads are the ones a chat's messages call its threads. A private chat, or a chat with no dashboard, observation or proposal as its subject, has no threads to list here and answers 422 `invalid_target` to anyone who may read it, and 404 to anyone who may not; read a private chat with `GET /chats/{id}/messages`.
          */
         get: operations["listThreads"];
         put?: never;
@@ -1698,29 +1698,6 @@ export interface paths {
          */
         post: operations["markThreadRead"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/threads/{thread_id}/share": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The thread's id, or the id of any of its messages. */
-                thread_id: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Withdraw a shared answer back to only you.
-         * @description Undoes `POST /observe/{id}/share` for the caller's own private questions shared in this thread and makes each of those runs a private question again, read only by its requester and Admins. When a share opened the thread, the whole thread is deleted; otherwise only the shared questions and the answers posted under them are, and the thread keeps its other messages. It is allowed only to the person who asked, while every message in the thread is theirs or their run's reply; once someone else wrote in it, the answer stays shared (`others_wrote`). On an observation the run's answer leaves the observation, so it is no longer read or listed through it, but the answer's text that the share wrote onto the page stays there as page content; the observation's editors remove those blocks like any other block. The run can be shared again afterwards, which opens a new thread. Each withdrawn run is recorded as `run.withdraw`, and each deletion, of the thread or of a message, as a `thread.deleted` activity event. Needs View on the thread's target; someone who cannot view it, or who has no answer shared in it, gets 404. It is a delete, so no MCP tool reaches it.
-         */
-        delete: operations["withdrawSharedAnswer"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2916,7 +2893,7 @@ export interface paths {
         put?: never;
         /**
          * Ask the agent a question, have it build a new dashboard, revise an existing one, or investigate.
-         * @description The request is queued and answers 202 at once; poll `GET /observe/{id}` until the status is `succeeded` or `failed`. `kind` says what the request may do: `ask`, the default, reads and answers; `revise` changes the dashboard named by `dashboard_id`; `investigate` reads data as an investigation, into the observation named by `observation_id` or privately. An `ask` without `dashboard_id` and `observation_id` builds a new dashboard (`intent` is `ask` until it saves one, then `apply`); the finished request carries the new `dashboard_id` and `url`. When the prompt only asks a question, such as which logs exist, the agent may answer with a finding instead: the request succeeds with `finding` set and `dashboard_id`, `result_version` and `observation_id` null, and `kind` stays `build`. That answer makes no observation: it stays on the request, read by the requester and Admins, until the requester saves it with `POST /observe/{id}/observation`. With `kind` `revise` and `dashboard_id` the agent revises that dashboard (`intent` is `apply`); `base_version` defaults to the dashboard's latest version. A revise changes nothing on the dashboard: whoever asked, the finished request succeeds with `result_kind` `proposal`, `result_version` null and `proposal_id` naming a proposal on `base_version`, whatever the requester's role. A requester who can edit the dashboard applies it with `POST /proposals/{proposal_id}/merge`, which saves it as the dashboard's next version, or discards it with `POST /proposals/{proposal_id}/discard`; for a requester who can only comment it waits for the dashboard's editors, as `awaits` and `waiting_for` on `GET /proposals/{proposal_id}` say. With `kind` `revise`, `applies_finding_id` in place of `prompt` applies an answer's suggested change: the finding must be the answer of a request you can read about `dashboard_id` (404 `not_found` otherwise, 400 `invalid_request` when it is about another dashboard, was answered in another chat than `chat_id` or suggests no change), and its `suggested_change` becomes the prompt, so sending both answers 400 `invalid_request`. While a request applying that finding is queued or running, or after it succeeded, another one answers 200 with `replayed` true and that request when it is yours, and 409 `already_applied` when it is someone else's. A revision whose prompt only asks a question may also end with a finding: the request succeeds with `finding` set, keeps its `dashboard_id`, and `result_version` stays null; it too makes no observation until its requester saves it. Every request you start here is a turn of a chat, which you and Admins can read and nobody else sees. With `chat_id` the request is the next turn of that chat of yours (404 `not_found` when it is someone else's, archived or unknown, and 403 `chat_read_only` for an Admin who can read it, because only its owner asks in it), and the chat must be about the same dashboard or observation as the request, or about none on both sides (400 `invalid_request`). Without `chat_id` a new chat starts under the request's own id, except a `revise`, which joins your most recent live chat on that dashboard when there is one; `new_chat` true always starts a new chat and excludes `chat_id` (400 `invalid_request`). `thread_id` names a top-level message of a chat, and the request is posted and answered in that message's thread rather than wherever the chat would place it; `chat_id` defaults to that message's chat and must name it when sent, the same checks as `chat_id` then apply, and `thread_id` with `new_chat`, or one that is not a top-level message of a chat, answers 400 `invalid_request`. The agent is given the earlier questions and answers of the chat (the last six turns, at most 8000 characters), read when the turn starts running, and the turns of one chat run one at a time in the order they were sent; a queued turn with a stop requested does not hold the next one back. `client_id` is a UUID the client picks once per message so a resend starts nothing new: a second request of yours with the same `client_id` answers 200 with `replayed` true and the request the first one started, and one with another prompt or another `chat_id` answers 422 `client_id_reused`. `anchor` points the turn at one spot on the dashboard or observation it is about, and needs `dashboard_id` or `observation_id`; `block_id` names a block of `observation_id` the turn is about, needs `observation_id`, and must be a block of that observation (404 `not_found`); with `anchor` it is the block the anchor sits on, under an anchor of a kind that can sit on a block, which `variable` cannot (400 `invalid_request`), and without it the turn is about the whole block. When a build in a chat about nothing saves a new dashboard, the chat becomes about that dashboard. With `kind` `investigate` the agent reads data and ends by saving a finding (`kind` is `investigate` on the request), optionally about `dashboard_id`, one of its panels (`panel_id`) and a window (`from` and `to`); with `observation_id` it writes into that observation and needs the Editor role or above and view access on the dashboard (403 `forbidden_role`). A caller may have at most 3 investigations queued or running (429 `too_many_requests`), and the instance at most 10 (429 `agent_busy`). An investigation with `observation_id` writes into that observation, and the request carries its id as `observation_id`, which is null for a reader who cannot open that observation; when the observation is full it says so in its first step, and its answer stays on the request. An investigation without `observation_id` is private: it opens no observation, `observation_id` is null and `investigation` true, the agent writes nothing shared, and its finding stays on the request, read only by the requester and Admins, until the requester saves it with `POST /observe/{id}/observation`. It needs what a private ask needs: Comment on the dashboard named by `dashboard_id`, and without one only a signed-in member (Viewer or above). It counts toward the investigation caps and runs the investigation loop like any investigation. A named `observation_id` must be visible to you (404 `not_found`) and allow at least commenting on it (403 `forbidden_role`). An `ask` with `dashboard_id` or `observation_id`, one of them, is a private ask about it: the agent reads data and answers with a finding, but writes nothing shared, so no observation is opened or written, no version is saved and the investigation caps do not apply. A private ask needs Comment on what it is about (403 `forbidden_role`), and its request and answer are read only by you and, read only, by Admins, until you share the answer into a comment thread, whose readers then read both, read only. `kind` must be `ask`, `revise` or `investigate`, `revise` needs `dashboard_id` and takes no `panel_id`, `from`, `to` or `observation_id`, `base_version` needs `revise`, `panel_id` needs `dashboard_id`, and `from` and `to` go together, must be relative times or epoch milliseconds, `from` must be before `to`, and the range may be at most 400 days; each broken rule answers 400 `invalid_request`. An `ask` without `dashboard_id` and `observation_id`, from Home or a chat about nothing, takes a window too: the agent reads data in it and states it in its answer, and a dashboard it builds keeps its own default time range. `datasource_uids` limits the run to those datasources: each must be one you can read (400 `invalid_request`), and the agent's data tools answer `out_of_scope_datasource` for any other one; `services` names the services the agent is told to focus on. Each takes at most 20 names of 1 to 200 characters. In a chat with a scope (`PUT /chats/{id}/scope`), each part of the scope the request does not send itself, the window, `time_zone`, `as_of`, `datasource_uids` and `services`, is taken from the chat, except that a `revise` takes no window and no `as_of`; a request that starts a new chat gives the new chat its own scope. The request records what it ran with as `scope`. `time_zone` names the IANA time zone the person reads times in, such as `Asia/Kolkata`: the agent writes every time in its answer in that zone with the zone's label, a retry or continue keeps it, and without it, or with `UTC`, times are written in UTC; an unknown zone answers 400 `invalid_request`. `as_of` sets the run's now, as epoch milliseconds or an RFC 3339 time, for replaying an incident that is over: every relative time the run resolves, such as `now-1h` in `from`, `to` or a query the agent runs, resolves to it, the agent is told that time, and the request and its finding carry it as `as_of`; it needs the Admin role (403 `forbidden_role`), a relative time, a time in the future, a `to` later than it, or a `revise` answers 400 `invalid_request`, it is for every `ask` and `investigate`, and a retry or continue keeps it, for an Admin only (403 `forbidden_role`), while a later turn of a chat passes `as_of` again or takes it from the chat's scope. `model` runs the request on one of the models of `GET /models`, by its `id` in `provider/model` form or its bare name, and any other answers 400 `model_not_allowed`, naming the allowed ones; without it the request runs on the default model. `effort` sets the reasoning effort, one of the `efforts` of the chosen model (the default model when `model` is left out), and any other answers 400 `effort_not_allowed`, naming the ones the model takes; without it the model's default, which for a question or investigation is `SLASHOBSERVE_LLM_QUESTION_EFFORT` when set. The request records the model it runs on as `model`, and the `effort` only when one was picked, so a request with none runs on the default in force when it is claimed. A retry, re-run, continue or resume keeps them, or takes the defaults when an Admin has since taken the model off the list or the model no longer takes the effort. The prompt is trimmed first, and the limit of 1 to 4000 characters applies to the trimmed text. Control characters other than newline, carriage return and tab, and the bidirectional override and isolate characters (U+202A to U+202E and U+2066 to U+2069), are refused, and so is text with no visible character, such as only zero-width characters (400 or 422 with a `reason`, see `docs/reference/text-rules.md`). A caller may have at most 3 new-dashboard requests queued or running (429 `too_many_requests`), the instance at most 20 (429 `agent_busy`), and a dashboard at most 5 revisions (429 `too_many_revisions`). Without a configured LLM provider the endpoint answers 503 `agent_unavailable` for a request the built-in agent took.
+         * @description The request is queued and answers 202 at once; poll `GET /observe/{id}` until the status is `succeeded` or `failed`. `kind` says what the request may do: `ask`, the default, reads and answers; `revise` changes the dashboard named by `dashboard_id`; `investigate` reads data as an investigation, into the observation named by `observation_id` or privately. An `ask` without `dashboard_id` and `observation_id` builds a new dashboard (`intent` is `ask` until it saves one, then `apply`); the finished request carries the new `dashboard_id` and `url`. When the prompt only asks a question, such as which logs exist, the agent may answer with a finding instead: the request succeeds with `finding` set and `dashboard_id`, `result_version` and `observation_id` null, and `kind` stays `build`. That answer makes no observation: it stays on the request, read by the requester and Admins, until the requester saves it with `POST /observe/{id}/observation`. With `kind` `revise` and `dashboard_id` the agent revises that dashboard (`intent` is `apply`); `base_version` defaults to the dashboard's latest version. A revise changes nothing on the dashboard: whoever asked, the finished request succeeds with `result_kind` `proposal`, `result_version` null and `proposal_id` naming a proposal on `base_version`, whatever the requester's role. A requester who can edit the dashboard applies it with `POST /proposals/{proposal_id}/merge`, which saves it as the dashboard's next version, or discards it with `POST /proposals/{proposal_id}/discard`; for a requester who can only comment it waits for the dashboard's editors, as `awaits` and `waiting_for` on `GET /proposals/{proposal_id}` say. With `kind` `revise`, `applies_finding_id` in place of `prompt` applies an answer's suggested change: the finding must be the answer of a request you can read about `dashboard_id` (404 `not_found` otherwise, 400 `invalid_request` when it is about another dashboard, was answered in another chat than `chat_id` or suggests no change), and its `suggested_change` becomes the prompt, so sending both answers 400 `invalid_request`. While a request applying that finding is queued or running, or after it succeeded, another one answers 200 with `replayed` true and that request when it is yours, and 409 `already_applied` when it is someone else's. A revision whose prompt only asks a question may also end with a finding: the request succeeds with `finding` set, keeps its `dashboard_id`, and `result_version` stays null; it too makes no observation until its requester saves it. Every request you start here is a turn of a chat, which you and Admins can read and nobody else sees. With `chat_id` the request is the next turn of that chat of yours (404 `not_found` when it is someone else's, archived or unknown, and 403 `chat_read_only` for an Admin who can read it, because only its owner asks in it), and the chat must be about the same dashboard or observation as the request, or about none on both sides (400 `invalid_request`). Without `chat_id` a new chat starts under the request's own id, except a `revise`, which joins your most recent live chat on that dashboard when there is one; `new_chat` true always starts a new chat and excludes `chat_id` (400 `invalid_request`). `thread_id` names a top-level message of a chat, and the request is posted and answered in that message's thread rather than wherever the chat would place it; `chat_id` defaults to that message's chat and must name it when sent, the same checks as `chat_id` then apply, and `thread_id` with `new_chat`, or one that is not a top-level message of a chat, answers 400 `invalid_request`. The agent is given the earlier questions and answers of the chat (the last six turns, at most 8000 characters), read when the turn starts running, and the turns of one chat run one at a time in the order they were sent; a queued turn with a stop requested does not hold the next one back. `client_id` is a UUID the client picks once per message so a resend starts nothing new: a second request of yours with the same `client_id` answers 200 with `replayed` true and the request the first one started, and one with another prompt or another `chat_id` answers 422 `client_id_reused`. `anchor` points the turn at one spot on the dashboard or observation it is about, and needs `dashboard_id` or `observation_id`; `block_id` names a block of `observation_id` the turn is about, needs `observation_id`, and must be a block of that observation (404 `not_found`); with `anchor` it is the block the anchor sits on, under an anchor of a kind that can sit on a block, which `variable` cannot (400 `invalid_request`), and without it the turn is about the whole block. When a build in a chat about nothing saves a new dashboard, the chat becomes about that dashboard. With `kind` `investigate` the agent reads data and ends by saving a finding (`kind` is `investigate` on the request), optionally about `dashboard_id`, one of its panels (`panel_id`) and a window (`from` and `to`); with `observation_id` it writes into that observation and needs the Editor role or above and view access on the dashboard (403 `forbidden_role`). A caller may have at most 3 investigations queued or running (429 `too_many_requests`), and the instance at most 10 (429 `agent_busy`). An investigation with `observation_id` writes into that observation, and the request carries its id as `observation_id`, which is null for a reader who cannot open that observation; when the observation is full it says so in its first step, and its answer stays on the request. An investigation without `observation_id` is private: it opens no observation, `observation_id` is null and `investigation` true, the agent writes nothing shared, and its finding stays on the request, read only by the requester and Admins, until the requester saves it with `POST /observe/{id}/observation`. It needs what a private ask needs: Comment on the dashboard named by `dashboard_id`, and without one only a signed-in member (Viewer or above). It counts toward the investigation caps and runs the investigation loop like any investigation. A named `observation_id` must be visible to you (404 `not_found`) and allow at least commenting on it (403 `forbidden_role`). An `ask` with `dashboard_id` or `observation_id`, one of them, is a private ask about it: the agent reads data and answers with a finding, but writes nothing shared, so no observation is opened or written, no version is saved and the investigation caps do not apply. A private ask needs Comment on what it is about (403 `forbidden_role`), and its request and answer are read only by you and, read only, by Admins; saving the answer as an observation lets that observation's readers read the answer. `kind` must be `ask`, `revise` or `investigate`, `revise` needs `dashboard_id` and takes no `panel_id`, `from`, `to` or `observation_id`, `base_version` needs `revise`, `panel_id` needs `dashboard_id`, and `from` and `to` go together, must be relative times or epoch milliseconds, `from` must be before `to`, and the range may be at most 400 days; each broken rule answers 400 `invalid_request`. An `ask` without `dashboard_id` and `observation_id`, from Home or a chat about nothing, takes a window too: the agent reads data in it and states it in its answer, and a dashboard it builds keeps its own default time range. `datasource_uids` limits the run to those datasources: each must be one you can read (400 `invalid_request`), and the agent's data tools answer `out_of_scope_datasource` for any other one; `services` names the services the agent is told to focus on. Each takes at most 20 names of 1 to 200 characters. In a chat with a scope (`PUT /chats/{id}/scope`), each part of the scope the request does not send itself, the window, `time_zone`, `as_of`, `datasource_uids` and `services`, is taken from the chat, except that a `revise` takes no window and no `as_of`; a request that starts a new chat gives the new chat its own scope. The request records what it ran with as `scope`. `time_zone` names the IANA time zone the person reads times in, such as `Asia/Kolkata`: the agent writes every time in its answer in that zone with the zone's label, a retry or continue keeps it, and without it, or with `UTC`, times are written in UTC; an unknown zone answers 400 `invalid_request`. `as_of` sets the run's now, as epoch milliseconds or an RFC 3339 time, for replaying an incident that is over: every relative time the run resolves, such as `now-1h` in `from`, `to` or a query the agent runs, resolves to it, the agent is told that time, and the request and its finding carry it as `as_of`; it needs the Admin role (403 `forbidden_role`), a relative time, a time in the future, a `to` later than it, or a `revise` answers 400 `invalid_request`, it is for every `ask` and `investigate`, and a retry or continue keeps it, for an Admin only (403 `forbidden_role`), while a later turn of a chat passes `as_of` again or takes it from the chat's scope. `model` runs the request on one of the models of `GET /models`, by its `id` in `provider/model` form or its bare name, and any other answers 400 `model_not_allowed`, naming the allowed ones; without it the request runs on the default model. `effort` sets the reasoning effort, one of the `efforts` of the chosen model (the default model when `model` is left out), and any other answers 400 `effort_not_allowed`, naming the ones the model takes; without it the model's default, which for a question or investigation is `SLASHOBSERVE_LLM_QUESTION_EFFORT` when set. The request records the model it runs on as `model`, and the `effort` only when one was picked, so a request with none runs on the default in force when it is claimed. A retry, re-run, continue or resume keeps them, or takes the defaults when an Admin has since taken the model off the list or the model no longer takes the effort. The prompt is trimmed first, and the limit of 1 to 4000 characters applies to the trimmed text. Control characters other than newline, carriage return and tab, and the bidirectional override and isolate characters (U+202A to U+202E and U+2066 to U+2069), are refused, and so is text with no visible character, such as only zero-width characters (400 or 422 with a `reason`, see `docs/reference/text-rules.md`). A caller may have at most 3 new-dashboard requests queued or running (429 `too_many_requests`), the instance at most 20 (429 `agent_busy`), and a dashboard at most 5 revisions (429 `too_many_revisions`). Without a configured LLM provider the endpoint answers 503 `agent_unavailable` for a request the built-in agent took.
          */
         post: operations["createObserveRequest"];
         delete?: never;
@@ -3312,53 +3289,9 @@ export interface paths {
         put?: never;
         /**
          * Save the answer of an agent request as an observation.
-         * @description A plain question asked in chat or in a comment is answered on the request alone, in `finding` with `observation_id` null, and makes no observation; an investigation that names an observation already writes into it, and a private investigation's finding is saved here like any answer. This files that answer as an observation with its text and evidence: in the folder of the dashboard the question was about, else in the requester's default folder (a person's My Dashboards, a key's General). An answer whose request read data only Admins can query, such as the audit trail, is filed in the folder of the dashboard or observation it was about when only Admins can read that folder, else in the built-in Audit folder instead. Only the principal that made the request may call it; anyone else, an Admin included, gets 404 or 403 and nothing changes. The request gains `observation_id` and `url`, and `finding.observation_id` is set. An answer that a thread share only showed on an observation's page is saved in that observation: the call answers 200 with `outcome` `kept`, and a later withdraw of the share leaves it there. A repeat call answers 200 with `replayed` true, `outcome` `unchanged` and the same observation. A request without an answer answers 409 `no_answer`.
+         * @description A plain question asked in chat or in a comment is answered on the request alone, in `finding` with `observation_id` null, and makes no observation; an investigation that names an observation already writes into it, and a private investigation's finding is saved here like any answer. This files that answer as an observation with its text and evidence: in the folder of the dashboard the question was about, else in the requester's default folder (a person's My Dashboards, a key's General). An answer whose request read data only Admins can query, such as the audit trail, is filed in the folder of the dashboard or observation it was about when only Admins can read that folder, else in the built-in Audit folder instead. Only the principal that made the request may call it; anyone else, an Admin included, gets 404 or 403 and nothing changes. The request gains `observation_id` and `url`, and `finding.observation_id` is set. An answer that a thread share only showed on an observation's page is saved in that observation: the call answers 200 with `outcome` `kept`. A repeat call answers 200 with `replayed` true, `outcome` `unchanged` and the same observation. A request without an answer answers 409 `no_answer`.
          */
         post: operations["saveObserveRequestAnswer"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/observe/{id}/share": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Share the answer of a private question or investigation in a comment thread.
-         * @description A private question (`kind` `ask` with a `chat_id`) is read only by its requester and Admins and writes nothing shared, and so is a private investigation (`kind` `investigate` from a chat with no `observation_id`), whose finding stays on the run. Both are shared the same way, and the thread gets the answer and its evidence only: the rest of the chat, and an investigation's hypothesis ledger, stay readable only by the requester and Admins. This shows its answer to everyone who can read what it was about: it opens a comment thread there at the question's panel, block or anchor, with the prompt as the caller's message and the agent's answer as the reply, and on an observation it also writes the answer onto the page. With `thread_id` the two are added to that thread instead, which must be on the same dashboard or observation. A question asked on Home, about no dashboard or observation, is shared only into an observation the caller can comment in: `observation_id` adds the two to its page thread, opening it when there is none, and `thread_id` to a thread on an observation; neither writes the answer onto the page. `GET /observe/{id}/share-preview` with the same target shows what would be shared first. An optional `note` is one line of the caller's own plain text: the message's `body` is then the note, a blank line, and the prompt. Both are written in one transaction and the run is shared once; a repeat call answers 200 with `replayed` true and the first thread. Only the requester may call it, with Comment there; anyone else, an Admin included, gets 404. The request itself and the rest of its chat stay readable only by the requester and Admins, and the answer is then read through the thread.
-         */
-        post: operations["shareObserveRequestAnswer"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/observe/{id}/share-preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        /**
-         * Show what sharing the answer of a private question or investigation would make readable.
-         * @description Returns exactly what `POST /observe/{id}/share` with the same `thread_id` or `observation_id` would show to others: the question, the window, the claims, every evidence panel with its datasources and window, what was checked and not checked, the thread it would join, and what stays private. When the answer reads a datasource only Admins can query, `restricted` says which evidence does, whether the share would be refused, and how many people in the target thread are not Admins. The refusal stands even when evidence is left out, because the answer's text may carry what the restricted reads returned; keep such an answer in the chat, or share it where only Admins read. Only the requester may call it, with Comment on the target; anyone else, an Admin included, gets 404. Nothing is written.
-         */
-        get: operations["previewObserveRequestAnswerShare"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3427,28 +3360,6 @@ export interface paths {
          * @description Runs one evidence panel of a finding. Only browser sessions may call it; a key gets 403 `user_session_required`. Evidence queries are stored with the finding and were checked when it was saved. Anyone who can read the finding may call it, `from` and `to` default to the panel's window in the finding's `evidence_windows` (its own window, else the finding's), nothing is cached, and the response has the shape of panel data.
          */
         get: operations["getObserveAnswerPanelData"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/observe/{id}/share-targets": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        /**
-         * List the observations the answer of a private question or investigation asked on Home can be shared into.
-         * @description A private question or investigation asked on Home, about no dashboard or observation, is shared only into an observation the caller can comment in (`POST /observe/{id}/share` with `observation_id`). This lists exactly those observations, most recently changed first: every observation in a folder where the caller has Comment or more, and none other. Each says whether the share would be refused (`refused`), so a client can offer only the ones that take it. A share is refused where people who are not Admins read when the answer read data only Admins can query, such as the audit trail, or its evidence reads a datasource only Admins can query; `restricted` says which, and is null when nothing is restricted. `GET /observe/{id}/share-preview` with `observation_id` then shows what the share would show. Only the requester may call it; anyone else, an Admin included, gets 404. Nothing is written.
-         */
-        get: operations["listObserveRequestShareTargets"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9066,24 +8977,10 @@ export interface components {
             /** @description True when the answer was already saved, so this call changed nothing (`outcome` `unchanged`). */
             replayed: boolean;
             /**
-             * @description `created` when the answer became a new observation, `kept` when it was only shown on an observation's page by a thread share and is now saved there, so withdrawing the share leaves it on that observation, and `unchanged` when it was already saved.
+             * @description `created` when the answer became a new observation, `kept` when it was only shown on an observation's page and is now saved there, and `unchanged` when it was already saved.
              * @enum {string}
              */
             outcome: "created" | "kept" | "unchanged";
-        };
-        AnswerShared: {
-            /**
-             * Format: uuid
-             * @description The comment thread that holds the question and the answer.
-             */
-            thread_id: string;
-            /**
-             * Format: uuid
-             * @description The message that holds the question; the agent's answer is the reply under it.
-             */
-            message_id: string;
-            /** @description True when the run was already shared, so this call changed nothing. */
-            replayed: boolean;
         };
         AgentBuildSaved: {
             /** Format: uuid */
@@ -9304,7 +9201,7 @@ export interface components {
             subject_observation_id: string | null;
             /**
              * Format: uuid
-             * @description The comment thread this private question's answer is shared in, from `POST /observe/{id}/share`. Shown only to the requester, and null for everyone else, for a run that was never shared and once the requester withdraws it with `DELETE /threads/{id}/share`.
+             * @description The comment thread this private question's answer was shared in, by a share made before sharing was removed. Shown only to the requester, and null for everyone else and for a run that was never shared.
              */
             shared_thread_id: string | null;
             /** @description The spot on the dashboard or observation this question points at, as it was sent. Shown only to the person who asked it, and null for everyone else, including an Admin reading the chat and a reader of a thread the answer was shared in. */
@@ -9949,126 +9846,6 @@ export interface components {
         };
         EvidencePinList: {
             pins: components["schemas"]["EvidencePin"][];
-        };
-        ShareTargetList: {
-            targets: {
-                /** Format: uuid */
-                observation_id: string;
-                title: string;
-                state: components["schemas"]["ObservationState"];
-                /** Format: uuid */
-                folder_id: string;
-                folder_title: string;
-                /** Format: date-time */
-                updated_at: string;
-                /** @description True when sharing the answer into this observation would be refused with `restricted_answer` or `restricted_content`, because the answer is restricted and the observation is not in a folder only Admins can read. */
-                refused: boolean;
-            }[];
-            next_cursor: string | null;
-            /** @description Why the answer can be shared only where only Admins read; null when nothing in it is restricted. */
-            restricted: {
-                /**
-                 * @description The code the share answers where it is refused, `restricted_content` when evidence reads a datasource only Admins can query.
-                 * @enum {string}
-                 */
-                code: "restricted_answer" | "restricted_content";
-                /** @description True when the run read data only Admins can query, such as the audit trail. */
-                run_read: boolean;
-                /** @description The uids of the datasources only Admins can query that the evidence reads. */
-                datasources: string[];
-                /** @description The evidence panels that read them. */
-                evidence: string[];
-            } | null;
-        };
-        /** @description Exactly what `POST /observe/{id}/share` with the same target would make readable to others; nothing here is written. */
-        SharePreview: {
-            /** Format: uuid */
-            run_id: string;
-            /**
-             * Format: uuid
-             * @description The answer that would be shared, named by the id of its request.
-             */
-            finding_id: string;
-            /** @description The prompt, posted as the requester's message. */
-            question: string;
-            /**
-             * Format: date-time
-             * @description The start of the answer's window.
-             */
-            from: string;
-            /**
-             * Format: date-time
-             * @description The end of the answer's window.
-             */
-            to: string;
-            /**
-             * Format: date-time
-             * @description The time the answer was read at, when the run kept it.
-             */
-            as_of: string | null;
-            target: {
-                /**
-                 * @description What the thread is on.
-                 * @enum {string}
-                 */
-                kind: "dashboard" | "observation";
-                /**
-                 * Format: uuid
-                 * @description The dashboard or observation.
-                 */
-                id: string;
-                /**
-                 * Format: uuid
-                 * @description The thread the question and answer would join; null when a new thread would be opened.
-                 */
-                thread_id: string | null;
-                /** @description True when a new thread would be opened. */
-                new_thread: boolean;
-                /** @description True when the answer would also be written onto the observation's page, which only a question about that observation without `thread_id` does. */
-                on_the_page: boolean;
-            };
-            /** @description The parts of the answer readers of the thread would see. */
-            shared: {
-                title: string;
-                /** @description The answer's first line, as plain text. */
-                lead: string;
-                claims: components["schemas"]["FindingClaim"][];
-                /** @description Every evidence panel, each in its window; readers run its queries under their own access. */
-                evidence: {
-                    id: string;
-                    title: string;
-                    /** @description The uids of the datasources the panel's queries read. */
-                    datasources: string[];
-                    /** Format: date-time */
-                    from: string;
-                    /** Format: date-time */
-                    to: string;
-                }[];
-                checked: string[];
-                /** @description `checked` with the name of each datasource the caller can read. */
-                checked_datasources: components["schemas"]["FindingCheckedDatasource"][];
-                not_checked: components["schemas"]["FindingNotChecked"][];
-            };
-            /** @description What stays readable only by the requester and Admins whatever the target: the rest of the `chat`, the run's `steps` and the reads behind them, the hypothesis `ledger`, the grounding check's `unverified` list and the run's `usage`. */
-            not_shared: ("chat" | "steps" | "ledger" | "unverified" | "usage")[];
-            /** @description Null when the answer reads nothing only Admins can query; otherwise why it is kept with Admins. */
-            restricted: {
-                /**
-                 * @description The code `POST /observe/{id}/share` answers when `refused` is true.
-                 * @enum {string}
-                 */
-                code: "restricted_content" | "restricted_answer";
-                /** @description True when the run read a datasource only Admins can query, so the answer's text may carry what it read even where no evidence panel does. */
-                run_read: boolean;
-                /** @description The uids of the Admins-only datasources the evidence reads. */
-                datasources: string[];
-                /** @description The evidence panels that read them. */
-                evidence: string[];
-                /** @description True when the share would be refused because the dashboard or observation is not in a folder only Admins can read; leaving evidence out does not change this, because the answer's text may carry the restricted figures. */
-                refused: boolean;
-                /** @description How many people who are not Admins wrote in or were mentioned in the target thread, so could not read the restricted evidence; 0 for a new thread. */
-                readers_without_access: number;
-            } | null;
         };
         FindingHypothesis: {
             /** @description The possible cause in a few words, as plain text. */
@@ -16819,9 +16596,11 @@ export interface operations {
     };
     listThreads: {
         parameters: {
-            query: {
-                /** @description The object to read, as `<kind>:<id>` with kind `dashboard`, `annotation`, `observation` or `proposal`. */
-                target: string;
+            query?: {
+                /** @description The object to read, as `<kind>:<id>` with kind `dashboard`, `annotation`, `observation` or `proposal`. Give this or `chat_id`. */
+                target?: string;
+                /** @description The shared chat of a dashboard, observation or proposal, in place of `target`; it lists the threads of that subject, read with the same rights as `target`. Giving both answers 422 `invalid_target`. */
+                chat_id?: string;
                 status?: "open" | "resolved" | "all";
                 /** @description Only threads on this panel; dashboards only. */
                 panel_id?: string;
@@ -16846,7 +16625,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
-            /** @description `target` is not `<kind>:<id>` (`invalid_target`), `status` is not open, resolved or all (`invalid_status`), or `panel_id` is not a panel id (`invalid_panel_id`). */
+            /** @description `target` is not `<kind>:<id>`, both `target` and `chat_id` are given, or `chat_id` names a chat with no shared subject (`invalid_target`), `status` is not open, resolved or all (`invalid_status`), or `panel_id` is not a panel id (`invalid_panel_id`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -17170,41 +16949,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            500: components["responses"]["Internal"];
-        };
-    };
-    withdrawSharedAnswer: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The thread's id, or the id of any of its messages. */
-                thread_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The shares are deleted and their answers are private again. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            /** @description Someone other than the asker wrote in the thread, so the answer stays shared (`others_wrote`). */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
             500: components["responses"]["Internal"];
         };
     };
@@ -21695,125 +21439,6 @@ export interface operations {
             500: components["responses"]["Internal"];
         };
     };
-    shareObserveRequestAnswer: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /**
-                     * Format: uuid
-                     * @description A thread on the same dashboard or observation to add the question and answer to; omit to open a new one. For a question asked on Home, a thread on an observation.
-                     */
-                    thread_id?: string;
-                    /**
-                     * Format: uuid
-                     * @description For a question asked on Home only, the observation whose page thread gets the question and answer; not with `thread_id`.
-                     */
-                    observation_id?: string;
-                    /** @description One line of plain text from the caller, at most 500 characters with no line break, control, bidirectional override or hidden character, trimmed. It is posted before the prompt in the same message, and the two together may hold at most 4000 characters. A repeat call keeps the first message as it was. */
-                    note?: string;
-                };
-            };
-        };
-        responses: {
-            /** @description The run was already shared; nothing changed. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AnswerShared"];
-                };
-            };
-            /** @description The question and its answer were posted. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AnswerShared"];
-                };
-            };
-            /** @description The body is not valid, or `note` breaks its rule or makes the message longer than 4000 characters (`invalid_request`), or the target is refused with `invalid_thread` and the reason: `thread_id` is not a thread you can comment in on the dashboard or observation the question was about, `observation_id` was sent for a question about a dashboard or observation or names one you cannot comment in, both were sent, or a question asked on Home names no observation. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            /** @description The request is not a private question asked in a chat (`not_shareable`) or has not finished with an answer (`no_answer`). Or the answer's evidence reads a datasource only Admins can query and the dashboard or observation is not in a folder only Admins can read (`restricted_content`, naming the `datasource`). Or the request read data only Admins can query, such as the audit trail, and the dashboard or observation is not in a folder only Admins can read (`restricted_answer`, saying why); keep such an answer in the chat, or share it where only Admins read. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"] | components["schemas"]["RestrictedContentError"];
-                };
-            };
-            500: components["responses"]["Internal"];
-        };
-    };
-    previewObserveRequestAnswerShare: {
-        parameters: {
-            query?: {
-                /** @description The thread the share would join, as in `POST /observe/{id}/share`. */
-                thread_id?: string;
-                /** @description For a question asked on Home only, the observation the share would go to. */
-                observation_id?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description What the share would show. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SharePreview"];
-                };
-            };
-            /** @description A parameter is not a UUID (`invalid_request`), or the target is refused with `invalid_thread` and the reason, as for the share. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            /** @description The request is not a private question asked in a chat (`not_shareable`), has not finished with an answer (`no_answer`), or is already shared (`already_shared`). */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            500: components["responses"]["Internal"];
-        };
-    };
     getObserveAnswer: {
         parameters: {
             query?: never;
@@ -21974,57 +21599,6 @@ export interface operations {
                     "application/json": components["schemas"]["PanelDataError"];
                 };
             };
-        };
-    };
-    listObserveRequestShareTargets: {
-        parameters: {
-            query?: {
-                /** @description Keep only `open` or only `resolved` observations; both when absent. */
-                state?: "open" | "resolved";
-                /** @description Title text to look for, at most 200 characters; `%` and `_` match themselves. */
-                q?: string;
-                limit?: number;
-                /** @description The `next_cursor` of the previous page. */
-                cursor?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description One page of the observations the answer can be shared into. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ShareTargetList"];
-                };
-            };
-            /** @description A parameter is not valid (`invalid_request`). */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            /** @description The request is not a private question asked in a chat, or it was asked about a dashboard or observation and is shared only there (`not_shareable`). Or it has not finished with an answer (`no_answer`), or the answer is already shared (`already_shared`). */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            500: components["responses"]["Internal"];
         };
     };
     getBuildPanelData: {

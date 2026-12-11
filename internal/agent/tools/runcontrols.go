@@ -15,11 +15,10 @@ import (
 )
 
 const (
-	nameConcludeRun        = "conclude_run"
-	nameContinueRun        = "continue_run"
-	nameRerunRun           = "rerun_run"
-	nameSetChatScope       = "set_chat_scope"
-	namePreviewShareAnswer = "preview_share_answer"
+	nameConcludeRun  = "conclude_run"
+	nameContinueRun  = "continue_run"
+	nameRerunRun     = "rerun_run"
+	nameSetChatScope = "set_chat_scope"
 
 	maxScopeTimeBytes = 64
 	maxScopeNameBytes = 800
@@ -31,8 +30,6 @@ const (
 	descRerunRun = "Ask a finished question of yours again over another window (from and to), at another as_of, in another time_zone, or on another model or effort{from_list_models}, as a new run in the same chat, so the person can compare the answers; follow it with get_run. Send at least one of them; a part you leave out keeps the original's, and the datasources and services always stay. as_of null runs on the live clock, and only an Admin may set or keep one. It works on an ask from Home or a chat that succeeded, failed or was canceled; anything else answers invalid_transition with allowed_actions. It is not safe to repeat: each call queues another run. An investigation is a person's decision, so re-running one answers investigation_person_only."
 
 	descSetChatScope = "Replace the scope of one of your chats with the built-in agent: the window (from and to), time_zone, as_of (Admin only), datasource_uids and services. Each later run in the chat takes every part it does not send itself from the scope; a revise takes only time_zone, datasource_uids and services. Runs already queued or finished keep theirs. A field left out is unset and {} clears the scope. A datasource you cannot read, or a name that breaks a text rule, answers invalid_request. Only the chat's owner may: an Admin gets chat_read_only, anyone else not_found. Returns the chat with its scope."
-
-	descPreviewShareAnswer = "Show what share_answer with the same thread_id or observation_id would make readable, without sharing: the question, the window, the claims, each evidence panel with its datasources, what was checked and not checked, the thread it would join and what stays private. restricted says which evidence reads a datasource only Admins can query, whether the share would be refused, and how many readers of the target thread are not Admins. Only the one who asked may; anyone else gets not_found. An answer already shared answers already_shared."
 
 	schemaRunControlTarget = `{"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"The run id, from start_run, get_run or list_runs."}},"required":["id"],"additionalProperties":false}`
 
@@ -57,16 +54,10 @@ const (
 		`"as_of":{"type":"string","maxLength":64,"description":"Admin only: the time the chat's runs replay as of, RFC 3339 or epoch ms in the past."},` +
 		`"datasource_uids":{"type":"array","maxItems":20,"items":{"type":"string","minLength":1,"maxLength":200},"description":"The only datasources the chat's runs may read, from list_datasources."},` +
 		`"services":{"type":"array","maxItems":20,"items":{"type":"string","minLength":1,"maxLength":200},"description":"The services the chat's runs focus on."}},"required":["id"],"additionalProperties":false}`
-
-	schemaPreviewShareAnswer = `{"type":"object","properties":{` +
-		`"run_id":{"type":"string","format":"uuid","description":"The run whose answer would be shared."},` +
-		`"thread_id":{"type":"string","format":"uuid","description":"The thread the share would join, as for share_answer."},` +
-		`"observation_id":{"type":"string","format":"uuid","description":"For a question asked on Home only: the observation the share would go to."}},"required":["run_id"],"additionalProperties":false}`
 )
 
 var (
 	errRunControlsNotConfigured = errors.New("run controls are not configured")
-	errSharePreviewNotWired     = errors.New("share previews are not configured")
 )
 
 type RunControls interface {
@@ -83,7 +74,6 @@ func (r *Registry) runControlEntries() []entry {
 		{Tool{Name: nameContinueRun, Description: descContinueRun, InputSchema: json.RawMessage(schemaContinueRun), MinRole: auth.RoleViewer}, r.continueRun},
 		{Tool{Name: nameRerunRun, Description: descRerunRun, InputSchema: json.RawMessage(schemaRerunRun), MinRole: auth.RoleViewer}, r.rerunRun},
 		{Tool{Name: nameSetChatScope, Description: descSetChatScope, InputSchema: json.RawMessage(schemaSetChatScope), MinRole: auth.RoleViewer}, r.setChatScope},
-		{Tool{Name: namePreviewShareAnswer, Description: descPreviewShareAnswer, InputSchema: json.RawMessage(schemaPreviewShareAnswer), ReadOnly: true, MinRole: auth.RoleViewer}, r.previewShareAnswer},
 	}
 }
 
@@ -339,45 +329,4 @@ func (r *Registry) setChatScope(ctx context.Context, input json.RawMessage) (Res
 		return runFailure(ctx, err)
 	}
 	return success("Set the scope of chat "+in.ID, raw), nil
-}
-
-func (r *Registry) previewShareAnswer(ctx context.Context, input json.RawMessage) (Result, error) {
-	if r.deps.SharePreview == nil {
-		return Result{}, errSharePreviewNotWired
-	}
-	var in struct {
-		RunID         string  `json:"run_id"`
-		ThreadID      *string `json:"thread_id"`
-		ObservationID *string `json:"observation_id"`
-	}
-	if res, ok := decodeInput(input, &in); !ok {
-		return res, nil
-	}
-	runID, err := db.ParseUUID(in.RunID)
-	if err != nil {
-		return invalid("run_id must be a UUID"), nil
-	}
-	target := conversations.ShareInput{RunID: runID}
-	if in.ThreadID != nil {
-		if target.ThreadID, err = db.ParseUUID(*in.ThreadID); err != nil {
-			return invalid("thread_id must be a UUID"), nil
-		}
-	}
-	if in.ObservationID != nil {
-		if target.ObservationID, err = db.ParseUUID(*in.ObservationID); err != nil {
-			return invalid("observation_id must be a UUID"), nil
-		}
-	}
-	if target.ThreadID.Valid && target.ObservationID.Valid {
-		return toolError(codeWrongThread, "send thread_id or observation_id, not both"), nil
-	}
-	principal, _ := auth.FromContext(ctx)
-	raw, err := r.deps.SharePreview(ctx, principal, target)
-	if res, ok := shareRefusal(ctx, err); ok {
-		return res, nil
-	}
-	if err != nil {
-		return Result{}, err
-	}
-	return success("Previewed the share of run "+in.RunID, raw), nil
 }
