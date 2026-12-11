@@ -10193,6 +10193,11 @@ export interface components {
              * @description The agent's observation, where its findings land; null after it was deleted until the next Run now.
              */
             observation_id: string | null;
+            /**
+             * Format: uuid
+             * @description The agent's one shared chat, where its wakes and run threads are and where a question at the top level is asked of Observer; null until the agent has one. Read it with `GET /chats/{id}/messages` and post in it with `POST /chats/{id}/messages`.
+             */
+            chat_id: string | null;
             /** @description Starts at 1 and rises by one for each change to the definition; see `GET /saved-agents/{id}/versions`. Pausing, resuming and switching a trigger do not change it. */
             version: number;
             /** @description What the caller may do with the agent in its state. */
