@@ -121,6 +121,19 @@ func (b *Builder) Build(ctx context.Context, q Reads, src Source) (RunInput, err
 		return RunInput{}, err
 	}
 	in.Layers.Cause = cause
+	if err := b.cards(ctx, q, src, reader, &in); err != nil {
+		return RunInput{}, err
+	}
+	if err := b.place(ctx, q, src, cause, &in); err != nil {
+		return RunInput{}, err
+	}
+	if err := b.changes(ctx, q, src, levels, reader, &in); err != nil {
+		return RunInput{}, err
+	}
+	return Fit(in, DefaultTotal), nil
+}
+
+func (b *Builder) cards(ctx context.Context, q Reads, src Source, reader objects.Reader, in *RunInput) error {
 	view := View{Reader: reader}
 	if src.ObservationID != "" {
 		view.About = append(view.About, src.ObservationID)
@@ -130,26 +143,20 @@ func (b *Builder) Build(ctx context.Context, q Reads, src Source) (RunInput, err
 	}
 	ref, err := subjectRef(ctx, q, src.ConversationID)
 	if err != nil {
-		return RunInput{}, err
+		return err
 	}
 	in.Layers.Subject, in.LeftOut.Subject, err = Subject(ctx, b.Cards, src.Requester, ref, view)
 	if err != nil {
-		return RunInput{}, fmt.Errorf("read the subject card: %w", err)
+		return fmt.Errorf("read the subject card: %w", err)
 	}
 	if ref.ID != "" {
 		view.About = append(view.About, ref.ID)
 	}
-	if err := b.place(ctx, q, src, cause, &in); err != nil {
-		return RunInput{}, err
-	}
-	in.Layers.References, in.LeftOut.References, err = References(ctx, b.Cards, src.Requester, cause.Refs, in.Layers.Subject, view)
+	in.Layers.References, in.LeftOut.References, err = References(ctx, b.Cards, src.Requester, in.Layers.Cause.Refs, in.Layers.Subject, view)
 	if err != nil {
-		return RunInput{}, fmt.Errorf("read the reference cards: %w", err)
+		return fmt.Errorf("read the reference cards: %w", err)
 	}
-	if err := b.changes(ctx, q, src, levels, reader, &in); err != nil {
-		return RunInput{}, err
-	}
-	return Fit(in, DefaultTotal), nil
+	return nil
 }
 
 func placeOf(src Source) Place {
