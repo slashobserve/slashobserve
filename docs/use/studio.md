@@ -301,7 +301,14 @@ The message's `contextId` is the run's thread, its text is the prompt, and its d
 The session is the server's `/mcp` address and a run token that acts as the person who asked, with the lower of their role and the agent's `role`, reaches only that run and ends with it.
 The agent works the run through the server's MCP tools and saves its finding, proposal or version there; nothing it writes in its own task reaches the product.
 
-The server asks the agent how its task stands every 15 seconds, and keeps the run going while the task is submitted or working.
+The server follows the agent's task in the way its card offers, and keeps the run going while the task is submitted or working.
+When the card says the agent streams, the server sends the run with `SendStreamingMessage` and follows the task's status updates as they come.
+When the card says the agent sends push notifications, the message carries a push config for `/a2a/push/<run id>` under `SLASHOBSERVE_PUBLIC_URL`, with a bearer token that only this run accepts.
+The server answers a push without that run's current token with 401, ignores a push it has already applied, and limits each sender to 600 pushes a minute.
+Otherwise, or when the stream ends early or the agent refuses the push config, the server asks the agent how its task stands every 15 seconds.
+A streamed or pushed run is still checked about once a minute, so a lost update never leaves it waiting.
+For pushes to arrive, the agent must reach `SLASHOBSERVE_PUBLIC_URL`.
+
 A run with a time limit ends with `run_timeout` when the limit passes, whatever its task's state.
 When the task completes, the run ends as `finish_run` ends it: it succeeds only if the agent saved a finding, a proposal or a version.
 A task that fails, is rejected or is canceled by the agent fails the run with `agent_failed` and the agent's message, and a task that asks for credentials fails it with `a2a_auth_required`.

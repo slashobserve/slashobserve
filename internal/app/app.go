@@ -738,7 +738,9 @@ func Run(ctx context.Context, set extension.Set) error {
 	jobs.Register("saved_agent_budgets", time.Minute, scheduler.PerWorkspace(served, savedAgentsService.EnforceBudgets))
 	dispatcher := a2adispatch.New(a2adispatch.Config{
 		DB: database, Claims: claimsService, Runs: revisionsService, Agents: savedAgentsService, Finisher: runSessions, Egress: egressClient, Logger: logger,
+		PublicURL: cfg.PublicURL,
 	})
+	defer dispatcher.Close()
 	savedAgentsService.A2ATasks = dispatcher
 	jobs.Register(a2adispatch.Job, a2adispatch.Every, dispatcher.InEveryWorkspace(served))
 	module.registerTriggerJob(jobs, served, savedAgentsService.EvaluateTriggers)
@@ -899,6 +901,9 @@ func Run(ctx context.Context, set extension.Set) error {
 			Handler: mcp.NewHandler(toolRegistry, mcpCredentials{keys: authService, runs: claimsService, oauth: oauthServer, supervisor: supervisor}, mcp.Options{
 				PublicURL: cfg.PublicURL, ResourceMetadataURL: oauthServer.ResourceMetadataURL, Version: Version, Logger: logger, Runs: runSessions, PanelApp: mcp.BuiltPanel(),
 			}),
+		}, {
+			Path:    a2adispatch.PushRoute,
+			Handler: dispatcher.Pushes(served),
 		}}, oauthMounts(oauthServer), metricsMounts(cfg.Metrics, serverMetrics)),
 		Redirects:     server.Redirects{GrafanaDashboard: grafanaService.DashboardRedirect(authService.RequestPrincipal)},
 		Metrics:       serverMetrics.HTTP(),
