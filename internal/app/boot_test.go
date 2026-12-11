@@ -303,6 +303,8 @@ func bootAdmin(t *testing.T, extra map[string]string) (b booted, key string, sto
 	return b, key, stop
 }
 
+const pushPath = "/a2a/push/00000000-0000-0000-0000-000000000009"
+
 func TestTheServerBootsWithTheBuiltInAgentOffAndServesTheCore(t *testing.T) {
 	b, key, stop := bootAdmin(t, map[string]string{"SLASHOBSERVE_BUILTIN_AGENT": "off", "SLASHOBSERVE_LLM_PROVIDER": "anthropic", "SLASHOBSERVE_API_CONTRACT_CHECK": "true"})
 
@@ -322,6 +324,9 @@ func TestTheServerBootsWithTheBuiltInAgentOffAndServesTheCore(t *testing.T) {
 		if status, body := b.do(tc.method, tc.path, key, tc.body); status != http.StatusNotFound || body["code"] != "agent_off" {
 			t.Errorf("%s %s = %d %v", tc.method, tc.path, status, body)
 		}
+	}
+	if status, body := b.do(http.MethodPost, pushPath, "", `{}`); status != http.StatusNotFound {
+		t.Errorf("POST %s = %d %v, want 404 with the module off", pushPath, status, body)
 	}
 	names := toolNamesOf(t, b, key)
 	for _, module := range []string{"draft_agent", "draft_query", "claim_draft", "finish_draft", "claim_model_list", "finish_model_list", "list_models"} {
@@ -367,6 +372,9 @@ func TestAnAdminTurnsTheBuiltInAgentOffAndOnForTheWorkspaceWhileTheInstallIsOn(t
 	builtinAgent := func() any {
 		_, me := b.do(http.MethodGet, "/api/v1/me", key, "")
 		return me["builtin_agent"]
+	}
+	if status, body := b.do(http.MethodPost, pushPath, "", `{}`); status != http.StatusUnauthorized {
+		t.Errorf("POST %s = %d %v, want 401 with the module on", pushPath, status, body)
 	}
 	if status, _ := b.do(http.MethodGet, "/api/v1/model-providers", key, ""); status != http.StatusOK || !moduleOffered() || builtinAgent() != true {
 		t.Fatalf("on: providers %d, draft_query offered %v, me %v", status, moduleOffered(), builtinAgent())

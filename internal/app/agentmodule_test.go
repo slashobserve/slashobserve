@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/slashobserve/slashobserve/internal/a2adispatch"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/revisions"
@@ -125,6 +126,16 @@ func TestTheTriggerJobIsRegisteredOnlyWhenTheModuleIsOn(t *testing.T) {
 		agentModule{on: on}.registerTriggerJob(jobs, workspace.NewServed(), func(context.Context) error { return nil })
 		if got := jobs.Registered("saved_agent_triggers"); got != on {
 			t.Errorf("module on = %v, job registered = %v", on, got)
+		}
+	}
+}
+
+func TestThePushRouteIsMountedOnlyWhenTheModuleIsOn(t *testing.T) {
+	t.Parallel()
+	for _, on := range []bool{true, false} {
+		mounts := agentModule{on: on}.pushMounts(nil, workspace.NewServed())
+		if mounted := len(mounts) == 1 && mounts[0].Path == a2adispatch.PushRoute; mounted != on || !on && len(mounts) != 0 {
+			t.Errorf("module on = %v, mounts %+v", on, mounts)
 		}
 	}
 }
