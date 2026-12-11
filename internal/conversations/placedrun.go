@@ -68,10 +68,9 @@ func writeDigest(ctx context.Context, q *dbsqlc.Queries, run revisions.Run, hidd
 
 func digestFacts(ctx context.Context, q *dbsqlc.Queries, run revisions.Run, root dbsqlc.GetDigestRootRow, hidden bool) (digest.Facts, error) {
 	facts := digest.Facts{
-		Root:     root.Body,
-		Run:      &digest.Run{ID: run.ID.String(), State: run.State, ResultKind: run.ResultKind},
-		Refs:     refsOfRoot(root.Refs),
-		Resolved: root.Resolved,
+		Root: root.Body,
+		Run:  &digest.Run{ID: run.ID.String(), State: run.State, ResultKind: run.ResultKind},
+		Refs: refsOfRoot(root.Refs),
 	}
 	if err := addResult(ctx, q, run, hidden, &facts); err != nil {
 		return digest.Facts{}, err

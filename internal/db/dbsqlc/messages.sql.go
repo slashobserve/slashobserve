@@ -64,19 +64,18 @@ func (q *Queries) EditMessageBody(ctx context.Context, arg EditMessageBodyParams
 }
 
 const getDigestRoot = `-- name: GetDigestRoot :one
-SELECT body, refs, (resolved_at IS NOT NULL)::boolean AS resolved FROM messages WHERE id = $1
+SELECT body, refs FROM messages WHERE id = $1
 `
 
 type GetDigestRootRow struct {
-	Body     string
-	Refs     []byte
-	Resolved bool
+	Body string
+	Refs []byte
 }
 
 func (q *Queries) GetDigestRoot(ctx context.Context, id pgtype.UUID) (GetDigestRootRow, error) {
 	row := q.db.QueryRow(ctx, getDigestRoot, id)
 	var i GetDigestRootRow
-	err := row.Scan(&i.Body, &i.Refs, &i.Resolved)
+	err := row.Scan(&i.Body, &i.Refs)
 	return i, err
 }
 
@@ -614,7 +613,8 @@ func (q *Queries) ReadThreadMessages(ctx context.Context, ids []pgtype.UUID) ([]
 }
 
 const setMessageDigest = `-- name: SetMessageDigest :exec
-UPDATE messages SET digest = $1::jsonb WHERE id = $2
+UPDATE messages SET digest = CASE WHEN resolved_at IS NULL THEN $1::jsonb ELSE $1::jsonb || '{"resolved": true}'::jsonb END
+WHERE id = $2
 `
 
 type SetMessageDigestParams struct {
