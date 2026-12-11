@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -260,4 +261,82 @@ func TestAStoreFailureAnswersInternal(t *testing.T) {
 	wantError(t, e.api.do(t, "editor", http.MethodPost, "/api/v1/repairs", `{"all":true}`), 500, "internal", "internal error")
 	wantError(t, e.api.do(t, "editor", http.MethodPost, "/api/v1/repairs", `{"dashboard_ids":["`+e.broken.String()+`"]}`), 500, "internal", "internal error")
 	e.logs.AssertSafeFailure(t, e.logs.Records(t)[0], "internal", "does not exist")
+}
+
+const repairInSharedChat = `SELECT count(*) FROM runs r
+JOIN messages m ON m.id = r.message_id AND m.id = r.thread_id AND m.conversation_id = r.conversation_id
+JOIN conversations c ON c.id = r.conversation_id
+WHERE r.id = $1 AND m.kind = 'system' AND m.thread_id IS NULL AND m.author_id = $2
+  AND c.visibility = 'shared' AND c.subject_kind = 'dashboard' AND c.dashboard_id = $3`
+
+func TestARepairStartsAsASystemThreadInTheDashboardsSharedChatAndOpensOneWhenThereIsNone(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, revisions.WithBuiltInAgent())
+	if n := e.count(t, `SELECT count(*) FROM conversations WHERE dashboard_id = $1`, e.broken); n != 0 {
+		t.Fatalf("shared chats before = %d", n)
+	}
+	got := e.request(t, "editor", `{"dashboard_ids":["`+e.broken.String()+`","`+e.fine.String()+`","`+e.hidden.String()+`"]}`)
+	if len(got.Queued) != 1 {
+		t.Fatalf("queued = %+v", got.Queued)
+	}
+	if n := e.count(t, repairInSharedChat, got.Queued[0].RequestID, e.editor.ID, e.broken); n != 1 {
+		t.Errorf("repairs that are system threads in the dashboard's shared chat = %d", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM conversations WHERE dashboard_id = $1`, e.broken); n != 1 {
+		t.Errorf("shared chats after = %d", n)
+	}
+	for name, dashboard := range map[string]pgtype.UUID{"a dashboard with nothing to repair": e.fine, "a dashboard the caller cannot see": e.hidden} {
+		if n := e.count(t, `SELECT count(*) FROM conversations WHERE dashboard_id = $1`, dashboard); n != 0 {
+			t.Errorf("%s got %d shared chats", name, n)
+		}
+	}
+	if n := e.count(t, `SELECT count(*) FROM conversations WHERE visibility = 'private'`) + e.count(t, `SELECT count(*) FROM chats`); n != 0 {
+		t.Errorf("a repair opened %d private chats", n)
+	}
+}
+
+func TestARepairUsesTheSharedChatThatAlreadyExists(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, revisions.WithBuiltInAgent())
+	chat := e.uuid(t, `INSERT INTO conversations (subject_kind, dashboard_id, visibility) VALUES ('dashboard', $1, 'shared') RETURNING id::text`, e.broken)
+	got := e.request(t, "admin", `{"dashboard_ids":["`+e.broken.String()+`"]}`)
+	if len(got.Queued) != 1 {
+		t.Fatalf("queued = %+v", got.Queued)
+	}
+	if n := e.count(t, repairInSharedChat, got.Queued[0].RequestID, e.admin.ID, e.broken); n != 1 {
+		t.Errorf("repairs in the dashboard's shared chat = %d", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM runs WHERE id = $1 AND conversation_id = $2`, got.Queued[0].RequestID, chat); n != 1 {
+		t.Errorf("the repair left the chat that already existed")
+	}
+	if n := e.count(t, `SELECT count(*) FROM conversations WHERE dashboard_id = $1`, e.broken); n != 1 {
+		t.Errorf("shared chats = %d", n)
+	}
+}
+
+func TestRepairsRequestedAtTheSameTimeShareOneChatAndQueueOne(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, revisions.WithBuiltInAgent())
+	outcomes := make([]repairs.Outcome, 4)
+	var wg sync.WaitGroup
+	for i := range outcomes {
+		wg.Go(func() {
+			out, err := e.svc.Request(ctxAs(t, e.editor), e.editor, repairs.Target{DashboardIDs: []pgtype.UUID{e.broken}})
+			if err != nil {
+				t.Error(err)
+			}
+			outcomes[i] = out
+		})
+	}
+	wg.Wait()
+	queued := 0
+	for _, out := range outcomes {
+		queued += len(out.Queued)
+	}
+	if queued != 1 {
+		t.Errorf("queued = %d", queued)
+	}
+	if n := e.count(t, `SELECT count(*) FROM conversations WHERE dashboard_id = $1`, e.broken); n != 1 {
+		t.Errorf("shared chats = %d", n)
+	}
 }
