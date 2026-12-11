@@ -135,11 +135,20 @@ export function useDraftSavedAgent() {
   })
 }
 
-export function draftBacktestQuery(body: DraftBacktestRequest) {
+export function draftBacktestQuery(
+  body: DraftBacktestRequest,
+  windowSeconds: number
+) {
   return queryOptions({
-    queryKey: savedAgentKeys.draftBacktest(body),
+    queryKey: savedAgentKeys.draftBacktest(body, windowSeconds),
     queryFn: ({ signal }) =>
-      api.POST("/saved-agents/backtest", { body, signal }).then(unwrap),
+      api
+        .POST("/saved-agents/backtest", {
+          params: { query: { window_seconds: windowSeconds } },
+          body,
+          signal,
+        })
+        .then(unwrap),
     staleTime: 60_000,
     retry: false,
   })

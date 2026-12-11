@@ -10,13 +10,29 @@ function timesText(count: number): string {
   return `${count} ${count === 1 ? "time" : "times"}`
 }
 
-function BacktestChart({
-  series,
-  threshold,
-}: {
-  series: TriggerBacktest["series"]
-  threshold: number | null
-}) {
+function spanText(result: Pick<TriggerBacktest, "from" | "to">): string {
+  const hours = Math.round(
+    (Date.parse(result.to) - Date.parse(result.from)) / 3_600_000
+  )
+  if (!Number.isFinite(hours) || hours <= 0) return "the replayed window"
+  if (hours < 48) return `${hours} ${hours === 1 ? "hour" : "hours"}`
+  return `${Math.round(hours / 24)} days`
+}
+
+function windowText(result: Pick<TriggerBacktest, "from" | "to">): string {
+  const span = spanText(result)
+  return span === "the replayed window" ? span : `the last ${span}`
+}
+
+export function backtestSummary(result: TriggerBacktest): string {
+  const wakes = `${result.would_wake} ${result.would_wake === 1 ? "wake" : "wakes"} in ${spanText(result)}`
+  return result.would_wake === 0
+    ? wakes
+    : `${wakes} · up to ${usdText(result.upper_bound_spend_usd)}`
+}
+
+export function BacktestChart({ result }: { result: TriggerBacktest }) {
+  const { series, threshold } = result
   if (series.length < 2) return null
   const values = series.map((point) => point.value)
   const low = Math.min(0, ...values, threshold ?? 0)
@@ -33,7 +49,7 @@ function BacktestChart({
   return (
     <svg
       role="img"
-      aria-label="The signal over the last 7 days, with the threshold line"
+      aria-label={`The signal over ${windowText(result)}, with the threshold line`}
       viewBox={`0 0 ${chartWidth} ${chartHeight}`}
       preserveAspectRatio="none"
       className="block h-20 w-full rounded-control border"
@@ -77,8 +93,8 @@ export function BacktestResult({ result }: { result: TriggerBacktest }) {
       className="flex flex-col gap-1.5 rounded-card border p-3 text-13"
     >
       <p className="font-semibold">
-        Would have woken the agent {timesText(result.would_wake)} in the last 7
-        days.
+        Would have woken the agent {timesText(result.would_wake)} in{" "}
+        {windowText(result)}.
       </p>
       {result.no_data ? (
         <Muted>
@@ -99,9 +115,7 @@ export function BacktestResult({ result }: { result: TriggerBacktest }) {
         </Muted>
       ) : null}
       <Muted>{spendText(result)}</Muted>
-      {result.kind === "rule" ? (
-        <BacktestChart series={result.series} threshold={result.threshold} />
-      ) : null}
+      {result.kind === "rule" ? <BacktestChart result={result} /> : null}
     </div>
   )
 }

@@ -612,8 +612,9 @@ export const savedAgentKeys = {
     ["saved-agents", "tools", agentId ?? "mine"] as const,
   triggers: (id: string) => ["saved-agents", "triggers", id] as const,
   wakes: (id: string) => ["saved-agents", "wakes", id] as const,
-  draftBacktest: (body: object) =>
-    ["saved-agents", "draft-backtest", body] as const,
+  draftBacktests: ["saved-agents", "draft-backtest"] as const,
+  draftBacktest: (body: object, windowSeconds: number) =>
+    ["saved-agents", "draft-backtest", body, windowSeconds] as const,
   requestHandoff: ["saved-agents", "request-handoff"] as const,
 }
 

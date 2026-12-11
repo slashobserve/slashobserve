@@ -41,11 +41,10 @@ Each row's menu opens the agent and, where the server allows them for you, edits
 An Admin also sees **Pause all**, and **Resume all** in a note that says when an Admin paused agents.
 Everyone sees the note.
 
-An Editor or an Admin sees **New agent**, which opens in **Describe** (see [Describe](#describe)) with **Manual** one selection away.
-Manual is the form where you name the agent, write its instructions, select datasources, folders, and tools, choose who to tell, set a model, an effort, and a budget per run and per month, and save it.
+An Editor or an Admin sees **New agent**, where you describe the agent to Observer (see [Describe](#describe)).
 While Observer is the only agent listed, an Editor or an Admin sees an empty Studio in place of the list.
 It asks what your first agent should watch, offers three requests under **Try one** that fill the composer, and shows Observer under **Agents**.
-Sending the request from its composer opens **New agent** in Describe with the draft on its way.
+Sending the request from its composer opens **New agent** with the draft on its way.
 
 An agent's page shows the same fields, and it also shows the following:
 
@@ -83,36 +82,36 @@ An agent that you connected over [MCP](mcp.md) keeps working.
 
 ## Describe
 
-**New agent** has two modes behind a toggle, **Describe** and **Manual**.
-**Manual** is the form.
-In **Describe**, you write what to watch in the one composer, such as "tell me when checkout errors pass 2%", and Observer returns a draft.
+Describing is the only way to make an agent in the web app.
+**New agent** is a split page: your chat with Observer and its composer on the left, and the draft in a panel on the right.
+You write what to watch in the composer, such as "tell me when checkout errors pass 2%", or pick a request under **Try one**, and Observer returns a draft.
+Each row of the panel reads "Not set" until the first draft.
 
-The draft is a card with the following:
+The draft panel shows the following:
 
-- The agent's name and instructions.
-- Who the agent acts as.
-- The datasources and tools it reads.
-- Its triggers as real rules.
-- What it writes to.
+- The agent's name, the draft's number, and that it isn't saved.
+- What the agent watches.
+- The datasources, folders, and tools it reads.
 - Its budget per run and per month.
+- Its triggers as real rules, under **Wakes on**.
 
-The card's **Backtest** replays each rule over the last 7 days, as [Backtest](#backtest) describes, and shows how often the agent would have woken and what that would have cost.
+**Wakes on** replays each trigger over the last 7 days, as [Backtest](#backtest) describes, and shows how often the agent would have woken and the most that would cost.
+Pick **Last 24 hours**, **Last 7 days**, or **Last 30 days** and select **Backtest** to replay every trigger over that range.
 Nothing is saved and nothing runs until you select **Save agent**.
 
-The card offers these actions:
+The panel's header offers these actions:
 
-- **Save agent** saves the agent and its triggers in one step through the same create as the form, which checks everything again.
-- **Edit in Manual** opens the form filled with the draft.
-  The form lists the draft's triggers under "Wakes on", each with a Remove button.
-  A rule whose datasource you took out of the agent is marked and blocks Save until you remove the rule or add the datasource back.
+- **Save agent** saves the agent and its triggers in one step, and the server checks everything again.
 - **Discard** drops the draft.
-- To ask for a change, enter it in the composer, such as "check every 5 minutes" or "spend less".
-  The next draft has the next number, and a chip names what moved.
+
+To ask for a change, enter it in the composer, such as "check every 5 minutes" or "spend less".
+Observer makes the next draft, with the next number, and names what moved.
 
 The draft picks only datasources, folders, and tools that you can use, and it always has a budget.
-The card drops a pick that you can't use and lists it.
+The panel drops a pick that you can't use and lists it.
+To change an agent's model, effort, or who it tells, edit it after you save it.
 
-When an agent that you can view already watches the same rule on the same datasources, the card shows that agent instead of a new draft.
+When an agent that you can view already watches the same rule on the same datasources, the chat shows that agent instead of a new draft.
 **Build a new one anyway** drafts a new agent regardless.
 The choice stays with the draft and its changes, so the server doesn't check them again.
 When you save the agent, the server writes the choice to the [audit trail](../reference/audit-queries.md) once, as `build_new` on the `saved_agent.create` event.
@@ -203,7 +202,7 @@ The API, `backtest_agent_trigger` and `observe agents triggers backtest` take a 
 When a rule's series starts later than the window, as when its datasource keeps less data, the backtest starts where the series does.
 A rule over more than 7 days is read at coarser steps, up to 21 minutes for 30 days, and an event count stopped at 1000 starts at the oldest event it counted.
 
-You can also backtest a trigger before its agent exists, which is how a Describe draft shows its rules.
+You can also backtest a trigger before its agent exists, which is how a draft on **New agent** shows its rules.
 You give the trigger, the datasources that the agent would read, and its budget per run, and the server makes the reads as you.
 There is no estimate, because the agent has no runs yet, only the upper bound from the budget.
 This kind of backtest needs an Editor, saves nothing, and starts no run.
