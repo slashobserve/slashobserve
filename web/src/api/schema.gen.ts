@@ -1771,6 +1771,34 @@ export interface paths {
         patch: operations["editMessage"];
         trace?: never;
     };
+    "/messages/{message_id}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+                /** @description One emoji, percent-encoded, at most 32 bytes. */
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * React to a message with an emoji.
+         * @description Adds the caller's reaction to any message they can read: a message of a thread whose target they can view, or a turn of a chat they own or, as an Admin, can read. A person reacts as themselves; a service-account key reacts as its agent, never as a person. Reacting again with the same emoji answers 200 and changes nothing. A message has at most 20 different emojis, and a new one beyond that answers 422 `too_many_reactions`; anything but one emoji answers 422 `invalid_emoji`. A reaction never starts a run, never creates an Inbox item and is not audited; on a dashboard thread it sends `comment.updated` naming the message to the dashboard's event stream. Needs View on the thread's target.
+         */
+        put: operations["reactToMessage"];
+        post?: never;
+        /**
+         * Remove your reaction from a message.
+         * @description Removes the caller's own reaction with that emoji; nobody can remove another's reaction. Removing a reaction the caller does not have answers 200 and changes nothing. The rules on who may react, and the event sent on a dashboard thread, are those of adding a reaction.
+         */
+        delete: operations["unreactToMessage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboards/{id}/versions/{version}/panels/{panel_id}/data": {
         parameters: {
             query?: never;
@@ -8007,6 +8035,8 @@ export interface components {
                 code: "mention_target_unsupported" | "agent_unavailable" | "forbidden_role" | "too_many_runs";
                 message: string;
             } | null;
+            /** @description The message's reactions, one per emoji, in the order each emoji was first used; empty when nobody reacted. */
+            reactions: components["schemas"]["Reaction"][];
         };
         ThreadPage: {
             threads: components["schemas"]["Thread"][];
@@ -8036,6 +8066,26 @@ export interface components {
         };
         ThreadEnvelope: {
             thread: components["schemas"]["Thread"];
+        };
+        Reaction: {
+            emoji: string;
+            count: number;
+            /** @description Whether the caller is among those who reacted with this emoji. */
+            mine: boolean;
+            /** @description Who reacted with this emoji, earliest first; an agent's `id` is its agent. */
+            actors: {
+                /** @enum {string} */
+                kind: "person" | "agent";
+                /** Format: uuid */
+                id: string;
+                name: string;
+            }[];
+        };
+        MessageReactions: {
+            /** Format: uuid */
+            message_id: string;
+            /** @description The message's reactions, one per emoji, in the order each emoji was first used. */
+            reactions: components["schemas"]["Reaction"][];
         };
         ThreadMessageEnvelope: {
             thread: components["schemas"]["Thread"];
@@ -16967,6 +17017,82 @@ export interface operations {
             404: components["responses"]["NotFound"];
             413: components["responses"]["TooLarge"];
             422: components["responses"]["ThreadRefused"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    reactToMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+                /** @description One emoji, percent-encoded, at most 32 bytes. */
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message's reactions after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageReactions"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The emoji is not one emoji (`invalid_emoji`), or the message already has 20 different emojis (`too_many_reactions`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    unreactToMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+                /** @description One emoji, percent-encoded, at most 32 bytes. */
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message's reactions after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageReactions"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The emoji is not one emoji (`invalid_emoji`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             500: components["responses"]["Internal"];
         };
     };

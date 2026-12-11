@@ -7,6 +7,10 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 
 ## [Unreleased]
 
+### Added
+
+- React to a comment or a chat message with an emoji: `PUT` and `DELETE /api/v1/messages/{message_id}/reactions/{emoji}` and `observe react`, and every message carries its reactions with the reader's own marked. A reaction starts no run and is not audited.
+
 ### Changed
 
 - Every right panel starts 520 pixels wide and resizes from its left edge, by dragging or with the arrow keys, between 360 pixels and 60% of the space beside the sidebar, and this browser remembers each kind of panel's width for each person.

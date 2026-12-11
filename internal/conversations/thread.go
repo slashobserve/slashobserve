@@ -64,6 +64,7 @@ type Message struct {
 	ReplyTo     *ReplyTo
 	Run         *StartedRun
 	Answer      *Answer
+	Reactions   []Reaction
 }
 
 type ReplyTo struct {

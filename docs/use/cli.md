@@ -278,7 +278,7 @@ When the prompt asked to change one existing dashboard, the answer ends with tha
 ### Quote a prompt that looks like a command
 
 A prompt whose first word is a command name must be quoted as one argument.
-The command names are `access`, `activity`, `agents`, `annotate`, `annotations`, `answer`, `audit`, `cancel`, `chats`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `install-admins`, `investigate`, `login`, `logout`, `logs`, `mcp-sources`, `members`, `metrics`, `models`, `o`, `observations`, `open`, `people`, `proposals`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `threads`, `traces`, `version`, `webhooks`, `workspace` and `workspaces`.
+The command names are `access`, `activity`, `agents`, `annotate`, `annotations`, `answer`, `audit`, `cancel`, `chats`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `install-admins`, `investigate`, `login`, `logout`, `logs`, `mcp-sources`, `members`, `metrics`, `models`, `o`, `observations`, `open`, `people`, `proposals`, `react`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `threads`, `traces`, `version`, `webhooks`, `workspace` and `workspaces`.
 
 The CLI also refuses a prompt that is probably a mistyped command, with exit code 2 and before anything is sent.
 A run costs money, and this is almost always a typo.
@@ -1650,6 +1650,18 @@ A Commenter gets `not_starter` on a thread someone else started, and an Editor r
 When the thread was already resolved, `--version` is not applied and the command exits 1.
 
 `threads reopen <comment-id>` reopens a resolved thread and prints `Reopened thread <id>`.
+
+#### React to a message
+
+`react <message-id> <emoji>` adds your reaction to a comment or a chat message that you can read, and `react --remove <message-id> <emoji>` takes it away.
+It prints `Reacted <emoji> to message <id>` or `Removed <emoji> from message <id>`, then the message's reactions on one line when it has any, such as `👍 3, 👀 1`.
+Add `--json` to print the API response unchanged, and `-q` to print only the reactions.
+Reacting twice with the same emoji, or removing one you have not added, changes nothing and prints the same.
+
+- The emoji is one emoji, such as `👀` or `✅`, and anything else answers 422 `invalid_emoji`.
+- A message holds at most 20 different emoji, and a new one past that answers 422 `too_many_reactions`.
+- A reaction starts no run, puts nothing in anyone's inbox and writes no audit entry.
+- A service-account key reacts as its agent, not as a person.
 
 #### Mention people and agents
 
