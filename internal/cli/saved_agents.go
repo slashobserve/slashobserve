@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"strings"
 	"unicode/utf8"
@@ -138,35 +139,43 @@ func (a *app) agentsListCommand() *cobra.Command {
 	return cmd
 }
 
-func (a *app) runAgentsList(cmd *cobra.Command, _ []string) error {
-	if err := a.agentList.check(); err != nil {
-		return err
+func (o *savedAgentListOptions) listQuery() (url.Values, error) {
+	if err := o.check(); err != nil {
+		return nil, err
 	}
-	query := a.agentList.query()
-	if q := a.agentList.q; q != "" {
+	query := o.query()
+	if q := o.q; q != "" {
 		if strings.TrimSpace(q) == "" || utf8.RuneCountInString(q) > 200 {
-			return usagef("--q must be 1 to 200 characters")
+			return nil, usagef("--q must be 1 to 200 characters")
 		}
 		query.Set("q", q)
 	}
-	if kind := a.agentList.kind; kind != "" {
+	if kind := o.kind; kind != "" {
 		if !containsString(agentKinds, kind) {
-			return usagef("--kind must be %s, not %q", agentKindList, text(kind))
+			return nil, usagef("--kind must be %s, not %q", agentKindList, text(kind))
 		}
 		query.Set("kind", kind)
 	}
-	if owner := a.agentList.owner; owner != "" {
+	if owner := o.owner; owner != "" {
 		id, err := parseID(owner)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		query.Set("owner", id)
 	}
-	if state := a.agentList.state; state != "" {
+	if state := o.state; state != "" {
 		if !containsString(savedAgentStates, state) {
-			return usagef("--state must be %s, not %q", savedAgentStateList, text(state))
+			return nil, usagef("--state must be %s, not %q", savedAgentStateList, text(state))
 		}
 		query.Set("state", state)
+	}
+	return query, nil
+}
+
+func (a *app) runAgentsList(cmd *cobra.Command, _ []string) error {
+	query, err := a.agentList.listQuery()
+	if err != nil {
+		return err
 	}
 	c, err := a.newClient()
 	if err != nil {
