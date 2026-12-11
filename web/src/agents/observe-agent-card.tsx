@@ -25,11 +25,7 @@ function modelLine(agent: ObserveAgent): string {
     : [agent.provider, agent.model].filter(Boolean).join(" ")
 }
 
-export function ObserveAgentCard({
-  agent,
-}: {
-  agent: ObserveAgent
-}) {
+export function ObserveAgentCard({ agent }: { agent: ObserveAgent }) {
   const headingId = useId()
   return (
     <section
