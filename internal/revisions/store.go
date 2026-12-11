@@ -91,6 +91,9 @@ func insertRun(ctx context.Context, q *dbsqlc.Queries, p newRun) (Run, error) {
 	if err != nil {
 		return Run{}, err
 	}
+	if err := notifyPlaced(ctx, q, at); err != nil {
+		return Run{}, err
+	}
 	if p.chat.Valid {
 		input.Prompt = ""
 	}
