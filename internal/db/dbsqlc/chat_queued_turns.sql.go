@@ -155,7 +155,7 @@ func (q *Queries) GetOwnChatForQueue(ctx context.Context, arg GetOwnChatForQueue
 }
 
 const hasQueuedChatTurn = `-- name: HasQueuedChatTurn :one
-SELECT EXISTS (SELECT 1 FROM messages WHERE conversation_id = $1 AND state = 'queued' AND thread_id IS NULL AND client_id = $2::text)::boolean AS queued
+SELECT EXISTS (SELECT 1 FROM messages WHERE conversation_id = $1 AND state = 'queued' AND thread_id IS NULL AND client_id = $2::text FOR UPDATE)::boolean AS queued
 `
 
 type HasQueuedChatTurnParams struct {
@@ -174,7 +174,8 @@ const insertRefusedChatTurn = `-- name: InsertRefusedChatTurn :one
 WITH turn AS (
   INSERT INTO messages (conversation_id, kind, state, author_kind, author_id, author_name, origin, body, client_id)
   VALUES ($1, 'message', 'sent', $4::text, $5::uuid, $6::text, $11::text, $12::text, $13::text)
-  ON CONFLICT ON CONSTRAINT messages_client_key DO UPDATE SET state = 'sent', body = EXCLUDED.body, origin = EXCLUDED.origin, created_at = clock_timestamp()
+  ON CONFLICT ON CONSTRAINT messages_client_key DO UPDATE SET state = 'sent', body = EXCLUDED.body, origin = EXCLUDED.origin, created_at = clock_timestamp(),
+    refs = messages.refs - 'run_kind' - 'objects', edited_at = NULL, due_at = NULL, starting_until = NULL, start_attempts = 0, model = NULL, effort = NULL
   WHERE messages.state = 'queued'
   RETURNING id
 )

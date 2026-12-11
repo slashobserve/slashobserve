@@ -28,7 +28,7 @@ FROM messages m
 WHERE m.conversation_id = ANY(@chat_ids::uuid[]) AND m.state = 'queued' AND m.thread_id IS NULL;
 
 -- name: HasQueuedChatTurn :one
-SELECT EXISTS (SELECT 1 FROM messages WHERE conversation_id = @chat_id AND state = 'queued' AND thread_id IS NULL AND client_id = @client_id::text)::boolean AS queued;
+SELECT EXISTS (SELECT 1 FROM messages WHERE conversation_id = @chat_id AND state = 'queued' AND thread_id IS NULL AND client_id = @client_id::text FOR UPDATE)::boolean AS queued;
 
 -- name: MarkChatQueuedTurnDue :execrows
 UPDATE messages m SET due_at = clock_timestamp()
@@ -73,7 +73,8 @@ SELECT id, owner_kind, owner_id, dashboard_id, observation_id, archived_at FROM 
 WITH turn AS (
   INSERT INTO messages (conversation_id, kind, state, author_kind, author_id, author_name, origin, body, client_id)
   VALUES (@chat_id, 'message', 'sent', @requested_by_kind::text, @requested_by_id::uuid, @requested_by_name::text, sqlc.narg('origin')::text, @prompt::text, @client_id::text)
-  ON CONFLICT ON CONSTRAINT messages_client_key DO UPDATE SET state = 'sent', body = EXCLUDED.body, origin = EXCLUDED.origin, created_at = clock_timestamp()
+  ON CONFLICT ON CONSTRAINT messages_client_key DO UPDATE SET state = 'sent', body = EXCLUDED.body, origin = EXCLUDED.origin, created_at = clock_timestamp(),
+    refs = messages.refs - 'run_kind' - 'objects', edited_at = NULL, due_at = NULL, starting_until = NULL, start_attempts = 0, model = NULL, effort = NULL
   WHERE messages.state = 'queued'
   RETURNING id
 )
