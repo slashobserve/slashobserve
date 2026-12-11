@@ -39,7 +39,6 @@ function NotFound() {
 function Skeletons() {
   return (
     <div aria-busy="true" className={columnClass}>
-      <Skeleton className="h-8 w-1/2" />
       <Skeleton className="h-24 rounded-card" />
     </div>
   )
@@ -49,6 +48,7 @@ type Header = {
   mark: AuthorMarkModel
   name: string
   subtitle: string
+  note: ReactNode
   controls: ReactNode
   status: ReactNode
 }
@@ -101,11 +101,8 @@ function headerOf(found: FoundAgent, personName: string): Header {
         mark: observeAgentMark,
         name: "Observer",
         subtitle: "Runs for anyone who asks",
-        controls: (
-          <span className="text-13 text-muted-foreground">
-            {modelLine(found.row)}
-          </span>
-        ),
+        note: modelLine(found.row),
+        controls: null,
         status: <PowerState enabled={found.row.enabled} />,
       }
     case "grant":
@@ -113,6 +110,7 @@ function headerOf(found: FoundAgent, personName: string): Header {
         mark: grantMark(found.row),
         name: found.row.client_name,
         subtitle: `Acts for ${personName}`,
+        note: null,
         controls: (
           <>
             <ModeSelect
@@ -141,6 +139,7 @@ function headerOf(found: FoundAgent, personName: string): Header {
         mark: accountMark(found.row),
         name: found.row.name,
         subtitle: "Service account",
+        note: null,
         controls: null,
         status: (
           <PresenceStatus
@@ -187,11 +186,26 @@ function LoadedAgent({ found }: { found: FoundAgent }) {
   const header = headerOf(found, principal.name)
   return (
     <div className={columnClass}>
-      <PageHeader title={header.name} actions={header.controls} />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-13 text-muted-foreground">
-        <AuthorMark mark={header.mark} size={20} />
+      <PageHeader
+        title={header.name}
+        actions={
+          <>
+            {header.controls}
+            <span className="text-13 text-muted-foreground">
+              {header.status}
+            </span>
+          </>
+        }
+      />
+      <div className="flex flex-wrap items-center gap-2 text-13 text-muted-foreground">
+        <AuthorMark mark={header.mark} />
         <span>{header.subtitle}</span>
-        <span>{header.status}</span>
+        {header.note ? (
+          <>
+            <span aria-hidden="true">·</span>
+            <span>{header.note}</span>
+          </>
+        ) : null}
       </div>
       <Details found={found} />
       <RecentWork
