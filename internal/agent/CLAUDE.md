@@ -25,7 +25,7 @@
 - The harness classifies an investigation and sends the type once as `report_run`'s `task`; a connected agent's run is never narrowed.
 - `list_more_tools` sets `Result.AllTools`, kept as `State.AllTools` for the rest of the run.
 - `TestEachTaskTypeOffersItsOwnTools` pins `spec/examples/agent/route/task-tools.json` (`-update` rewrites it), which the harness checks its narrowing and every tool a playbook names against.
-- A saved agent's run (`Run.SavedAgent`) calls only `Run.Tools` and `alwaysAllowed` (`save_answer`, `note_hypotheses`, `list_more_tools`, `react`, `unreact`), else `tool_not_allowed`; `CheckAllowlist` and `AllowableTools` judge a list against its owner's role, `PersonOnly` and open MCP sources.
+- A saved agent's run (`Run.SavedAgent`) calls only `Run.Tools` and `alwaysAllowed` (`save_answer`, `note_hypotheses`, `list_more_tools`, `react`, `unreact`, `whats_changed`), else `tool_not_allowed`; `CheckAllowlist` and `AllowableTools` judge a list against its owner's role, `PersonOnly` and open MCP sources.
   Its `Run.Folders` narrow what it reads through `withFolderScope`, never widen it.
   `agentscope_ext_test.go` holds all three.
 - `RunFor` (`runfor.go`) maps a run's `intent` to the agent's mode.
