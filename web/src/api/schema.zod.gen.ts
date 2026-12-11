@@ -938,7 +938,7 @@ export const responseSchemas = {
   "/threads": { get: { 200: schemaThreadPage, 400: schemaError, 401: schemaError, 404: schemaError, 422: schemaError, 500: schemaError }, post: { 200: schemaThreadSent, 201: schemaThreadSent, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 422: schemaError, 500: schemaError } },
   "/threads/mentionable": { get: { 200: schemaMentionablePeople, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 422: schemaError, 500: schemaError } },
   "/threads/{thread_id}/messages": { post: { 200: schemaThreadSent, 201: schemaThreadSent, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 422: schemaError, 500: schemaError } },
-  "/threads/{thread_id}/resolve": { post: { 200: schemaThreadEnvelope, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 422: schemaError, 500: schemaError } },
+  "/threads/{thread_id}/resolve": { post: { 200: schemaThreadEnvelope, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 422: schemaError, 500: schemaError } },
   "/threads/{thread_id}/reopen": { post: { 200: schemaThreadEnvelope, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/threads/{thread_id}/read": { post: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/threads/{thread_id}/share": { delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },

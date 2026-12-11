@@ -472,6 +472,29 @@ func writtenBy(message threadMessage, by auth.Principal) bool {
 	return !message.RunID.Valid && message.AuthorKind == string(by.Kind) && message.AuthorID.String() == by.ID
 }
 
+func (s *Service) resolveParams(ctx context.Context, by auth.Principal, row dbsqlc.Thread, sc scope) (dbsqlc.SetThreadStatusParams, error) {
+	params := dbsqlc.SetThreadStatusParams{ID: row.ID, Status: StatusResolved}
+	if isTopLevel(row) {
+		return params, ErrTopLevel
+	}
+	started, err := s.startedBy(ctx, s.db.Queries(), by, row.ID)
+	if err != nil {
+		return params, err
+	}
+	if !slices.Contains(allowedActions(StatusOpen, sc.rights(started), false), string(ActionResolve)) {
+		return params, ErrNotStarter
+	}
+	resolver, err := actorOf(ctx, by).Columns()
+	if err != nil {
+		return params, err
+	}
+	params.ResolvedByKind = pgtype.Text{String: resolver.Kind, Valid: true}
+	params.ResolvedByID = resolver.ID
+	params.ResolvedByName = pgtype.Text{String: resolver.Name, Valid: true}
+	params.ResolvedOrigin, params.ResolvedOriginClient = resolver.Origin, resolver.Client
+	return params, nil
+}
+
 func (s *Service) SetStatus(ctx context.Context, by auth.Principal, id pgtype.UUID, status string, resolvedByVersion *int) (Thread, bool, error) {
 	if err := checkStatusChange(status, resolvedByVersion); err != nil {
 		return Thread{}, false, err
@@ -480,25 +503,11 @@ func (s *Service) SetStatus(ctx context.Context, by auth.Principal, id pgtype.UU
 	if err != nil {
 		return Thread{}, false, err
 	}
-	if status == StatusResolved {
-		started, err := s.startedBy(ctx, s.db.Queries(), by, row.ID)
-		if err != nil {
-			return Thread{}, false, err
-		}
-		if !slices.Contains(allowedActions(StatusOpen, sc.rights(started)), string(ActionResolve)) {
-			return Thread{}, false, ErrNotStarter
-		}
-	}
 	params := dbsqlc.SetThreadStatusParams{ID: row.ID, Status: status}
 	if status == StatusResolved {
-		resolver, err := actorOf(ctx, by).Columns()
-		if err != nil {
+		if params, err = s.resolveParams(ctx, by, row, sc); err != nil {
 			return Thread{}, false, err
 		}
-		params.ResolvedByKind = pgtype.Text{String: resolver.Kind, Valid: true}
-		params.ResolvedByID = resolver.ID
-		params.ResolvedByName = pgtype.Text{String: resolver.Name, Valid: true}
-		params.ResolvedOrigin, params.ResolvedOriginClient = resolver.Origin, resolver.Client
 	}
 	if resolvedByVersion != nil {
 		if err := s.checkResolvedByVersion(ctx, row, *resolvedByVersion); err != nil {
