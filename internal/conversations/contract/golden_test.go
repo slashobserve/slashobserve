@@ -186,8 +186,8 @@ func TestTheFixtureAnswersAsRecorded(t *testing.T) {
 	w.getGolden("http-threads-proposal", w.ada, "/threads?target=proposal:"+proposal)
 	w.getGolden("http-observe-ask", w.ada, "/observe/"+ask)
 	shared := w.idOf(`SELECT id::text FROM conversations WHERE visibility = 'shared' AND dashboard_id = $1`, dashboard)
-	w.getGoldenNaming("http-inbox-ada", w.ada, "/inbox", shared, "<the dashboard's shared conversation>")
-	w.getGoldenNaming("http-inbox-bea", w.bea, "/inbox", shared, "<the dashboard's shared conversation>")
+	w.getGoldenNaming("http-inbox-ada", w.ada, "/inbox", shared, "the shared conversation of the dashboard")
+	w.getGoldenNaming("http-inbox-bea", w.bea, "/inbox", shared, "the shared conversation of the dashboard")
 
 	w.toolGolden("mcp-list-chats", grant, "list_chats", nil)
 	w.toolGolden("mcp-get-chat", grant, "get_chat", map[string]any{"id": chat})

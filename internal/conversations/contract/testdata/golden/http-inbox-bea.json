@@ -47,7 +47,7 @@
         "origin": "web",
         "run_id": null
       },
-      "chat_id": "<the dashboard's shared conversation>",
+      "chat_id": "the shared conversation of the dashboard",
       "created_at": "<time>",
       "dashboard_id": "4ca0a321-6a8b-4123-a889-9b901b979994",
       "data": {
