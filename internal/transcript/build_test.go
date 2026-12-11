@@ -203,15 +203,20 @@ func TestBuildGivesAnInlineAskInAnAgentsChatTheAgentsDefinitionAndTheObserversBo
 	if _, err := e.d.SQLDB(t).ExecContext(t.Context(), `UPDATE agents SET seen_xid = pg_current_xact_id(), seen_seq = 1 << 40 WHERE id = $1`, e.agent); err != nil {
 		t.Fatal(err)
 	}
+	observer := e.agentRow(t, `SELECT id::text FROM agents WHERE builtin AND owner_id IS NULL AND workspace_id = $1`, workspaceID)
 	src := Source{
 		RunID: "33333333-3333-4333-8333-333333333333", Kind: "ask", Intent: "ask", Finish: ResultAnswer,
-		ConversationID: e.conversationID(t), MessageID: ask, CreatedAt: at(20), Requester: e.ada,
+		ConversationID: e.conversationID(t), MessageID: ask, AgentID: observer, CreatedAt: at(20), Requester: e.ada,
 		Access: datasource.Access{By: e.ada},
 	}
 
 	in, err := e.builder.Build(t.Context(), e.d.Queries(), src)
 	if err != nil {
 		t.Fatal(err)
+	}
+	src.AgentID = pgtype.UUID{}
+	if bare, err := e.builder.Build(t.Context(), e.d.Queries(), src); err != nil || bare.Layers.Definition != in.Layers.Definition {
+		t.Errorf("a run with no agent row = %+v, %v, want %+v", bare.Layers.Definition, err, in.Layers.Definition)
 	}
 	if d := in.Layers.Definition; d.Kind != KindSavedAgent || d.Name != "Latency watcher" || d.Instructions != "Find the first service that moved." || !strings.Contains(d.Scope, "Payments") {
 		t.Errorf("definition = %+v, want the agent's instructions and scope", d)
@@ -226,6 +231,7 @@ func TestBuildGivesAnInlineAskInAnAgentsChatTheAgentsDefinitionAndTheObserversBo
 	var private string
 	mustScan(t, e.d, &private, `INSERT INTO conversations (workspace_id, subject_kind, agent_id, visibility, owner_kind, owner_id)
 VALUES ($1, 'agent', $2, 'private', 'user', $3) RETURNING id::text`, workspaceID, e.agent, e.ada.ID)
+	src.AgentID = observer
 	src.ConversationID = parse(t, private)
 	src.MessageID = e.postIn(t, private, chatMessage{kind: "message", body: "explain this agent", at: at(21)})
 	in, err = e.builder.Build(t.Context(), e.d.Queries(), src)

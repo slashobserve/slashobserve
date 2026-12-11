@@ -113,7 +113,8 @@ func (b *Builder) Build(ctx context.Context, q Reads, src Source) (RunInput, err
 		Layers:  Layers{Thread: []Message{}, Siblings: []Digest{}, References: []Card{}, Changes: []string{}},
 		Finish:  Finish{Result: src.Finish, Tool: EndTool},
 	}
-	if err := b.definition(ctx, q, src, levels, reader, &in); err != nil {
+	own, err := b.definition(ctx, q, src, levels, reader, &in)
+	if err != nil {
 		return RunInput{}, err
 	}
 	cause, err := ReadCause(ctx, q, CauseRequest{MessageID: src.MessageID, ObservationID: src.ObservationID, ThreadAsk: src.ThreadAsk, ContinueNote: src.ContinueNote})
@@ -127,7 +128,7 @@ func (b *Builder) Build(ctx context.Context, q Reads, src Source) (RunInput, err
 	if err := b.place(ctx, q, src, cause, &in); err != nil {
 		return RunInput{}, err
 	}
-	if err := b.changes(ctx, q, src, levels, reader, &in); err != nil {
+	if err := b.changes(ctx, q, src, own, levels, reader, &in); err != nil {
 		return RunInput{}, err
 	}
 	return Fit(in, DefaultTotal), nil
@@ -171,29 +172,29 @@ func placeOf(src Source) Place {
 	return p
 }
 
-func (b *Builder) definition(ctx context.Context, q Reads, src Source, levels folders.Levels, reader objects.Reader, in *RunInput) error {
+func (b *Builder) definition(ctx context.Context, q Reads, src Source, levels folders.Levels, reader objects.Reader, in *RunInput) (string, error) {
 	var names []FolderName
 	for _, f := range levels.Folders() {
 		names = append(names, FolderName{Name: f.Title, AdminsOnly: f.AdminsOnly})
 	}
-	agent, err := definingAgent(ctx, q, src)
-	if err != nil {
-		return err
+	in.Layers.Definition, in.LeftOut.Definition = BuildDefinition(DefinitionInput{Kind: KindObserver, Name: "Observer", Reads: src.Requester.Name, Folders: names}, reader)
+	if src.AgentID.Valid {
+		def, left, err := ReadDefinition(ctx, q, src.AgentID, src.Requester.Name, names, reader)
+		if err != nil || def.Kind != KindObserver {
+			in.Layers.Definition, in.LeftOut.Definition = def, left
+			return def.Kind, err
+		}
 	}
-	if !agent.Valid {
-		in.Layers.Definition, in.LeftOut.Definition = BuildDefinition(DefinitionInput{Kind: KindObserver, Name: "Observer", Reads: src.Requester.Name, Folders: names}, reader)
-		return nil
+	agent, err := sharedChatAgent(ctx, q, src.ConversationID)
+	if err != nil || !agent.Valid {
+		return KindObserver, err
 	}
-	def, left, err := ReadDefinition(ctx, q, agent, src.Requester.Name, names, reader)
-	in.Layers.Definition, in.LeftOut.Definition = def, left
-	return err
+	in.Layers.Definition, in.LeftOut.Definition, err = ReadDefinition(ctx, q, agent, src.Requester.Name, names, reader)
+	return KindObserver, err
 }
 
-func definingAgent(ctx context.Context, q Reads, src Source) (pgtype.UUID, error) {
-	if src.AgentID.Valid {
-		return src.AgentID, nil
-	}
-	row, err := q.GetTranscriptSubject(ctx, src.ConversationID)
+func sharedChatAgent(ctx context.Context, q Reads, conversation pgtype.UUID) (pgtype.UUID, error) {
+	row, err := q.GetTranscriptSubject(ctx, conversation)
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("read the run's subject: %w", err)
 	}
@@ -242,11 +243,11 @@ func (b *Builder) place(ctx context.Context, q Reads, src Source, cause Cause, i
 	return nil
 }
 
-func (b *Builder) changes(ctx context.Context, q Reads, src Source, levels folders.Levels, reader objects.Reader, in *RunInput) error {
+func (b *Builder) changes(ctx context.Context, q Reads, src Source, own string, levels folders.Levels, reader objects.Reader, in *RunInput) error {
 	if b.Log == nil {
 		return nil
 	}
-	from, err := bookmark(ctx, q, src, bookmarkOwner(src, in.Layers.Definition.Kind))
+	from, err := bookmark(ctx, q, src, own)
 	if err != nil {
 		return err
 	}
@@ -282,13 +283,6 @@ func titledFolders(levels folders.Levels, reader objects.Reader, write []pgtype.
 		kept = append(kept, f.ID)
 	}
 	return kept
-}
-
-func bookmarkOwner(src Source, definition string) string {
-	if src.AgentID.Valid {
-		return definition
-	}
-	return KindObserver
 }
 
 func bookmark(ctx context.Context, q Reads, src Source, kind string) (activity.Position, error) {
