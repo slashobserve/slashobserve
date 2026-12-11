@@ -146,7 +146,7 @@ Panels use these routes, where `IMAGE_ADDRESS` and `FILE_ADDRESS` are the addres
 - The image route also loads each tile of a geomap panel.
 
 Markdown that an agent wrote never calls the image route.
-A finding, a chat answer, a text block that a run, an MCP client, or a service-account key added or edited, and that text in a published RCA revision show each image as a link to its address instead.
+An answer, a chat answer, a text block that a run, an MCP client, or a service-account key added or edited, and that text in a published RCA revision show each image as a link to its address instead.
 
 Only signed-in people can call these routes, not service-account keys, and the address must be an https address on an allowed domain.
 A site that redirects to a content network needs that network's domain on the allowlist too, because the server checks each redirect hop.

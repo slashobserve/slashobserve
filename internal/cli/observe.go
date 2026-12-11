@@ -115,7 +115,7 @@ func (a *app) addPromptFlags(root *cobra.Command) {
 	flags := root.Flags()
 	flags.StringVar(&a.prompt.dashboard, "dashboard", "", "ask about this dashboard; with --revise, change it")
 	flags.BoolVar(&a.prompt.revise, "revise", false, "change --dashboard with this prompt instead of only answering about it")
-	flags.StringVar(&a.prompt.apply, "apply", "", "with --revise and no prompt: change --dashboard as this answer's suggested change says, by its finding id")
+	flags.StringVar(&a.prompt.apply, "apply", "", "with --revise and no prompt: change --dashboard as this answer's suggested change says, by its answer id")
 	flags.StringVar(&a.prompt.chat, "chat", "", "ask the next turn of this chat of yours, from observe chats list")
 	flags.StringVar(&a.prompt.thread, "thread", "", "answer in this thread of a chat of yours, by its top-level message id; --chat defaults to its chat")
 	flags.BoolVar(&a.prompt.newChat, "new-chat", false, "start a new chat instead of joining your latest one on --dashboard")
@@ -385,7 +385,7 @@ func printRequest(out *output, req agentRequest) {
 		fields = append(fields, [2]string{"About observation", text(*req.SubjectID)})
 	}
 	if req.Finding != nil {
-		fields = append(fields, [2]string{"Finding", text(req.Finding.Title)}, [2]string{"Finding URL", orDash(&req.Finding.URL)})
+		fields = append(fields, [2]string{"Answer", text(req.Finding.Title)}, [2]string{"Answer URL", orDash(&req.Finding.URL)})
 	}
 	fields = append(fields, pointedFields(req)...)
 	if req.SharedThread != nil {
@@ -485,7 +485,7 @@ func (a *app) reportProposal(ctx context.Context, c *client, out *output, id str
 
 func (a *app) reportFinding(out *output, req agentRequest) error {
 	if req.Finding == nil {
-		return fmt.Errorf("the investigation finished without a finding: observe status %s", text(req.ID))
+		return fmt.Errorf("the investigation finished without an answer: observe status %s", text(req.ID))
 	}
 	if !a.json {
 		printFinding(out, *req.Finding, req.ID)
