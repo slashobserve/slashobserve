@@ -26,6 +26,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/origin"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/transcript"
 )
 
 const (
@@ -81,6 +82,7 @@ type Config struct {
 	Steps       revisions.StepRecorder
 	Prices      pricing.Table
 	Settings    Settings
+	Input       *transcript.Builder
 	Logger      *slog.Logger
 }
 
@@ -100,6 +102,7 @@ type Service struct {
 	steps       revisions.StepRecorder
 	prices      pricing.Table
 	settings    Settings
+	input       *transcript.Builder
 	logger      *slog.Logger
 	inFlight    slots
 	runLocks    runLocks
@@ -115,7 +118,7 @@ func New(c Config) *Service {
 	return &Service{
 		db: c.DB, runs: c.Runs, claims: c.Claims, builds: c.Builds, dashboards: c.Dashboards,
 		loader:   brief.Loader{Dashboards: c.Dashboards, Imports: c.Imports, Logger: c.Logger},
-		statuses: c.Statuses, datasources: c.Datasources, steps: c.Steps, prices: c.Prices, settings: c.Settings, logger: c.Logger,
+		statuses: c.Statuses, datasources: c.Datasources, steps: c.Steps, prices: c.Prices, settings: c.Settings, input: c.Input, logger: c.Logger,
 		inFlight: make(slots, max(1, c.DB.Stat().MaxConns()/2)),
 	}
 }

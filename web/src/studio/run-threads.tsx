@@ -26,14 +26,14 @@ import { Muted } from "./section"
 
 const filters: readonly { value: RunThreadShow; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "findings", label: "Findings" },
+  { value: "findings", label: "Answers" },
   { value: "quiet", label: "Nothing to report" },
   { value: "not_woken", label: "Not woken" },
 ]
 
 const emptyText: Record<RunThreadShow, string> = {
   all: "It has not run yet.",
-  findings: "No run has reported a finding yet.",
+  findings: "No run has reported an answer yet.",
   quiet: "No run has ended with nothing to report yet.",
   not_woken: "No wake has been refused.",
 }
@@ -49,7 +49,7 @@ function status(run: Run, finding: Finding): [StatusTone, string] {
   if (finding !== null) {
     return finding.no_incident
       ? ["ok", "Nothing to report"]
-      : ["warning", "Finding"]
+      : ["warning", "Answer"]
   }
   switch (run.state) {
     case "queued":
@@ -80,7 +80,7 @@ function headline(run: Run, finding: Finding): string {
     case "canceled":
       return "Someone stopped the run"
     default:
-      return "Ended without a finding"
+      return "Ended without an answer"
   }
 }
 

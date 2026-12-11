@@ -347,6 +347,10 @@ chats-id-queued-turn:
       Once every turn ended the question is `starting` and can no longer change: a call then answers 409 `queued_turn_starting`.
       A chat with no queued or running turn answers 409 `no_active_turn`, because the question can be sent as a turn at once.
       Archiving the chat removes it.
+      With `thread_id`, the question belongs to that thread of the chat: it waits only for the thread's turns (the thread's own first turn included), starts as the thread's next turn, and a thread with no queued or running turn answers 409 `no_active_turn` even when the chat is busy.
+      The chat and each of its threads hold one queued question each, so queueing in a thread never replaces the chat's.
+      The answer is the chat with `queued_turn` set to the question just queued, the thread's when `thread_id` is sent.
+      A `thread_id` that is not the id of a top-level message of this chat answers 400 `invalid_request`.
       Only the chat's owner may queue; an Admin who can read the chat gets 403 `chat_read_only`, anyone else, an archived chat and an unknown id 404.
       The prompt rules of `POST /observe` apply (400 `invalid_request` with a `reason`), and `kind` `revise` needs a chat about a dashboard (400 `invalid_request`).
       A `model` the server does not allow answers 400 `model_not_allowed`, naming the ones it does, and an `effort` its model does not take 400 `effort_not_allowed`.
@@ -386,6 +390,13 @@ chats-id-queued-turn:
     operationId: removeQueuedChatTurn
     x-audit: { action: chat.unqueue_turn, target: { kind: chat, id: path.id } }
     summary: Remove the question a chat would start as its next turn.
+    parameters:
+      - name: thread_id
+        in: query
+        description: Remove the question queued in this thread of the chat instead of the chat's own; the same rules as `thread_id` on the queueing call.
+        schema:
+          type: string
+          format: uuid
     description: >-
       Only the chat's owner may remove it, while it is `waiting`; an Admin who can read the chat gets 403 `chat_read_only`, anyone else, an archived chat and an unknown id 404.
       A chat with no queued question answers 404 `not_found`, and one whose question is already starting 409 `queued_turn_starting`.

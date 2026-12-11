@@ -51,6 +51,7 @@ type Service struct {
 	answers      *answerReads
 	chats        ChatGate
 	a2a          A2AAgents
+	agentChats   AgentChatReader
 }
 
 func NewService(database *db.DB, access *folders.Access, dashboards *dashboards.Service, annotations *annotations.Service, observations *observations.Service, proposals *proposals.Service) *Service {

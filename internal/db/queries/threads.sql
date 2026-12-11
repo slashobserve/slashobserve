@@ -76,9 +76,9 @@ WHERE id = @id AND NOT input ? 'thread_message_id';
 -- name: LockSharedRunsInThread :many
 SELECT r.id, r.conversation_id AS chat_id, (r.input ->> 'thread_message_id')::uuid AS thread_message_id, f.answer_id AS finding_id FROM runs r
 JOIN conversations cv ON cv.id = r.conversation_id AND cv.visibility = 'private'
-JOIN thread_messages m ON m.id = (r.input ->> 'thread_message_id')::uuid
+JOIN messages m ON m.id = (r.input ->> 'thread_message_id')::uuid
 LEFT JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL
-WHERE m.thread_id = @thread_id
+WHERE message_thread_id(m.id, m.conversation_id, m.thread_id) = @thread_id::uuid
   AND r.requested_by_kind = @requested_by_kind AND r.requested_by_id = @requested_by_id
 ORDER BY r.id
 FOR UPDATE OF r;
@@ -153,11 +153,11 @@ SELECT a.name, (a.builtin AND a.owner_id IS NULL)::boolean AS observer, a.grant_
 FROM agents a WHERE a.id = @id;
 
 -- name: CountObservationMessages :many
-SELECT t.observation_id, count(m.id)::int AS messages
-FROM threads t
-JOIN thread_messages m ON m.thread_id = t.id
-WHERE t.observation_id = ANY(@observation_ids::uuid[])
-GROUP BY t.observation_id;
+SELECT c.observation_id, count(m.id)::int AS messages
+FROM conversations c
+JOIN messages m ON m.conversation_id = c.id AND m.kind IN ('message', 'run') AND m.state = 'sent'
+WHERE c.observation_id = ANY(@observation_ids::uuid[]) AND c.visibility = 'shared'
+GROUP BY c.observation_id;
 
 -- name: DeleteMessage :exec
 DELETE FROM thread_messages WHERE id = @id;
