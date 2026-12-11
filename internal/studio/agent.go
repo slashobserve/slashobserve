@@ -157,6 +157,8 @@ type Run struct {
 }
 
 type Started struct {
-	RunID string
-	State revisions.State
+	RunID    string
+	State    revisions.State
+	ChatID   string
+	ThreadID string
 }

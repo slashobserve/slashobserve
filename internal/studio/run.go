@@ -44,7 +44,7 @@ func (s *Service) RunNow(ctx context.Context, by auth.Principal, id pgtype.UUID)
 	}
 	s.Logger.InfoContext(ctx, "saved agent run started",
 		slog.String("actor_id", by.ID), slog.String("saved_agent_id", row.ID.String()), slog.String("run_id", run.ID.String()))
-	return Started{RunID: run.ID.String(), State: revisions.State(run.State)}, nil
+	return Started{RunID: run.ID.String(), State: revisions.State(run.State), ChatID: run.ConversationID.String(), ThreadID: run.ThreadID.String()}, nil
 }
 
 type runVia struct {

@@ -151,8 +151,10 @@ type savedAgentListOut struct {
 }
 
 type savedAgentStartedOut struct {
-	RunID string          `json:"run_id"`
-	State revisions.State `json:"state"`
+	RunID    string          `json:"run_id"`
+	State    revisions.State `json:"state"`
+	ChatID   string          `json:"chat_id"`
+	ThreadID string          `json:"thread_id"`
 }
 
 func uuidList(field string, raw *[]string) (*[]pgtype.UUID, Result, bool) {
@@ -351,7 +353,7 @@ func (r *Registry) runSavedAgent(ctx context.Context, input json.RawMessage) (Re
 	if err != nil {
 		return savedAgentFailure(ctx, err)
 	}
-	return success("Started run "+started.RunID+" of saved agent "+in.ID, savedAgentStartedOut{RunID: started.RunID, State: started.State}), nil
+	return success("Started run "+started.RunID+" of saved agent "+in.ID, savedAgentStartedOut{RunID: started.RunID, State: started.State, ChatID: started.ChatID, ThreadID: started.ThreadID}), nil
 }
 
 func (r *Registry) listSavedAgents(ctx context.Context, input json.RawMessage) (Result, error) {
