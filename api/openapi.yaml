@@ -1542,7 +1542,7 @@ components:
           type: string
         state:
           type: string
-          enum: [active, paused, paused_budget, paused_admin, stopped_lost_access]
+          enum: [active, paused, paused_budget, paused_admin, stopped_lost_access, unreachable]
         owner:
           type: object
           additionalProperties: false
@@ -8581,7 +8581,7 @@ components:
     SavedAgent:
       type: object
       additionalProperties: false
-      required: [id, name, owner, instructions, datasource_uids, folder_ids, tools, tell, model, effort, activation, cost_cap_usd, monthly_cap_usd, spent_this_month_usd, state, state_changed_at, observation_id, version, allowed_actions, runs, created_at, updated_at]
+      required: [id, name, owner, instructions, datasource_uids, folder_ids, tools, tell, model, effort, activation, cost_cap_usd, monthly_cap_usd, spent_this_month_usd, state, state_changed_at, observation_id, version, allowed_actions, runs, created_at, updated_at, protocol, a2a]
       properties:
         id:
           type: string
@@ -8655,7 +8655,7 @@ components:
           description: What the agent's runs have cost since the month began, from each run's `cost_usd`. A run whose model had no price counts as its cost cap, never as zero.
         state:
           type: string
-          enum: [active, paused, paused_budget, paused_admin, stopped_lost_access]
+          enum: [active, paused, paused_budget, paused_admin, stopped_lost_access, unreachable]
         state_changed_at:
           type: string
           format: date-time
@@ -8688,6 +8688,64 @@ components:
         updated_at:
           type: string
           format: date-time
+        protocol:
+          type: string
+          enum: [mcp, a2a]
+          description: How the agent connects. `mcp` is a saved agent the Observer runs; `a2a` is an outside agent reached over A2A, which takes no instructions, tools, model, effort or budget.
+        a2a:
+          $ref: "#/components/schemas/SavedAgentA2A"
+    SavedAgentA2A:
+      type: object
+      nullable: true
+      additionalProperties: false
+      required: [card_url, binding, endpoint_url, skills, auth_kind, secret_set, role, write_mode, allow_private, card_fetched_at]
+      description: How the server reaches an A2A agent; null for any other agent. The secret is never returned.
+      properties:
+        card_url:
+          type: string
+          description: Where the agent card was fetched from.
+        binding:
+          type: string
+          enum: [JSONRPC, HTTP+JSON]
+          description: The first interface on the card with a binding the server speaks.
+        endpoint_url:
+          type: string
+          description: The URL of that interface.
+        skills:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, description]
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+              description:
+                type: string
+        auth_kind:
+          type: string
+          nullable: true
+          enum: [bearer, api_key, oauth2_client_credentials, null]
+          description: How the server signs its calls; null when the agent takes none.
+        secret_set:
+          type: boolean
+          description: Whether a secret is stored for the agent, sealed with the workspace's data key.
+        role:
+          type: string
+          enum: [viewer, editor, admin]
+          description: The role the agent acts with when it reads and writes through the server's MCP tools.
+        write_mode:
+          type: string
+          enum: [direct, propose]
+          description: Whether the agent's dashboard changes are saved at once or proposed.
+        allow_private:
+          type: boolean
+          description: Whether the agent may be reached at a private address or over plain http.
+        card_fetched_at:
+          type: string
+          format: date-time
     SavedAgentList:
       type: object
       additionalProperties: false
@@ -8704,7 +8762,7 @@ components:
     SavedAgentDefinition:
       type: object
       additionalProperties: false
-      required: [name, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, cost_cap_usd, monthly_cap_usd, triggers]
+      required: [name, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, cost_cap_usd, monthly_cap_usd, triggers, a2a]
       properties:
         name:
           type: string
@@ -8743,6 +8801,8 @@ components:
           type: number
         monthly_cap_usd:
           type: number
+        a2a:
+          $ref: "#/components/schemas/SavedAgentA2A"
         triggers:
           type: array
           items:
@@ -8826,15 +8886,46 @@ components:
     CreateSavedAgentRequest:
       type: object
       additionalProperties: false
-      required: [name, instructions]
+      description: A saved agent needs `name` and `instructions`. An A2A agent (`protocol` `a2a`) needs `card_url` and takes no `instructions`, `tools`, `model`, `effort` or budget.
       properties:
         name:
           type: string
           minLength: 1
           maxLength: 120
+          description: Required for a saved agent; an A2A agent defaults to the name on its card.
         instructions:
           type: string
           minLength: 1
+        protocol:
+          type: string
+          enum: [mcp, a2a]
+          description: Default `mcp`, a saved agent the Observer runs. `a2a` adds an outside agent from its card, which needs the Admin role.
+        card_url:
+          type: string
+          maxLength: 2048
+          description: The A2A agent's card, or its base URL, where `/.well-known/agent-card.json` is read.
+        auth_kind:
+          type: string
+          enum: [bearer, api_key, oauth2_client_credentials, ""]
+          description: How the server signs its calls to the A2A agent; empty or absent for none. `api_key` and `oauth2_client_credentials` need a matching scheme on the card.
+        secret:
+          type: string
+          maxLength: 8192
+          description: The bearer token, API key or OAuth client secret. It is sealed with the workspace's data key and never returned or logged.
+        client_id:
+          type: string
+          description: The OAuth client id; only with `oauth2_client_credentials`.
+        role:
+          type: string
+          enum: [viewer, editor, admin]
+          description: The role the A2A agent acts with; default `viewer`.
+        write_mode:
+          type: string
+          enum: [direct, propose]
+          description: Whether the A2A agent's dashboard changes are saved at once or proposed; default `propose`.
+        allow_private:
+          type: boolean
+          description: Let the server reach the A2A agent at a private address or over plain http; default false.
         datasource_uids:
           type: array
           items:
@@ -8947,6 +9038,35 @@ components:
           exclusiveMinimum: true
           maximum: 100000
           description: Raising it above what the agent spent lets a `paused_budget` agent run again at once.
+        card_url:
+          type: string
+          maxLength: 2048
+          description: A2A agents only. A new card URL; the card is fetched again.
+        auth_kind:
+          type: string
+          enum: [bearer, api_key, oauth2_client_credentials, ""]
+          description: A2A agents only. Changing the credential needs the whole of it again, `secret` and for OAuth `client_id`.
+        secret:
+          type: string
+          maxLength: 8192
+          description: A2A agents only. Sealed with the workspace's data key and never returned or logged.
+        client_id:
+          type: string
+          description: A2A agents only, with `oauth2_client_credentials`.
+        role:
+          type: string
+          enum: [viewer, editor, admin]
+          description: A2A agents only.
+        write_mode:
+          type: string
+          enum: [direct, propose]
+          description: A2A agents only.
+        allow_private:
+          type: boolean
+          description: A2A agents only. The card is fetched again.
+        refresh_card:
+          type: boolean
+          description: A2A agents only. Fetch the card again and keep its binding, endpoint and skills.
     SavedAgentsMoved:
       type: object
       additionalProperties: false
@@ -9092,7 +9212,7 @@ components:
         reason:
           type: string
           nullable: true
-          description: Why a wake was refused, a code such as `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access`, `budget_spent`, `model_unpriced`, `cooldown`, `duplicate`, `hop_limit` or `start_failed`; null when it woke.
+          description: Why a wake was refused, a code such as `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access`, `unreachable`, `budget_spent`, `model_unpriced`, `cooldown`, `duplicate`, `hop_limit`, `start_failed` or `a2a_runs_not_dispatched`; null when it woke.
         reason_text:
           type: string
           nullable: true
@@ -10587,7 +10707,7 @@ components:
         resealed:
           type: object
           additionalProperties: false
-          required: [datasources, mcp_sources, grafana_connections, webhooks, model_providers, unreadable]
+          required: [datasources, mcp_sources, grafana_connections, webhooks, model_providers, a2a_agents, unreadable]
           properties:
             datasources:
               type: integer
@@ -10602,6 +10722,9 @@ components:
               type: integer
               minimum: 0
             model_providers:
+              type: integer
+              minimum: 0
+            a2a_agents:
               type: integer
               minimum: 0
             unreadable:
@@ -11550,7 +11673,7 @@ components:
           type: string
         state:
           type: string
-          enum: [active, paused, paused_budget, paused_admin, stopped_lost_access]
+          enum: [active, paused, paused_budget, paused_admin, stopped_lost_access, unreachable]
         trigger_kind:
           type: string
           enum: [event, rule]

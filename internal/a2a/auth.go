@@ -50,22 +50,29 @@ func credentials(doc *wire.AgentCard, opts Options, trip http.RoundTripper) (hea
 			}
 		}
 	case AuthOAuth2ClientCredentials:
-		for _, scheme := range doc.SecuritySchemes {
-			oauth, ok := scheme.(wire.OAuth2SecurityScheme)
-			if !ok {
-				continue
-			}
-			flow, ok := oauth.Flows.(wire.ClientCredentialsOAuthFlow)
-			if !ok || flow.TokenURL == "" {
-				continue
-			}
-			if !permitted(flow.TokenURL, opts.AllowPrivate) {
-				return header{}, ErrInsecureURL
-			}
-			return tokens(flow.TokenURL, auth, trip), nil
+		tokenURL := tokenURLOf(doc)
+		if tokenURL == "" {
+			break
 		}
+		if !permitted(tokenURL, opts.AllowPrivate) {
+			return header{}, ErrInsecureURL
+		}
+		return tokens(tokenURL, auth, trip), nil
 	}
 	return header{}, ErrNoAuthScheme
+}
+
+func tokenURLOf(doc *wire.AgentCard) string {
+	for _, scheme := range doc.SecuritySchemes {
+		oauth, ok := scheme.(wire.OAuth2SecurityScheme)
+		if !ok {
+			continue
+		}
+		if flow, ok := oauth.Flows.(wire.ClientCredentialsOAuthFlow); ok && flow.TokenURL != "" {
+			return flow.TokenURL
+		}
+	}
+	return ""
 }
 
 func fixed(name, value string) header {
