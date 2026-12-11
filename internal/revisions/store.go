@@ -31,7 +31,7 @@ const (
 type newRun struct {
 	id         pgtype.UUID
 	chat       pgtype.UUID
-	thread     pgtype.UUID
+	thread     priorThread
 	kind       string
 	intent     Intent
 	by         auth.Principal

@@ -21,8 +21,8 @@ func placeChatTurn(ctx context.Context, q *dbsqlc.Queries, p newRun, origin stri
 		ChatID:     p.chat.String(),
 		MessageID:  message.String(),
 	}
-	if p.thread.Valid {
-		req.ThreadID, req.ThreadChatID = p.thread.String(), req.ChatID
+	if p.thread.id.Valid && p.thread.chat == p.chat {
+		req.ThreadID, req.ThreadChatID = p.thread.id.String(), p.thread.chat.String()
 	}
 	at, err := place.For(req)
 	if err != nil {
@@ -45,9 +45,13 @@ func placeChatTurn(ctx context.Context, q *dbsqlc.Queries, p newRun, origin stri
 	return thread, nil
 }
 
-func againThread(row Run, by auth.Principal) pgtype.UUID {
+type priorThread struct {
+	id, chat pgtype.UUID
+}
+
+func againThread(row Run, by auth.Principal) priorThread {
 	if againChat(row, by).mode != sameChat {
-		return pgtype.UUID{}
+		return priorThread{}
 	}
-	return row.ThreadID
+	return priorThread{id: row.ThreadID, chat: row.ChatID}
 }

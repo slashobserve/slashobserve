@@ -95,7 +95,7 @@ type EnqueueParams struct {
 	AppliesFindingID pgtype.UUID
 
 	chat     chatChoice
-	thread   pgtype.UUID
+	thread   priorThread
 	clientID pgtype.UUID
 }
 
@@ -252,7 +252,7 @@ func (s *Service) SubmitObserve(ctx context.Context, by auth.Principal, prompt s
 
 type observeTurn struct {
 	chat      chatChoice
-	thread    pgtype.UUID
+	thread    priorThread
 	retries   pgtype.UUID
 	continues pgtype.UUID
 	note      string
@@ -364,7 +364,7 @@ type InvestigateParams struct {
 	Investigate     bool
 
 	chat     chatChoice
-	thread   pgtype.UUID
+	thread   priorThread
 	clientID pgtype.UUID
 }
 
