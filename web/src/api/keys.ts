@@ -594,23 +594,18 @@ export const inboxKeys = {
 export const agentKeys = {
   all: ["agents"] as const,
   list: () => ["agents", "list"] as const,
-  connected: () => ["agents", "connected"] as const,
-  connectedPage: (page: number, pageSize: number) =>
-    ["agents", "connected", "page", page, pageSize] as const,
+  listPage: (
+    filters: Readonly<Record<string, string>>,
+    page: number,
+    pageSize: number
+  ) => ["agents", "list", "page", filters, page, pageSize] as const,
   connectedEvery: () => ["agents", "connected", "every"] as const,
-  serviceAccounts: () => ["agents", "service-accounts"] as const,
-  serviceAccountsPage: (page: number, pageSize: number) =>
-    ["agents", "service-accounts", "page", page, pageSize] as const,
   serviceAccountsEvery: () => ["agents", "service-accounts", "every"] as const,
-  a2aPage: (page: number, pageSize: number) =>
-    ["agents", "a2a", "page", page, pageSize] as const,
 }
 
 export const savedAgentKeys = {
   all: ["saved-agents"] as const,
   list: () => ["saved-agents", "list"] as const,
-  page: (page: number, pageSize: number) =>
-    ["saved-agents", "list", "page", page, pageSize] as const,
   every: () => ["saved-agents", "list", "every"] as const,
   detail: (id: string) => ["saved-agents", "detail", id] as const,
   tools: (agentId: string | undefined) =>

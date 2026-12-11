@@ -1527,7 +1527,7 @@ components:
     AgentListItem:
       type: object
       additionalProperties: false
-      required: [id, kind, name, state, owner, last_run, month_cost_usd, month_unpriced_runs, monthly_cap_usd, triggers, trigger_count, role, endpoint_host, write_mode, connected_at, presence, last_seen_at, updated_at]
+      required: [id, kind, name, state, owner, last_run, month_cost_usd, month_unpriced_runs, monthly_cap_usd, triggers, trigger_count, role, endpoint_host, write_mode, connected_at, grant_id, service_account_id, presence, last_seen_at, updated_at]
       properties:
         id:
           type: string
@@ -1616,6 +1616,16 @@ components:
           format: date-time
           nullable: true
           description: When the person connected an `mcp` agent; null for the other kinds.
+        grant_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: An `mcp` agent's connection, the id `GET /agents/connected` lists; null for the other kinds.
+        service_account_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: A `service_account` agent's service account, the id `GET /agents/service-accounts` lists; null for the other kinds.
         presence:
           type: string
           enum: [working, listening, offline]

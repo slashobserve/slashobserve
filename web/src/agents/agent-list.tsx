@@ -1,0 +1,622 @@
+import { useMemo, type ReactNode } from "react"
+import { useQuery } from "@tanstack/react-query"
+import { Link, useRouteContext } from "@tanstack/react-router"
+import {
+  CalendarClockIcon,
+  EllipsisIcon,
+  GaugeIcon,
+  PauseIcon,
+  ZapIcon,
+} from "lucide-react"
+import { toast } from "sonner"
+
+import { ApiError, loadProblemText, problemText } from "@/api/errors"
+import { useServerOffers } from "@/api/me"
+import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
+import { EmptyState } from "@/components/empty-state"
+import { FilterToolbar } from "@/components/filter-toolbar"
+import { LoadProblem } from "@/components/load-problem"
+import { Pager } from "@/components/pager"
+import { RelativeTime } from "@/components/relative-time"
+import { SearchField } from "@/components/search-field"
+import { StatusLabel } from "@/components/status-label"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLinkItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Skeleton } from "@/components/ui/skeleton"
+import { foldersQuery } from "@/folders/queries"
+import { offsetPageState, pagingOf, pagingSearch } from "@/lib/paging"
+import { roleAtLeast } from "@/lib/roles"
+import {
+  everySavedAgentQuery,
+  savedAgentProblems,
+  usePauseAllSavedAgents,
+  usePauseSavedAgent,
+  useResumeAllSavedAgents,
+  useResumeSavedAgent,
+  type SavedAgent,
+} from "@/studio/queries"
+import { RunNowButton } from "@/studio/run-now-button"
+import {
+  SavedAgentStatus,
+  mayDo,
+  savedAgentStateText,
+  usdText,
+} from "@/studio/state"
+
+import {
+  agentKinds,
+  agentStates,
+  isFiltered,
+  type AgentKind,
+  type AgentListSearch,
+  type AgentState,
+} from "./agent-list-search"
+import { AgentRowMark } from "./agent-marks"
+import {
+  agentKindText,
+  agentSummary,
+  isWorking,
+  lastRunText,
+  monthSpend,
+  rowLink,
+  spentShare,
+  type SummaryPart,
+} from "./agent-rows"
+import { agentListPageQuery, type AgentListItem } from "./queries"
+
+const noSavedAgents: SavedAgent[] = []
+
+const all = "all"
+
+type Props = {
+  search: AgentListSearch
+  onSearch: (next: AgentListSearch) => void
+}
+
+export function AgentList({ search, onSearch }: Props) {
+  const { principal } = useRouteContext({ from: "/_authed" })
+  const { page, pageSize } = pagingOf(search)
+  const query = useQuery(
+    agentListPageQuery(
+      {
+        ...(search.q === undefined ? {} : { q: search.q }),
+        ...(search.kind === undefined ? {} : { kind: search.kind }),
+        ...(search.owner === undefined ? {} : { owner: principal.id }),
+        ...(search.state === undefined ? {} : { state: search.state }),
+      },
+      page,
+      pageSize
+    )
+  )
+  const saved = useQuery(everySavedAgentQuery()).data ?? noSavedAgents
+  const savedById = useMemo(
+    () => new Map(saved.map((agent) => [agent.id, agent])),
+    [saved]
+  )
+  const folders = useQuery(foldersQuery()).data
+  const studio = useServerOffers().studio
+  const filtered = isFiltered(search)
+
+  function changeFilter(next: AgentListSearch) {
+    onSearch({ ...next, page: undefined })
+  }
+
+  const clear = () =>
+    onSearch({ page_size: search.page_size, connect: search.connect })
+  const folderTitle = (id: string) =>
+    folders?.find((folder) => folder.id === id)?.title ?? "one folder"
+  const columns = agentColumns(savedById, folderTitle, studio)
+
+  return (
+    <>
+      {studio ? <PausedByAdmin agents={saved} /> : null}
+      <FilterToolbar
+        label="Agent filters"
+        onClear={filtered ? clear : undefined}
+      >
+        <SearchField
+          label="Search agents"
+          value={search.q}
+          onCommit={(q) => changeFilter({ ...search, q })}
+        />
+        <FilterSelect
+          label="Kind"
+          value={search.kind}
+          options={agentKinds}
+          allText="all"
+          text={(kind: AgentKind) => agentKindText[kind]}
+          onChange={(kind) => changeFilter({ ...search, kind })}
+        />
+        <FilterSelect
+          label="Owner"
+          value={search.owner}
+          options={["me"]}
+          allText="anyone"
+          text={() => "you"}
+          onChange={(owner) => changeFilter({ ...search, owner })}
+        />
+        <FilterSelect
+          label="State"
+          value={search.state}
+          options={agentStates}
+          allText="all"
+          text={(state: AgentState) => savedAgentStateText[state]}
+          onChange={(state) => changeFilter({ ...search, state })}
+        />
+        {studio && roleAtLeast(principal.role, "admin") ? (
+          <PauseAll agents={saved} />
+        ) : null}
+      </FilterToolbar>
+      {query.data === undefined ? (
+        isSignedInOnly(query.error) ? (
+          <p className="text-13 text-muted-foreground">
+            The Agents page is for signed-in people.
+          </p>
+        ) : query.isError ? (
+          <LoadProblem
+            title="Could not load the agents"
+            detail={loadProblemText(query.error)}
+            retrying={query.isFetching}
+            onRetry={() => void query.refetch()}
+          />
+        ) : (
+          <Skeleton aria-busy="true" className="h-28 rounded-card" />
+        )
+      ) : query.data.total_count === 0 ? (
+        <div className="rounded-card border bg-background">
+          <EmptyState
+            title={filtered ? "No agents match these filters." : "No agents"}
+            action={
+              filtered ? (
+                <Button variant="ghost" size="sm" onClick={clear}>
+                  Clear filters
+                </Button>
+              ) : null
+            }
+          />
+        </div>
+      ) : (
+        <DataGrid
+          label="Agents"
+          rows={query.data.agents}
+          columns={columns}
+          rowId={agentRowId}
+          pager={
+            <Pager
+              state={offsetPageState({
+                page,
+                pageSize,
+                total: query.data.total_count,
+              })}
+              noun="agents"
+              qualifier=""
+              busy={query.isFetching}
+              navigation={{
+                kind: "links",
+                search: (nextPage, nextSize) => ({
+                  ...search,
+                  ...pagingSearch(nextPage, nextSize),
+                }),
+              }}
+            />
+          }
+        />
+      )}
+    </>
+  )
+}
+
+function isSignedInOnly(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 403 &&
+    error.code === "user_session_required"
+  )
+}
+
+function agentRowId(row: AgentListItem): string {
+  return row.id
+}
+
+function agentColumns(
+  savedById: ReadonlyMap<string, SavedAgent>,
+  folderTitle: (id: string) => string,
+  studio: boolean
+): DataGridColumn<AgentListItem>[] {
+  return [
+    {
+      id: "mark",
+      header: "",
+      width: 44,
+      cell: (row) => <AgentRowMark row={row} />,
+    },
+    {
+      id: "agent",
+      header: "Agent",
+      minWidth: 240,
+      flex: 2,
+      autoHeight: true,
+      cell: (row) => (
+        <AgentName
+          row={row}
+          link={rowLink(row, studio)}
+          summary={agentSummary(row, folderTitle)}
+        />
+      ),
+    },
+    {
+      id: "owner",
+      header: "Owner",
+      width: 130,
+      cell: (row) =>
+        row.kind === "builtin" ? (
+          <span className="text-muted-foreground">Workspace</span>
+        ) : (
+          <span className="truncate">{row.owner?.name ?? ""}</span>
+        ),
+    },
+    {
+      id: "state",
+      header: "State",
+      width: 190,
+      status: true,
+      cell: (row) =>
+        row.state === "active" && isWorking(row) ? (
+          <StatusLabel tone="running">Running</StatusLabel>
+        ) : (
+          <SavedAgentStatus state={row.state} />
+        ),
+    },
+    {
+      id: "last-run",
+      header: "Last run",
+      width: 140,
+      autoHeight: true,
+      cell: (row) =>
+        row.last_run === null ? (
+          <span className="text-muted-foreground">None yet</span>
+        ) : (
+          <span className="flex flex-col py-1.5">
+            <span>{lastRunText(row.last_run)}</span>
+            <span className="text-xs text-muted-foreground">
+              <RelativeTime iso={row.last_run.created_at} />
+            </span>
+          </span>
+        ),
+    },
+    {
+      id: "month",
+      header: "This month",
+      width: 150,
+      cell: (row) => <MonthCell row={row} />,
+    },
+    {
+      id: "actions",
+      header: "Actions",
+      action: true,
+      align: "right",
+      width: 84,
+      cell: (row) => (
+        <RowActions
+          row={row}
+          link={rowLink(row, studio)}
+          saved={studio ? (savedById.get(row.id) ?? null) : null}
+        />
+      ),
+    },
+  ]
+}
+
+const triggerIcons = {
+  rule: GaugeIcon,
+  event: ZapIcon,
+  schedule: CalendarClockIcon,
+}
+
+type RowLink = ReturnType<typeof rowLink>
+
+function AgentName({
+  row,
+  link,
+  summary,
+}: {
+  row: AgentListItem
+  link: RowLink
+  summary: SummaryPart[]
+}) {
+  const name =
+    link === null ? (
+      <span className="font-medium wrap-anywhere">{row.name}</span>
+    ) : (
+      <Link
+        {...link}
+        className="font-medium wrap-anywhere no-underline hover:underline"
+      >
+        {row.name}
+      </Link>
+    )
+  return (
+    <span className="flex min-w-0 flex-col py-1.5">
+      <span className="flex items-center gap-2">
+        {name}
+        <span className="inline-flex h-5 items-center rounded-chip bg-muted px-1.5 text-11 whitespace-nowrap text-muted-foreground">
+          {agentKindText[row.kind]}
+        </span>
+      </span>
+      {summary.length === 0 ? null : (
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+          {summary.map((part, index) => {
+            const Icon =
+              part.trigger === null ? null : triggerIcons[part.trigger]
+            return (
+              <span key={index} className="inline-flex items-center gap-1">
+                {Icon === null ? null : (
+                  <Icon aria-hidden="true" className="size-3 flex-none" />
+                )}
+                {part.text}
+              </span>
+            )
+          })}
+        </span>
+      )}
+    </span>
+  )
+}
+
+function MonthCell({ row }: { row: AgentListItem }) {
+  const spend = monthSpend(row)
+  switch (spend.kind) {
+    case "none":
+      return <span className="text-muted-foreground">No cap</span>
+    case "unknown":
+      return <span className="text-muted-foreground">Unknown</span>
+    case "spent":
+      if (spend.cap === null) return <span>{usdText(spend.spent)}</span>
+      return (
+        <span className="flex w-full max-w-[140px] flex-col gap-1">
+          <span className="text-xs whitespace-nowrap">
+            <span className="font-medium">{usdText(spend.spent)}</span>
+            <span className="text-muted-foreground">
+              {" "}
+              of {usdText(spend.cap)}
+            </span>
+          </span>
+          <span
+            aria-hidden="true"
+            className="h-1 overflow-hidden rounded-full bg-muted"
+          >
+            <span
+              className="block h-full bg-primary"
+              style={{ width: `${spentShare(spend.spent, spend.cap)}%` }}
+            />
+          </span>
+        </span>
+      )
+  }
+}
+
+function RowActions({
+  row,
+  link,
+  saved,
+}: {
+  row: AgentListItem
+  link: RowLink
+  saved: SavedAgent | null
+}) {
+  const { principal } = useRouteContext({ from: "/_authed" })
+  const pause = usePauseSavedAgent()
+  const resume = useResumeSavedAgent()
+  const fail = (error: unknown) =>
+    toast.error(problemText(error, savedAgentProblems))
+  const items: ReactNode[] = []
+  if (link !== null) {
+    items.push(
+      <DropdownMenuLinkItem key="open" render={<Link {...link} />}>
+        Open
+      </DropdownMenuLinkItem>
+    )
+  }
+  if (saved !== null && mayDo(saved, "update")) {
+    items.push(
+      <DropdownMenuLinkItem
+        key="edit"
+        render={
+          <Link
+            to="/agents/saved/$savedAgentId/edit"
+            params={{ savedAgentId: saved.id }}
+          />
+        }
+      >
+        Edit
+      </DropdownMenuLinkItem>
+    )
+  }
+  if (saved !== null && mayDo(saved, "pause")) {
+    items.push(
+      <DropdownMenuItem
+        key="pause"
+        disabled={pause.isPending}
+        onClick={() => pause.mutate(saved.id, { onError: fail })}
+      >
+        Pause
+      </DropdownMenuItem>
+    )
+  }
+  if (saved !== null && mayDo(saved, "resume")) {
+    items.push(
+      <DropdownMenuItem
+        key="resume"
+        disabled={resume.isPending}
+        onClick={() => resume.mutate(saved.id, { onError: fail })}
+      >
+        Resume
+      </DropdownMenuItem>
+    )
+  }
+  if (row.kind === "mcp") {
+    items.push(
+      <DropdownMenuLinkItem
+        key="manage"
+        render={<Link to="/preferences" hash="connected-agents" />}
+      >
+        Manage in Preferences
+      </DropdownMenuLinkItem>
+    )
+  }
+  if (row.kind === "service_account" && roleAtLeast(principal.role, "admin")) {
+    items.push(
+      <DropdownMenuLinkItem key="keys" render={<Link to="/keys" />}>
+        API keys
+      </DropdownMenuLinkItem>
+    )
+  }
+  return (
+    <span className="inline-flex gap-0.5">
+      {saved !== null && mayDo(saved, "run") ? (
+        <RunNowButton agent={saved} iconOnly />
+      ) : null}
+      {items.length === 0 ? null : (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`More for ${row.name}`}
+              />
+            }
+          >
+            <EllipsisIcon aria-hidden="true" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-max">
+            {items}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </span>
+  )
+}
+
+function FilterSelect<T extends string>({
+  label,
+  value,
+  options,
+  allText,
+  text,
+  onChange,
+}: {
+  label: string
+  value: T | undefined
+  options: readonly T[]
+  allText: string
+  text: (option: T) => string
+  onChange: (next: T | undefined) => void
+}) {
+  const items = [
+    { value: all, label: `${label}: ${allText}` },
+    ...options.map((option) => ({
+      value: option,
+      label: `${label}: ${text(option)}`,
+    })),
+  ]
+  return (
+    <Select
+      items={items}
+      value={value ?? all}
+      onValueChange={(next) => {
+        if (next === null) return
+        onChange(options.find((option) => option === next))
+      }}
+    >
+      <SelectTrigger aria-label={label} className="w-auto min-w-36">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent alignItemWithTrigger={false} align="start">
+        {items.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+function PausedByAdmin({ agents }: { agents: readonly SavedAgent[] }) {
+  const { principal } = useRouteContext({ from: "/_authed" })
+  const resumeAll = useResumeAllSavedAgents()
+  const held = agents.filter((agent) => agent.state === "paused_admin")
+  if (held.length === 0) return null
+  const since = held.reduce(
+    (latest, agent) =>
+      agent.state_changed_at > latest ? agent.state_changed_at : latest,
+    ""
+  )
+  return (
+    <Alert className="mb-3">
+      <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+        <span>
+          {held.length === 1
+            ? "1 saved agent is paused by an Admin"
+            : `${held.length} saved agents are paused by an Admin`}{" "}
+          since <RelativeTime iso={since} />. No trigger wakes them until an
+          Admin resumes them all; people can still run one by hand.
+        </span>
+        {roleAtLeast(principal.role, "admin") ? (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={resumeAll.isPending}
+            onClick={() =>
+              resumeAll.mutate(undefined, {
+                onError: (error) =>
+                  toast.error(problemText(error, savedAgentProblems)),
+              })
+            }
+          >
+            Resume all
+          </Button>
+        ) : null}
+      </AlertDescription>
+    </Alert>
+  )
+}
+
+function PauseAll({ agents }: { agents: readonly SavedAgent[] }) {
+  const pauseAll = usePauseAllSavedAgents()
+  const canPause = agents.some(
+    (agent) => agent.state === "active" || agent.state === "paused_budget"
+  )
+  if (!canPause) return null
+  return (
+    <Button
+      variant="ghost"
+      className="ml-auto"
+      disabled={pauseAll.isPending}
+      onClick={() =>
+        pauseAll.mutate(undefined, {
+          onError: (error) =>
+            toast.error(problemText(error, savedAgentProblems)),
+        })
+      }
+    >
+      <PauseIcon aria-hidden="true" />
+      Pause all
+    </Button>
+  )
+}
