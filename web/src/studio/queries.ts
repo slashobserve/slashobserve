@@ -1,4 +1,5 @@
 import {
+  infiniteQueryOptions,
   queryOptions,
   useMutation,
   useQueryClient,
@@ -9,10 +10,12 @@ import { unwrap, type ProblemTexts } from "@/api/errors"
 import { agentKeys, savedAgentKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 import { followCursor } from "@/lib/follow-cursor"
+import { noCursor } from "@/lib/paging"
 
 export type SavedAgent = components["schemas"]["SavedAgent"]
 export type SavedAgentRun = components["schemas"]["SavedAgentRun"]
 export type SavedAgentState = SavedAgent["state"]
+export type SavedAgentVersion = components["schemas"]["SavedAgentVersion"]
 export type CreateSavedAgent = components["schemas"]["CreateSavedAgentRequest"]
 export type UpdateSavedAgent = components["schemas"]["UpdateSavedAgentRequest"]
 export type SavedAgentDraft = components["schemas"]["SavedAgentDraft"]
@@ -58,6 +61,25 @@ export function savedAgentQuery(id: string) {
       api
         .GET("/saved-agents/{id}", { params: { path: { id } }, signal })
         .then(unwrap),
+    staleTime: 5_000,
+  })
+}
+
+export function savedAgentVersionsQuery(id: string) {
+  return infiniteQueryOptions({
+    queryKey: savedAgentKeys.versions(id),
+    queryFn: ({ pageParam, signal }) =>
+      api
+        .GET("/saved-agents/{id}/versions", {
+          params: {
+            path: { id },
+            query: pageParam === undefined ? {} : { cursor: pageParam },
+          },
+          signal,
+        })
+        .then(unwrap),
+    initialPageParam: noCursor,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
     staleTime: 5_000,
   })
 }

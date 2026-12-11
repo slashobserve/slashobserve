@@ -54,9 +54,10 @@ afterEach(() => {
 })
 
 describe("Saved agent page", () => {
-  it("shows the agent, its last runs and its actions", async () => {
-    const { user, calls } = app(`/agents/saved/${agentId}`, {
+  it("shows the agent's facts, its last runs and its actions", async () => {
+    const { user, calls, router } = app(`/agents/saved/${agentId}`, {
       [`GET /saved-agents/${agentId}`]: savedAgent({
+        version: 3,
         runs: [
           {
             id: runId,
@@ -67,20 +68,18 @@ describe("Saved agent page", () => {
           },
         ],
       }),
+      [`GET /saved-agents/${agentId}/wakes`]: { wakes: [], next_cursor: null },
       [`POST /saved-agents/${agentId}/pause`]: savedAgent({ state: "paused" }),
     })
     expect(
       await screen.findByRole("heading", { name: "Checkout watcher" })
     ).toBeInTheDocument()
-    expect(screen.getByText("Watch checkout for errors.")).toBeInTheDocument()
-    expect(
-      screen.getByText(/^Acts as Ada Lovelace\. Created/)
-    ).toBeInTheDocument()
-    expect(screen.getByText("At most $1.50 a run.")).toBeInTheDocument()
-    expect(
-      screen.getByText("$12.40 of $40.00 spent this month.")
-    ).toBeInTheDocument()
-    expect(screen.getByText("query_range")).toBeInTheDocument()
+    expect(screen.getByText("Acts as Ada Lovelace")).toBeInTheDocument()
+    expect(screen.getByText("Version 3")).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: "Runs" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    )
     expect(
       screen.getByText("Refused: the agent was paused or stopped")
     ).toBeInTheDocument()
@@ -88,14 +87,79 @@ describe("Saved agent page", () => {
       "href",
       `/c/${runId}`
     )
-    expect(
-      screen.getByRole("link", { name: "Checkout watcher" })
-    ).toHaveAttribute("href", `/o/${observationId}`)
     expect(screen.queryByRole("button", { name: "Resume" })).toBeNull()
     await user.click(screen.getByRole("button", { name: "Pause" }))
     await waitFor(() => {
       expect(calls("POST", `/saved-agents/${agentId}/pause`)).toHaveLength(1)
     })
+    await user.click(screen.getByRole("tab", { name: "Setup" }))
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ tab: "setup" })
+    })
+  })
+
+  it("shows the agent's setup as cards", async () => {
+    app(`/agents/saved/${agentId}?tab=setup`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent(),
+      [`GET /saved-agents/${agentId}/triggers`]: { triggers: [] },
+    })
+    expect(
+      await screen.findByText("Watch checkout for errors.")
+    ).toBeInTheDocument()
+    expect(screen.getByText("$1.50 a run")).toBeInTheDocument()
+    expect(screen.getByText("$12.40 of $40.00")).toBeInTheDocument()
+    expect(screen.getByText("query_range")).toBeInTheDocument()
+    expect(
+      screen.getByText("Every datasource its owner can read")
+    ).toBeInTheDocument()
+    expect(screen.getAllByText("Default model").length).toBeGreaterThan(0)
+    expect(
+      screen.getByRole("link", { name: "Checkout watcher" })
+    ).toHaveAttribute("href", `/o/${observationId}`)
+    expect(await screen.findByText(/Nothing wakes it yet/)).toBeInTheDocument()
+  })
+
+  it("lists the changes to the agent in History", async () => {
+    const { calls } = app(`/agents/saved/${agentId}?tab=history`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent({
+        version: 3,
+        created_at: "2026-12-01T10:00:00Z",
+      }),
+      [`GET /saved-agents/${agentId}/versions`]: {
+        versions: [
+          fixture(componentSchemas.SavedAgentVersion, {
+            id: "0a1b2c3d-0000-4000-8000-0000000000f3",
+            version: 3,
+            at: "2026-12-03T10:00:00Z",
+            actor: { kind: "user", id: "u2", name: "Grace Hopper" },
+            changed: ["tell_user_ids", "tell_team_ids", "cost_cap_usd"],
+            before: null,
+            after: null,
+          }),
+          fixture(componentSchemas.SavedAgentVersion, {
+            id: "0a1b2c3d-0000-4000-8000-0000000000f2",
+            version: 2,
+            at: "2026-12-02T10:00:00Z",
+            actor: { kind: "user", id: "u1", name: "Ada Lovelace" },
+            changed: ["triggers"],
+            before: null,
+            after: null,
+          }),
+        ],
+        next_cursor: null,
+        total_count: 2,
+      },
+    })
+    const list = within(await screen.findByRole("list", { name: "Versions" }))
+    const items = list.getAllByRole("listitem")
+    expect(items.map((item) => item.textContent)).toEqual([
+      expect.stringMatching(
+        /Version 3by Grace Hopper.*Changed who it tells, budget$/
+      ),
+      expect.stringMatching(/Version 2by Ada Lovelace.*Changed triggers$/),
+      expect.stringMatching(/Version 1by Ada Lovelace.*Created the agent$/),
+    ])
+    expect(calls("GET", `/saved-agents/${agentId}/versions`)).toHaveLength(1)
   })
 
   it("offers Resume on a stopped agent and no Run now", async () => {
@@ -114,8 +178,9 @@ describe("Saved agent page", () => {
   })
 
   it("deletes the agent after a confirmation", async () => {
-    const { user, calls, router } = app(`/agents/saved/${agentId}`, {
+    const { user, calls, router } = app(`/agents/saved/${agentId}?tab=setup`, {
       [`GET /saved-agents/${agentId}`]: savedAgent(),
+      [`GET /saved-agents/${agentId}/triggers`]: { triggers: [] },
       [`DELETE /saved-agents/${agentId}`]: null,
       "GET /saved-agents": {
         saved_agents: [],
@@ -123,7 +188,9 @@ describe("Saved agent page", () => {
         total_count: 0,
       },
     })
-    await user.click(await screen.findByRole("button", { name: "Delete" }))
+    await user.click(
+      await screen.findByRole("button", { name: "Delete agent" })
+    )
     const dialog = await screen.findByRole("alertdialog")
     await user.click(
       within(dialog).getByRole("button", { name: "Delete agent" })

@@ -1,9 +1,11 @@
 import { useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
+import { BotIcon, FileIcon, PauseIcon, PlayIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { ApiError, loadProblemText, problemText } from "@/api/errors"
+import { AuthorMark } from "@/components/author-mark"
 import { LoadProblem } from "@/components/load-problem"
 import { PageHeader } from "@/components/page-header"
 import { RelativeTime } from "@/components/relative-time"
@@ -19,10 +21,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { datasourcesQuery } from "@/datasources/queries"
 import { foldersQuery } from "@/folders/queries"
+import { markOfAuthor } from "@/lib/author"
 import { observationLink } from "@/lib/links"
 import { cn } from "@/lib/utils"
 
@@ -44,21 +49,28 @@ import {
 import { A2ACardSummary } from "./a2a-card"
 import { EditA2AButton } from "./a2a-edit"
 import { RunNowButton } from "./run-now-button"
-import { Muted, Section } from "./section"
+import { AgentHistory } from "./agent-history"
+import { Card, CardRow, Muted, Section } from "./section"
 import { budgetText, mayDo, monthText, SavedAgentStatus } from "./state"
-import { TriggersSection, WakeHistory } from "./triggers-section"
+import { TriggersCard, WakeHistory } from "./triggers-section"
 
-function Names({ items, none }: { items: readonly string[]; none: string }) {
-  if (items.length === 0) return <Muted>{none}</Muted>
-  return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-13">
-      {items.map((item) => (
-        <li key={item} className="wrap-anywhere">
-          {item}
-        </li>
-      ))}
-    </ul>
-  )
+function Chips({
+  items,
+  none,
+  mono = false,
+}: {
+  items: readonly string[]
+  none: string
+  mono?: boolean
+}) {
+  if (items.length === 0) {
+    return <span className="text-muted-foreground">{none}</span>
+  }
+  return items.map((item) => (
+    <Badge key={item} className={cn("text-foreground", mono && "font-mono")}>
+      {item}
+    </Badge>
+  ))
 }
 
 const runTone = {
@@ -132,8 +144,13 @@ function DeleteButton({ agent }: { agent: SavedAgent }) {
 
   return (
     <>
-      <Button ref={trigger} variant="outline" onClick={() => setOpen(true)}>
-        Delete
+      <Button
+        ref={trigger}
+        variant="ghost"
+        className="text-destructive"
+        onClick={() => setOpen(true)}
+      >
+        Delete agent
       </Button>
       <AlertDialog open={open} onOpenChange={changeOpen}>
         <AlertDialogContent finalFocus={trigger}>
@@ -176,10 +193,11 @@ function Actions({ agent }: { agent: SavedAgent }) {
   const resume = useResumeSavedAgent()
   const fail = (error: unknown) =>
     toast.error(problemText(error, savedAgentProblems))
+  const a2a = agent.a2a !== null
   return (
     <>
-      <SavedAgentStatus state={agent.state} />
-      {!mayDo(agent, "update") ? null : agent.a2a !== null ? (
+      {a2a ? <SavedAgentStatus state={agent.state} /> : null}
+      {!mayDo(agent, "update") ? null : a2a ? (
         <EditA2AButton agent={agent} />
       ) : (
         <Link
@@ -196,6 +214,7 @@ function Actions({ agent }: { agent: SavedAgent }) {
           disabled={pause.isPending}
           onClick={() => pause.mutate(agent.id, { onError: fail })}
         >
+          <PauseIcon aria-hidden="true" />
           Pause
         </Button>
       ) : null}
@@ -205,10 +224,11 @@ function Actions({ agent }: { agent: SavedAgent }) {
           disabled={resume.isPending}
           onClick={() => resume.mutate(agent.id, { onError: fail })}
         >
+          <PlayIcon aria-hidden="true" />
           Resume
         </Button>
       ) : null}
-      {mayDo(agent, "delete") ? <DeleteButton agent={agent} /> : null}
+      {a2a && mayDo(agent, "delete") ? <DeleteButton agent={agent} /> : null}
       {mayDo(agent, "run") ? <RunNowButton agent={agent} /> : null}
     </>
   )
@@ -249,12 +269,86 @@ function A2ABody({ agent, a2a }: { agent: SavedAgent; a2a: A2AConnection }) {
   )
 }
 
-function Body({ agent }: { agent: SavedAgent }) {
+function Body({ agent, ...tabs }: { agent: SavedAgent } & TabProps) {
   if (agent.a2a !== null) return <A2ABody agent={agent} a2a={agent.a2a} />
-  return <ScopedBody agent={agent} />
+  return <ScopedBody agent={agent} {...tabs} />
 }
 
-function ScopedBody({ agent }: { agent: SavedAgent }) {
+const agentTabs = ["runs", "setup", "history"] as const
+
+export type AgentTab = (typeof agentTabs)[number]
+
+export function agentTabSearch(search: Record<string, unknown>): {
+  tab?: AgentTab
+} {
+  const tab = agentTabs.find((t) => t === search.tab)
+  return tab === undefined || tab === "runs" ? {} : { tab }
+}
+
+type TabProps = { tab: AgentTab; onTab: (tab: AgentTab) => void }
+
+function ScopedBody({ agent, tab, onTab }: { agent: SavedAgent } & TabProps) {
+  return (
+    <div className="mx-auto flex w-full max-w-[820px] flex-col">
+      <Facts agent={agent} />
+      <Tabs
+        value={tab}
+        onValueChange={(value) => {
+          const next = agentTabs.find((t) => t === value)
+          if (next !== undefined) onTab(next)
+        }}
+        className="gap-4"
+      >
+        <TabsList variant="line">
+          <TabsTrigger value="runs">Runs</TabsTrigger>
+          <TabsTrigger value="setup">Setup</TabsTrigger>
+          <TabsTrigger value="history">History</TabsTrigger>
+        </TabsList>
+        <TabsContent value="runs" className="flex flex-col gap-6">
+          {agent.runs === null ? null : (
+            <Section title="Last runs">
+              <Runs runs={agent.runs} />
+            </Section>
+          )}
+          <WakeHistory agentId={agent.id} />
+        </TabsContent>
+        <TabsContent value="setup">
+          <Setup agent={agent} />
+        </TabsContent>
+        <TabsContent value="history">
+          <AgentHistory agent={agent} />
+        </TabsContent>
+      </Tabs>
+    </div>
+  )
+}
+
+function modelText(agent: Pick<SavedAgent, "model" | "effort">): string {
+  const model = agent.model ?? "Default model"
+  return agent.effort === null ? model : `${model} · ${agent.effort} effort`
+}
+
+function Facts({ agent }: { agent: SavedAgent }) {
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-13 text-muted-foreground">
+      <span
+        aria-hidden="true"
+        className="grid size-5 flex-none place-items-center rounded-full bg-primary-container text-on-primary-container"
+      >
+        <BotIcon className="size-3" />
+      </span>
+      <SavedAgentStatus state={agent.state} />
+      <span className="inline-flex items-center gap-1.5">
+        <AuthorMark mark={markOfAuthor(agent.owner)} size={20} />
+        Acts as {agent.owner.name}
+      </span>
+      <span>{modelText(agent)}</span>
+      <span>Version {agent.version}</span>
+    </div>
+  )
+}
+
+function Setup({ agent }: { agent: SavedAgent }) {
   const datasources = useQuery(datasourcesQuery()).data
   const folders = useQuery(foldersQuery()).data
   const datasourceNames = agent.datasource_uids.map(
@@ -266,68 +360,84 @@ function ScopedBody({ agent }: { agent: SavedAgent }) {
   const tell = [...agent.tell.users, ...agent.tell.teams].map(
     (p) => p.name || "Unavailable"
   )
+  const spentShare = Math.min(
+    100,
+    Math.round((agent.spent_this_month_usd / agent.monthly_cap_usd) * 100)
+  )
   return (
-    <div className="flex max-w-3xl flex-col gap-6">
-      <Section title="Instructions">
-        <p className="text-13 whitespace-pre-wrap">{agent.instructions}</p>
-      </Section>
-      <TriggersSection agent={agent} />
-      {agent.runs === null ? null : (
-        <Section title="Last runs">
-          <Runs runs={agent.runs} />
-        </Section>
-      )}
-      <WakeHistory agentId={agent.id} />
-      <Section title="Reads">
-        <Names
-          items={datasourceNames}
-          none="Every datasource its owner can read"
-        />
-        <Names items={folderNames} none="Every folder its owner can read" />
-      </Section>
-      <Section title="Tools">
-        <Names
-          items={agent.tools}
-          none="No tools beyond save_answer, note_hypotheses and list_more_tools"
-        />
-      </Section>
-      <Section title="Tell">
-        <Names
-          items={tell}
-          none="Nobody yet. Findings are kept in its observation."
-        />
-      </Section>
-      <Section title="Model and effort">
-        <Muted>
-          {agent.model ?? "The server's default model"}
-          {agent.effort === null ? "" : `, ${agent.effort} effort`}
-        </Muted>
-      </Section>
-      <Section title="Budget">
-        <Muted>At most {budgetText(agent.cost_cap_usd)}.</Muted>
-        <Muted>
-          {monthText(agent.spent_this_month_usd, agent.monthly_cap_usd)} spent
-          this month.
-        </Muted>
-      </Section>
-      <Section title="Owner">
-        <Muted>
-          Acts as {agent.owner.name}. Created{" "}
-          <RelativeTime iso={agent.created_at} />.
-        </Muted>
-      </Section>
-      <Section title="Writes to">
-        {agent.observation_id === null ? (
-          <Muted>Its observation is made again on the next run.</Muted>
-        ) : (
-          <Link
-            {...observationLink(agent.observation_id)}
-            className="text-13 underline underline-offset-4"
-          >
-            {agent.name}
-          </Link>
-        )}
-      </Section>
+    <div className="flex flex-col gap-4">
+      <TriggersCard agent={agent} />
+      <Card title="Instructions">
+        <p className="px-4 pt-3 pb-3.5 text-13/relaxed whitespace-pre-wrap">
+          {agent.instructions}
+        </p>
+      </Card>
+      <Card title="Access and limits">
+        <CardRow label="Datasources">
+          <Chips
+            items={datasourceNames}
+            none="Every datasource its owner can read"
+          />
+        </CardRow>
+        <CardRow label="Folders">
+          <Chips items={folderNames} none="Every folder its owner can read" />
+        </CardRow>
+        <CardRow label="Tools">
+          <Chips
+            items={agent.tools}
+            mono
+            none="Only save_answer, note_hypotheses and list_more_tools"
+          />
+        </CardRow>
+        <CardRow label="Tell">
+          <Chips
+            items={tell}
+            none="Nobody. Findings stay in its observation."
+          />
+        </CardRow>
+        <CardRow label="Model">{modelText(agent)}</CardRow>
+        <CardRow label="Budget">
+          <span>{budgetText(agent.cost_cap_usd)}</span>
+          <span aria-hidden="true" className="text-muted-foreground">
+            ·
+          </span>
+          <span className="flex w-full max-w-36 flex-col gap-1">
+            <span className="text-xs whitespace-nowrap">
+              {monthText(agent.spent_this_month_usd, agent.monthly_cap_usd)}{" "}
+              <span className="text-muted-foreground">this month</span>
+            </span>
+            <span
+              aria-hidden="true"
+              className="h-1 overflow-hidden rounded-full bg-muted"
+            >
+              <span
+                className="block h-full bg-primary"
+                style={{ width: `${spentShare}%` }}
+              />
+            </span>
+          </span>
+        </CardRow>
+        <CardRow label="Writes to">
+          {agent.observation_id === null ? (
+            <span className="text-muted-foreground">
+              Its observation is made again on the next run.
+            </span>
+          ) : (
+            <Link
+              {...observationLink(agent.observation_id)}
+              className="inline-flex items-center gap-1.5 underline underline-offset-3"
+            >
+              <FileIcon aria-hidden="true" className="size-3.5" />
+              {agent.name}
+            </Link>
+          )}
+        </CardRow>
+      </Card>
+      {mayDo(agent, "delete") ? (
+        <div className="flex justify-end">
+          <DeleteButton agent={agent} />
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -346,7 +456,7 @@ function NotFound() {
   )
 }
 
-export function SavedAgentPage({ id }: { id: string }) {
+export function SavedAgentPage({ id, ...tabs }: { id: string } & TabProps) {
   const query = useQuery(savedAgentQuery(id))
   const agent = query.data
   if (agent === undefined) {
@@ -368,7 +478,7 @@ export function SavedAgentPage({ id }: { id: string }) {
   return (
     <>
       <PageHeader title={agent.name} actions={<Actions agent={agent} />} />
-      <Body agent={agent} />
+      <Body agent={agent} {...tabs} />
     </>
   )
 }

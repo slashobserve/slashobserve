@@ -122,8 +122,8 @@ const scheduleTrigger = trigger({
   last_firing: null,
 })
 
-function app(routes: Routes = {}, role = asRole("editor")) {
-  return renderApp(`/agents/saved/${agentId}`, {
+function app(routes: Routes = {}, role = asRole("editor"), tab = "setup") {
+  return renderApp(`/agents/saved/${agentId}?tab=${tab}`, {
     principal: role,
     routes: {
       [`GET ${path}`]: savedAgent(),
@@ -163,6 +163,15 @@ async function rowOf(sentence: string) {
   return within(must(node.closest("li") ?? undefined))
 }
 
+async function pick(
+  user: { click: (element: Element) => Promise<void> },
+  row: Awaited<ReturnType<typeof rowOf>>,
+  item: string
+) {
+  await user.click(row.getByRole("button", { name: "More for this trigger" }))
+  await user.click(await screen.findByRole("menuitem", { name: item }))
+}
+
 afterEach(() => {
   vi.unstubAllGlobals()
 })
@@ -171,34 +180,27 @@ describe("Triggers on the saved agent page", () => {
   it("lists each trigger as a sentence with its state, rule status and last firing", async () => {
     app()
     const rule = await rowOf("Error rate of checkout above 5% for 5 minutes")
-    expect(rule.getByText("Rule")).toBeInTheDocument()
-    expect(rule.getByText("Active")).toBeInTheDocument()
+    expect(rule.getByText(/^Rule/)).toBeInTheDocument()
     expect(rule.getByText("Firing")).toBeInTheDocument()
-    expect(
-      rule.getByText("Quiet for 30 minutes after each wake.")
-    ).toBeInTheDocument()
-    expect(rule.getByText("Woke")).toBeInTheDocument()
-    expect(
-      rule.getByText("error_rate of checkout was 6.1, above 5")
-    ).toBeInTheDocument()
+    expect(rule.getByText(/^Woke/)).toBeInTheDocument()
+    expect(rule.getByText("quiet 30 minutes after a wake")).toBeInTheDocument()
+    expect(rule.getByRole("switch", { name: "Trigger on" })).toBeChecked()
 
     const event = await rowOf("Version saved, Dashboard moved in Checkout")
     expect(event.getByText("Paused")).toBeInTheDocument()
-    expect(
-      event.getByText("It wakes the agent only after you resume it.")
-    ).toBeInTheDocument()
+    expect(event.getByRole("switch", { name: "Trigger on" })).not.toBeChecked()
 
     const schedule = await rowOf("Every 10 minutes")
-    expect(schedule.getByText("It has not fired yet.")).toBeInTheDocument()
+    expect(schedule.getByText("Not fired yet")).toBeInTheDocument()
     expect(
-      schedule.getByText("Wakes every time it matches.")
+      schedule.getByText("wakes every time it matches")
     ).toBeInTheDocument()
   })
 
   it("shows why a wake was refused, in the server's words", async () => {
     app()
     const event = await rowOf("Version saved, Dashboard moved in Checkout")
-    expect(event.getByText("Not woken")).toBeInTheDocument()
+    expect(event.getByText(/^Not woken/)).toBeInTheDocument()
     expect(
       event.getByText("It woke 6 minutes ago and is quiet for 30 minutes.")
     ).toBeInTheDocument()
@@ -210,7 +212,7 @@ describe("Triggers on the saved agent page", () => {
       [`PATCH ${path}/triggers/${eventId}`]: eventTrigger,
     })
     const rule = await rowOf("Error rate of checkout above 5% for 5 minutes")
-    await user.click(rule.getByRole("button", { name: "Pause trigger" }))
+    await user.click(rule.getByRole("switch", { name: "Trigger on" }))
     await waitFor(() => {
       expect(calls("PATCH", `${path}/triggers/${ruleId}`)).toHaveLength(1)
     })
@@ -218,7 +220,7 @@ describe("Triggers on the saved agent page", () => {
       state: "paused",
     })
     const event = await rowOf("Version saved, Dashboard moved in Checkout")
-    await user.click(event.getByRole("button", { name: "Resume trigger" }))
+    await user.click(event.getByRole("switch", { name: "Trigger on" }))
     await waitFor(() => {
       expect(calls("PATCH", `${path}/triggers/${eventId}`)).toHaveLength(1)
     })
@@ -234,7 +236,7 @@ describe("Triggers on the saved agent page", () => {
       [`DELETE ${path}/triggers/${scheduleId}`]: null,
     })
     const schedule = await rowOf("Every 10 minutes")
-    await user.click(schedule.getByRole("button", { name: "Delete trigger" }))
+    await pick(user, schedule, "Delete trigger")
     const dialog = await screen.findByRole("alertdialog")
     await user.click(
       within(dialog).getByRole("button", { name: "Delete trigger" })
@@ -309,7 +311,7 @@ describe("Triggers on the saved agent page", () => {
       }),
     })
     const rule = await rowOf("Error rate of checkout above 5% for 5 minutes")
-    await user.click(rule.getByRole("button", { name: "Edit trigger" }))
+    await pick(user, rule, "Edit trigger")
     await user.click(screen.getByRole("button", { name: "Backtest" }))
     expect(
       await screen.findByText(
@@ -340,7 +342,7 @@ describe("Triggers on the saved agent page", () => {
       [`PATCH ${path}/triggers/${ruleId}`]: trigger(),
     })
     const rule = await rowOf("Error rate of checkout above 5% for 5 minutes")
-    await user.click(rule.getByRole("button", { name: "Edit trigger" }))
+    await pick(user, rule, "Edit trigger")
     const service = screen.getByLabelText("Service")
     await user.clear(service)
     await user.type(service, "cart")
@@ -400,9 +402,10 @@ describe("Triggers on the saved agent page", () => {
     )
     await screen.findByText("Every 10 minutes")
     expect(screen.queryByRole("button", { name: "Add trigger" })).toBeNull()
-    expect(screen.queryByRole("button", { name: "Pause trigger" })).toBeNull()
-    expect(screen.queryByRole("button", { name: "Edit trigger" })).toBeNull()
-    expect(screen.queryByRole("button", { name: "Delete trigger" })).toBeNull()
+    expect(screen.queryByRole("switch", { name: "Trigger on" })).toBeNull()
+    expect(
+      screen.queryByRole("button", { name: "More for this trigger" })
+    ).toBeNull()
   })
 
   it("says so when nothing wakes the agent", async () => {
@@ -423,15 +426,19 @@ describe("Wake history", () => {
       trigger_kind: "schedule",
       fired_at: "2026-12-03T10:00:00Z",
     })
-    const { user, calls } = app({
-      [`GET ${path}/wakes`]: (call: { search: URLSearchParams }) =>
-        call.search.get("cursor") === "c2"
-          ? { wakes: [second], next_cursor: null }
-          : {
-              wakes: [wake({ resolved_at: "2026-12-04T10:30:00Z" })],
-              next_cursor: "c2",
-            },
-    })
+    const { user, calls } = app(
+      {
+        [`GET ${path}/wakes`]: (call: { search: URLSearchParams }) =>
+          call.search.get("cursor") === "c2"
+            ? { wakes: [second], next_cursor: null }
+            : {
+                wakes: [wake({ resolved_at: "2026-12-04T10:30:00Z" })],
+                next_cursor: "c2",
+              },
+      },
+      asRole("editor"),
+      "runs"
+    )
     const heading = await screen.findByRole("heading", { name: "Wake history" })
     const section = within(must(heading.closest("section") ?? undefined))
     expect(
@@ -454,7 +461,7 @@ describe("Wake history", () => {
   })
 
   it("says when nothing has woken the agent yet", async () => {
-    app()
+    app({}, asRole("editor"), "runs")
     expect(
       await screen.findByText("No trigger has woken or been refused yet.")
     ).toBeInTheDocument()

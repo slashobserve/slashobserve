@@ -1,7 +1,13 @@
-import { useRef, useState } from "react"
+import { useState } from "react"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { PlusIcon } from "lucide-react"
+import {
+  CalendarClockIcon,
+  EllipsisIcon,
+  GaugeIcon,
+  PlusIcon,
+  ZapIcon,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { loadProblemText, problemText } from "@/api/errors"
@@ -20,16 +26,24 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Switch } from "@/components/ui/switch"
 import { foldersQuery } from "@/folders/queries"
 import { uniqueById } from "@/lib/unique-by-id"
 
 import type { SavedAgent } from "./queries"
-import { Muted, Section } from "./section"
+import { Card, Muted, Section } from "./section"
 import { mayDo } from "./state"
 import { TriggerForm } from "./trigger-form"
 import {
-  cooldownText,
   kindText,
+  quietText,
   ruleStateText,
   ruleStateTone,
   triggerSentence,
@@ -70,31 +84,33 @@ function WakeDetail({ wake }: { wake: SavedAgentWake }) {
   )
 }
 
-function LastFiring({ wake }: { wake: SavedAgentWake }) {
+function LastFiring({ wake }: { wake: SavedAgentWake | null }) {
+  if (wake === null) return <>Not fired yet</>
   return (
-    <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-13">
-      <WakeOutcome wake={wake} />
+    <>
+      {wake.outcome === "woke" ? "Woke" : "Not woken"}{" "}
       <RelativeTime iso={wake.fired_at} />
-      <WakeDetail wake={wake} />
-    </p>
+    </>
   )
 }
 
-function DeleteTriggerButton({
+function DeleteTriggerDialog({
   agent,
   trigger,
+  open,
+  onOpenChange,
 }: {
   agent: SavedAgent
   trigger: SavedAgentTrigger
+  open: boolean
+  onOpenChange: (open: boolean) => void
 }) {
-  const opener = useRef<HTMLButtonElement>(null)
   const remove = useDeleteTrigger(agent.id)
-  const [open, setOpen] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
 
   function changeOpen(next: boolean) {
     if (!next && remove.isPending) return
-    setOpen(next)
+    onOpenChange(next)
     if (!next) {
       setProblem(null)
       remove.reset()
@@ -105,7 +121,7 @@ function DeleteTriggerButton({
     setProblem(null)
     remove.mutateAsync(trigger.id).then(
       () => {
-        setOpen(false)
+        onOpenChange(false)
         toast.success("Deleted the trigger")
       },
       (error: unknown) => setProblem(problemText(error, triggerProblems))
@@ -113,49 +129,44 @@ function DeleteTriggerButton({
   }
 
   return (
-    <>
-      <Button
-        ref={opener}
-        variant="outline"
-        size="sm"
-        aria-label="Delete trigger"
-        onClick={() => setOpen(true)}
-      >
-        Delete
-      </Button>
-      <AlertDialog open={open} onOpenChange={changeOpen}>
-        <AlertDialogContent finalFocus={opener}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this trigger?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The agent stops waking on it, and its wake history goes with it.
-              This cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {problem === null ? null : (
-            <Alert variant="destructive">
-              <AlertDescription>{problem}</AlertDescription>
-            </Alert>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogCancel aria-disabled={remove.isPending}>
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={remove.isPending}
-              focusableWhenDisabled
-              aria-busy={remove.isPending}
-              onClick={confirm}
-            >
-              Delete trigger
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
+    <AlertDialog open={open} onOpenChange={changeOpen}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete this trigger?</AlertDialogTitle>
+          <AlertDialogDescription>
+            The agent stops waking on it, and its wake history goes with it.
+            This cannot be undone.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {problem === null ? null : (
+          <Alert variant="destructive">
+            <AlertDescription>{problem}</AlertDescription>
+          </Alert>
+        )}
+        <AlertDialogFooter>
+          <AlertDialogCancel aria-disabled={remove.isPending}>
+            Cancel
+          </AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            disabled={remove.isPending}
+            focusableWhenDisabled
+            aria-busy={remove.isPending}
+            onClick={confirm}
+          >
+            Delete trigger
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }
+
+const kindIcon = {
+  rule: GaugeIcon,
+  event: ZapIcon,
+  schedule: CalendarClockIcon,
+} as const
 
 function TriggerRow({
   agent,
@@ -168,125 +179,160 @@ function TriggerRow({
 }) {
   const update = useUpdateTrigger(agent.id)
   const [editing, setEditing] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const may = mayDo(agent, "update")
   const paused = trigger.state === "paused"
   const status = trigger.rule_status
+  const last = trigger.last_firing
+  const Icon = kindIcon[trigger.kind]
 
   if (editing) {
     return (
-      <TriggerForm
-        agent={agent}
-        trigger={trigger}
-        onClose={() => setEditing(false)}
-      />
+      <div className="p-3">
+        <TriggerForm
+          agent={agent}
+          trigger={trigger}
+          onClose={() => setEditing(false)}
+        />
+      </div>
     )
   }
   return (
-    <div className="flex flex-col gap-1.5 px-3 py-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p className="min-w-0 text-13">
-          <span className="text-muted-foreground">
-            {kindText[trigger.kind]}
-          </span>{" "}
-          <span className="font-medium wrap-anywhere">{sentence}</span>
+    <div className="flex min-h-11 items-center gap-2.5 px-3 py-1.5">
+      <span
+        aria-hidden="true"
+        className="grid size-7 flex-none place-items-center rounded-full bg-muted text-muted-foreground"
+      >
+        <Icon className="size-3.5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-13 wrap-anywhere">
+          <span className="sr-only">{kindText[trigger.kind]}: </span>
+          {sentence}
         </p>
-        {may ? (
-          <span className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label={paused ? "Resume trigger" : "Pause trigger"}
-              disabled={update.isPending}
-              onClick={() =>
-                update.mutate(
-                  {
-                    triggerId: trigger.id,
-                    body: { state: paused ? "active" : "paused" },
-                  },
-                  {
-                    onError: (error) =>
-                      toast.error(problemText(error, triggerProblems)),
-                  }
-                )
-              }
-            >
-              {paused ? "Resume" : "Pause"}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label="Edit trigger"
-              onClick={() => setEditing(true)}
-            >
-              Edit
-            </Button>
-            <DeleteTriggerButton agent={agent} trigger={trigger} />
+        <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+          {status === null ? null : (
+            <>
+              <StatusLabel tone={ruleStateTone[status.state]}>
+                {ruleStateText[status.state]}
+              </StatusLabel>
+              <span aria-hidden="true">·</span>
+            </>
+          )}
+          {paused ? (
+            <>
+              <span>Paused</span>
+              <span aria-hidden="true">·</span>
+            </>
+          ) : null}
+          <span>
+            <LastFiring wake={last} />
           </span>
+          <span aria-hidden="true">·</span>
+          <span>{quietText(trigger.cooldown_seconds)}</span>
+        </p>
+        {last !== null &&
+        last.outcome === "refused" &&
+        last.reason_text !== null ? (
+          <p className="text-xs wrap-anywhere text-muted-foreground">
+            {last.reason_text}
+          </p>
         ) : null}
       </div>
-      <p className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-13">
-        <StatusLabel tone={paused ? "none" : "ok"}>
-          {paused ? "Paused" : "Active"}
-        </StatusLabel>
-        {status === null ? null : (
-          <StatusLabel tone={ruleStateTone[status.state]}>
-            {ruleStateText[status.state]}
-          </StatusLabel>
-        )}
-        <span className="text-muted-foreground">
-          {cooldownText(trigger.cooldown_seconds)}
-        </span>
-      </p>
-      {paused && may ? (
-        <Muted>It wakes the agent only after you resume it.</Muted>
+      {may ? (
+        <>
+          <Switch
+            aria-label="Trigger on"
+            checked={!paused}
+            disabled={update.isPending}
+            onCheckedChange={(on) =>
+              update.mutate(
+                {
+                  triggerId: trigger.id,
+                  body: { state: on ? "active" : "paused" },
+                },
+                {
+                  onError: (error) =>
+                    toast.error(problemText(error, triggerProblems)),
+                }
+              )
+            }
+          />
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="More for this trigger"
+                />
+              }
+            >
+              <EllipsisIcon aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-40">
+              <DropdownMenuItem onClick={() => setEditing(true)}>
+                Edit trigger
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={() => setDeleting(true)}
+              >
+                Delete trigger
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <DeleteTriggerDialog
+            agent={agent}
+            trigger={trigger}
+            open={deleting}
+            onOpenChange={setDeleting}
+          />
+        </>
       ) : null}
-      {trigger.last_firing === null ? (
-        <Muted>It has not fired yet.</Muted>
-      ) : (
-        <LastFiring wake={trigger.last_firing} />
-      )}
     </div>
   )
 }
 
-function AddTrigger({ agent }: { agent: SavedAgent }) {
-  const [adding, setAdding] = useState(false)
-  if (adding) {
-    return <TriggerForm agent={agent} onClose={() => setAdding(false)} />
-  }
-  return (
-    <div>
-      <Button variant="outline" onClick={() => setAdding(true)}>
-        <PlusIcon aria-hidden="true" />
-        Add trigger
-      </Button>
-    </div>
-  )
-}
-
-export function TriggersSection({ agent }: { agent: SavedAgent }) {
+export function TriggersCard({ agent }: { agent: SavedAgent }) {
   const query = useQuery(savedAgentTriggersQuery(agent.id))
   const folders = useQuery(foldersQuery()).data
+  const [adding, setAdding] = useState(false)
   const folderTitle = (id: string) =>
     folders?.find((folder) => folder.id === id)?.title ?? "one folder"
   const triggers = query.data
+  const may = mayDo(agent, "update") && triggers !== undefined
   return (
-    <Section title="Wakes on">
+    <Card
+      title="Wakes on"
+      actions={
+        may && !adding ? (
+          <Button variant="ghost" size="sm" onClick={() => setAdding(true)}>
+            <PlusIcon aria-hidden="true" />
+            Add trigger
+          </Button>
+        ) : null
+      }
+    >
       {triggers === undefined ? (
         query.isError ? (
-          <LoadProblem
-            title="Could not load the triggers"
-            detail={loadProblemText(query.error)}
-            retrying={query.isFetching}
-            onRetry={() => void query.refetch()}
-          />
-        ) : null
-      ) : triggers.length === 0 ? (
-        <Muted>
+          <div className="p-4">
+            <LoadProblem
+              title="Could not load the triggers"
+              detail={loadProblemText(query.error)}
+              retrying={query.isFetching}
+              onRetry={() => void query.refetch()}
+            />
+          </div>
+        ) : (
+          <Skeleton className="m-4 h-8" />
+        )
+      ) : triggers.length === 0 && !adding ? (
+        <p className="px-4 py-3 text-13 text-muted-foreground">
           Nothing wakes it yet. It runs only when someone presses Run now.
-        </Muted>
+        </p>
       ) : (
-        <ul className="flex flex-col divide-y rounded-card border">
+        <ul className="flex flex-col divide-y">
           {triggers.map((trigger) => (
             <li key={trigger.id}>
               <TriggerRow
@@ -296,12 +342,14 @@ export function TriggersSection({ agent }: { agent: SavedAgent }) {
               />
             </li>
           ))}
+          {adding ? (
+            <li className="p-3">
+              <TriggerForm agent={agent} onClose={() => setAdding(false)} />
+            </li>
+          ) : null}
         </ul>
       )}
-      {mayDo(agent, "update") && triggers !== undefined ? (
-        <AddTrigger agent={agent} />
-      ) : null}
-    </Section>
+    </Card>
   )
 }
 
