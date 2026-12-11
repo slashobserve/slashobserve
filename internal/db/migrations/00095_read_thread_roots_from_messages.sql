@@ -115,9 +115,11 @@ CREATE OR REPLACE FUNCTION conversation_mirror_problems() RETURNS SETOF text
            OR r.resolved_run_id IS DISTINCT FROM (SELECT n.id FROM runs n WHERE n.workspace_id = t.workspace_id AND n.id = t.resolved_run_id)
            OR r.resolved_by_version IS DISTINCT FROM t.resolved_by_version
            OR r.agent_off <> t.agent_off
-           OR (r.agent_kind IS DISTINCT FROM t.agent_kind AND NOT ((r.agent_kind IS NULL OR r.agent_id IS NULL) AND t.agent_kind IN ('grant', 'service_account')
+           OR (r.agent_kind IS DISTINCT FROM t.agent_kind AND NOT ((r.agent_kind IS NULL OR (r.agent_kind = 'grant' AND r.agent_id IS NULL)) AND t.agent_kind IN ('grant', 'service_account')
                AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.workspace_id = t.workspace_id AND (a.grant_id = t.agent_id OR a.service_account_id = t.agent_id))))
            OR (r.agent_kind IN ('grant', 'service_account') AND r.agent_id IS NOT NULL AND r.agent_id IS DISTINCT FROM t.agent_id)
+           OR (r.agent_kind = 'grant' AND r.agent_id IS NULL AND EXISTS (SELECT 1 FROM agents a WHERE a.workspace_id = t.workspace_id
+               AND ((t.agent_kind = 'grant' AND a.grant_id = t.agent_id) OR (t.agent_kind = 'service_account' AND a.service_account_id = t.agent_id))))
         UNION ALL
         SELECT t.workspace_id, 'threads without a thread_id_map row'
         FROM threads t
