@@ -236,6 +236,7 @@ describe("Saved agent chat", () => {
   function chatMessage(patch: Record<string, unknown>) {
     return fixture(componentSchemas.ChatMessage, {
       actor: person,
+      kind: "message",
       edited_at: null,
       context: [],
       run: null,
@@ -245,7 +246,10 @@ describe("Saved agent chat", () => {
     })
   }
 
-  function chatPage(messages: unknown[], next: string | null = null) {
+  function chatPage(
+    messages: ReturnType<typeof chatMessage>[],
+    next: string | null = null
+  ) {
     return fixture(componentSchemas.ChatMessages, {
       chat_id: chatId,
       read_only: false,
@@ -293,7 +297,9 @@ describe("Saved agent chat", () => {
       })
     )
     const list = await screen.findByRole("list", { name: "Chat" })
-    const items = within(list).getAllByRole("listitem")
+    const items = within(list)
+      .getAllByRole("listitem")
+      .filter((item) => !item.hasAttribute("data-day"))
     expect(items).toHaveLength(2)
     expect(items[0]).toHaveTextContent("Is this the same as Tuesday?")
     expect(items[1]).toHaveTextContent("Partly the same pattern.")
@@ -355,7 +361,7 @@ describe("Saved agent chat", () => {
       name: "Ask about Checkout watcher's runs",
     })
     const send = screen.getByRole("button", { name: "Send" })
-    expect(send).toBeDisabled()
+    expect(send).toHaveAttribute("aria-disabled", "true")
     await user.type(box, "Why did it wake?{Shift>}{Enter}{/Shift}Twice")
     expect(box).toHaveValue("Why did it wake?\nTwice")
     await user.keyboard("{Enter}")
