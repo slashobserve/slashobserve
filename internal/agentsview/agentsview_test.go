@@ -211,7 +211,7 @@ func TestTheOverviewCountsOnlyTheCallersOwnRunsUnlessAdminAndNeverPricesAnUnpric
 		observe Observe
 		want    observeJSON
 	}{
-		{ada, Observe{Enabled: true, Provider: "anthropic", Model: "m"}, observeJSON{
+		{ada, Observe{Enabled: func(context.Context) bool { return true }, Provider: "anthropic", Model: "m"}, observeJSON{
 			Enabled: true, Provider: ptr("anthropic"), Model: ptr("m"), Runtime: "sidecar", Scope: "you",
 			Last7Days: statsJSON{Runs: 3, Failed: 1, CostUSD: ptr(0.25), UnpricedRuns: 1, MedianQueueWaitSeconds: ptr(3.0)},
 		}},

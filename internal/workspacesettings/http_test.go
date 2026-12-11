@@ -21,6 +21,7 @@ import (
 
 type httpEnv struct {
 	t      *testing.T
+	store  *workspacesettings.Store
 	d      *dbtest.Database
 	rec    *audit.Recorder
 	router *gin.Engine
@@ -28,15 +29,16 @@ type httpEnv struct {
 	scope  context.Context
 }
 
-func newHTTPEnv(t *testing.T, vars map[string]string) *httpEnv {
+func newHTTPEnv(t *testing.T, vars map[string]string, opts ...workspacesettings.Option) *httpEnv {
 	t.Helper()
 	d := dbtest.New(t)
 	cfg := loadEnv(t, vars)
-	store, _ := storeFor(t, d, cfg)
+	logger, _ := logtest.New()
+	store := workspacesettings.New(d.DB, logger, cfg.WorkspaceFromEnv, opts...)
 	if err := store.SeedFromEnvironment(defaultCtx(t)); err != nil {
 		t.Fatal(err)
 	}
-	e := &httpEnv{t: t, d: d, scope: defaultCtx(t)}
+	e := &httpEnv{t: t, store: store, d: d, scope: defaultCtx(t)}
 	e.rec = audit.New(audit.Config{DB: d.DB})
 	audit.Install(e.rec)
 	t.Cleanup(func() { audit.Install(nil) })
@@ -53,7 +55,6 @@ func newHTTPEnv(t *testing.T, vars map[string]string) *httpEnv {
 		}
 		c.Request = c.Request.WithContext(auth.WithPrincipal(ctx, e.caller))
 	}, mw)
-	logger, _ := logtest.New()
 	workspacesettings.NewHandler(store, logger).Register(auth.NewRoutes(e.router.Group("/api/v1")))
 	return e
 }
@@ -122,7 +123,7 @@ func (e *httpEnv) auditRows() string {
 	stop()
 	e.rec.Run(stopped)
 	var out string
-	err := e.d.SQLDB(e.t).QueryRowContext(e.t.Context(), `SELECT coalesce(string_agg(action || ' ' || outcome || ' ' || coalesce(data::text, ''), E'\n' ORDER BY id), '') FROM audit_events WHERE action LIKE 'workspace.%'`).Scan(&out)
+	err := e.d.SQLDB(e.t).QueryRowContext(e.t.Context(), `SELECT coalesce(string_agg(action || ' ' || outcome || ' ' || coalesce(data::text, ''), E'\n' ORDER BY id), '') FROM audit_events WHERE action LIKE 'workspace.%' OR action = 'agent_module.toggle'`).Scan(&out)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -311,5 +312,92 @@ func TestARequestWithABadLimitChangesNothingAndIsNotAudited(t *testing.T) {
 	}
 	if rows := e.auditRows(); strings.Contains(rows, "success") {
 		t.Errorf("a refused request was audited as done: %s", rows)
+	}
+}
+
+func TestAnAdminTurnsTheBuiltInAgentOffForOneWorkspaceAndTheToggleIsAudited(t *testing.T) {
+	e := newHTTPEnv(t, nil)
+	if v, src := e.read().setting("builtin_agent"); v != "on" || src != "default" {
+		t.Fatalf("builtin_agent = %q from %q", v, src)
+	}
+	if w := e.call(http.MethodPatch, "/workspace/settings", `{"settings":{"builtin_agent":"maybe"}}`); w.Code != http.StatusUnprocessableEntity {
+		t.Errorf("a bad value = %d %s", w.Code, w.Body)
+	}
+	if w := e.call(http.MethodPatch, "/workspace/settings", `{"settings":{"builtin_agent":"off"}}`); w.Code != http.StatusOK {
+		t.Fatalf("PATCH = %d %s", w.Code, w.Body)
+	}
+	if v, src := e.read().setting("builtin_agent"); v != "off" || src != "workspace" {
+		t.Errorf("after off: %q from %q", v, src)
+	}
+	if got, err := e.store.For(e.scope); err != nil || got.BuiltinAgent {
+		t.Errorf("the workspace reads %+v, %v", got, err)
+	}
+	other, _ := otherWorkspace(t, e.d)
+	if got, err := e.store.For(other); err != nil || !got.BuiltinAgent {
+		t.Errorf("another workspace reads %+v, %v", got, err)
+	}
+	if w := e.call(http.MethodPatch, "/workspace/settings", `{"settings":{"builtin_agent":null}}`); w.Code != http.StatusOK {
+		t.Fatalf("reset = %d %s", w.Code, w.Body)
+	}
+	if v, src := e.read().setting("builtin_agent"); v != "on" || src != "default" {
+		t.Errorf("after a reset: %q from %q", v, src)
+	}
+	rows := e.auditRows()
+	if !strings.Contains(rows, `agent_module.toggle success {"enabled": false}`) || !strings.Contains(rows, `agent_module.toggle success {"enabled": true}`) {
+		t.Errorf("audit rows:\n%s", rows)
+	}
+}
+
+func TestASettingThatDoesNotChangeTheBuiltInAgentIsNotAudited(t *testing.T) {
+	e := newHTTPEnv(t, nil)
+	for _, body := range []string{
+		`{"settings":{"builtin_agent":"on"}}`,
+		`{"settings":{"builtin_agent":null}}`,
+		`{"settings":{"builtin_agent":"off"}}`,
+		`{"settings":{"builtin_agent":"off"}}`,
+		`{"settings":{"builtin_agent":"on"}}`,
+		`{"settings":{"builtin_agent":null}}`,
+	} {
+		if w := e.call(http.MethodPatch, "/workspace/settings", body); w.Code != http.StatusOK {
+			t.Fatalf("PATCH %s = %d %s", body, w.Code, w.Body)
+		}
+	}
+	rows := e.auditRows()
+	if got := strings.Count(rows, "agent_module.toggle"); got != 2 {
+		t.Errorf("%d toggle rows, want one off and one on:\n%s", got, rows)
+	}
+}
+
+func TestAnEditorCannotToggleTheBuiltInAgent(t *testing.T) {
+	e := newHTTPEnv(t, nil)
+	e.caller = e.user("Ed", auth.RoleEditor)
+	if w := e.call(http.MethodPatch, "/workspace/settings", `{"settings":{"builtin_agent":"off"}}`); w.Code != http.StatusForbidden {
+		t.Errorf("PATCH as an Editor = %d", w.Code)
+	}
+}
+
+func TestTheInstallSwitchOffLocksTheBuiltInAgentSettingAndOverridesAStoredOn(t *testing.T) {
+	e := newHTTPEnv(t, nil, workspacesettings.WithBuiltinAgentOffForInstall())
+	storeRow(t, e.d, "00000000-0000-0000-0000-000000000001", "builtin_agent", "on", "workspace")
+	var env *string
+	for _, s := range e.read().Settings {
+		if s.Key == "builtin_agent" {
+			if s.Value != "off" || s.Source != "environment" {
+				t.Fatalf("entry = %+v", s)
+			}
+			env = s.Environment
+		}
+	}
+	if env == nil || *env != "SLASHOBSERVE_BUILTIN_AGENT" {
+		t.Fatalf("environment = %v", env)
+	}
+	for _, body := range []string{`{"settings":{"builtin_agent":"on"}}`, `{"settings":{"builtin_agent":null}}`} {
+		w := e.call(http.MethodPatch, "/workspace/settings", body)
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"set_by_environment"`) || !strings.Contains(w.Body.String(), "SLASHOBSERVE_BUILTIN_AGENT") {
+			t.Errorf("PATCH %s = %d %s", body, w.Code, w.Body)
+		}
+	}
+	if got, err := e.store.For(e.scope); err != nil || got.BuiltinAgent {
+		t.Errorf("the workspace reads %+v, %v", got, err)
 	}
 }

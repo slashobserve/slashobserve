@@ -58,12 +58,35 @@ func stubHarness(t *testing.T) string {
 	return filepath.Join(dir, "token")
 }
 
-func boot(t *testing.T, d *dbtest.Database) *stack {
+type agentMode bool
+
+const (
+	agentOn  agentMode = true
+	agentOff agentMode = false
+)
+
+func (m agentMode) String() string {
+	if m {
+		return "agent on"
+	}
+	return "agent off"
+}
+
+func inBothModes(t *testing.T, body func(t *testing.T, mode agentMode)) {
+	t.Helper()
+	for _, mode := range []agentMode{agentOn, agentOff} {
+		t.Run(mode.String(), func(t *testing.T) { body(t, mode) })
+	}
+}
+
+func boot(t *testing.T, d *dbtest.Database) *stack { return bootIn(t, d, agentOn) }
+
+func bootIn(t *testing.T, d *dbtest.Database, mode agentMode) *stack {
 	t.Helper()
 	addr := freeAddr(t)
 	base := "http://" + addr
-	tokenFile := stubHarness(t)
-	for name, value := range map[string]string{
+	tokenFile := ""
+	settings := map[string]string{
 		"SLASHOBSERVE_HTTP_ADDR":                  addr,
 		"SLASHOBSERVE_DATABASE_URL":               d.URL(),
 		"SLASHOBSERVE_PUBLIC_URL":                 base,
@@ -72,12 +95,18 @@ func boot(t *testing.T, d *dbtest.Database) *stack {
 		"SLASHOBSERVE_OIDC_CLIENT_SECRET":         "contract-secret",
 		"SLASHOBSERVE_AUTH_ALLOWED_EMAIL_DOMAINS": emailDomain,
 		"SLASHOBSERVE_SECRET_KEY":                 strings.Repeat("ab", 32),
-		"SLASHOBSERVE_LLM_PROVIDER":               "replay",
-		"SLASHOBSERVE_LLM_MODEL":                  "replay",
-		"SLASHOBSERVE_LLM_REPLAY_DIR":             t.TempDir(),
 		"SLASHOBSERVE_LOG_LEVEL":                  "error",
 		"SLASHOBSERVE_AGENT_WORKERS":              "1",
-	} {
+	}
+	if mode == agentOn {
+		tokenFile = stubHarness(t)
+		settings["SLASHOBSERVE_LLM_PROVIDER"] = "replay"
+		settings["SLASHOBSERVE_LLM_MODEL"] = "replay"
+		settings["SLASHOBSERVE_LLM_REPLAY_DIR"] = t.TempDir()
+	} else {
+		settings["SLASHOBSERVE_BUILTIN_AGENT"] = "off"
+	}
+	for name, value := range settings {
 		t.Setenv(name, value)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -102,10 +131,13 @@ func boot(t *testing.T, d *dbtest.Database) *stack {
 			t.Fatalf("server exited while starting: %v", err)
 		default:
 		}
-		token, _ := os.ReadFile(filepath.Clean(tokenFile))
+		var token []byte
+		if tokenFile != "" {
+			token, _ = os.ReadFile(filepath.Clean(tokenFile))
+		}
 		if resp, err := s.client.Get(base + "/readyz"); err == nil {
 			_ = resp.Body.Close()
-			if resp.StatusCode == http.StatusOK && len(token) > 0 {
+			if resp.StatusCode == http.StatusOK && (tokenFile == "" || len(token) > 0) {
 				s.harness = string(token)
 				return s
 			}

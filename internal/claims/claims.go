@@ -50,6 +50,7 @@ type Config struct {
 	Providers   ModelProviders
 	Agent       *AgentSettings
 	Settings    Settings
+	BuiltIn     func(ctx context.Context) bool
 	Logger      *slog.Logger
 }
 
@@ -69,6 +70,7 @@ type Service struct {
 	providers     ModelProviders
 	agent         *AgentSettings
 	settings      Settings
+	builtIn       func(ctx context.Context) bool
 	logger        *slog.Logger
 	steps         *revisions.Steps
 	hubs          *workspace.Keyed[*hub]
@@ -95,6 +97,7 @@ func New(c Config) *Service {
 		providers:   c.Providers,
 		agent:       c.Agent,
 		settings:    c.Settings,
+		builtIn:     c.BuiltIn,
 		logger:      c.Logger,
 		steps:       revisions.NewSteps(c.DB, c.Logger),
 		poll:        pollEvery,

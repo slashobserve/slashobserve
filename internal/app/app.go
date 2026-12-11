@@ -394,7 +394,7 @@ func fileAccounts(accounts []config.ServiceAccount) []auth.FileAccount {
 	return out
 }
 
-func newAuthService(ctx context.Context, cfg config.Config, queries *dbsqlc.Queries, served *workspace.Served, logger *slog.Logger) (*auth.Service, error) {
+func newAuthService(ctx context.Context, cfg config.Config, queries *dbsqlc.Queries, served *workspace.Served, builtinAgent func(context.Context) bool, logger *slog.Logger) (*auth.Service, error) {
 	rolePolicy, err := rolePolicyOf(cfg)
 	if err != nil {
 		return nil, described("invalid_config", err)
@@ -414,7 +414,7 @@ func newAuthService(ctx context.Context, cfg config.Config, queries *dbsqlc.Quer
 		Version:             Version,
 		Multi:               cfg.Workspaces == config.WorkspacesMulti,
 		Served:              served,
-		BuiltinAgent:        newAgentModule(cfg).on,
+		BuiltinAgent:        builtinAgent,
 	}, queries, logger)
 	if err != nil {
 		return nil, withheld("auth_setup_failed", err)
@@ -483,7 +483,8 @@ func Run(ctx context.Context, set extension.Set) error {
 	serverMetrics.Pool(database.Stat)
 
 	ctx = workspace.With(ctx, workspace.Default())
-	workspaceSettings := workspacesettings.New(database, logger, cfg.WorkspaceFromEnv)
+	workspaceSettings := workspacesettings.New(database, logger, cfg.WorkspaceFromEnv, module.settingsOptions()...)
+	module = module.inWorkspaces(workspaceSettings)
 	keyring := secretkeys.New(database, sealed.Key(cfg.SecretKey.Reveal()), logger)
 	appliedMigrations, boot, prepareErr := prepareDatabase(ctx, database, workspaceSettings, cfg, logger, phases)
 
@@ -512,7 +513,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	stopFleet := startFleet(ctx, membership, logger)
 	defer stopFleet()
 
-	authService, err := newAuthService(ctx, cfg, database.Queries(), served, logger)
+	authService, err := newAuthService(ctx, cfg, database.Queries(), served, module.enabled, logger)
 	if err != nil {
 		return err
 	}
@@ -623,6 +624,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Egress:              egressClient,
 	})
 	revisionsService.SavedAgentsWith(savedAgentsService)
+	workspaceSettings.WhenBuiltInAgentTurnedOff(revisionsService.RefuseQueuedBuiltIn)
 	objectKinds := objects.New(slices.Concat(
 		dashboardsService.Objects(), observationsService.Objects(), proposalsService.Objects(), findingsService.Objects(),
 		savedSearchesService.Objects(), registry.Objects(), signalsService.Objects(), savedAgentsService.Objects(),
@@ -634,10 +636,10 @@ func Run(ctx context.Context, set extension.Set) error {
 		_, err := threadsService.ReadMessage(ctx, by, messageID)
 		return err
 	})
-	asks := conversations.NewAsks(threadsService, revisionsService, modelConfigured)
+	asks := conversations.NewAsks(threadsService, revisionsService)
 	claimsConfig := claims.Config{
 		DB: database, Runs: revisionsService, Listen: database.Listen, Served: served, Links: linkBase, InternalURL: sidecar.internalURL(),
-		InstanceID: serverID, Model: sidecar.modelSettings(cfg), Providers: providers, Agent: sidecar.agentSettings(cfg), Settings: workspaceSettings, Logger: logger,
+		InstanceID: serverID, Model: sidecar.modelSettings(cfg), Providers: providers, Agent: sidecar.agentSettings(cfg), Settings: workspaceSettings, BuiltIn: module.enabled, Logger: logger,
 	}
 	claimsService := claims.New(claimsConfig)
 	runSessions := runsession.New(runsession.Config{
@@ -650,7 +652,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Connector: inboundmcp.MCPConnector{Trip: egressClient.CallTripper(), PrivateTrip: egressClient.PrivateCallTripper(), Version: Version}, Logger: logger,
 	})
 	var startHealthRun func(context.Context)
-	agentsHandler := agentsview.NewHandler(database, agentsview.Observe{Enabled: revisionsService.Available(), Provider: observeOpts.Provider, Model: observeOpts.Model}, logger)
+	agentsHandler := agentsview.NewHandler(database, agentsview.Observe{Enabled: revisionsService.BuiltIn, Provider: observeOpts.Provider, Model: observeOpts.Model}, logger)
 	toolRegistry := tools.New(tools.Deps{
 		StartHealthRun: func(ctx context.Context) { startHealthRun(ctx) },
 		Datasources:    registry,
@@ -694,6 +696,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		LedgerTool:     cfg.Agent.InvestigationLoop,
 
 		BuiltinAgentOff: !module.on,
+		BuiltinAgent:    module.enabled,
 	})
 	savedAgentTools.registry = toolRegistry
 
@@ -1218,14 +1221,14 @@ func warnOptInLogging(logger *slog.Logger, cfg config.Config) {
 	}
 }
 
-func withBuiltInAgent(cfg config.LLM, models catalogue.Source, observe revisions.ObserveOptions, opts []revisions.Option) (revisions.ObserveOptions, []revisions.Option) {
+func withBuiltInAgent(cfg config.LLM, models catalogue.Source, observe revisions.ObserveOptions, opts []revisions.Option, capability func(context.Context) bool) (revisions.ObserveOptions, []revisions.Option) {
 	provider, model, ok := configuredModel(cfg)
 	if !ok {
 		return observe, opts
 	}
 	observe.Provider, observe.Model = provider, model
 	observe.Effort = reportedEffort(cfg)
-	return observe, append(opts, revisions.WithBuiltInAgent(), revisions.WithCatalogue(models))
+	return observe, append(opts, revisions.WithBuiltInAgentWhen(capability), revisions.WithCatalogue(models))
 }
 
 func environmentList(llm config.LLM) listing.Request {

@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/workspace"
@@ -48,6 +50,45 @@ func (s *Service) sweep(ctx context.Context, q *dbsqlc.Queries, savepoint db.Sav
 		return err
 	}
 	s.deleteExpiredBuilds(ctx, savepoint)
+	return nil
+}
+
+const AgentOffMessage = "the built-in agent was turned off for this workspace before the run started"
+
+func (s *Service) RefuseQueuedBuiltIn(ctx context.Context, q *dbsqlc.Queries, savepoint db.Savepoint) error {
+	if err := q.LockRunQueue(ctx, workspace.LockKey(ctx, "agent_requests:claim")); err != nil {
+		return fmt.Errorf("lock agent request claims: %w", err)
+	}
+	rows, err := q.LockQueuedBuiltInRuns(ctx)
+	if err != nil {
+		return fmt.Errorf("lock queued built-in runs: %w", err)
+	}
+	var canceling, refusing []pgtype.UUID
+	for _, row := range rows {
+		if row.CancelRequested {
+			canceling = append(canceling, row.ID)
+		} else {
+			refusing = append(refusing, row.ID)
+		}
+	}
+	settled, err := endRuns(ctx, q, canceling, StateCanceled, CanceledMessage, FailureCanceled, nil)
+	if err != nil {
+		return fmt.Errorf("settle canceled queued built-in runs: %w", err)
+	}
+	refused, err := endRuns(ctx, q, refusing, StateFailed, AgentOffMessage, FailureAgentOff, nil)
+	if err != nil {
+		return fmt.Errorf("refuse queued built-in runs: %w", err)
+	}
+	for _, group := range []struct {
+		rows   []Run
+		action Action
+	}{{settled, ActionSettle}, {refused, ActionExpire}} {
+		for _, row := range group.rows {
+			if err := s.recordEnded(ctx, q, savepoint, row, group.action); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 
