@@ -4,7 +4,14 @@ import { initials } from "@/shell/initials"
 
 export type Actor = components["schemas"]["Actor"]
 
-type AuthorMarkKind = "person" | "observe-agent" | "outside-agent"
+type AuthorMarkKind =
+  | "person"
+  | "observe-agent"
+  | "saved-agent"
+  | "client-agent"
+  | "claude-agent"
+  | "key-agent"
+  | "a2a-agent"
 
 export type PersonTint = 1 | 2 | 3 | 4 | 5 | 6
 
@@ -28,12 +35,33 @@ export const observeAgentMark: AuthorMarkModel = {
   tint: null,
 }
 
+export function clientMark(
+  client: string,
+  tint: PersonTint | null
+): AuthorMarkModel {
+  return {
+    kind: /^claude\b/i.test(client) ? "claude-agent" : "client-agent",
+    text: initials(client),
+    tint,
+  }
+}
+
+export function savedAgentMark(name: string): AuthorMarkModel {
+  return { kind: "saved-agent", text: initials(name), tint: null }
+}
+
+export function keyAgentMark(name: string): AuthorMarkModel {
+  return { kind: "key-agent", text: initials(name), tint: null }
+}
+
+export function a2aAgentMark(name: string): AuthorMarkModel {
+  return { kind: "a2a-agent", text: initials(name), tint: null }
+}
+
 export function markOfAuthor(
   author: Pick<Actor, "kind" | "id" | "name">
 ): AuthorMarkModel {
-  if (author.kind === "service_account") {
-    return { kind: "outside-agent", text: initials(author.name), tint: null }
-  }
+  if (author.kind === "service_account") return keyAgentMark(author.name)
   return {
     kind: "person",
     text: initials(author.name),
@@ -42,15 +70,22 @@ export function markOfAuthor(
 }
 
 export function markOf(
-  actor: Pick<Actor, "kind" | "id" | "name" | "origin" | "client" | "run_id">
+  actor: Pick<Actor, "kind" | "id" | "name" | "origin" | "client" | "run_id"> &
+    Partial<Pick<Actor, "agent">>
 ): AuthorMarkModel {
+  switch (actor.agent?.kind) {
+    case "saved":
+      return savedAgentMark(actor.agent.name)
+    case "service_account":
+      return keyAgentMark(actor.agent.name)
+    case "a2a":
+      return a2aAgentMark(actor.agent.name)
+    default:
+      break
+  }
   if (actor.run_id !== null) return observeAgentMark
   if (actor.origin === "mcp") {
-    return {
-      kind: "outside-agent",
-      text: initials(actor.client ?? "MCP"),
-      tint: personTint(actor.id),
-    }
+    return clientMark(actor.client ?? "MCP", personTint(actor.id))
   }
   return markOfAuthor(actor)
 }

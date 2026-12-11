@@ -275,6 +275,58 @@ saved-agents-id-wakes:
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
+saved-agents-id-threads:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  get:
+    operationId: listSavedAgentRunThreads
+    x-audit: { none: "read; lists are not recorded" }
+    summary: List a saved agent's runs as the threads of its chat, with refused wakes.
+    description: >-
+      Newest first, for the agent page's Runs tab.
+      Each wake and each Run now posts a root message in the agent's shared chat, and its run answers in a thread under it; a `thread` entry is that thread with its latest run, the run's finding and the number of replies.
+      A refused wake posts nothing in the chat and is listed as `not_woken`, with its reason.
+      `show` narrows the list: `findings` keeps threads whose run ended with a finding that reports something, `quiet` keeps threads whose run succeeded with nothing to report, and `not_woken` keeps refused wakes.
+      Anyone who can view the agent can read the list.
+    parameters:
+      - name: show
+        in: query
+        schema:
+          type: string
+          enum: [all, findings, quiet, not_woken]
+          default: all
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: cursor
+        in: query
+        description: The `next_cursor` of the previous page.
+        schema:
+          type: string
+    responses:
+      "200":
+        description: One page of threads and refused wakes.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgentRunThreads"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
 saved-agents-backtest:
   parameters:
     - name: window_seconds
