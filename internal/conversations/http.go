@@ -87,6 +87,32 @@ type messageJSON struct {
 	Run        *startedRunJSON `json:"run"`
 	RunRefusal *runRefusalJSON `json:"run_refusal"`
 	Answer     *answerJSON     `json:"answer"`
+	Reactions  []reactionJSON  `json:"reactions"`
+}
+
+type reactionJSON struct {
+	Emoji  string              `json:"emoji"`
+	Count  int                 `json:"count"`
+	Mine   bool                `json:"mine"`
+	Actors []reactionActorJSON `json:"actors"`
+}
+
+type reactionActorJSON struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func newReactionsJSON(list []Reaction) []reactionJSON {
+	out := make([]reactionJSON, 0, len(list))
+	for _, r := range list {
+		actors := make([]reactionActorJSON, 0, len(r.Actors))
+		for _, a := range r.Actors {
+			actors = append(actors, reactionActorJSON(a))
+		}
+		out = append(out, reactionJSON{Emoji: r.Emoji, Count: r.Count, Mine: r.Mine, Actors: actors})
+	}
+	return out
 }
 
 type answerJSON struct {
@@ -222,6 +248,8 @@ func (th *Threads) Register(api auth.Routes) {
 	api.POST("/threads/:thread_id/apply", auth.RoleViewer, th.apply)
 	api.PATCH("/messages/:message_id", auth.RoleViewer, th.edit)
 	api.DELETE("/messages/:message_id", auth.RoleViewer, th.deleteMessage)
+	api.PUT("/messages/:message_id/reactions/:emoji", auth.RoleViewer, th.react)
+	api.DELETE("/messages/:message_id/reactions/:emoji", auth.RoleViewer, th.unreact)
 	api.GET("/chats/:id/messages", auth.RoleViewer, th.chatMessages)
 	api.POST("/chats/:id/messages", auth.RoleViewer, th.postMessage)
 }
@@ -442,6 +470,32 @@ func (th *Threads) deleteMessage(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+type reactionsEnvelopeJSON struct {
+	MessageID string         `json:"message_id"`
+	Reactions []reactionJSON `json:"reactions"`
+}
+
+func (th *Threads) react(c *gin.Context) {
+	th.toggleReaction(c, th.service.React)
+}
+
+func (th *Threads) unreact(c *gin.Context) {
+	th.toggleReaction(c, th.service.Unreact)
+}
+
+func (th *Threads) toggleReaction(c *gin.Context, toggle func(context.Context, auth.Principal, Reactor, pgtype.UUID, string) (MessageReactions, error)) {
+	id, ok := httpapi.UUIDParam(c, "message_id")
+	if !ok {
+		return
+	}
+	got, err := toggle(c.Request.Context(), httpapi.Caller(c), Reactor{}, id, c.Param("emoji"))
+	if err != nil {
+		th.fail(c, "react to a message", err)
+		return
+	}
+	c.JSON(http.StatusOK, reactionsEnvelopeJSON{MessageID: got.MessageID.String(), Reactions: newReactionsJSON(got.Reactions)})
+}
+
 func (th *Threads) apply(c *gin.Context) {
 	id, ok := httpapi.UUIDParam(c, "thread_id")
 	if !ok {
@@ -635,6 +689,7 @@ func newMessageJSON(m Message) messageJSON {
 		CanEdit:   m.CanEdit,
 		CanDelete: m.CanDelete,
 		BlockID:   httpapi.OptionalString(m.BlockID),
+		Reactions: newReactionsJSON(m.Reactions),
 	}
 	if m.Run != nil {
 		out.Run = &startedRunJSON{ID: m.Run.ID, Status: m.Run.Status, AssignedKind: m.Run.AssignedKind}

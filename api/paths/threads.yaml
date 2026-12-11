@@ -654,3 +654,88 @@ messages-messageid:
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
+messages-messageid-reactions-emoji:
+  parameters:
+    - name: message_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: emoji
+      in: path
+      required: true
+      description: One emoji, percent-encoded, at most 64 bytes. A heart or other symbol with or without its emoji style mark (U+FE0F) is the same reaction, and the response names it in one form.
+      schema:
+        type: string
+  put:
+    operationId: reactToMessage
+    x-audit: { none: "a reaction is a quick acknowledgement, not a change to saved work", target: { kind: message, id: path.message_id } }
+    x-surfaces:
+      mcp: [react]
+      cli: [observe react]
+    summary: React to a message with an emoji.
+    description: >-
+      Adds the caller's reaction to any message they can read: a message of a thread whose target they can view, a turn of a chat they own or, as an Admin, can read, or a message of the chat of a saved agent they can view.
+      A person reacts as themselves; a service-account key reacts as its agent, never as a person.
+      Reacting again with the same emoji answers 200 and changes nothing.
+      A message has at most 20 different emojis, and a new one beyond that answers 422 `too_many_reactions`; anything but one emoji answers 422 `invalid_emoji`.
+      A reaction never starts a run, never creates an Inbox item and is not audited; on a dashboard thread it sends `comment.updated` naming the message to the dashboard's event stream.
+      On a thread it needs View on the thread's target.
+    responses:
+      "200":
+        description: The message's reactions after the change.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/MessageReactions"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "422":
+        description: The emoji is not one emoji (`invalid_emoji`), or the message already has 20 different emojis (`too_many_reactions`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+  delete:
+    operationId: unreactToMessage
+    x-audit: { none: "a reaction is a quick acknowledgement, not a change to saved work", target: { kind: message, id: path.message_id } }
+    x-surfaces:
+      mcp: [unreact]
+      cli: [observe react]
+    summary: Remove your reaction from a message.
+    description: >-
+      Removes the caller's own reaction with that emoji; nobody can remove another's reaction.
+      Removing a reaction the caller does not have answers 200 and changes nothing.
+      The rules on who may react, and the event sent on a dashboard thread, are those of adding a reaction.
+    responses:
+      "200":
+        description: The message's reactions after the change.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/MessageReactions"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "422":
+        description: The emoji is not one emoji (`invalid_emoji`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
