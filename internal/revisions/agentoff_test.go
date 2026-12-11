@@ -35,7 +35,11 @@ func TestTurningTheBuiltInAgentOffWaitsForTheClaimLockBeforeRefusingQueuedRuns(t
 			return nil
 		})
 	}()
-	<-held
+	select {
+	case <-held:
+	case err := <-holderDone:
+		t.Fatalf("the claim lock was never held: %v", err)
+	}
 
 	refused := make(chan error, 1)
 	go func() {
