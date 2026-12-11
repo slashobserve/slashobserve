@@ -43,18 +43,19 @@ const (
 )
 
 type target struct {
-	ctx context.Context
+	in  workspace.Workspace
 	run revisions.Run
 	rec record
 }
 
-func (d *Dispatcher) Pushes(served workspace.Set) http.Handler {
+// Pushes applies a delivery in base rather than in its request, whose audit scope would attribute the settle to the agent's anonymous request instead of the server's job.
+func (d *Dispatcher) Pushes(base context.Context, served workspace.Set) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc(pushPattern, func(w http.ResponseWriter, r *http.Request) { d.push(served, w, r) })
+	mux.HandleFunc(pushPattern, func(w http.ResponseWriter, r *http.Request) { d.push(base, served, w, r) })
 	return mux
 }
 
-func (d *Dispatcher) push(served workspace.Set, w http.ResponseWriter, r *http.Request) {
+func (d *Dispatcher) push(base context.Context, served workspace.Set, w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	client := clientAddress(r)
 	refused := d.pushMisses
@@ -88,7 +89,7 @@ func (d *Dispatcher) push(served workspace.Set, w http.ResponseWriter, r *http.R
 		return
 	}
 	if d.fresh(got, delivery) {
-		applyCtx, cancel := context.WithTimeout(context.WithoutCancel(got.ctx), applyFor)
+		applyCtx, cancel := context.WithTimeout(workspace.With(context.WithoutCancel(base), got.in), applyFor)
 		d.applying.Go(func() {
 			defer cancel()
 			if err := d.apply(applyCtx, got, delivery); err != nil {
@@ -122,7 +123,7 @@ func (d *Dispatcher) targetOf(ctx context.Context, served workspace.Set, workspa
 	case err != nil:
 		return target{}, false, err
 	}
-	return target{ctx: in, run: run, rec: rec}, true, nil
+	return target{in: w, run: run, rec: rec}, true, nil
 }
 
 func servedOf(served workspace.Set, id string) (workspace.Workspace, bool) {

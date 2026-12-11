@@ -133,7 +133,7 @@ func TestTheTriggerJobIsRegisteredOnlyWhenTheModuleIsOn(t *testing.T) {
 func TestThePushRouteIsMountedOnlyWhenTheModuleIsOn(t *testing.T) {
 	t.Parallel()
 	for _, on := range []bool{true, false} {
-		mounts := agentModule{on: on}.pushMounts(nil, workspace.NewServed())
+		mounts := agentModule{on: on}.pushMounts(t.Context(), nil, workspace.NewServed())
 		if mounted := len(mounts) == 1 && mounts[0].Path == a2adispatch.PushRoute; mounted != on || !on && len(mounts) != 0 {
 			t.Errorf("module on = %v, mounts %+v", on, mounts)
 		}

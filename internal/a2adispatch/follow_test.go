@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -22,6 +23,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/a2a/a2atest"
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/answers"
+	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/claims"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
@@ -125,7 +127,8 @@ func (w *world) withPushes() *pushServer {
 		body, _ := io.ReadAll(r.Body)
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		rec := httptest.NewRecorder()
-		w.dispatcher().Pushes(served).ServeHTTP(rec, r)
+		r = r.WithContext(audit.Open(r.Context(), audit.Scope{Method: r.Method, Route: PushRoute, IP: netip.MustParseAddr("203.0.113.7")}))
+		w.dispatcher().Pushes(w.t.Context(), served).ServeHTTP(rec, r)
 		p.mu.Lock()
 		p.got = append(p.got, pushed{path: r.URL.Path, authorization: r.Header.Get("Authorization"), body: body, status: rec.Code})
 		p.mu.Unlock()
@@ -797,6 +800,45 @@ func TestAPushWithoutTheRunsBearerIsRefusedAndChangesNothing(t *testing.T) {
 	}
 	if after := w.snapshot(run.ID); after != before || after.state != string(revisions.StateRunning) {
 		t.Errorf("refused pushes changed the run from %+v to %+v", before, after)
+	}
+}
+
+type finishedIn struct {
+	Finisher
+	mu  sync.Mutex
+	ctx []context.Context
+}
+
+func (f *finishedIn) Finish(ctx context.Context, req revisions.Request, in tools.RunFinish) (tools.RunFinished, error) {
+	f.mu.Lock()
+	f.ctx = append(f.ctx, ctx)
+	f.mu.Unlock()
+	return f.Finisher.Finish(ctx, req, in)
+}
+
+func TestAPushIsAppliedAsTheServersOwnWorkInTheRunsWorkspace(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{Push: true, States: []a2a.State{a2a.StateWorking, a2a.StateCompleted}})
+	finished := &finishedIn{Finisher: w.finisher}
+	w.finisher = finished
+	w.withPushes()
+	run := w.ask(w.owner, "Why is checkout slow?")
+	w.pass()
+	if got := w.terminal(run.ID); !revisions.State(got.State).Terminal() {
+		t.Fatalf("the run is %s", got.State)
+	}
+	w.dispatcher().applying.Wait()
+	finished.mu.Lock()
+	defer finished.mu.Unlock()
+	if len(finished.ctx) != 1 {
+		t.Fatalf("the run was finished %d times", len(finished.ctx))
+	}
+	ctx := finished.ctx[0]
+	if in, ok := workspace.From(ctx); !ok || in != workspace.Default() {
+		t.Errorf("the push was applied in workspace %v, %v", in.ID, ok)
+	}
+	if scope, ok := audit.ScopeOf(ctx); ok {
+		t.Errorf("the push was applied in the audit scope of its request: %+v", scope)
 	}
 }
 

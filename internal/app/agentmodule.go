@@ -76,11 +76,11 @@ func (m agentModule) registerA2ADispatch(jobs *scheduler.Scheduler, served works
 	}
 }
 
-func (m agentModule) pushMounts(d *a2adispatch.Dispatcher, served workspace.Set) []server.Mount {
+func (m agentModule) pushMounts(ctx context.Context, d *a2adispatch.Dispatcher, served workspace.Set) []server.Mount {
 	if !m.on {
 		return nil
 	}
-	return []server.Mount{{Path: a2adispatch.PushRoute, Handler: d.Pushes(served)}}
+	return []server.Mount{{Path: a2adispatch.PushRoute, Handler: d.Pushes(ctx, served)}}
 }
 
 func (m agentModule) routes(h server.Registrar) server.Registrar {
