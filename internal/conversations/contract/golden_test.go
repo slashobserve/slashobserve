@@ -159,7 +159,7 @@ func TestTheFixtureAnswersAsRecorded(t *testing.T) {
 	}
 	grant := w.accessToken(held[0]["grant"].(string))
 
-	w.getGolden("http-chats-ada", w.ada, "/chats")
+	w.getGolden("http-chats-ada", w.ada, "/chats?visibility=private")
 	w.getGolden("http-chat-ada", w.ada, "/chats/"+chat)
 	w.getGolden("http-threads-dashboard", w.bea, "/threads?target=dashboard:"+dashboard)
 	w.getGolden("http-threads-observation", w.bea, "/threads?target=observation:"+observation)
@@ -168,7 +168,7 @@ func TestTheFixtureAnswersAsRecorded(t *testing.T) {
 	w.getGolden("http-inbox-ada", w.ada, "/inbox")
 	w.getGolden("http-inbox-bea", w.bea, "/inbox")
 
-	w.toolGolden("mcp-list-chats", grant, "list_chats", nil)
+	w.toolGolden("mcp-list-chats", grant, "list_chats", map[string]any{"visibility": "private"})
 	w.toolGolden("mcp-get-chat", grant, "get_chat", map[string]any{"id": chat})
 	w.toolGolden("mcp-list-comments", grant, "list_comments", map[string]any{"target": "dashboard:" + dashboard})
 	w.toolGolden("mcp-get-run-brief", grant, "get_run_brief", map[string]any{"run_id": held[0]["id"], "attempt": held[0]["attempt"], "claim_epoch": held[0]["claim_epoch"]})
