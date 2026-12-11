@@ -29,7 +29,7 @@ type foundRecord struct {
 
 func (s *Service) RunEnded(ctx context.Context, q *dbsqlc.Queries, run revisions.Run) error {
 	agent := revisions.RunScopeOf(run).Agent
-	if agent == nil || agent.TriggerID == "" || revisions.State(run.State) != revisions.StateSucceeded {
+	if agent == nil || agent.TriggerID == "" || run.ContinuesID.Valid || revisions.State(run.State) != revisions.StateSucceeded {
 		return nil
 	}
 	title, err := q.RunReportedFinding(ctx, run.ID)

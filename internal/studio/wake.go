@@ -304,7 +304,7 @@ func (s *Service) recordFiring(ctx context.Context, owner auth.Principal, row db
 
 func (s *Service) toldOfWake(ctx context.Context, row dbsqlc.Agent, outcome string) ([]string, error) {
 	if outcome == OutcomeWoke {
-		return nil, nil
+		return []string{}, nil
 	}
 	recipients, err := s.store.db.Queries().AgentTriggerRecipients(ctx, dbsqlc.AgentTriggerRecipientsParams{UserIds: row.TellUserIds, TeamIds: row.TellTeamIds})
 	if err != nil {

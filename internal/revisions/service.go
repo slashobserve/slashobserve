@@ -1230,7 +1230,11 @@ func (s *Service) runEnded(ctx context.Context, savepoint db.Savepoint, row Run)
 			s.logger.WarnContext(ctx, "tell a saved agent's list about its finding", logattrs.Failure("saved_agent_finding_not_told", err, slog.String("agent_request_id", row.ID.String()))...)
 		}
 	}
-	if s.conversations == nil {
+	s.replyInThread(ctx, savepoint, row)
+}
+
+func (s *Service) replyInThread(ctx context.Context, savepoint db.Savepoint, row Run) {
+	if s.conversations == nil || !State(row.State).Terminal() {
 		return
 	}
 	err := savepoint(func(q *dbsqlc.Queries) error { return s.conversations.RunEnded(ctx, q, row) })

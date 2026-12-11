@@ -145,7 +145,7 @@ The reasons follow these rules:
 - A `datasource_access` item is every Admin's, until an Admin grants or declines it or 30 days pass; **Grant** makes the datasource readable by everyone.
 - A `saved_agent_wake` item is for each person the agent tells, whether or not they can read the agent's observation: it holds only the agent's name, what woke it and why the wake was refused.
   A wake that woke the agent tells nobody, though wakes from before v0.1.8 keep their items.
-- A `saved_agent_finding` item holds the agent's name and the finding's title; a run that ends with no finding, or with one that says nothing was wrong (`no_incident`), tells nobody, and so does Run now.
+- A `saved_agent_finding` item holds the agent's name and the finding's title; a run that ends with no finding, or with one that says nothing was wrong (`no_incident`), tells nobody, and so do Run now and a person's Continue of a woken run.
 - An item leaves the inbox when its reason stops being true, for example when the proposal is merged or the failed run is continued.
 - A comment that mentions you and also replies in a thread you wrote in is one `mention` item, not two.
 

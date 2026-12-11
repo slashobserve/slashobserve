@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/activity"
+	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
@@ -88,5 +89,38 @@ func TestAFindingOfAnAgentWithNobodyToTellAddsNoActivity(t *testing.T) {
 	e.ended(found)
 	if n := e.scalar(`SELECT count(*)::text FROM activity WHERE type = 'saved_agent.found'`); n != "0" {
 		t.Errorf("%s found rows for an agent that tells nobody, want 0", n)
+	}
+}
+
+func TestAFindingIsToldOnlyToTellRecipientsWhoCanViewTheAgentsFolder(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.agentWithTell("Ed", basic("Checkout watcher"), "Eve", "Ada")
+	closed := foldertest.AdminsOnly(e.t, e.d, "Closed")
+	e.d.Exec(e.t, `UPDATE observations SET folder_id = $1 WHERE id = $2::uuid`, closed, agent.ObservationID)
+	trigger := e.trigger("Ed", agent, schedule(60))
+	found := e.endedRun(agent, trigger.ID, "succeeded")
+	e.answered(found, "Checkout errors doubled", false)
+	e.ended(found)
+
+	if items := e.inbox("Eve"); len(items) != 0 {
+		t.Errorf("Eve cannot view the folder and got %d items: %+v", len(items), items)
+	}
+	if items := e.inbox("Ada"); len(items) != 1 || items[0].Reason != activity.ReasonSavedAgentFound {
+		t.Errorf("Ada, an Admin on the Tell list, got %+v, want the finding", items)
+	}
+}
+
+func TestAPersonsContinueOfAWokenRunTellsNobody(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.agentWithTell("Ed", basic("Checkout watcher"), "Eve")
+	trigger := e.trigger("Ed", agent, schedule(60))
+	woken := e.endedRun(agent, trigger.ID, "succeeded")
+	followUp := e.endedRun(agent, trigger.ID, "succeeded")
+	e.d.Exec(e.t, `UPDATE runs SET continues_id = $1 WHERE id = $2`, woken.ID, followUp.ID)
+	followUp.ContinuesID = woken.ID
+	e.answered(followUp, "Checkout errors doubled", false)
+	e.ended(followUp)
+	if items := e.inbox("Eve"); len(items) != 0 {
+		t.Errorf("Eve's inbox %+v, want nothing for a person's follow-up of a woken run", items)
 	}
 }
