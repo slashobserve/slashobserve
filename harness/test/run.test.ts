@@ -579,9 +579,7 @@ describe("an investigation", () => {
     const claim = new FakeClaim()
     claim.tools.handler = (call) =>
       Promise.resolve(
-        call.name === "save_answer"
-          ? reply({ meta: meta("finding") })
-          : reply()
+        call.name === "save_answer" ? reply({ meta: meta("finding") }) : reply()
       )
     await play(claim, "investigate the spike", { kind: "investigate" })
     expect(claim.tools.calls.map((c) => c.name)).toEqual([
@@ -596,9 +594,7 @@ describe("an investigation", () => {
     claim.report = () => ({ conclude: true })
     claim.tools.handler = (call) =>
       Promise.resolve(
-        call.name === "save_answer"
-          ? reply({ meta: meta("finding") })
-          : reply()
+        call.name === "save_answer" ? reply({ meta: meta("finding") }) : reply()
       )
     const { make, seen } = scripted([
       { calls: [["query_range", { query: "up" }]] },
@@ -830,11 +826,7 @@ describe("an investigation", () => {
     ]
     const b = scripted([{ text: "x" }, { text: "y" }])
     await play(build, "p", { agent: { code_mode: true } }, b.make)
-    expect(a.seen.tools[0]).toEqual([
-      "list_metrics",
-      "save_answer",
-      "run_code",
-    ])
+    expect(a.seen.tools[0]).toEqual(["list_metrics", "save_answer", "run_code"])
     expect(b.seen.tools[0]).toEqual(["list_metrics", "save_answer"])
   })
 })
