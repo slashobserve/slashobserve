@@ -1,6 +1,7 @@
 package db_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/db"
@@ -8,7 +9,7 @@ import (
 
 const (
 	beforeRunThreadID = 83
-	runThreadID       = 84
+	runThreadID       = 85
 	replyRun          = "a1000000-0000-4000-8000-000000000001"
 	replyMessage      = "a1000000-0000-4000-8000-0000000000e1"
 )
@@ -49,7 +50,7 @@ func TestTheRunThreadBackfillPutsEveryFixtureRunWhereItsMessageAnswers(t *testin
 	})
 }
 
-func TestARunThreadIsKeptInItsOwnConversationAndGoesWhenItsRootIsDeleted(t *testing.T) {
+func TestARunThreadIsKeptInItsOwnConversationAndGoesWhenItsRootOrConversationIsDeleted(t *testing.T) {
 	t.Parallel()
 	raw := backfilledFixture(t, beforeConversationBackfill, conversationBackfillCases, threadBackfillCases, answerBackfillCases, savedAgentEdgeCases)
 	if _, err := open(t, db.Config{URL: raw.URL()}).Migrate(t.Context()); err != nil {
@@ -62,27 +63,37 @@ func TestARunThreadIsKeptInItsOwnConversationAndGoesWhenItsRootIsDeleted(t *test
 	if sqlState(err) != foreignKeyViolation {
 		t.Errorf("a run naming a thread of another conversation = %v, want a foreign key refusal", err)
 	}
+	_, err = raw.SQLDB(t).ExecContext(t.Context(), `UPDATE runs SET conversation_id = NULL WHERE id = $1`, run)
+	if sqlState(err) != checkViolation {
+		t.Errorf("a run losing its conversation but keeping its thread = %v, want a check refusal", err)
+	}
 
 	root := rawScalar[string](t, raw, `SELECT thread_id::text FROM runs WHERE id = $1`, run)
 	raw.Exec(t, `DELETE FROM messages WHERE id = $1`, root)
 	if got := rawScalar[string](t, raw, `SELECT concat_ws('|', thread_id IS NULL, conversation_id IS NOT NULL) FROM runs WHERE id = $1`, run); got != "t|t" {
 		t.Errorf("a run after its thread root was deleted has thread null and conversation kept = %s", got)
 	}
+
+	other := rawScalar[string](t, raw, `SELECT id::text FROM runs WHERE thread_id IS NOT NULL AND id <> $1 ORDER BY created_at, id LIMIT 1`, run)
+	conversation := rawScalar[string](t, raw, `SELECT conversation_id::text FROM runs WHERE id = $1`, other)
+	raw.Exec(t, `DELETE FROM conversations WHERE id = $1`, conversation)
+	if got := rawScalar[string](t, raw, `SELECT concat_ws('|', thread_id IS NULL, conversation_id IS NULL) FROM runs WHERE id = $1`, other); got != "t|t" {
+		t.Errorf("a run after its conversation was deleted has thread and conversation null = %s", got)
+	}
+	if got := schemaProblems(t, raw); strings.Contains(got, "runs whose thread_id") {
+		t.Errorf("the schema check after the deletes names a run thread = %s", got)
+	}
 }
 
-func TestTheSchemaCheckNamesARunThreadWithNoConversationOrOnAReply(t *testing.T) {
+func TestTheSchemaCheckNamesARunThreadOnAReply(t *testing.T) {
 	t.Parallel()
 	raw := backfilledFixture(t, beforeConversationBackfill, conversationBackfillCases, threadBackfillCases, answerBackfillCases, savedAgentEdgeCases)
 	if _, err := open(t, db.Config{URL: raw.URL()}).Migrate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	run := rawScalar[string](t, raw, `SELECT id::text FROM runs WHERE origin = 'mention' ORDER BY created_at, id LIMIT 1`)
-	reply := rawScalar[string](t, raw, `SELECT id::text FROM messages WHERE thread_id IS NOT NULL ORDER BY created_at, id LIMIT 1`)
-	execWithoutKeys(t, raw, map[string][]any{`UPDATE runs SET conversation_id = NULL WHERE id = $1`: {run}})
-	if got := schemaProblems(t, raw); got == "" {
-		t.Error("a run with a thread and no conversation passed the schema check")
-	}
-	execWithoutKeys(t, raw, map[string][]any{`UPDATE runs SET thread_id = $2, conversation_id = (SELECT conversation_id FROM messages WHERE id = $2) WHERE id = $1`: {run, reply}})
+	reply := rawScalar[string](t, raw, `SELECT m.id::text FROM messages m JOIN runs r ON r.id = '`+run+`' WHERE m.conversation_id = r.conversation_id AND m.thread_id IS NOT NULL ORDER BY m.created_at, m.id LIMIT 1`)
+	raw.Exec(t, `UPDATE runs SET thread_id = $2 WHERE id = $1`, run, reply)
 	if got := schemaProblems(t, raw); got == "" {
 		t.Error("a run whose thread is a reply passed the schema check")
 	}

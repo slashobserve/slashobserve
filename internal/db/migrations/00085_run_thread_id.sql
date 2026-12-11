@@ -1,15 +1,27 @@
 -- +goose Up
-ALTER TABLE runs ADD COLUMN thread_id uuid;
-ALTER TABLE runs ADD CONSTRAINT runs_thread_id_fkey FOREIGN KEY (workspace_id, conversation_id, thread_id) REFERENCES messages (workspace_id, conversation_id, id) ON DELETE SET NULL (thread_id) NOT VALID;
-CREATE INDEX runs_thread_idx ON runs USING btree (thread_id, created_at, id) WHERE thread_id IS NOT NULL;
-
 UPDATE runs r
 SET thread_id = COALESCE(m.thread_id, m.id)
 FROM messages m
 WHERE r.thread_id IS NULL AND m.workspace_id = r.workspace_id AND m.conversation_id = r.conversation_id AND m.id = r.message_id
     AND (m.thread_id IS NOT NULL OR m.kind IN ('wake', 'system') OR (r.origin = 'mention' AND m.id <> r.id));
 
-ALTER TABLE runs VALIDATE CONSTRAINT runs_thread_id_fkey;
+ALTER TABLE runs ADD CONSTRAINT runs_thread_id_fkey FOREIGN KEY (workspace_id, conversation_id, thread_id) REFERENCES messages (workspace_id, conversation_id, id) ON DELETE SET NULL (thread_id);
+ALTER TABLE runs ADD CONSTRAINT runs_thread_requires_conversation_check CHECK (thread_id IS NULL OR conversation_id IS NOT NULL);
+
+-- +goose StatementBegin
+CREATE FUNCTION runs_clear_thread_of_deleted_conversation() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    UPDATE runs SET thread_id = NULL
+    WHERE workspace_id = OLD.workspace_id AND conversation_id = OLD.id AND thread_id IS NOT NULL;
+    RETURN OLD;
+END;
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER runs_clear_thread_before_conversation_delete BEFORE DELETE ON conversations
+    FOR EACH ROW EXECUTE FUNCTION runs_clear_thread_of_deleted_conversation();
 
 CREATE OR REPLACE VIEW run_rows WITH (security_invoker = true) AS
 SELECT r.id, r.workspace_id, r.dashboard_id,
@@ -343,10 +355,10 @@ CREATE OR REPLACE FUNCTION schema_problems() RETURNS SETOF text
     FROM broken
     GROUP BY workspace_id, what
     UNION ALL
-    SELECT format('workspace %s holds %s runs whose thread_id has no conversation_id or names a message that is itself a reply', r.workspace_id, count(*))
+    SELECT format('workspace %s holds %s runs whose thread_id names a message that is itself a reply', r.workspace_id, count(*))
     FROM runs r
-    LEFT JOIN messages m ON m.workspace_id = r.workspace_id AND m.id = r.thread_id
-    WHERE r.thread_id IS NOT NULL AND (r.conversation_id IS NULL OR m.id IS NULL OR m.thread_id IS NOT NULL)
+    JOIN messages m ON m.workspace_id = r.workspace_id AND m.id = r.thread_id
+    WHERE m.thread_id IS NOT NULL
     GROUP BY r.workspace_id
     UNION ALL
     SELECT 'the audit export job state is behind audit_export_cursor'
@@ -360,6 +372,8 @@ $$;
 -- +goose StatementEnd
 
 -- +goose Down
+DROP TRIGGER runs_clear_thread_before_conversation_delete ON conversations;
+DROP FUNCTION runs_clear_thread_of_deleted_conversation();
 DROP VIEW run_rows;
 CREATE VIEW run_rows WITH (security_invoker = true) AS
 SELECT r.id, r.workspace_id, r.dashboard_id,
@@ -702,6 +716,5 @@ CREATE OR REPLACE FUNCTION schema_problems() RETURNS SETOF text
 $$;
 -- +goose StatementEnd
 
-DROP INDEX runs_thread_idx;
+ALTER TABLE runs DROP CONSTRAINT runs_thread_requires_conversation_check;
 ALTER TABLE runs DROP CONSTRAINT runs_thread_id_fkey;
-ALTER TABLE runs DROP COLUMN thread_id;
