@@ -10,7 +10,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/a2a"
+	"github.com/slashobserve/slashobserve/internal/a2a/inbound"
 	a2aserve "github.com/slashobserve/slashobserve/internal/a2a/serve"
 	"github.com/slashobserve/slashobserve/internal/opaquetoken"
 	"github.com/slashobserve/slashobserve/internal/revisions"
@@ -103,6 +108,29 @@ func TestAServiceAccountThatTakesA2ATasksAsksTheBuiltInAgent(t *testing.T) {
 	if status, got := a2aCall(t, b, "/a2a/v1/tasks/"+id+":cancel", caller, `{}`); status != http.StatusOK {
 		t.Errorf("cancel over REST = %d %v", status, got)
 	}
+	if _, got := a2aCall(t, b, "/a2a", caller, `{"jsonrpc":"2.0","id":4,"method":"CancelTask","params":{"id":"`+id+`"}}`); !strings.Contains(fmtJSON(got), "TASK_STATE_CANCELED") {
+		t.Errorf("a second cancel = %v", got)
+	}
+	for _, missing := range []string{"not-a-task", "00000000-0000-4000-8000-000000000001"} {
+		if _, got := a2aCall(t, b, "/a2a", caller, `{"jsonrpc":"2.0","id":5,"method":"GetTask","params":{"id":"`+missing+`"}}`); got["error"] == nil {
+			t.Errorf("get %s = %v", missing, got)
+		}
+	}
+	follow := `{"jsonrpc":"2.0","id":6,"method":"SendMessage","params":{"message":{"messageId":"m3","role":"ROLE_USER","contextId":"` + id + `","parts":[{"text":"Dig into it"},{"data":{"skill":"investigate"},"metadata":{"schema":"task.v1"}}]},"configuration":{"returnImmediately":true}}}`
+	status, followed := a2aCall(t, b, "/a2a", caller, follow)
+	result, _ = followed["result"].(map[string]any)
+	task, _ = result["task"].(map[string]any)
+	if status != http.StatusOK || task["contextId"] != id || task["id"] == id {
+		t.Fatalf("a follow-up in the same context = %d %v", status, followed)
+	}
+	_, listed := a2aCall(t, b, "/a2a", caller, `{"jsonrpc":"2.0","id":7,"method":"ListTasks","params":{"contextId":"`+id+`","includeArtifacts":true}}`)
+	if tasks, _ := listed["result"].(map[string]any)["tasks"].([]any); len(tasks) != 2 {
+		t.Errorf("the context's tasks = %v", listed)
+	}
+	_, listed = a2aCall(t, b, "/a2a", caller, `{"jsonrpc":"2.0","id":8,"method":"ListTasks","params":{"contextId":"not-a-context"}}`)
+	if tasks, _ := listed["result"].(map[string]any)["tasks"].([]any); len(tasks) != 0 {
+		t.Errorf("an unknown context's tasks = %v", listed)
+	}
 
 	build := `{"jsonrpc":"2.0","id":3,"method":"SendMessage","params":{"message":{"messageId":"m2","role":"ROLE_USER","parts":[{"text":"A checkout dashboard"},{"data":{"skill":"build-dashboard"},"metadata":{"schema":"task.v1"}}]},"configuration":{"returnImmediately":true}}}`
 	status, built := a2aCall(t, b, "/a2a", caller, build)
@@ -144,4 +172,44 @@ func TestAStartTheServerCannotTakeNowIsUnavailable(t *testing.T) {
 func fmtJSON(v any) string {
 	raw, _ := json.Marshal(v)
 	return string(raw)
+}
+
+func TestAnA2ACallWithNoCallerIsUnauthenticated(t *testing.T) {
+	runs := a2aRuns{}
+	if _, err := runs.Start(t.Context(), inbound.Start{Prompt: "p"}); !errors.Is(err, a2a.ErrUnauthenticated) {
+		t.Errorf("start = %v", err)
+	}
+	if _, err := runs.Get(t.Context(), "id", true); !errors.Is(err, a2a.ErrUnauthenticated) {
+		t.Errorf("get = %v", err)
+	}
+	if _, err := runs.List(t.Context(), inbound.Query{}); !errors.Is(err, a2a.ErrUnauthenticated) {
+		t.Errorf("list = %v", err)
+	}
+	if _, err := runs.Cancel(t.Context(), "id"); !errors.Is(err, a2a.ErrUnauthenticated) {
+		t.Errorf("cancel = %v", err)
+	}
+	wakes, done, err := runs.Changes(t.Context())
+	done()
+	if wakes != nil || err != nil {
+		t.Errorf("changes without a broker = %v %v", wakes, err)
+	}
+}
+
+func TestATaskIsDatedByItsLatestTime(t *testing.T) {
+	created := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	started, finished := created.Add(time.Minute), created.Add(time.Hour)
+	at := func(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
+	for _, c := range []struct {
+		row  revisions.Run
+		want time.Time
+	}{
+		{revisions.Run{CreatedAt: at(created), StartedAt: at(started), FinishedAt: at(finished)}, finished},
+		{revisions.Run{CreatedAt: at(created), StartedAt: at(started)}, started},
+		{revisions.Run{CreatedAt: at(created)}, created},
+		{revisions.Run{}, time.Time{}},
+	} {
+		if got := latest(c.row); !got.Equal(c.want) {
+			t.Errorf("latest = %v, want %v", got, c.want)
+		}
+	}
 }
