@@ -30,7 +30,7 @@ func TestTheRegistryRefusesCallsItCannotRunWithAFixedCode(t *testing.T) {
 		{"not an object", "list_folders", nil, w.editor, `[1]`, "invalid_request", "JSON object"},
 		{"two objects", "list_folders", nil, w.editor, `{} {}`, "invalid_request", "single JSON object"},
 		{"not an integer", "list_dashboards", nil, w.editor, map[string]any{"limit": 1.5}, "invalid_request", "integer"},
-		{"agent-only tool over MCP", "save_finding", nil, w.editor, map[string]any{"markdown": "x"}, "not_in_this_run", "create_observation"},
+		{"agent-only tool over MCP", "save_answer", nil, w.editor, map[string]any{"markdown": "x"}, "not_in_this_run", "create_observation"},
 		{"agent-only read over MCP", "list_more_tools", nil, w.editor, nil, "not_in_this_run", "MCP clients cannot call it"},
 		{"investigation writing a Spec", "create_dashboard", &inv, w.editor, map[string]any{"spec": rawJSON(promSpec("X"))}, "not_in_this_run", "investigate run never edits"},
 		{"comment write in a run", "open_thread", &inv, w.editor, map[string]any{"target": unknownID, "body": "hi"}, "invalid_request", "comment writes are for MCP clients"},
@@ -126,7 +126,7 @@ func TestRunModesOfferTheirOwnTools(t *testing.T) {
 	narrowed := tools.Run{Mode: tools.ModeInvestigate, RequestID: req, Task: route.Measure}
 
 	wantCode(t, w.callIn(w.editor, build, "list_mcp_sources", nil), "not_in_this_run")
-	wantCode(t, w.callIn(w.editor, suggest, "save_finding", map[string]any{"markdown": "x"}), "not_in_this_run")
+	wantCode(t, w.callIn(w.editor, suggest, "save_answer", map[string]any{"markdown": "x"}), "not_in_this_run")
 	o := w.callIn(w.editor, narrowed, "get_trace", map[string]any{"datasource": "prom", "trace_id": "x"})
 	wantCode(t, o, "unknown_tool")
 	wantIn(t, o, "measure question", "list_more_tools")

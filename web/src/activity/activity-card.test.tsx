@@ -130,7 +130,7 @@ function serve() {
     "GET /dashboards/d1/versions": { versions: [], next_cursor: null },
     "GET /agent": fixture(componentSchemas.AgentInfo, { available: true }),
     "GET /imports": { imports: [], next_cursor: null },
-    "GET /findings": { findings: [], next_cursor: null },
+    "GET /activity": { activity: [], next_cursor: null },
     "GET /annotations": { annotations: [], next_cursor: null },
     "GET /dashboards/d1/proposals": { proposals: [], next_cursor: null },
     "GET /observe": { requests: [], next_cursor: null, summary: null },

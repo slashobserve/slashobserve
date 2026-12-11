@@ -30,7 +30,7 @@ agents:
         in: query
         schema:
           type: string
-          enum: [active, paused, paused_budget, paused_admin, stopped_lost_access]
+          enum: [active, paused, paused_budget, paused_admin, stopped_lost_access, unreachable]
       - $ref: "../openapi.yaml#/components/parameters/PageLimit"
       - $ref: "../openapi.yaml#/components/parameters/PageOffset"
       - $ref: "../openapi.yaml#/components/parameters/PageCursor"

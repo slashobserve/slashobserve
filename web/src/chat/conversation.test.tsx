@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import { componentSchemas } from "@/api/schema.zod.gen"
-import type { Finding } from "@/findings/queries"
+import type { Answer } from "@/answers/queries"
 import type { ObserveRequest } from "@/observe/queries"
 import { fixture, type Partially } from "@/test/api-fixtures"
 import { editor, fakeApi, problem, renderSignedIn } from "@/test/signed-in"
@@ -71,7 +71,7 @@ function run(patch: Partially<ObserveRequest> = {}): ObserveRequest {
   })
 }
 
-function finding(id: string, text: string): Finding {
+function finding(id: string, text: string): Answer {
   return fixture(componentSchemas.Finding, {
     id,
     agent_request_id: id,

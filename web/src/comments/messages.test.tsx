@@ -515,7 +515,7 @@ describe("thread requests", () => {
       result.current.reply.mutateAsync({ threadId: "t1", body: "Bare" })
     )
     await act(() =>
-      result.current.apply.mutateAsync({ threadId: "t1", findingId: "f1" })
+      result.current.apply.mutateAsync({ threadId: "t1", answerId: "f1" })
     )
     expect(calls("POST", "/threads").map((request) => request.body)).toEqual([
       {

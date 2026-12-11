@@ -130,7 +130,7 @@ export function toolPhase(name: string, readOnly: boolean): ToolPhase {
   return readOnly ? "discover" : "write"
 }
 
-const saveFinding = "save_finding"
+const saveFinding = "save_answer"
 const existingCheckTool = "find_existing"
 
 function freshWindow(): Window {

@@ -24,8 +24,10 @@ import { proposalStateText } from "./proposal-state"
 import {
   buildTimeline,
   currentStep,
+  cutAtLoaded,
   filterTimeline,
   firstNewVersion,
+  latestOf,
   showsVersions,
   type RunningRequest,
 } from "./timeline-model"
@@ -194,6 +196,47 @@ describe("buildTimeline", () => {
       investigations: [{ ...running, started_at: null }],
     })
     expect(entry?.at).toBe("2026-12-04T08:00:00.001Z")
+  })
+})
+
+describe("cutAtLoaded", () => {
+  const entries = buildTimeline({
+    threads: [thread("t1", {}, 1)],
+    requests: [],
+    versions: [
+      version(3, { created_at: "2026-12-04T12:00:00Z" }),
+      version(2, { created_at: "2026-12-03T12:00:00Z" }),
+    ],
+    findings: [
+      fixture(componentSchemas.Finding, {
+        id: "f1",
+        created_at: "2026-12-02T12:00:00Z",
+      }),
+    ],
+  })
+  const keys = (shown: readonly { key: string }[]) =>
+    shown.map((entry) => entry.key).sort()
+
+  it("keeps everything when no list has more pages", () => {
+    expect(cutAtLoaded(entries, null)).toHaveLength(entries.length)
+  })
+
+  it("drops the versions and answers older than the cut and keeps the rest", () => {
+    const shown = cutAtLoaded(entries, "2026-12-03T12:00:00Z")
+    expect(keys(shown).filter((key) => !key.startsWith("thread"))).toEqual([
+      "version:2",
+      "version:3",
+    ])
+    expect(shown.some((entry) => entry.kind === "thread")).toBe(true)
+  })
+})
+
+describe("latestOf", () => {
+  it("takes the newest time and ignores lists with no more pages", () => {
+    expect(
+      latestOf([null, "2026-12-03T12:00:00Z", "2026-12-04T12:00:00Z", null])
+    ).toBe("2026-12-04T12:00:00Z")
+    expect(latestOf([null, null])).toBeNull()
   })
 })
 

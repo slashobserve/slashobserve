@@ -62,6 +62,7 @@ type Webhook struct {
 	URL                 string
 	Format              string
 	EventTypes          []string
+	AssignedTo          string
 	Owner               actor.Actor
 	Enabled             bool
 	DisabledReason      string
@@ -86,6 +87,7 @@ func webhookOf(row dbsqlc.GetWebhookRow) Webhook {
 		URL:        row.Url,
 		Format:     row.Format,
 		EventTypes: row.EventTypes,
+		AssignedTo: row.AssignedTo.String,
 		Owner: actor.FromColumns(actor.Columns{
 			Kind: row.OwnerKind,
 			ID:   row.OwnerID,

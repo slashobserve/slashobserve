@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from "react"
 
 import { AddPanelToDashboard } from "@/dashboards/add-panel-to-dashboard"
-import type { Finding } from "@/findings/queries"
+import type { Answer } from "@/answers/queries"
 import { AddToObservationPanel } from "@/observations/add-to-observation-panel"
 import type { DataPanel } from "@/spec"
 
@@ -26,7 +26,7 @@ export function PinPanel({
   where: PinWhere
   panel: DataPanel
   item: EvidenceItem
-  finding: Finding
+  finding: Answer
   requestId: string
   onClose: () => void
   trigger: RefObject<HTMLElement | null>

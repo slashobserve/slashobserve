@@ -71,29 +71,29 @@ type DatasourceNames func(ctx context.Context, by auth.Principal) map[string]str
 type Author struct{ Kind, ID, Name string }
 
 type Answer struct {
-	ID, AgentRequestID, DashboardID, AnnotationID string
-	ObservationID, FolderID                       string
-	AskOnID, AskOnTitle                           string
-	Existing                                      []ExistingItem
-	Title, Markdown                               string
-	SuggestedChange                               string
-	ObserveWorthy                                 bool
-	Structured                                    Structured
-	Unverified                                    []Unverified
-	Claims                                        []Claim
-	Coverage                                      Coverage
-	Windows                                       map[string]Window
-	Restricted                                    bool
-	Evidence                                      []spec.Panel
-	From, To, CreatedAt                           time.Time
-	RequestTo, AsOf                               *time.Time
-	SharedIn                                      pgtype.UUID
-	CreatedBy                                     Author
-	RequestedBy                                   Author
-	Actor                                         actor.Actor
-	Folder                                        *folders.Folder
-	Abilities                                     folders.Abilities
-	observationHidden                             bool
+	ID, RowID, AgentRequestID, DashboardID, AnnotationID string
+	ObservationID, FolderID                              string
+	AskOnID, AskOnTitle                                  string
+	Existing                                             []ExistingItem
+	Title, Markdown                                      string
+	SuggestedChange                                      string
+	ObserveWorthy                                        bool
+	Structured                                           Structured
+	Unverified                                           []Unverified
+	Claims                                               []Claim
+	Coverage                                             Coverage
+	Windows                                              map[string]Window
+	Restricted                                           bool
+	Evidence                                             []spec.Panel
+	From, To, CreatedAt                                  time.Time
+	RequestTo, AsOf                                      *time.Time
+	SharedIn                                             pgtype.UUID
+	CreatedBy                                            Author
+	RequestedBy                                          Author
+	Actor                                                actor.Actor
+	Folder                                               *folders.Folder
+	Abilities                                            folders.Abilities
+	observationHidden                                    bool
 }
 
 func (f Answer) Saved() bool {

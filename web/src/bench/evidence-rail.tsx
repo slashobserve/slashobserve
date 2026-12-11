@@ -20,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { evidencePanels, type Finding } from "@/findings/queries"
+import { evidencePanels, type Answer } from "@/answers/queries"
 import { closeInboxIfOpen, useInboxPanelOpen } from "@/inbox/inbox-panel-store"
 import { observeRequestQuery, type ObserveRequest } from "@/observe/queries"
 import { privateChatText, runWords } from "@/observe/run-words"
@@ -93,7 +93,7 @@ type RailTurn = {
 type RailRunView = {
   id: string
   title: string
-  finding: Finding | null
+  finding: Answer | null
   detail: ObserveRequest | undefined
   live: boolean
   evidence: number
@@ -241,7 +241,7 @@ function SavedEvidence({
   layout,
 }: {
   run: RailRunView
-  finding: Finding
+  finding: Answer
   layout: RailLayout
 }) {
   const items = useMemo(() => evidenceItems(finding), [finding])

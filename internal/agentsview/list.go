@@ -26,7 +26,7 @@ const (
 
 var (
 	Kinds  = []string{KindBuiltin, KindSaved, KindMCP, KindServiceAccount, KindA2A}
-	States = []string{"active", "paused", "paused_budget", "paused_admin", "stopped_lost_access"}
+	States = []string{"active", "paused", "paused_budget", "paused_admin", "stopped_lost_access", "unreachable"}
 )
 
 var ErrInvalidFilter = errors.New("invalid agent filter")

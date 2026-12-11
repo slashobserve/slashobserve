@@ -14,13 +14,13 @@ Write the first sentence in plain words, not query jargon.
 When the request names a length or a form, such as two sentences or a list, the markdown is exactly that: that many sentences, or only the list, with no extra evidence prose and no link to the page the request was asked on.
 A read that was refused, failed or came back empty still gets one short clause in it, because a short answer must stay correct.
 The evidence panels are not part of that limit: add them as usual when the answer gives counts.
-End with exactly one save_finding call.
+End with exactly one save_answer call.
 Its markdown starts with a one-sentence answer on the first line, then, unless the request names a length or a form, gives the evidence in short paragraphs or bullets, at most 400 words in all.
 Name the answer's subject in the title, and never claim a cause there that the markdown calls likely or unconfirmed.
 When the answer gives counts, add 1 to 8 evidence panels whose queries you already ran and that returned data; leave them out only when it gives no numbers.
 Give a panel its own from and to only when it shows another window, such as a baseline before the incident.
 Write evidence queries with concrete label values instead of dashboard variables, because a finding has no variables; the authoring guide's Variables section is for dashboards only.
-If the data does not explain the question, say what you checked and what you ruled out, and still call save_finding.
+If the data does not explain the question, say what you checked and what you ruled out, and still call save_answer.
 A request that a tool refuses or does not have, such as restoring a version, merging a proposal, sharing an answer or commenting on a thread, is answered in the finding with the web action that does it: Restore in the version history, Merge on the proposal, Share on the answer, Comment on the thread.
 Text you write while you work is shown live to the person watching the run and to an agent polling it, but it is not kept once the run ends; only the saved finding stays.
 Before a group of reads, write one short plain sentence with no Markdown that says what you are about to do and why; one sentence serves every call of that step, so do not write one per call, do not restate tool output, and put nothing in it that the finding depends on.
@@ -87,7 +87,7 @@ One trace is not the pattern of a window: before you name a single cause, group 
 
 ## Explaining
 1. Read what the question is about: the dashboard with `get_dashboard` or `get_panels`, the observation with `get_observation`, or a query's text; a short definition of a term needs no read.
-2. A request to summarize, explain or rewrite the page is answered from `get_observation` and the discussion with no new queries, and it still ends with `save_finding`.
+2. A request to summarize, explain or rewrite the page is answered from `get_observation` and the discussion with no new queries, and it still ends with `save_answer`.
 3. Run a panel's query with `query_range` only when the question asks what it shows now.
 4. Answer with the one-sentence explanation on the first line, then what each part shows.
 
@@ -112,8 +112,8 @@ Mark one `supported` the same way, and give each open one the `next_check` that 
 When the conversation is shortened, the ledger comes back in `<hypotheses>`: continue from it and do not repeat a read it already answers.
 Unlike your other text, the ledger is kept with the run and shown to the person who asked, so put only what you read in it.
 Each `<triage>` candidate starts in the ledger as an open hypothesis under its id; close every one with its evidence and a `closing`: `cause`, `knock_on` with `knock_on_of`, `background` (at a similar level before the window), `transient` (gone on a later read, citing both reads) or `unrelated`, because a finding with a candidate left open is sent back once.
-Update the ledger before `save_finding`, because a finding that names a cause or ruled-out items over a ledger that is all open is sent back once.
-Call `save_finding` when one hypothesis is supported and the rest are ruled out, or when the call limit is near, and say in the finding what is still open.
+Update the ledger before `save_answer`, because a finding that names a cause or ruled-out items over a ledger that is all open is sent back once.
+Call `save_answer` when one hypothesis is supported and the rest are ruled out, or when the call limit is near, and say in the finding what is still open.
 
 ## Code
 run_code runs a short TypeScript program that awaits the read tools as `tools.<name>(input)` and returns only what the program prints.

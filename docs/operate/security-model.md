@@ -131,7 +131,7 @@ The key layout has two levels:
   It only seals each workspace's data keys.
 - **The workspace data key** is random, made by the server the first time the workspace needs it, and kept in the `workspace_secret_keys` table sealed with the install key.
   The key's version and the workspace are bound into that seal, so nobody can copy a stored data key to another workspace or pass it off as another version.
-  It seals the workspace's datasource credentials, MCP source headers, Grafana connection tokens, webhook signing secrets, and model provider keys.
+  It seals the workspace's datasource credentials, MCP source headers, Grafana connection tokens, webhook signing secrets, model provider keys, and A2A agent credentials.
 
 Every sealed value starts with a short header that names the data key version, and is also bound to the row that holds it, so a value copied to another row doesn't open.
 A value without the header is read as sealed by the install key, which is how 0.1.6 stored them.

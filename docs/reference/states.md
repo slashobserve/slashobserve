@@ -142,20 +142,23 @@ A saved agent is a named set of instructions, scope, tools, model and budget tha
 | `paused_budget` | Reached its monthly budget; it runs again when the month turns or someone raises the budget. | `update`, `pause_all`, `delete` |
 | `paused_admin` | Paused with every saved agent by an Admin; only a person's Run now starts it until an Admin resumes them all. | `update`, `run`, `resume_all`, `delete` |
 | `stopped_lost_access` | Stopped by the server because its owner can no longer read a datasource or folder in its scope; resume it once the access is back or change its scope. | `update`, `resume`, `delete` |
+| `unreachable` | An A2A agent whose card or endpoint stopped answering; the server makes it active again when it answers, and an Admin may resume it to try again. | `update`, `pause`, `resume`, `pause_all`, `delete` |
 
 | Action | From | To | Event | By |
 | --- | --- | --- | --- | --- |
 | `create` | - | `active` | `saved_agent.create` | editor |
-| `update` | `active`, `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access` | - | `saved_agent.update` | requester, admin |
-| `pause` | `active` | `paused` | `saved_agent.pause` | requester, admin |
-| `resume` | `paused`, `stopped_lost_access` | `active` | `saved_agent.resume` | requester, admin |
+| `update` | `active`, `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access`, `unreachable` | - | `saved_agent.update` | requester, admin |
+| `pause` | `active`, `unreachable` | `paused` | `saved_agent.pause` | requester, admin |
+| `resume` | `paused`, `stopped_lost_access`, `unreachable` | `active` | `saved_agent.resume` | requester, admin |
 | `run` | `active`, `paused_admin` | - | `saved_agent.run` | requester, admin |
-| `stop` | `active`, `paused`, `paused_budget`, `paused_admin` | `stopped_lost_access` | `saved_agent.stop` | server |
-| `pause_all` | `active`, `paused_budget` | `paused_admin` | `saved_agent.pause_all` | admin |
+| `stop` | `active`, `paused`, `paused_budget`, `paused_admin`, `unreachable` | `stopped_lost_access` | `saved_agent.stop` | server |
+| `pause_all` | `active`, `paused_budget`, `unreachable` | `paused_admin` | `saved_agent.pause_all` | admin |
 | `resume_all` | `paused_admin` | `active` | `saved_agent.resume_all` | admin |
 | `budget_pause` | `active` | `paused_budget` | `saved_agent.pause_budget` | server |
 | `budget_resume` | `paused_budget` | `active` | `saved_agent.resume_budget` | server |
-| `delete` | `active`, `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access` | - | `saved_agent.delete` | requester, admin |
+| `unreachable` | `active` | `unreachable` | `saved_agent.unreachable` | server |
+| `reachable` | `unreachable` | `active` | `saved_agent.reachable` | server |
+| `delete` | `active`, `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access`, `unreachable` | - | `saved_agent.delete` | requester, admin |
 
 ## Proposal
 

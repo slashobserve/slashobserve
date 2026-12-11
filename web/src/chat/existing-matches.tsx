@@ -3,7 +3,7 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { RelativeTime } from "@/components/relative-time"
-import type { Finding } from "@/findings/queries"
+import type { Answer } from "@/answers/queries"
 import { dashboardLink, observationLink } from "@/lib/links"
 import {
   describeSubmitError,
@@ -11,7 +11,7 @@ import {
   type ObserveRequest,
 } from "@/observe/queries"
 
-export type ExistingMatch = NonNullable<Finding["existing"]>[number]
+export type ExistingMatch = NonNullable<Answer["existing"]>[number]
 
 const gradeText = {
   same: "Covers this",

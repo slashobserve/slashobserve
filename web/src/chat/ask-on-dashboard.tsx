@@ -3,12 +3,12 @@ import { toast } from "sonner"
 
 import { Button, buttonVariants } from "@/components/ui/button"
 import { useLatestPermissions } from "@/dashboards/permissions"
-import type { Finding } from "@/findings/queries"
+import type { Answer } from "@/answers/queries"
 import { dashboardLink } from "@/lib/links"
 import { cn } from "@/lib/utils"
 import { describeSubmitError, useCreateObserveRequest } from "@/observe/queries"
 
-type AskOn = NonNullable<Finding["ask_on"]>
+type AskOn = NonNullable<Answer["ask_on"]>
 
 export function AskOnDashboard({
   askOn,

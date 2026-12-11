@@ -62,7 +62,7 @@ export type Send =
       replyToId?: string
       context?: ContextRef[]
     }
-  | { via: "thread.apply"; threadId: string; findingId: string }
+  | { via: "thread.apply"; threadId: string; answerId: string }
   | { via: "chat.turn"; input: ObserveInput; opens: Opens }
   | {
       via: "chat.queue"
@@ -278,7 +278,7 @@ export function planSend(
 export function planRevise(
   place: Place,
   subject: Subject | null,
-  findingId: string,
+  answerId: string,
   clientId: string
 ): Planned {
   if (subject?.kind !== "dashboard") {
@@ -288,7 +288,7 @@ export function planRevise(
     return {
       via: "thread.apply",
       threadId: place.threadId,
-      findingId,
+      answerId,
     }
   }
   const chatId = chatOf(place)
@@ -296,7 +296,7 @@ export function planRevise(
     via: "chat.turn",
     input: {
       kind: "revise",
-      appliesFindingId: findingId,
+      appliesFindingId: answerId,
       dashboardId: subject.id,
       clientId,
       ...(chatId === null ? {} : { chatId }),

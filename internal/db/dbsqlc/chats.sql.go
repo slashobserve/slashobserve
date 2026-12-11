@@ -205,8 +205,12 @@ WITH emptied AS (
   WHERE c.dashboard_id = $1
     AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = c.id AND r.dashboard_id IS DISTINCT FROM $1)
   RETURNING c.id
+), private_emptied AS (
+  SELECT v.id FROM conversations v JOIN emptied e ON e.id = v.id WHERE v.visibility = 'private'
+), threads_cleared AS (
+  UPDATE runs r SET thread_id = NULL FROM private_emptied g WHERE r.conversation_id = g.id AND r.thread_id IS NOT NULL
 ), conversations_gone AS (
-  DELETE FROM conversations v USING emptied e WHERE v.id = e.id AND v.visibility = 'private'
+  DELETE FROM conversations v USING private_emptied g WHERE v.id = g.id
 )
 SELECT count(*) AS deleted FROM emptied
 `
@@ -299,7 +303,7 @@ func (q *Queries) GetOwnChatScope(ctx context.Context, arg GetOwnChatScopeParams
 }
 
 const listChatRequests = `-- name: ListChatRequests :many
-SELECT id, workspace_id, dashboard_id, comment_id, status, state, attempts, check_failures, lease_until, result_version, result_kind, build_saved_at, committed_kind, committed_version, committed_dashboard_id, error, failure_code, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, run_usage, draft, suggestion, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, conclude_requested_at, continues_id, retries_id, rerun_of, applies_finding_id, title, pinned_at, archived_at, trigger, assigned_kind, assigned_id, claim_epoch, observation_id, thread_message_id, thread_context, thread_replied_at, thread_reply_abandoned_at, chat_id, client_id, intent, kind, investigation, read_restricted, model, effort, input, prompt, conversation_id, message_id, agent_id, applies_run_id, run_kind, run_origin, subject_observation_id, base_version, anchor, has_finding FROM run_rows WHERE conversation_id = $1 ORDER BY created_at, id
+SELECT id, workspace_id, dashboard_id, comment_id, status, state, attempts, check_failures, lease_until, result_version, result_kind, build_saved_at, committed_kind, committed_version, committed_dashboard_id, error, failure_code, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, run_usage, draft, suggestion, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, conclude_requested_at, continues_id, retries_id, rerun_of, applies_finding_id, title, pinned_at, archived_at, trigger, assigned_kind, assigned_id, claim_epoch, observation_id, thread_message_id, thread_context, thread_replied_at, thread_reply_abandoned_at, chat_id, client_id, intent, kind, investigation, read_restricted, model, effort, input, prompt, conversation_id, message_id, agent_id, applies_run_id, run_kind, run_origin, subject_observation_id, base_version, anchor, has_finding, thread_id FROM run_rows WHERE conversation_id = $1 ORDER BY created_at, id
 `
 
 func (q *Queries) ListChatRequests(ctx context.Context, chatID pgtype.UUID) ([]RunRow, error) {
@@ -380,6 +384,7 @@ func (q *Queries) ListChatRequests(ctx context.Context, chatID pgtype.UUID) ([]R
 			&i.BaseVersion,
 			&i.Anchor,
 			&i.HasFinding,
+			&i.ThreadID,
 		); err != nil {
 			return nil, err
 		}
