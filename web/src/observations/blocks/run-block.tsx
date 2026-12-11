@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react"
 
 import { ApiError } from "@/api/errors"
-import { answerQuery } from "@/answers/queries"
+import { answerQuery, type Answer } from "@/answers/queries"
 import { SavedAnswerCard } from "@/answers/saved-answer-card"
 import { AuthorMark } from "@/components/author-mark"
 import { Button } from "@/components/ui/button"
@@ -80,10 +80,14 @@ function Cites({
   )
 }
 
+function AnswerCard({ answer }: { answer: Answer }) {
+  return <SavedAnswerCard finding={answer} showOpenLink={false} />
+}
+
 function RunAnswerCard({ runId }: { runId: string }) {
   const answer = useQuery(answerQuery(runId)).data?.finding
   if (answer === undefined) return null
-  return <SavedAnswerCard finding={answer} showOpenLink={false} />
+  return <AnswerCard answer={answer} />
 }
 
 function RunProgress({
@@ -91,17 +95,22 @@ function RunProgress({
   cites,
   blocks,
   onCite,
+  answer,
 }: {
   runId: string
   cites: string[]
   blocks: readonly Block[]
   onCite: (blockId: string) => void
+  answer?: Answer | undefined
 }) {
   const detailsId = useId()
   const [open, setOpen] = useState(false)
   const query = useObserveRequest(runId)
   const request = query.data
   if (request === undefined) {
+    if (answer !== undefined && query.isError) {
+      return <AnswerCard answer={answer} />
+    }
     if (query.error instanceof ApiError && query.error.status === 404) {
       return <Unavailable />
     }
@@ -189,9 +198,45 @@ function RunProgress({
 
 function ignoreRetried() {}
 
+function AnsweredRun({
+  runId,
+  blocks,
+  onCite,
+}: {
+  runId: string
+  blocks: readonly Block[]
+  onCite: (blockId: string) => void
+}) {
+  const read = useQuery(answerQuery(runId))
+  useObserveRequest(runId)
+  const answer = read.data?.finding
+  if (read.dataUpdatedAt === 0 && read.errorUpdatedAt === 0) {
+    return (
+      <p className="rounded-card border px-3.5 py-3 text-13 text-muted-foreground">
+        Loading the run.
+      </p>
+    )
+  }
+  if (answer !== undefined && answer.agent_request_id === null) {
+    return <AnswerCard answer={answer} />
+  }
+  return (
+    <RunProgress
+      runId={runId}
+      cites={[]}
+      blocks={blocks}
+      onCite={onCite}
+      answer={answer}
+    />
+  )
+}
+
 export function RunBlock({ block, blocks, onCite }: Props) {
   const body = runBlockBody(block)
   if (body === null || block.run_id === null) return <Unavailable />
+  if (body.cites.length === 0) {
+    return <AnsweredRun runId={body.runId} blocks={blocks} onCite={onCite} />
+  }
   return (
     <RunProgress
       runId={body.runId}
