@@ -4,7 +4,7 @@ VALUES (@token_hash, @run_id::uuid, @attempt, @claim_epoch::integer, @expires_at
 
 -- name: GetRunTokenRun :one
 SELECT sqlc.embed(r), t.expires_at AS token_expires_at, coalesce(g.mode, x.write_mode, 'direct')::text AS grant_mode,
-  coalesce(c.name, s.name, x.name, '')::text AS assignee_name
+  coalesce(c.name, s.name, x.name, '')::text AS assignee_name, coalesce(x.role, '')::text AS agent_role
 FROM run_tokens t
 JOIN run_rows r ON r.id = t.run_id
 LEFT JOIN oauth_grants g ON r.assigned_kind = 'grant' AND g.id = r.assigned_id

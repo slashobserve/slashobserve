@@ -271,6 +271,7 @@ An A2A agent takes these settings:
 - `secret`, and `client_id` for OAuth.
   The server seals the secret with the workspace's data key and never returns or logs it.
 - `role`: the role the agent acts with when it reads and writes through the server's MCP tools, `viewer` by default.
+  A run's token never acts with more than the role of the person the run acts for.
 - `write_mode`: `direct` saves its dashboard changes at once, and `propose` (the default) proposes them.
 - `allow_private`: lets the server reach the agent at a private address or over plain `http`.
 
@@ -291,7 +292,7 @@ A Run now asks with the prompt `Run now`, and a wake with what woke the agent.
 
 Within about 15 seconds the server hands the run to the agent in one A2A message.
 The message's `contextId` is the run's thread, its text is the prompt, and its data parts are the run's input (`run_input.v1`) and an MCP session (`mcp_session.v1`).
-The session is the server's `/mcp` address and a run token that acts as the person who asked, reaches only that run and ends with it.
+The session is the server's `/mcp` address and a run token that acts as the person who asked, with the lower of their role and the agent's `role`, reaches only that run and ends with it.
 The agent works the run through the server's MCP tools and saves its finding, proposal or version there; nothing it writes in its own task reaches the product.
 
 The server asks the agent how its task stands every 15 seconds, and keeps the run going while the task is submitted, working or waiting for input.

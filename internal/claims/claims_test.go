@@ -957,3 +957,38 @@ func TestOnlyTheDispatcherTakesARunOfAnA2AAgentThatTakesRuns(t *testing.T) {
 		t.Errorf("%d agent workers after an A2A run's report, %v", workers, err)
 	}
 }
+
+func TestARunTokenOfAnA2AAgentActsWithTheLowerOfItsRoleAndTheRequesters(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	for _, c := range []struct {
+		name      string
+		requester auth.Role
+		agent     any
+		want      auth.Role
+	}{
+		{"a viewer agent run by an Admin", auth.RoleAdmin, "viewer", auth.RoleViewer},
+		{"an agent with no role run by an Admin", auth.RoleAdmin, nil, auth.RoleViewer},
+		{"an editor agent run by an Admin", auth.RoleAdmin, "editor", auth.RoleEditor},
+		{"an editor agent run by a viewer", auth.RoleViewer, "editor", auth.RoleViewer},
+		{"an admin agent run by an editor", auth.RoleEditor, "admin", auth.RoleEditor},
+	} {
+		person := w.user(c.name)
+		w.d.Exec(t, `UPDATE workspace_members SET role = $1 WHERE user_id = $2`, string(c.requester), person.ID)
+		agent := w.a2aAgent(person, "active")
+		w.d.Exec(t, `UPDATE agents SET role = $1, name = $2 WHERE id = $3`, c.agent, c.name, agent)
+		row := w.ask(person, prompt("Why is checkout slow?"))
+		w.d.Exec(t, `UPDATE runs SET agent_id = $1 WHERE id = $2`, agent, row.ID)
+		taken, found, err := w.svc.Take(t.Context(), Claimer{Kind: revisions.AssignA2A, ID: agent.String()})
+		if err != nil || !found {
+			t.Fatalf("%s: take = %v, %v", c.name, found, err)
+		}
+		access, found, err := w.svc.Authenticate(t.Context(), "Bearer "+taken.Session.Token)
+		if err != nil || !found {
+			t.Fatalf("%s: authenticate = %v, %v", c.name, found, err)
+		}
+		if got := access.Request.RequestedBy; got.Role != c.want || got.ID != person.ID {
+			t.Errorf("%s acts as %s %s, want %s", c.name, got.ID, got.Role, c.want)
+		}
+	}
+}

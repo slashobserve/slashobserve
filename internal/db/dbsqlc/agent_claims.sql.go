@@ -152,7 +152,7 @@ func (q *Queries) GetRunTokenDeadline(ctx context.Context, arg GetRunTokenDeadli
 
 const getRunTokenRun = `-- name: GetRunTokenRun :one
 SELECT r.id, r.workspace_id, r.dashboard_id, r.comment_id, r.status, r.state, r.attempts, r.check_failures, r.lease_until, r.result_version, r.result_kind, r.build_saved_at, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.error, r.failure_code, r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.created_at, r.started_at, r.finished_at, r.run_usage, r.draft, r.suggestion, r.cancel_requested_at, r.canceled_by_kind, r.canceled_by_id, r.canceled_by_name, r.conclude_requested_at, r.continues_id, r.retries_id, r.rerun_of, r.applies_finding_id, r.title, r.pinned_at, r.archived_at, r.trigger, r.assigned_kind, r.assigned_id, r.claim_epoch, r.observation_id, r.thread_message_id, r.thread_context, r.thread_replied_at, r.thread_reply_abandoned_at, r.chat_id, r.client_id, r.intent, r.kind, r.investigation, r.read_restricted, r.model, r.effort, r.input, r.prompt, r.conversation_id, r.message_id, r.agent_id, r.applies_run_id, r.run_kind, r.run_origin, r.subject_observation_id, r.base_version, r.anchor, r.has_finding, r.thread_id, t.expires_at AS token_expires_at, coalesce(g.mode, x.write_mode, 'direct')::text AS grant_mode,
-  coalesce(c.name, s.name, x.name, '')::text AS assignee_name
+  coalesce(c.name, s.name, x.name, '')::text AS assignee_name, coalesce(x.role, '')::text AS agent_role
 FROM run_tokens t
 JOIN run_rows r ON r.id = t.run_id
 LEFT JOIN oauth_grants g ON r.assigned_kind = 'grant' AND g.id = r.assigned_id
@@ -173,6 +173,7 @@ type GetRunTokenRunRow struct {
 	TokenExpiresAt pgtype.Timestamptz
 	GrantMode      string
 	AssigneeName   string
+	AgentRole      string
 }
 
 func (q *Queries) GetRunTokenRun(ctx context.Context, tokenHash []byte) (GetRunTokenRunRow, error) {
@@ -251,6 +252,7 @@ func (q *Queries) GetRunTokenRun(ctx context.Context, tokenHash []byte) (GetRunT
 		&i.TokenExpiresAt,
 		&i.GrantMode,
 		&i.AssigneeName,
+		&i.AgentRole,
 	)
 	return i, err
 }
