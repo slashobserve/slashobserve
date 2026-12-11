@@ -100,8 +100,8 @@ RETURNING *;
 DELETE FROM thread_mentions WHERE message_id = @message_id;
 
 -- name: InsertMention :exec
-INSERT INTO thread_mentions (message_id, user_id, agent, agent_grant_id, agent_service_account_id, name)
-VALUES (@message_id::uuid, sqlc.narg('user_id')::uuid, sqlc.narg('agent')::text, sqlc.narg('agent_grant_id')::uuid, sqlc.narg('agent_service_account_id')::uuid, @name::text);
+INSERT INTO thread_mentions (message_id, user_id, agent, agent_grant_id, agent_service_account_id, a2a_agent_id, name)
+VALUES (@message_id::uuid, sqlc.narg('user_id')::uuid, sqlc.narg('agent')::text, sqlc.narg('agent_grant_id')::uuid, sqlc.narg('agent_service_account_id')::uuid, sqlc.narg('a2a_agent_id')::uuid, @name::text);
 
 -- name: UserMentionNames :many
 SELECT u.id, u.name, u.email, coalesce(m.role, '')::text AS role, u.groups FROM users u
@@ -125,6 +125,10 @@ WHERE g.id = @id AND g.user_id = @user_id AND oauth_grant_live(g);
 
 -- name: MentionableServiceAccount :one
 SELECT name FROM service_accounts WHERE id = @id AND takes_runs;
+
+-- name: MentionableAgentRow :one
+SELECT a.name, (a.builtin AND a.owner_id IS NULL)::boolean AS observer, a.grant_id, a.service_account_id, (a.protocol = 'a2a')::boolean AS a2a
+FROM agents a WHERE a.id = @id;
 
 -- name: CountObservationMessages :many
 SELECT c.observation_id, count(m.id)::int AS messages

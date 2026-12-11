@@ -628,6 +628,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	})
 	revisionsService.SavedAgentsWith(savedAgentsService)
 	revisionsService.A2ARunnersWith(savedAgentsService)
+	threadsService.A2AAgentsWith(savedAgentsService)
 	workspaceSettings.WhenBuiltInAgentTurnedOff(revisionsService.RefuseQueuedBuiltIn)
 	objectKinds := objects.New(slices.Concat(
 		dashboardsService.Objects(), observationsService.Objects(), proposalsService.Objects(), findingsService.Objects(),
