@@ -28,7 +28,7 @@ import {
   ungated,
   type Place,
 } from "@/conversation/delivery"
-import { threadTargetOf, type Subject } from "@/conversation/send-plan"
+import type { Subject } from "@/conversation/send-plan"
 import { useReviseAnswer } from "@/conversation/use-revise-answer"
 import { StatusIcon } from "@/components/status-label"
 import {
@@ -106,7 +106,6 @@ import { useAskAdmin } from "./ask-admin"
 import { BuildCard } from "./build-card"
 import { ResultCard } from "./result-card"
 import { RunContext } from "./run-context"
-import { useShareFinding } from "./share-finding"
 import { StepTimeline, type AnswerTarget } from "./step-timeline"
 import {
   RetryButton,
@@ -175,7 +174,6 @@ export function ChatAnswer({
   own,
   about,
   onRevised,
-  showToEveryone,
   reviseNote,
   actions,
 }: {
@@ -184,7 +182,6 @@ export function ChatAnswer({
   own: boolean
   about: Subject | null
   onRevised: (next: ObserveRequest) => Promise<void>
-  showToEveryone?: boolean
   reviseNote?: string
   actions?: ReactNode
 }) {
@@ -192,10 +189,6 @@ export function ChatAnswer({
   const revised: Subject | null =
     dashboardId === null ? null : { kind: "dashboard", id: dashboardId }
   const subject = revised ?? about
-  const asked: Subject | null =
-    request.subject_observation_id === null
-      ? subject
-      : { kind: "observation", id: request.subject_observation_id }
   const agent = useAgentInfo()
   const mayRevise = own && !request.read_only && revised !== null
   const place: Place = { kind: "chat", chatId: request.chat_id }
@@ -239,12 +232,7 @@ export function ChatAnswer({
       }
       chatId={request.chat_id ?? undefined}
       actions={actions}
-      menu={{
-        shareTarget: own && asked !== null ? threadTargetOf(asked) : null,
-        sharedThreadId: request.shared_thread_id,
-        showToEveryone,
-        subjectObservationId: request.subject_observation_id,
-      }}
+      menu
     />
   )
 }
@@ -433,7 +421,6 @@ export function RequestTurn({
         }
   const openNewRun = useOpenNewRun(request, onRetried, opensRunsIn)
   const own = request.requested_by.id === principal.id
-  const shareFinding = useShareFinding(detail, about, own)
   const mayReadBuild = own || live?.read_only === true
   const active = isActive(request.status)
   const stalled = active && stopsPolling(query.error)
@@ -867,10 +854,8 @@ export function RequestTurn({
                   chatId={detail.chat_id ?? undefined}
                   actions={answerActions}
                   canSave={own}
-                  onShareIntoThread={shareFinding.onShare}
                 />
               )}
-              {shareFinding.panel}
               {(detail.finding.existing?.length ?? 0) > 0 ? (
                 <ExistingMatches
                   matches={detail.finding.existing ?? []}

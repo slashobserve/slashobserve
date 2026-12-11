@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react"
 import { Link } from "@tanstack/react-router"
-import { CheckIcon, EllipsisIcon, ShareIcon } from "lucide-react"
+import { CheckIcon, EllipsisIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -245,7 +245,6 @@ export function SavedAnswerCard({
   actions,
   variant = "card",
   canSave = false,
-  onShareIntoThread,
 }: {
   finding: Answer
   showOpenLink: boolean
@@ -253,7 +252,6 @@ export function SavedAnswerCard({
   actions?: ReactNode
   variant?: FindingVariant | undefined
   canSave?: boolean | undefined
-  onShareIntoThread?: (() => void) | undefined
 }) {
   const panels = useMemo(() => evidencePanels(finding), [finding])
   const items = useMemo(() => evidenceItems(finding), [finding])
@@ -353,17 +351,6 @@ export function SavedAnswerCard({
             className="narrow:basis-full!"
           />
         ) : null}
-        {onShareIntoThread === undefined || observationId !== null ? null : (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onShareIntoThread}
-          >
-            <ShareIcon aria-hidden="true" />
-            Share into a thread
-          </Button>
-        )}
         {inRun ? (
           <span className="contents narrow:hidden">
             <PinEvidence requestId={requestId} items={items} />

@@ -648,15 +648,6 @@ export const signalKeys = {
     ["signals", "suggestions", params] as const,
 }
 
-export type ShareTo = { threadId?: string; observationId?: string }
-
-export const sharePreviewKeys = {
-  one: (requestId: string, to: ShareTo) =>
-    ["share-preview", requestId, to] as const,
-  targets: (requestId: string) =>
-    ["share-preview", requestId, "targets"] as const,
-}
-
 export const evidencePinKeys = {
   chat: (chatId: string) => ["evidence-pins", chatId] as const,
 }
