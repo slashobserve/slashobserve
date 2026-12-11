@@ -97,8 +97,8 @@ import {
   windowText,
 } from "@/bench/run-record"
 import { RunEvidenceContext } from "@/bench/evidence-context"
-import { FindingCard } from "@/findings/finding-card"
-import { evidencePanels, type Finding } from "@/findings/queries"
+import { SavedAnswerCard } from "@/answers/saved-answer-card"
+import { evidencePanels, type Answer } from "@/answers/queries"
 
 import { AskOnDashboard } from "./ask-on-dashboard"
 import { ExistingMatches } from "./existing-matches"
@@ -180,7 +180,7 @@ export function ChatAnswer({
   actions,
 }: {
   request: ObserveRequest
-  finding: Finding
+  finding: Answer
   own: boolean
   about: Subject | null
   onRevised: (next: ObserveRequest) => Promise<void>
@@ -208,7 +208,7 @@ export function ChatAnswer({
     subject,
     place,
     revised,
-    findingId: finding.id,
+    answerId: finding.id,
     onSent: async (sent) => {
       if (sent.via !== "chat") return
       try {
@@ -255,7 +255,7 @@ function RunEvidence({
   children,
 }: {
   requestId: string
-  finding: Finding
+  finding: Answer
   children: ReactNode
 }) {
   const panels = useMemo(() => evidencePanels(finding), [finding])
@@ -861,7 +861,7 @@ export function RequestTurn({
                   actions={answerActions}
                 />
               ) : (
-                <FindingCard
+                <SavedAnswerCard
                   finding={detail.finding}
                   showOpenLink
                   chatId={detail.chat_id ?? undefined}

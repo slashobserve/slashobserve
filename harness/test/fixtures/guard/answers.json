@@ -19,7 +19,7 @@
         {"turn":{"saves":0}},
         {"call":{"name":"query_instant","input":{"datasource":"ch","query":"SELECT 1"}},"result":{"is_error":true}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"x"}},"expect":{"verdict":"dispatch","unchecked":[{"datasource":"loki","code":"query_timeout"}],"checked":[]}}
+        {"call":{"name":"save_answer","input":{"markdown":"x"}},"expect":{"verdict":"dispatch","unchecked":[{"datasource":"loki","code":"query_timeout"}],"checked":[]}}
       ]
     },
     {
@@ -32,7 +32,7 @@
         {"turn":{"saves":0}},
         {"call":{"name":"query_range","input":{"datasource":"loki","query":"{service=\"checkout\"} |= \"error\""}},"result":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"x"}},"expect":{"verdict":"dispatch","unchecked":[],"checked":["loki"]}}
+        {"call":{"name":"save_answer","input":{"markdown":"x"}},"expect":{"verdict":"dispatch","unchecked":[],"checked":["loki"]}}
       ]
     },
     {
@@ -43,9 +43,9 @@
         {"turn":{"saves":0}},
         {"call":{"name":"list_metrics","input":{"datasource":"prom","search":"checkout"}},"result":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Prometheus has no checkout metrics."}},"expect":{"verdict":"refuse","message_has":"set scope"}},
+        {"call":{"name":"save_answer","input":{"markdown":"Prometheus has no checkout metrics."}},"expect":{"verdict":"refuse","message_has":"set scope"}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Prometheus has no checkout metrics."}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"Prometheus has no checkout metrics."}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -56,7 +56,7 @@
         {"turn":{"saves":0}},
         {"call":{"name":"list_metrics","input":{"datasource":"prom","scope":"{service=\"checkout\"}"}},"result":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Prometheus has no checkout metrics."}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"Prometheus has no checkout metrics."}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -65,9 +65,9 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"There was no deploy of checkout today."}},"expect":{"verdict":"refuse","message_has":"read it with tag deploy"}},
+        {"call":{"name":"save_answer","input":{"markdown":"There was no deploy of checkout today."}},"expect":{"verdict":"refuse","message_has":"read it with tag deploy"}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"There was no deploy of checkout today."}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"There was no deploy of checkout today."}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -78,7 +78,7 @@
         {"turn":{"saves":0}},
         {"call":{"name":"list_annotations","input":{"tags":["deploy"]}},"result":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"There was no deploy of checkout today."}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"There was no deploy of checkout today."}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -87,9 +87,9 @@
       "start": {"mode":"create"},
       "steps": [
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"No checkout deploy exists."}},"expect":{"verdict":"refuse","message_has":"read it with tag deploy"}},
+        {"call":{"name":"save_answer","input":{"markdown":"No checkout deploy exists."}},"expect":{"verdict":"refuse","message_has":"read it with tag deploy"}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"No checkout deploy exists."}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"No checkout deploy exists."}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -100,7 +100,7 @@
         {"turn":{"saves":0}},
         {"call":{"name":"list_annotations","input":{"tags":["deploy"]}},"result":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"No checkout deploy exists."}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"No checkout deploy exists."}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -109,7 +109,7 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Checkout errors rose at 14:22 UTC on checkout-0."}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"Checkout errors rose at 14:22 UTC on checkout-0."}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -120,7 +120,7 @@
         {"turn":{"saves":0}},
         {"call":{"name":"list_metrics","input":{"datasource":"prom","scope":"{service=\"checkout\"}"}},"result":{"is_error":true}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Prometheus has no checkout metrics."}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"Prometheus has no checkout metrics."}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -131,7 +131,7 @@
         {"turn":{"saves":0}},
         {"call":{"name":"list_annotations","input":{"tags":["deploy"]}},"result":{"is_error":true}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"There was no deploy of checkout today."}},"expect":{"verdict":"refuse","message_has":"read it with tag deploy"}}
+        {"call":{"name":"save_answer","input":{"markdown":"There was no deploy of checkout today."}},"expect":{"verdict":"refuse","message_has":"read it with tag deploy"}}
       ]
     },
     {
@@ -142,9 +142,9 @@
         {"turn":{"saves":0}},
         {"call":{"name":"query_range","input":{"datasource":"ch","query":"SELECT 1"}},"result":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Checkout had 46 error spans in the last hour."}},"expect":{"verdict":"refuse","message_has":"no evidence panel"}},
+        {"call":{"name":"save_answer","input":{"markdown":"Checkout had 46 error spans in the last hour."}},"expect":{"verdict":"refuse","message_has":"no evidence panel"}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Checkout had 46 error spans in the last hour."}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"Checkout had 46 error spans in the last hour."}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -155,7 +155,7 @@
         {"turn":{"saves":0}},
         {"call":{"name":"query_range","input":{"datasource":"ch","query":"SELECT 1"}},"result":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Checkout had 46 error spans in the last hour.","evidence":[{"id":"p1"}]}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"Checkout had 46 error spans in the last hour.","evidence":[{"id":"p1"}]}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -164,7 +164,7 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Checkout had 46 error spans in the last hour."}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"Checkout had 46 error spans in the last hour."}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -175,7 +175,7 @@
         {"turn":{"saves":0}},
         {"call":{"name":"query_range","input":{"datasource":"ch","query":"SELECT 1"}},"result":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Checkout is healthy."}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"Checkout is healthy."}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -186,7 +186,7 @@
         {"turn":{"saves":0}},
         {"call":{"name":"query_range","input":{"datasource":"ch","query":"SELECT 1"}},"result":{"is_error":true}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Checkout had 46 error spans."}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"Checkout had 46 error spans."}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -195,9 +195,9 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"title":"Checkout errors tied to paymentUnreachable flag","markdown":"The flag most likely matches; its variant was not read."}},"expect":{"verdict":"refuse","message_has":"title names a cause"}},
+        {"call":{"name":"save_answer","input":{"title":"Checkout errors tied to paymentUnreachable flag","markdown":"The flag most likely matches; its variant was not read."}},"expect":{"verdict":"refuse","message_has":"title names a cause"}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"title":"Checkout errors tied to paymentUnreachable flag","markdown":"The flag most likely matches; its variant was not read."}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"title":"Checkout errors tied to paymentUnreachable flag","markdown":"The flag most likely matches; its variant was not read."}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -206,7 +206,7 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"title":"Checkout errors caused by a bad deploy","markdown":"The deploy at 14:02 UTC introduced the error."}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"title":"Checkout errors caused by a bad deploy","markdown":"The deploy at 14:02 UTC introduced the error."}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -215,7 +215,7 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"title":"Checkout 5xx errors by pod","markdown":"This probably started with the deploy."}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"title":"Checkout 5xx errors by pod","markdown":"This probably started with the deploy."}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -226,7 +226,7 @@
         {"turn":{"saves":0}},
         {"call":{"name":"query_instant","input":{"datasource":"ch","query":"SELECT 1"}},"result":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"title":"Errors caused by shipping","markdown":"46 error spans, most likely shipping."}},"expect":{"verdict":"refuse","message_has":["no evidence panel","title names a cause"]}}
+        {"call":{"name":"save_answer","input":{"title":"Errors caused by shipping","markdown":"46 error spans, most likely shipping."}},"expect":{"verdict":"refuse","message_has":["no evidence panel","title names a cause"]}}
       ]
     },
     {
@@ -237,12 +237,12 @@
         {"turn":{"saves":0}},
         {"call":{"name":"query_range","input":{"datasource":"ch","query":"SELECT 1"}},"result":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"46 error spans."}},"expect":{"verdict":"refuse"}},
+        {"call":{"name":"save_answer","input":{"markdown":"46 error spans."}},"expect":{"verdict":"refuse"}},
         {"end_turn":{"stop":null}},
         {"check":{"usage":{"stalled_turns":0}}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"46 error spans.","evidence":[]}},"expect":{"verdict":"dispatch"}},
-        {"call":{"name":"save_finding","input":{"markdown":"47 error spans."}},"expect":{"verdict":"refuse","message":"only one save per turn"}}
+        {"call":{"name":"save_answer","input":{"markdown":"46 error spans.","evidence":[]}},"expect":{"verdict":"dispatch"}},
+        {"call":{"name":"save_answer","input":{"markdown":"47 error spans."}},"expect":{"verdict":"refuse","message":"only one save per turn"}}
       ]
     },
     {
@@ -253,7 +253,7 @@
         {"turn":{"saves":0}},
         {"call":{"name":"query_range","input":{"datasource":"ch","query":"SELECT 1"}},"result":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"There was no deploy today, and checkout had 46 error spans."}},"expect":{"verdict":"refuse","message_has":["read it with tag deploy","no evidence panel"],"step":"The answer was sent back for a fix: it said there was no deploy without reading the deploy markers; and it gave counts without an evidence panel"}}
+        {"call":{"name":"save_answer","input":{"markdown":"There was no deploy today, and checkout had 46 error spans."}},"expect":{"verdict":"refuse","message_has":["read it with tag deploy","no evidence panel"],"step":"The answer was sent back for a fix: it said there was no deploy without reading the deploy markers; and it gave counts without an evidence panel"}}
       ]
     },
     {
@@ -262,7 +262,7 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"The metric is missing for checkout."}},"expect":{"verdict":"refuse","step":"The answer was sent back for a fix: it said a metric is missing without checking for it","code":"invalid_request","message":"the finding says a metric is missing, but no list_metrics call in this run set scope: a service, job or pod is a label value, so list metrics with scope set to its selector, such as {service=\"checkout\"}, before saying so, or drop the claim"}}
+        {"call":{"name":"save_answer","input":{"markdown":"The metric is missing for checkout."}},"expect":{"verdict":"refuse","step":"The answer was sent back for a fix: it said a metric is missing without checking for it","code":"invalid_request","message":"the finding says a metric is missing, but no list_metrics call in this run set scope: a service, job or pod is a label value, so list metrics with scope set to its selector, such as {service=\"checkout\"}, before saying so, or drop the claim"}}
       ]
     },
     {
@@ -273,7 +273,7 @@
         {"turn":{"saves":0}},
         {"call":{"name":"query_range","input":{"datasource":"ch","query":"SELECT 1"}},"result":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"title":"Errors caused by shipping","markdown":"There was no deploy; 46 error spans, most likely shipping.","ruled_out":["deploy"]}},"expect":{"verdict":"refuse","step":"The answer was sent back for a fix: it said there was no deploy without reading the deploy markers; it gave counts without an evidence panel; and 2 more"}},
+        {"call":{"name":"save_answer","input":{"title":"Errors caused by shipping","markdown":"There was no deploy; 46 error spans, most likely shipping.","ruled_out":["deploy"]}},"expect":{"verdict":"refuse","step":"The answer was sent back for a fix: it said there was no deploy without reading the deploy markers; it gave counts without an evidence panel; and 2 more"}},
         {"check":{"usage":{"nudges":1}}}
       ]
     },
@@ -285,12 +285,12 @@
         {"turn":{"saves":0}},
         {"call":{"name":"query_range","input":{"datasource":"ch","query":"SELECT 1"}},"result":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"There was no deploy; 46 error spans."}},"expect":{"verdict":"refuse","message_has":["no evidence panel","read it with tag deploy"]}},
+        {"call":{"name":"save_answer","input":{"markdown":"There was no deploy; 46 error spans."}},"expect":{"verdict":"refuse","message_has":["no evidence panel","read it with tag deploy"]}},
         {"restart":{}},
         {"turn":{"saves":0}},
         {"call":{"name":"query_range","input":{"datasource":"ch","query":"SELECT 2"}},"result":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"There was no deploy; 46 error spans."}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"There was no deploy; 46 error spans."}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -299,13 +299,13 @@
       "start": {"mode":"investigate","agent":{"investigation_calls":6},"window_calls":6},
       "steps": [
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"markdown":"There was no deploy of checkout today."}},"expect":{"verdict":"refuse","message_has":"read it with tag deploy"}},
+        {"call":{"name":"save_answer","input":{"markdown":"There was no deploy of checkout today."}},"expect":{"verdict":"refuse","message_has":"read it with tag deploy"}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":0}},
         {"call":{"name":"list_annotations","input":{"tags":["deploy"]}},"expect":{"verdict":"dispatch"},"result":{}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"markdown":"There was no deploy of checkout today."}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"There was no deploy of checkout today."}},"expect":{"verdict":"dispatch"}}
       ]
     }
   ]

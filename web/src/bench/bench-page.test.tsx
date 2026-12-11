@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { components } from "@/api/schema.gen"
 import { componentSchemas } from "@/api/schema.zod.gen"
-import type { Finding } from "@/findings/queries"
+import type { Answer } from "@/answers/queries"
 import type { ObserveRequest } from "@/observe/queries"
 import { fixture, type Partially } from "@/test/api-fixtures"
 import {
@@ -31,7 +31,7 @@ const prom = fixture(componentSchemas.DatasourceStatus, {
   audience: "everyone",
 })
 
-function finding(patch: Partially<Finding> = {}): Finding {
+function finding(patch: Partially<Answer> = {}): Answer {
   return fixture(componentSchemas.Finding, {
     id: "f1",
     agent_request_id: "r1",
@@ -248,8 +248,8 @@ function open(
       ...Object.fromEntries(
         turns.map((turn) => [`GET /observe/${turn.id}`, { request: turn }])
       ),
-      "GET /findings/f1/panels/evidence-1/data": series,
-      "GET /findings/f1/panels/evidence-2/data": panelData([
+      "GET /observe/f1/answer/panels/evidence-1/data": series,
+      "GET /observe/f1/answer/panels/evidence-2/data": panelData([
         frame([num("Value", [0.2])]),
       ]),
       ...routes,
@@ -500,8 +500,8 @@ describe("an investigation's answer", () => {
     })
     const app = open([run({ versions })], {
       "GET /observe/r0": { request: older },
-      "GET /findings/f0/panels/evidence-1/data": series,
-      "GET /findings/f0/panels/evidence-2/data": panelData([
+      "GET /observe/f0/answer/panels/evidence-1/data": series,
+      "GET /observe/f0/answer/panels/evidence-2/data": panelData([
         frame([num("Value", [0.1])]),
       ]),
     })

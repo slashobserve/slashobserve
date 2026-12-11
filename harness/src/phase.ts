@@ -5,7 +5,7 @@ export const saveTools: ReadonlySet<string> = new Set([
   "update_dashboard",
   "update_panels",
   "import_grafana_dashboard",
-  "save_finding",
+  "save_answer",
 ])
 
 export const queryTools: ReadonlySet<string> = new Set([

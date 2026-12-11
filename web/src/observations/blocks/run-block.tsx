@@ -1,7 +1,10 @@
 import { useId, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react"
 
 import { ApiError } from "@/api/errors"
+import { answerQuery } from "@/answers/queries"
+import { SavedAnswerCard } from "@/answers/saved-answer-card"
 import { AuthorMark } from "@/components/author-mark"
 import { Button } from "@/components/ui/button"
 import { StepTimeline } from "@/chat/step-timeline"
@@ -77,6 +80,12 @@ function Cites({
   )
 }
 
+function RunAnswerCard({ runId }: { runId: string }) {
+  const answer = useQuery(answerQuery(runId)).data?.finding
+  if (answer === undefined) return null
+  return <SavedAnswerCard finding={answer} showOpenLink={false} />
+}
+
 function RunProgress({
   runId,
   cites,
@@ -149,6 +158,9 @@ function RunProgress({
           <CancelRequestButton request={request} />
         )}
       </div>
+      {finished && request.state === "succeeded" && cites.length === 0 ? (
+        <RunAnswerCard runId={runId} />
+      ) : null}
       {finished ? (
         expanded ? (
           <div id={detailsId} className="flex flex-col gap-3">

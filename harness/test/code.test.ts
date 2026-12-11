@@ -62,7 +62,7 @@ describe("where Code Mode runs", () => {
     ["list_metrics", {}, true],
     ["get_panels", {}, true],
     ["lint_query", {}, false],
-    ["save_finding", {}, false],
+    ["save_answer", {}, false],
     ["add_block", { readOnly: false }, false],
     ["list_more_tools", {}, false],
     ["call_mcp_tool", {}, false],
@@ -81,7 +81,7 @@ describe("the run_code tool", () => {
           properties: { series: { type: "array" } },
         },
       }),
-      spec("save_finding"),
+      spec("save_answer"),
     ])
     expect(tool?.name).toBe(runCodeTool)
     expect(tool?.description).toContain(
@@ -90,13 +90,13 @@ describe("the run_code tool", () => {
     expect(tool?.description).toContain(
       "declare const tools: {\n  query_range(input: { query: string }): Promise<{ series?: unknown[] }>\n}"
     )
-    expect(tool?.description).not.toContain("save_finding(")
+    expect(tool?.description).not.toContain("save_answer(")
   })
 
   test("is left out when nothing is callable, and offered once", () => {
-    expect(codeSpec([spec("save_finding")])).toBeUndefined()
-    expect(withCodeTool([spec("save_finding")]).map((s) => s.name)).toEqual([
-      "save_finding",
+    expect(codeSpec([spec("save_answer")])).toBeUndefined()
+    expect(withCodeTool([spec("save_answer")]).map((s) => s.name)).toEqual([
+      "save_answer",
     ])
     const offered = withCodeTool([spec("list_metrics"), spec(runCodeTool)])
     expect(offered.map((s) => s.name)).toEqual(["list_metrics", runCodeTool])
@@ -186,7 +186,7 @@ describe("a program in the sandbox", () => {
 
   test("refuses tools it was not given and inputs that are not objects", async () => {
     const out = await run(`
-      console.log(await globalThis.tools.save_finding?.({}))
+      console.log(await globalThis.tools.save_answer?.({}))
       const call = (tools as any).query_range
       console.log((await call([1])).code)
     `)

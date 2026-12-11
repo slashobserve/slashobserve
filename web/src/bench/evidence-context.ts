@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react"
 
-import type { Finding } from "@/findings/queries"
+import type { Answer } from "@/answers/queries"
 import type { Panel } from "@/spec"
 
 import type { EvidencePin } from "./pin-queries"
@@ -8,7 +8,7 @@ import { useRailStore } from "./rail-store"
 
 export type RunEvidence = {
   requestId: string
-  finding: Finding
+  finding: Answer
   panels: readonly Panel[]
 }
 

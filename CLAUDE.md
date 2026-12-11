@@ -90,7 +90,7 @@ Names without a path are `internal/<name>/CLAUDE.md`.
   Only tool-saved Specs (in suggest mode one validated panel) leave a run; other writes go through registry tools and `runsession`, inside the write scope, as steps.
   The one exception is the hypothesis ledger, stored only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on and shown only to the requester and Admins.
   `live_text` stays in server memory and is shown as plain text; no path takes LLM-written HTML or JS into the UI.
-- `save_finding` ends a run with an answer: an investigation that names an observation writes into it, and a question's or a private investigation's (`kind` `investigate` from a chat with no `observation_id`) stays on the run until the requester saves it (`save_run_answer`).
+- `save_answer` ends a run with an answer: an investigation that names an observation writes into it, and a question's or a private investigation's (`kind` `investigate` from a chat with no `observation_id`) stays on the run until the requester saves it (`save_run_answer`).
 - A saved finding takes its text, evidence, placement and access from its observation (`/o/<id>`), so it has no folder.
   A chat-only answer (NULL `observation_id`, `/c/<run id>`) is read only by its requester and Admins, on a dashboard only while they can view it, appears in no list, and never creates an observation.
   A Home request to change a dashboard ends in a finding, never a mode change, with `ask_on_dashboard_id`, which `findings.Save` checks the saver can view and returns as `ask_on` only to readers who can.

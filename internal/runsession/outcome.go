@@ -1,6 +1,7 @@
 package runsession
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"regexp"
@@ -17,6 +18,7 @@ const (
 	codeNotFound        = "not_found"
 	codeProposed        = "proposed"
 
+	toolSaveAnswer    = "save_answer"
 	toolSaveFinding   = "save_finding"
 	toolImportGrafana = "import_grafana_dashboard"
 
@@ -59,6 +61,7 @@ type saveBody struct {
 	Version       int             `json:"version"`
 	LatestVersion int             `json:"latest_version"`
 	Suggested     bool            `json:"suggested"`
+	AnswerID      string          `json:"answer_id"`
 	FindingID     string          `json:"finding_id"`
 	ProposalID    string          `json:"proposal_id"`
 	Build         *struct{}       `json:"build"`
@@ -108,7 +111,7 @@ func (s *State) classifySave(name string, res tools.Result, content []byte) (out
 		IssueCodes:      body.issueCodes(),
 		FailingPanels:   failing,
 		FailingOther:    other,
-		RejectedFinding: s.Mode == tools.ModeInvestigate || name == toolSaveFinding,
+		RejectedFinding: s.Mode == tools.ModeInvestigate || savesAnswer(name),
 		Transient:       body.onlyUnreachable(),
 	}, nil
 }
@@ -118,11 +121,12 @@ func (s *State) classifyAccepted(name string, body saveBody) (outcome, error) {
 	case body.Code == codeProposed && body.ProposalID != "" && s.Mode == tools.ModeRevise:
 		s.Counts.BuildSaves++
 		return outcome{Proposal: body.ProposalID}, nil
-	case s.Mode == tools.ModeInvestigate || name == toolSaveFinding:
-		if body.FindingID == "" {
+	case s.Mode == tools.ModeInvestigate || savesAnswer(name):
+		id := cmp.Or(body.AnswerID, body.FindingID)
+		if id == "" {
 			return outcome{}, errMalformed
 		}
-		return outcome{Finding: body.FindingID}, nil
+		return outcome{Finding: id}, nil
 	case s.Mode == tools.ModeSuggest:
 		if !body.Suggested || len(body.Panel) == 0 {
 			return outcome{}, errMalformed
@@ -174,4 +178,8 @@ func (b saveBody) issueCodes() []string {
 		codes = []string{b.Code}
 	}
 	return codes
+}
+
+func savesAnswer(tool string) bool {
+	return tool == toolSaveAnswer || tool == toolSaveFinding
 }

@@ -288,9 +288,9 @@
         {"end_turn":{"nudge":""}},
         {"turn":{"saves":0}},
         {"call":{"name":"query_range","input":{"q":19}},"expect":{"verdict":"dispatch"}},
-        {"end_turn":{"nudge":"One more read at most, then call save_finding."}},
+        {"end_turn":{"nudge":"One more read at most, then call save_answer."}},
         {"turn":{"saves":0}},
-        {"call":{"name":"query_range","input":{"q":20}},"expect":{"verdict":"refuse","step":"Refused query_range: 20 model calls passed without a finding","message":"20 model calls without a finding; only save_finding can run now. Save what you found and the evidence you checked, and say in it what you did not read."}}
+        {"call":{"name":"query_range","input":{"q":20}},"expect":{"verdict":"refuse","step":"Refused query_range: 20 model calls passed without a finding","message":"20 model calls without a finding; only save_answer can run now. Save what you found and the evidence you checked, and say in it what you did not read."}}
       ]
     },
     {
@@ -332,7 +332,7 @@
       "start": {"mode":"create","window_calls":10},
       "steps": [
         {"turn":{"saves":0}},
-        {"end_turn":{"nudge":"Save the first panel if the request asks for a dashboard, otherwise call save_finding with what you found, in your next call. From then on, reads run only in the same call as a save.","stop":null}},
+        {"end_turn":{"nudge":"Save the first panel if the request asks for a dashboard, otherwise call save_answer with what you found, in your next call. From then on, reads run only in the same call as a save.","stop":null}},
         {"check":{"usage":{"nudges":1}}}
       ]
     },
@@ -342,7 +342,7 @@
       "start": {"mode":"revise","window_calls":4},
       "steps": [
         {"turn":{"saves":0}},
-        {"end_turn":{"nudge":"Save the next panel, or call save_finding if the request only asks a question, in your next call. From then on, reads run only in the same call as a save.","stop":null}},
+        {"end_turn":{"nudge":"Save the next panel, or call save_answer if the request only asks a question, in your next call. From then on, reads run only in the same call as a save.","stop":null}},
         {"check":{"usage":{"nudges":1}}}
       ]
     },
@@ -402,7 +402,7 @@
       "start": {"mode":"investigate","window_calls":28},
       "steps": [
         {"turn":{"saves":0}},
-        {"end_turn":{"nudge":"One more read at most, then call save_finding.","stop":null}},
+        {"end_turn":{"nudge":"One more read at most, then call save_answer.","stop":null}},
         {"check":{"usage":{"nudges":1}}}
       ]
     },
@@ -412,7 +412,7 @@
       "start": {"mode":"revise","window_calls":5},
       "steps": [
         {"turn":{"saves":0}},
-        {"call":{"name":"get_panels","input":{}},"expect":{"verdict":"refuse","code":"invalid_request","message":"6 model calls without a save; only a save can run now. Save the panel you have checked, or call save_finding if the request only asks a question, and say in it what you did not read; reads in the same call as a save still run."}}
+        {"call":{"name":"get_panels","input":{}},"expect":{"verdict":"refuse","code":"invalid_request","message":"6 model calls without a save; only a save can run now. Save the panel you have checked, or call save_answer if the request only asks a question, and say in it what you did not read; reads in the same call as a save still run."}}
       ]
     },
     {
@@ -421,7 +421,7 @@
       "start": {"mode":"create","agent":{"chat_calls":20},"window_calls":19},
       "steps": [
         {"turn":{"saves":0}},
-        {"call":{"name":"get_panels","input":{}},"expect":{"verdict":"refuse","message":"20 model calls without a save; only a save can run now. Save the first panel if the request asks for a dashboard, otherwise call save_finding with what you found, and say in it what you did not read; reads in the same call as a save still run."}}
+        {"call":{"name":"get_panels","input":{}},"expect":{"verdict":"refuse","message":"20 model calls without a save; only a save can run now. Save the first panel if the request asks for a dashboard, otherwise call save_answer with what you found, and say in it what you did not read; reads in the same call as a save still run."}}
       ]
     },
     {
@@ -444,7 +444,7 @@
         {"call":{"name":"log_patterns","input":{"q":2}},"expect":{"verdict":"refuse"}},
         {"end_turn":{"stop":null}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"x"}},"expect":{"verdict":"dispatch","reads_refused":2}}
+        {"call":{"name":"save_answer","input":{"markdown":"x"}},"expect":{"verdict":"dispatch","reads_refused":2}}
       ]
     },
     {
@@ -458,7 +458,7 @@
         {"end_turn":{}},
         {"session":{"building":false}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"x"}},"expect":{"verdict":"dispatch","reads_refused":0}},
+        {"call":{"name":"save_answer","input":{"markdown":"x"}},"expect":{"verdict":"dispatch","reads_refused":0}},
         {"check":{"usage":{"save_now_refusals":2}}}
       ]
     },
@@ -483,7 +483,7 @@
       "steps": [
         {"turn":{"saves":0}},
         {"call":{"name":"get_panels","input":{}},"expect":{"verdict":"dispatch"}},
-        {"end_turn":{"nudge":"Save the next panel, or call save_finding if the request only asks a question, in your next call. From then on, reads run only in the same call as a save.","stop":null}},
+        {"end_turn":{"nudge":"Save the next panel, or call save_answer if the request only asks a question, in your next call. From then on, reads run only in the same call as a save.","stop":null}},
         {"check":{"usage":{"nudges":1}}}
       ]
     },
@@ -497,10 +497,10 @@
         {"check":{"limit":6}},
         {"set":{"window_calls":4}},
         {"turn":{"saves":0}},
-        {"end_turn":{"nudge":"Save the next panel, or call save_finding if the request only asks a question, in your next call. From then on, reads run only in the same call as a save."}},
+        {"end_turn":{"nudge":"Save the next panel, or call save_answer if the request only asks a question, in your next call. From then on, reads run only in the same call as a save."}},
         {"set":{"window_calls":5}},
         {"turn":{"saves":0}},
-        {"call":{"name":"get_panels","input":{}},"expect":{"verdict":"refuse","message":"6 model calls without a save; only a save can run now. Save the panel you have checked, or call save_finding if the request only asks a question, and say in it what you did not read; reads in the same call as a save still run."}}
+        {"call":{"name":"get_panels","input":{}},"expect":{"verdict":"refuse","message":"6 model calls without a save; only a save can run now. Save the panel you have checked, or call save_answer if the request only asks a question, and say in it what you did not read; reads in the same call as a save still run."}}
       ]
     },
     {

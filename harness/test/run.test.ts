@@ -312,11 +312,11 @@ describe("a build run", () => {
         inputSchema: {},
         readOnly: false,
       },
-      { name: "save_finding", description: "", inputSchema: {} },
+      { name: "save_answer", description: "", inputSchema: {} },
     ]
     claim.tools.handler = (call) =>
       Promise.resolve(
-        call.name === "save_finding"
+        call.name === "save_answer"
           ? reply({ meta: meta("finding") })
           : reply({
               content: '{"url":"/o/1"}\n\n<note>pinned</note>',
@@ -339,12 +339,12 @@ describe("a build run", () => {
         inputSchema: {},
         readOnly: false,
       },
-      { name: "save_finding", description: "", inputSchema: {} },
+      { name: "save_answer", description: "", inputSchema: {} },
     ]
     await play(claim, "start an observation")
     expect(claim.tools.calls.map((c) => c.name)).toEqual([
       "create_observation",
-      "save_finding",
+      "save_answer",
     ])
     expect(outcome(claim)).toEqual([
       { attempt: 1, outcome: "failed", failure_code: "no_tool_call" },
@@ -360,7 +360,7 @@ describe("a build run", () => {
         inputSchema: {},
         readOnly: false,
       },
-      { name: "save_finding", description: "", inputSchema: {} },
+      { name: "save_answer", description: "", inputSchema: {} },
     ]
     claim.tools.handler = () => Promise.resolve(reply({ isError: true }))
     await play(claim, "start an observation out of scope")
@@ -579,14 +579,12 @@ describe("an investigation", () => {
     const claim = new FakeClaim()
     claim.tools.handler = (call) =>
       Promise.resolve(
-        call.name === "save_finding"
-          ? reply({ meta: meta("finding") })
-          : reply()
+        call.name === "save_answer" ? reply({ meta: meta("finding") }) : reply()
       )
     await play(claim, "investigate the spike", { kind: "investigate" })
     expect(claim.tools.calls.map((c) => c.name)).toEqual([
       "query_range",
-      "save_finding",
+      "save_answer",
     ])
     expect(outcome(claim)).toEqual([{ attempt: 1, outcome: "succeeded" }])
   })
@@ -596,16 +594,14 @@ describe("an investigation", () => {
     claim.report = () => ({ conclude: true })
     claim.tools.handler = (call) =>
       Promise.resolve(
-        call.name === "save_finding"
-          ? reply({ meta: meta("finding") })
-          : reply()
+        call.name === "save_answer" ? reply({ meta: meta("finding") }) : reply()
       )
     const { make, seen } = scripted([
       { calls: [["query_range", { query: "up" }]] },
-      { calls: [["save_finding", { markdown: "m" }]] },
+      { calls: [["save_answer", { markdown: "m" }]] },
     ])
     await play(claim, "p", { kind: "investigate" }, make)
-    expect(claim.tools.calls.map((c) => c.name)).toEqual(["save_finding"])
+    expect(claim.tools.calls.map((c) => c.name)).toEqual(["save_answer"])
     expect(seen.results[1]?.[0]?.isError).toBe(true)
     expect(steps(claim).map((s) => s.message)).toContain(
       "Refused query_range: the requester asked the run to conclude"
@@ -616,7 +612,7 @@ describe("an investigation", () => {
     const claim = new FakeClaim()
     claim.tools.specs = [
       { name: "read_series", description: "", inputSchema: {} },
-      { name: "save_finding", description: "", inputSchema: {} },
+      { name: "save_answer", description: "", inputSchema: {} },
     ]
     claim.brief = () => ({ brief: brief("investigate-triage-ledger-facts") })
     const { make, seen } = scripted([{ text: "nothing" }])
@@ -629,7 +625,7 @@ describe("an investigation", () => {
     const sweep = claim.tools.calls.filter((c) => c.hints?.sweep === true)
     expect(sweep.length).toBeGreaterThan(0)
     expect(sweep.every((c) => c.turn === undefined)).toBe(true)
-    expect(seen.tools[0]).toEqual(["save_finding"])
+    expect(seen.tools[0]).toEqual(["save_answer"])
     expect(steps(claim).map((s) => s.phase)).toContain("query")
     expect(seen.starts[0]?.system).not.toBe("")
   })
@@ -694,7 +690,7 @@ describe("an investigation", () => {
     claim.brief = () => ({ brief: brief("investigate-triage-ledger-facts") })
     claim.tools.specs = [
       { name: "note_hypotheses", description: "", inputSchema: {} },
-      { name: "save_finding", description: "", inputSchema: {} },
+      { name: "save_answer", description: "", inputSchema: {} },
     ]
     await play(
       claim,
@@ -778,7 +774,7 @@ describe("an investigation", () => {
       { kind: "investigate" },
       scripted([
         { calls: [["list_metrics", { datasource: "prom" }]] },
-        { calls: [["save_finding", { markdown: "m" }]] },
+        { calls: [["save_answer", { markdown: "m" }]] },
       ]).make
     )
     const digest = claim.reports
@@ -798,7 +794,7 @@ describe("an investigation", () => {
         : Promise.resolve(reply({ meta: meta("finding") }))
     const { make, seen } = scripted([
       { calls: [["list_metrics"]] },
-      { calls: [["save_finding", { markdown: "m" }]] },
+      { calls: [["save_answer", { markdown: "m" }]] },
     ])
     await play(claim, "p", { kind: "investigate" }, make)
     expect(seen.results[1]?.[0]?.content).toContain("tool_unavailable")
@@ -808,7 +804,7 @@ describe("an investigation", () => {
   it("offers run_code in Code Mode and never in a build", async () => {
     const specs = [
       { name: "list_metrics", description: "", inputSchema: {} },
-      { name: "save_finding", description: "", inputSchema: {} },
+      { name: "save_answer", description: "", inputSchema: {} },
     ]
     const investigate = new FakeClaim()
     investigate.tools.specs = specs
@@ -830,12 +826,8 @@ describe("an investigation", () => {
     ]
     const b = scripted([{ text: "x" }, { text: "y" }])
     await play(build, "p", { agent: { code_mode: true } }, b.make)
-    expect(a.seen.tools[0]).toEqual([
-      "list_metrics",
-      "save_finding",
-      "run_code",
-    ])
-    expect(b.seen.tools[0]).toEqual(["list_metrics", "save_finding"])
+    expect(a.seen.tools[0]).toEqual(["list_metrics", "save_answer", "run_code"])
+    expect(b.seen.tools[0]).toEqual(["list_metrics", "save_answer"])
   })
 })
 
