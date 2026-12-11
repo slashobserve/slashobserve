@@ -48,7 +48,7 @@ Sending the request from its composer opens **New agent** with the draft on its 
 
 A saved agent's page shows its state, whose access it acts with, its model and effort, and its version above three tabs:
 
-- **Runs** lists the agent's last runs and the wake history of its triggers.
+- **Runs** lists each wake and **Run now** as a thread, newest first under a line for each day, with the run's finding and its replies; a filter shows only findings, runs with nothing to report, or wakes the server refused.
 - **Setup** shows what wakes it, its instructions, and its access and limits: datasources, folders, tools, who it tells, model, budgets, and the observation where its findings land.
 - **History** lists each version of the agent, who made it, and what changed.
 
@@ -188,9 +188,9 @@ The default is 30 minutes, and none for a schedule.
 ### What a wake does
 
 A wake starts an ordinary run as the owner, the same as **Run now**.
-The run answers in a thread of the agent's shared chat, under a wake message that carries the wake's summary, and the wake history links that message.
+The run answers in a thread of the agent's shared chat, under a wake message that carries the wake's summary, and the **Runs** tab shows that thread.
 A refused wake posts nothing in the chat.
-The run's `trigger` reads the kind of the trigger that woke it (`schedule`, `event` or `rule`), where **Run now** reads `person`, and the trigger's wake history names the run.
+The run's `trigger` reads the kind of the trigger that woke it (`schedule`, `event` or `rule`), where **Run now** reads `person`, and the trigger's wake history (`GET /api/v1/saved-agents/{id}/wakes`) names the run.
 The server checks the following, in order:
 
 1. The built-in agent is on for the workspace (`builtin_agent_off`).
@@ -298,6 +298,7 @@ An Admin can add an outside agent that speaks A2A 1.0 from its agent card.
 In Agent Studio, choose **Connect an agent**, then **A2A agent**, and enter the card URL, the sign-in, the role and what happens to its changes.
 After **Add agent**, the panel shows the card the server read: its name, interface and skills.
 Agent Studio lists them with their state, and an agent's page shows its connection; **Edit** there changes it, rotates its secret or reads its card again.
+When you edit it, a secret field that reads "Stored" keeps the stored secret while you leave it empty.
 From the API, send `protocol: a2a` and `card_url` to `POST /api/v1/saved-agents`, or run `observe agents add --a2a <card url>`.
 The card URL can be the card itself or the agent's base URL, where the server reads `/.well-known/agent-card.json`.
 
@@ -441,7 +442,8 @@ Anyone with the Editor role can save an agent.
 The owner and Admins can change, pause, resume, run, and delete the agent, and add, change, and delete its triggers.
 Admins can run another person's agent, and the run still starts as its owner.
 Only Admins can add, change, pause, resume and delete an A2A agent.
-Anyone who can view the agent's observation can read the agent, and only the owner and Admins see its last runs.
+Anyone who can view the agent's observation can read the agent and its **Runs** tab, which lists only the runs they can read.
+Only the owner and Admins get the agent's last runs in its `runs` field.
 
 ## See also
 
