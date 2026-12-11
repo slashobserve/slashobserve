@@ -223,8 +223,6 @@ func failureReplyFor(err error) (Reply, bool) {
 		return Reply{Status: http.StatusTooManyRequests, Code: "agent_busy", Message: err.Error()}, true
 	case errors.Is(err, ErrUnavailable):
 		return Reply{Status: http.StatusServiceUnavailable, Code: "agent_unavailable", Message: err.Error()}, true
-	case errors.Is(err, ErrAssigneeUnavailable):
-		return Reply{Status: http.StatusConflict, Code: "assignee_unavailable", Message: err.Error()}, true
 	case errors.Is(err, ErrModelNotAllowed), errors.Is(err, ErrEffortNotAllowed):
 		code, _ := ChoiceCode(err)
 		return Reply{Status: http.StatusBadRequest, Code: code, Message: err.Error()}, true

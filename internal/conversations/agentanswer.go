@@ -40,8 +40,6 @@ func (a *Asks) answerAgent(ctx context.Context, by auth.Principal, chat dbsqlc.G
 	switch {
 	case errors.Is(err, revisions.ErrNothingAsked):
 		return Posted{}, &InvalidInputError{Code: CodeChatNotPostable, Message: "this thread takes a reply only while its agent waits for an answer"}
-	case errors.Is(err, revisions.ErrAssigneeUnavailable):
-		return Posted{}, &StartFailure{Err: err}
 	case err != nil:
 		return Posted{}, err
 	}

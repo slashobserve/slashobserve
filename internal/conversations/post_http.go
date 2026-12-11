@@ -92,6 +92,11 @@ func (th *Threads) postMessage(c *gin.Context) {
 }
 
 func (th *Threads) failPost(c *gin.Context, err error) {
+	if errors.Is(err, revisions.ErrAssigneeUnavailable) {
+		reply, _ := revisions.ReplyFor(err)
+		httpapi.AbortError(c, reply.Status, reply.Code, reply.Message)
+		return
+	}
 	var start *StartFailure
 	if errors.As(err, &start) {
 		if reply := revisions.StartReplyFor(start.Err); reply.Status != http.StatusInternalServerError {

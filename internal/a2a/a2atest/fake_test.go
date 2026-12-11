@@ -228,3 +228,24 @@ func TestTheFakeDoesItsWorkWithWhatItReceivedBeforeMovingOn(t *testing.T) {
 		t.Fatalf("after the work the task is %+v, %v", got, err)
 	}
 }
+
+func TestTheFakeAsksItsQuestionWhenTheTaskNeedsInputAndTakesTheAnswerOnTheSameTask(t *testing.T) {
+	t.Parallel()
+	fake := a2atest.New(t, a2atest.Script{States: []a2a.State{a2a.StateWorking, a2a.StateInputRequired, a2a.StateCompleted}, Question: "Which region?", Message: "done"})
+	agent := dial(t, fake, a2a.Auth{})
+	task, err := agent.Send(t.Context(), a2a.Message{ContextID: "c", Text: "hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(t, fake)
+	if got, err := agent.Get(t.Context(), task.ID); err != nil || got.State != a2a.StateInputRequired || got.Message != "Which region?" {
+		t.Fatalf("asking, the task is %+v, %v", got, err)
+	}
+	if _, err := agent.Send(t.Context(), a2a.Message{ContextID: task.ContextID, TaskID: task.ID, Text: "eu"}); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, fake)
+	if got, err := agent.Get(t.Context(), task.ID); err != nil || got.State != a2a.StateCompleted || got.Message != "done" {
+		t.Fatalf("answered, the task is %+v, %v", got, err)
+	}
+}
