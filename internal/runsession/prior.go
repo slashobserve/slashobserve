@@ -16,8 +16,9 @@ import (
 )
 
 type prior struct {
-	Agent  *tools.AgentState      `json:"agent_state"`
-	Ledger []revisions.Hypothesis `json:"ledger,omitempty"`
+	Agent     *tools.AgentState      `json:"agent_state"`
+	Ledger    []revisions.Hypothesis `json:"ledger,omitempty"`
+	Reactions int                    `json:"reactions,omitempty"`
 }
 
 func priorSession(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, attempt int32) (prior, error) {

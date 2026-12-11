@@ -383,6 +383,18 @@ type message struct {
 		Name  string  `json:"name"`
 		RunID *string `json:"run_id"`
 	} `json:"actor"`
+	Reactions []reactionOut `json:"reactions"`
+}
+
+type reactionOut struct {
+	Emoji  string `json:"emoji"`
+	Count  int    `json:"count"`
+	Mine   bool   `json:"mine"`
+	Actors []struct {
+		Kind string `json:"kind"`
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"actors"`
 }
 
 type page struct {

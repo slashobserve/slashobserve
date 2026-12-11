@@ -1771,6 +1771,34 @@ export interface paths {
         patch: operations["editMessage"];
         trace?: never;
     };
+    "/messages/{message_id}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+                /** @description One emoji, percent-encoded, at most 64 bytes. A heart or other symbol with or without its emoji style mark (U+FE0F) is the same reaction, and the response names it in one form. */
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * React to a message with an emoji.
+         * @description Adds the caller's reaction to any message they can read: a message of a thread whose target they can view, a turn of a chat they own or, as an Admin, can read, or a message of the chat of a saved agent they can view. A person reacts as themselves; a service-account key reacts as its agent, never as a person. Reacting again with the same emoji answers 200 and changes nothing. A message has at most 20 different emojis, and a new one beyond that answers 422 `too_many_reactions`; anything but one emoji answers 422 `invalid_emoji`. A reaction never starts a run, never creates an Inbox item and is not audited; on a dashboard thread it sends `comment.updated` naming the message to the dashboard's event stream. On a thread it needs View on the thread's target.
+         */
+        put: operations["reactToMessage"];
+        post?: never;
+        /**
+         * Remove your reaction from a message.
+         * @description Removes the caller's own reaction with that emoji; nobody can remove another's reaction. Removing a reaction the caller does not have answers 200 and changes nothing. The rules on who may react, and the event sent on a dashboard thread, are those of adding a reaction.
+         */
+        delete: operations["unreactToMessage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboards/{id}/versions/{version}/panels/{panel_id}/data": {
         parameters: {
             query?: never;
@@ -3933,7 +3961,7 @@ export interface paths {
         put?: never;
         /**
          * Save an agent that watches part of your data and runs when someone presses Run now.
-         * @description Needs the Editor role. The caller becomes the owner, so a person owns the agent they save and a service-account key owns the agent it saves. Saving creates exactly one observation named after the agent; the agent's findings land there, and it follows the rules of every observation. `datasource_uids` and `folder_ids` narrow what its runs may read and must be readable by the owner (422 `scope_not_readable`); both empty means everything the owner can read. `tools` is the list of tools its runs may call besides `save_answer`, `note_hypotheses` and `list_more_tools`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner. `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`), and the model must have a price, or the budget could not be enforced (422 `model_unpriced`). `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies. `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet. A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`. `triggers` saves the agent's triggers in the same transaction: each is checked like `POST /saved-agents/{id}/triggers`, and one that is refused saves neither the agent nor its observation (422 `invalid_trigger`, `scope_not_readable` or `trigger_limit`). `build_new` true records, in the `saved_agent.create` event, that the person built the agent although a saved agent already watched the same rule; a draft made with `build_new` carries it. The agent starts `active` with the activation `manual`: it runs only when someone presses Run now. With `protocol` `a2a` the caller adds an outside agent from its card instead, which needs the Admin role. The server fetches the card through the outbound allowlist, keeps the first interface over JSONRPC or HTTP+JSON, and seals `secret` with the workspace's data key; the secret is never returned or logged. A card the server cannot use answers 422 with a code: `a2a_card_unreachable`, `a2a_card_refused` (a host off the allowlist, a private address without `allow_private`, or a URL that is not https), `a2a_card_invalid`, `a2a_no_supported_binding` or `a2a_auth_not_offered`. A workspace has at most 20 A2A agents (422 `a2a_agent_limit`). An A2A agent has no budget, so its `cost_cap_usd` and `monthly_cap_usd` are not enforced, and Run now answers 422 `a2a_runs_not_dispatched` until the server hands runs to A2A agents.
+         * @description Needs the Editor role. The caller becomes the owner, so a person owns the agent they save and a service-account key owns the agent it saves. Saving creates exactly one observation named after the agent; the agent's findings land there, and it follows the rules of every observation. `datasource_uids` and `folder_ids` narrow what its runs may read and must be readable by the owner (422 `scope_not_readable`); both empty means everything the owner can read. `tools` is the list of tools its runs may call besides `save_answer`, `note_hypotheses`, `list_more_tools`, `react` and `unreact`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner. `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`), and the model must have a price, or the budget could not be enforced (422 `model_unpriced`). `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies. `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet. A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`. `triggers` saves the agent's triggers in the same transaction: each is checked like `POST /saved-agents/{id}/triggers`, and one that is refused saves neither the agent nor its observation (422 `invalid_trigger`, `scope_not_readable` or `trigger_limit`). `build_new` true records, in the `saved_agent.create` event, that the person built the agent although a saved agent already watched the same rule; a draft made with `build_new` carries it. The agent starts `active` with the activation `manual`: it runs only when someone presses Run now. With `protocol` `a2a` the caller adds an outside agent from its card instead, which needs the Admin role. The server fetches the card through the outbound allowlist, keeps the first interface over JSONRPC or HTTP+JSON, and seals `secret` with the workspace's data key; the secret is never returned or logged. A card the server cannot use answers 422 with a code: `a2a_card_unreachable`, `a2a_card_refused` (a host off the allowlist, a private address without `allow_private`, or a URL that is not https), `a2a_card_invalid`, `a2a_no_supported_binding` or `a2a_auth_not_offered`. A workspace has at most 20 A2A agents (422 `a2a_agent_limit`). An A2A agent has no budget, so its `cost_cap_usd` and `monthly_cap_usd` are not enforced, and Run now answers 422 `a2a_runs_not_dispatched` until the server hands runs to A2A agents.
          */
         post: operations["createSavedAgent"];
         delete?: never;
@@ -8068,6 +8096,8 @@ export interface components {
                 code: "mention_target_unsupported" | "agent_unavailable" | "forbidden_role" | "too_many_runs";
                 message: string;
             } | null;
+            /** @description The message's reactions, one per emoji, in the order each emoji was first used; empty when nobody reacted. */
+            reactions: components["schemas"]["Reaction"][];
         };
         ThreadPage: {
             threads: components["schemas"]["Thread"][];
@@ -8097,6 +8127,26 @@ export interface components {
         };
         ThreadEnvelope: {
             thread: components["schemas"]["Thread"];
+        };
+        Reaction: {
+            emoji: string;
+            count: number;
+            /** @description Whether the caller is among those who reacted with this emoji. */
+            mine: boolean;
+            /** @description Who reacted with this emoji, earliest first; an agent's `id` is its agent. */
+            actors: {
+                /** @enum {string} */
+                kind: "person" | "agent";
+                /** Format: uuid */
+                id: string;
+                name: string;
+            }[];
+        };
+        MessageReactions: {
+            /** Format: uuid */
+            message_id: string;
+            /** @description The message's reactions, one per emoji, in the order each emoji was first used. */
+            reactions: components["schemas"]["Reaction"][];
         };
         ThreadMessageEnvelope: {
             thread: components["schemas"]["Thread"];
@@ -10256,7 +10306,7 @@ export interface components {
             datasource_uids: string[];
             /** @description The folders whose dashboards and observations a run may read; empty for every folder the owner can read. Findings still land in the agent's own observation. */
             folder_ids: string[];
-            /** @description The tools a run may call besides `save_answer`, `note_hypotheses` and `list_more_tools`. A call to any other tool is refused with a plain reason. */
+            /** @description The tools a run may call besides `save_answer`, `note_hypotheses`, `list_more_tools`, `react` and `unreact`. A call to any other tool is refused with a plain reason. */
             tools: string[];
             tell: {
                 users: components["schemas"]["SavedAgentPerson"][];
@@ -17227,6 +17277,82 @@ export interface operations {
             404: components["responses"]["NotFound"];
             413: components["responses"]["TooLarge"];
             422: components["responses"]["ThreadRefused"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    reactToMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+                /** @description One emoji, percent-encoded, at most 64 bytes. A heart or other symbol with or without its emoji style mark (U+FE0F) is the same reaction, and the response names it in one form. */
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message's reactions after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageReactions"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The emoji is not one emoji (`invalid_emoji`), or the message already has 20 different emojis (`too_many_reactions`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    unreactToMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+                /** @description One emoji, percent-encoded, at most 64 bytes. A heart or other symbol with or without its emoji style mark (U+FE0F) is the same reaction, and the response names it in one form. */
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message's reactions after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageReactions"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The emoji is not one emoji (`invalid_emoji`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             500: components["responses"]["Internal"];
         };
     };

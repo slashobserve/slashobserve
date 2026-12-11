@@ -177,6 +177,8 @@ paths:
     $ref: "./paths/threads.yaml#/threads-threadid-apply"
   /messages/{message_id}:
     $ref: "./paths/threads.yaml#/messages-messageid"
+  /messages/{message_id}/reactions/{emoji}:
+    $ref: "./paths/threads.yaml#/messages-messageid-reactions-emoji"
   /dashboards/{id}/versions/{version}/panels/{panel_id}/data:
     $ref: "./paths/queryproxy.yaml#/dashboards-id-versions-version-panels-panel-id-data"
   /dashboards/{id}/versions/{version}/variables/{name}/values:
@@ -4644,7 +4646,7 @@ components:
     Message:
       type: object
       additionalProperties: false
-      required: [id, thread_id, body, actor, created_at, updated_at, edited_at, mentions, can_edit, can_delete, block_id, reply_to]
+      required: [id, thread_id, body, actor, created_at, updated_at, edited_at, mentions, can_edit, can_delete, block_id, reply_to, reactions]
       properties:
         id:
           type: string
@@ -4743,6 +4745,11 @@ components:
               description: "`mention_target_unsupported` on an annotation or proposal thread, `agent_unavailable` when `@observer` is mentioned and the server has no model provider, `forbidden_role` when the caller may comment but not start that run, and `too_many_runs` when the dashboard's queue or the caller's limit is full."
             message:
               type: string
+        reactions:
+          type: array
+          description: The message's reactions, one per emoji, in the order each emoji was first used; empty when nobody reacted.
+          items:
+            $ref: "#/components/schemas/Reaction"
     ThreadPage:
       type: object
       additionalProperties: false
@@ -4811,6 +4818,47 @@ components:
       properties:
         thread:
           $ref: "#/components/schemas/Thread"
+    Reaction:
+      type: object
+      additionalProperties: false
+      required: [emoji, count, mine, actors]
+      properties:
+        emoji:
+          type: string
+        count:
+          type: integer
+        mine:
+          type: boolean
+          description: Whether the caller is among those who reacted with this emoji.
+        actors:
+          type: array
+          description: Who reacted with this emoji, earliest first; an agent's `id` is its agent.
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, id, name]
+            properties:
+              kind:
+                type: string
+                enum: [person, agent]
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+    MessageReactions:
+      type: object
+      additionalProperties: false
+      required: [message_id, reactions]
+      properties:
+        message_id:
+          type: string
+          format: uuid
+        reactions:
+          type: array
+          description: The message's reactions, one per emoji, in the order each emoji was first used.
+          items:
+            $ref: "#/components/schemas/Reaction"
     ThreadMessageEnvelope:
       type: object
       additionalProperties: false
@@ -8884,7 +8932,7 @@ components:
           type: array
           items:
             type: string
-          description: The tools a run may call besides `save_answer`, `note_hypotheses` and `list_more_tools`. A call to any other tool is refused with a plain reason.
+          description: The tools a run may call besides `save_answer`, `note_hypotheses`, `list_more_tools`, `react` and `unreact`. A call to any other tool is refused with a plain reason.
         tell:
           type: object
           additionalProperties: false
