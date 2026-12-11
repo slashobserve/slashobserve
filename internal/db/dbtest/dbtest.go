@@ -384,9 +384,9 @@ SELECT format('chat %s: %s', c.id, CASE
 FROM chats c
 LEFT JOIN chat_rows x ON x.workspace_id = c.workspace_id AND x.id = c.id
 WHERE (x.id IS NULL AND (c.owner_kind = 'user' OR EXISTS (SELECT 1 FROM service_accounts s WHERE s.workspace_id = c.workspace_id AND s.id = c.owner_id)))
-   OR x.owner_kind <> c.owner_kind OR x.owner_id IS DISTINCT FROM c.owner_id OR x.title IS DISTINCT FROM c.title
-   OR x.dashboard_id IS DISTINCT FROM c.dashboard_id OR x.observation_id IS DISTINCT FROM c.observation_id OR x.scope IS DISTINCT FROM c.scope
-   OR x.last_turn_at < c.last_turn_at OR (c.owner_kind <> 'user' AND (x.archived_at IS NULL) <> (c.archived_at IS NULL))
+   OR (x.id IS NOT NULL AND (x.owner_kind <> c.owner_kind OR x.owner_id IS DISTINCT FROM c.owner_id OR x.title IS DISTINCT FROM c.title
+     OR x.dashboard_id IS DISTINCT FROM c.dashboard_id OR x.observation_id IS DISTINCT FROM c.observation_id OR x.scope IS DISTINCT FROM c.scope
+     OR x.last_turn_at < c.last_turn_at OR (c.owner_kind <> 'user' AND (x.archived_at IS NULL) <> (c.archived_at IS NULL))))
 UNION ALL
 SELECT format('chat_rows %s: no chats row', x.id)
 FROM chat_rows x

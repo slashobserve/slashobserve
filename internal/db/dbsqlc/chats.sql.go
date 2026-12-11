@@ -83,12 +83,12 @@ WITH chat AS (
   UPDATE chats SET dashboard_id = $1
   FROM runs r
   WHERE r.id = $2 AND chats.id = r.conversation_id
+    AND chats.dashboard_id IS NULL AND chats.observation_id IS NULL
     AND EXISTS (SELECT 1 FROM chat_rows x WHERE x.id = chats.id AND x.owner_kind = $3 AND x.owner_id = $4)
-    AND EXISTS (SELECT 1 FROM conversations v WHERE v.id = chats.id AND v.subject_kind = 'home')
   RETURNING chats.id
 )
 UPDATE conversations SET subject_kind = 'dashboard', dashboard_id = $1
-FROM chat WHERE conversations.id = chat.id
+FROM chat WHERE conversations.id = chat.id AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL
 `
 
 type AttachRunChatToDashboardParams struct {
@@ -608,11 +608,11 @@ func (q *Queries) SetChatScope(ctx context.Context, arg SetChatScopeParams) (Cha
 const setChatSubjectDashboard = `-- name: SetChatSubjectDashboard :exec
 WITH chat AS (
   UPDATE chats SET dashboard_id = $1
-  WHERE chats.id = $2 AND EXISTS (SELECT 1 FROM conversations v WHERE v.id = chats.id AND v.subject_kind = 'home')
+  WHERE chats.id = $2 AND chats.dashboard_id IS NULL AND chats.observation_id IS NULL
   RETURNING chats.id
 )
 UPDATE conversations SET subject_kind = 'dashboard', dashboard_id = $1
-FROM chat WHERE conversations.id = chat.id
+FROM chat WHERE conversations.id = chat.id AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL
 `
 
 type SetChatSubjectDashboardParams struct {

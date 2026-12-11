@@ -1,9 +1,16 @@
 package db_test
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 )
 
@@ -29,7 +36,7 @@ func TestChatRowsReadEachChatFromItsConversation(t *testing.T) {
 			($1::uuid, md5($1::uuid::text || 'account')::uuid, 'home', 'private', 'agent', md5($1::uuid::text || 'sa')::uuid, 'Account', '2026-01-01', '2026-01-01'),
 			($1::uuid, md5($1::uuid::text || 'orphan')::uuid, 'home', 'private', 'agent', md5($1::uuid::text || 'gone')::uuid, 'Orphan', '2026-01-01', '2026-01-01')`,
 		`UPDATE conversations SET dashboard_id = ` + chatDashboard + ` WHERE id = md5($1::uuid::text || 'archived')::uuid`,
-		`INSERT INTO conversations (workspace_id, subject_kind, dashboard_id, visibility) VALUES ($1::uuid, 'dashboard', ` + chatDashboard + `, 'shared')`,
+		`INSERT INTO conversations (workspace_id, subject_kind, dashboard_id, visibility, title) VALUES ($1::uuid, 'dashboard', ` + chatDashboard + `, 'shared', 'Shared')`,
 		`INSERT INTO chats (workspace_id, id, owner_kind, owner_id, title, dashboard_id, created_at, last_turn_at, pinned_at, archived_at) VALUES
 			($1::uuid, md5($1::uuid::text || 'pinned')::uuid, 'user', ` + chatOwner + `, 'Pinned', NULL, '2026-01-01', '2026-02-01', NULL, NULL),
 			($1::uuid, md5($1::uuid::text || 'archived')::uuid, 'user', ` + chatOwner + `, 'Archived', ` + chatDashboard + `, '2026-01-01', '2026-02-01', NULL, NULL),
@@ -75,5 +82,86 @@ func TestChatRowsReadEachChatFromItsConversation(t *testing.T) {
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("chat_rows:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestAChatWhoseDashboardIsDeletedTakesTheNextOne(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	w := seedTwoWorkspaces(t, raw, raw.DB)
+	q := raw.Queries()
+	ops := folderIn(w.a, t, q, "Ops")
+	first := dashboardIn(w.a, t, q, ops.ID, w.user, "First")
+	next := dashboardIn(w.a, t, q, ops.ID, w.user, "Next")
+	chat, err := chatIn(w.a, q, w.user, pgtype.UUID{}, pgtype.UUID{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.SetChatSubjectDashboard(w.a, dbsqlc.SetChatSubjectDashboardParams{ID: chat.ID, DashboardID: first.ID}); err != nil {
+		t.Fatal(err)
+	}
+	raw.Exec(t, `DELETE FROM dashboards WHERE id = $1`, first.ID)
+	if err := q.SetChatSubjectDashboard(w.a, dbsqlc.SetChatSubjectDashboardParams{ID: chat.ID, DashboardID: next.ID}); err != nil {
+		t.Fatal(err)
+	}
+	want := uuid.UUID(next.ID.Bytes).String()
+	for _, table := range []string{"chats", "conversations", "chat_rows"} {
+		if got := rawScalar[string](t, raw, `SELECT coalesce(dashboard_id::text, '') FROM `+table+` WHERE id = $1`, chat.ID); got != want {
+			t.Errorf("%s reads dashboard %q, want the next one", table, got)
+		}
+	}
+}
+
+func TestASecondSubjectDashboardThatWaitedOnTheFirstChangesNothing(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	w := seedTwoWorkspaces(t, raw, raw.DB)
+	q := raw.Queries()
+	ops := folderIn(w.a, t, q, "Ops")
+	first := dashboardIn(w.a, t, q, ops.ID, w.user, "First")
+	second := dashboardIn(w.a, t, q, ops.ID, w.user, "Second")
+	chat, err := chatIn(w.a, q, w.user, pgtype.UUID{}, pgtype.UUID{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	conn := func() *pgx.Conn {
+		c, err := pgx.Connect(ctx, raw.URL())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = c.Close(context.WithoutCancel(ctx)) })
+		return c
+	}
+	one, two := conn(), conn()
+	tx, err := one.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := dbsqlc.New(tx).SetChatSubjectDashboard(ctx, dbsqlc.SetChatSubjectDashboardParams{ID: chat.ID, DashboardID: first.ID}); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- dbsqlc.New(two).SetChatSubjectDashboard(ctx, dbsqlc.SetChatSubjectDashboardParams{ID: chat.ID, DashboardID: second.ID})
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for rawScalar[int](t, raw, `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%SetChatSubjectDashboard%'`) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the second attach never waited on the first")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	want := uuid.UUID(first.ID.Bytes).String()
+	for _, table := range []string{"chats", "conversations", "chat_rows"} {
+		if got := rawScalar[string](t, raw, `SELECT coalesce(dashboard_id::text, '') FROM `+table+` WHERE id = $1`, chat.ID); got != want {
+			t.Errorf("%s reads dashboard %q, want the first one", table, got)
+		}
 	}
 }

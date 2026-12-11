@@ -83,23 +83,23 @@ SELECT c.* FROM chat c JOIN archived a ON a.id = c.id;
 -- name: SetChatSubjectDashboard :exec
 WITH chat AS (
   UPDATE chats SET dashboard_id = @dashboard_id
-  WHERE chats.id = @id AND EXISTS (SELECT 1 FROM conversations v WHERE v.id = chats.id AND v.subject_kind = 'home')
+  WHERE chats.id = @id AND chats.dashboard_id IS NULL AND chats.observation_id IS NULL
   RETURNING chats.id
 )
 UPDATE conversations SET subject_kind = 'dashboard', dashboard_id = @dashboard_id
-FROM chat WHERE conversations.id = chat.id;
+FROM chat WHERE conversations.id = chat.id AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL;
 
 -- name: AttachRunChatToDashboard :exec
 WITH chat AS (
   UPDATE chats SET dashboard_id = @dashboard_id
   FROM runs r
   WHERE r.id = @run_id AND chats.id = r.conversation_id
+    AND chats.dashboard_id IS NULL AND chats.observation_id IS NULL
     AND EXISTS (SELECT 1 FROM chat_rows x WHERE x.id = chats.id AND x.owner_kind = @owner_kind AND x.owner_id = @owner_id)
-    AND EXISTS (SELECT 1 FROM conversations v WHERE v.id = chats.id AND v.subject_kind = 'home')
   RETURNING chats.id
 )
 UPDATE conversations SET subject_kind = 'dashboard', dashboard_id = @dashboard_id
-FROM chat WHERE conversations.id = chat.id;
+FROM chat WHERE conversations.id = chat.id AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL;
 
 -- name: ListChats :many
 SELECT c.*, turns.count AS turns, coalesce(first.prompt, '')::text AS first_prompt, coalesce(first.requested_by_name, '')::text AS owner_name,
