@@ -34,6 +34,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 - The inbox bell shows its count beside the bell, up to 99+, and the button grows to fit it, so the count never covers the icon.
 - Settings sets its group labels apart from its items and indents the items under them.
 - A focused field with an error keeps a red focus ring instead of the teal one, so the error stays visible while you type.
+- Servers and outside agent workers record their heartbeats only in the `presence` table, so the query that lists the servers reads `presence` where `kind = 'server'` instead of `server_instances`.
 
 ### Fixed
 
