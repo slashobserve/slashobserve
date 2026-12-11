@@ -1,21 +1,20 @@
 import { useRef } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link, useNavigate, useRouteContext } from "@tanstack/react-router"
+import { useQuery } from "@tanstack/react-query"
+import { Link, useRouteContext } from "@tanstack/react-router"
 import { PlugIcon, PlusIcon } from "lucide-react"
 
-import { savedAgentKeys } from "@/api/keys"
 import { useServerOffers } from "@/api/me"
 import { PageHeader } from "@/components/page-header"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { pagingOf } from "@/lib/paging"
 import { roleAtLeast } from "@/lib/roles"
 import { cn } from "@/lib/utils"
-import { DescribePanel } from "@/studio/describe-panel"
-import { everySavedAgentQuery } from "@/studio/queries"
-import { useDescribe } from "@/studio/use-describe"
 
 import { AgentList } from "./agent-list"
-import type { AgentListSearch } from "./agent-list-search"
+import { isFiltered, type AgentListSearch } from "./agent-list-search"
 import { ConnectPanel, type ConnectKind } from "./connect-panel"
+import { EmptyStudio } from "./empty-studio"
+import { agentListPageQuery, type AgentListItem } from "./queries"
 
 type Props = {
   search: AgentListSearch
@@ -32,30 +31,29 @@ function NewAgentLink() {
   )
 }
 
-function FirstAgent() {
-  const session = useDescribe()
-  const navigate = useNavigate()
-  const queryClient = useQueryClient()
-  const saved = useQuery(everySavedAgentQuery()).data
-  if (saved === undefined || saved.length > 0) return null
-  return (
-    <div className="mt-6 flex flex-col gap-4 rounded-card border p-6">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-13 font-medium">No saved agents yet</h2>
-        <p className="text-13 text-muted-foreground">
-          Describe the first one. You get a draft and a backtest before it runs.
-        </p>
-      </div>
-      <DescribePanel
-        session={session}
-        examples
-        onEdit={(draft) => {
-          queryClient.setQueryData(savedAgentKeys.draftHandoff, draft)
-          void navigate({ to: "/agents/new" })
-        }}
-      />
-    </div>
-  )
+type Studio =
+  | { kind: "deciding" }
+  | { kind: "list" }
+  | { kind: "empty"; agents: readonly AgentListItem[] }
+
+function useStudioView(search: AgentListSearch, creates: boolean): Studio {
+  const { page, pageSize } = pagingOf(search)
+  const unfiltered = creates && !isFiltered(search) && page === 1
+  const query = useQuery({
+    ...agentListPageQuery({}, 1, pageSize),
+    enabled: unfiltered,
+  })
+  if (!unfiltered) return { kind: "list" }
+  const rows = query.data?.agents
+  if (rows === undefined) {
+    return query.errorUpdateCount === 0
+      ? { kind: "deciding" }
+      : { kind: "list" }
+  }
+  if (!rows.every((row) => row.kind === "builtin")) return { kind: "list" }
+  return query.isStale && query.isFetching
+    ? { kind: "deciding" }
+    : { kind: "empty", agents: rows }
 }
 
 export function AgentsPage({ search, onSearch, onConnectingChange }: Props) {
@@ -63,32 +61,34 @@ export function AgentsPage({ search, onSearch, onConnectingChange }: Props) {
   const connectButton = useRef<HTMLButtonElement>(null)
   const studio = useServerOffers().studio
   const creates = studio && roleAtLeast(principal.role, "editor")
+  const view = useStudioView(search, creates)
+  const listed = view.kind === "list"
 
   return (
     <>
       <PageHeader
         title="Agent Studio"
-        about={
-          studio
-            ? "Each saved agent acts as its owner and reads only what its owner can."
-            : "The built-in agent is off, so saved agents stay paused and only agents that connect from outside take runs."
-        }
         actions={
           <>
             <Button
               ref={connectButton}
-              variant="outline"
+              variant={listed ? "outline" : "ghost"}
               onClick={() => onConnectingChange("mcp")}
             >
               <PlugIcon aria-hidden="true" />
               Connect an agent
             </Button>
-            {creates ? <NewAgentLink /> : null}
+            {creates && listed ? <NewAgentLink /> : null}
           </>
         }
       />
-      <AgentList search={search} onSearch={onSearch} />
-      {creates ? <FirstAgent /> : null}
+      {view.kind === "empty" ? (
+        <EmptyStudio agents={view.agents} />
+      ) : (
+        <div hidden={view.kind === "deciding"}>
+          <AgentList search={search} onSearch={onSearch} />
+        </div>
+      )}
       {search.connect === undefined ? null : (
         <ConnectPanel
           onClose={() => onConnectingChange(null)}

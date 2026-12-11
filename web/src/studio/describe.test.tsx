@@ -551,66 +551,83 @@ describe("Describe on the new agent page", () => {
 })
 
 describe("Describe on the Studio home", () => {
-  const none = {
-    "GET /saved-agents": {
-      saved_agents: [],
-      next_cursor: null,
-      total_count: 0,
-    },
+  function listedOf(kinds: readonly ("builtin" | "saved")[]) {
+    return {
+      agents: kinds.map((kind) =>
+        fixture(componentSchemas.AgentListItem, {
+          id: kind === "builtin" ? "observe" : agentId,
+          kind,
+          name: kind === "builtin" ? "Observer" : "Checkout watcher",
+          state: "active",
+        })
+      ),
+      total_count: kinds.length,
+    }
   }
 
-  it("shows the composer to an Editor while there are no saved agents", async () => {
-    const { user, calls } = app("/agents", {
-      ...none,
-      "POST /saved-agents/draft": answer(draft()),
-    })
-    expect(await screen.findByText("No saved agents yet")).toBeInTheDocument()
-    await describeIt(user, "Watch checkout")
-    expect(
-      await screen.findByRole("region", { name: "Agent draft 1" })
-    ).toBeInTheDocument()
-    expect(calls("POST", "/saved-agents")).toHaveLength(0)
-  })
-
-  it("opens the form filled when the home draft is edited in Manual", async () => {
-    const { user, router } = app("/agents", {
-      ...none,
+  it("drafts on the new agent page from the empty Studio", async () => {
+    const { user, calls, router } = app("/agents", {
+      "GET /agents": listedOf(["builtin"]),
       "POST /saved-agents/draft": answer(draft()),
     })
     await describeIt(user, "Watch checkout")
-    await user.click(
-      await screen.findByRole("button", { name: "Edit in Manual" })
-    )
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/agents/new")
     })
-    expect(await screen.findByLabelText("Name")).toHaveValue("Checkout watcher")
-    expect(screen.getByRole("button", { name: "Manual" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
+    expect(
+      await screen.findByRole("region", { name: "Agent draft 1" })
+    ).toBeInTheDocument()
+    expect(calls("POST", "/saved-agents/draft")).toHaveLength(1)
+    expect(calls("POST", "/saved-agents")).toHaveLength(0)
+  })
+
+  it("keeps the handed request when its draft fails", async () => {
+    const { user, router } = app("/agents", {
+      "GET /agents": listedOf(["builtin"]),
+      "POST /saved-agents/draft": problem(500, "internal", "Down"),
+    })
+    await describeIt(user, "Watch checkout")
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/agents/new")
+    })
+    await waitFor(() => {
+      expect(screen.getByLabelText("Describe the agent")).toHaveValue(
+        "Watch checkout"
+      )
+    })
+    expect(screen.getByRole("alert")).toBeInTheDocument()
+  })
+
+  it("asks for a request before leaving the empty Studio", async () => {
+    const { user, calls, router } = app("/agents", {
+      "GET /agents": listedOf(["builtin"]),
+    })
+    await user.click(
+      await screen.findByRole("button", { name: "Draft the agent" })
     )
+    expect(
+      await screen.findByText("Say what the agent should watch first.")
+    ).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe("/agents")
+    expect(calls("POST", "/saved-agents/draft")).toHaveLength(0)
   })
 
   it("shows no composer once an agent is saved", async () => {
-    const { calls } = app("/agents", {
+    app("/agents", {
+      "GET /agents": listedOf(["builtin", "saved"]),
       "GET /saved-agents": {
         saved_agents: [savedAgent],
         next_cursor: null,
         total_count: 1,
       },
     })
-    await screen.findByText("No agents")
-    await waitFor(() => {
-      expect(calls("GET", "/saved-agents").length).toBeGreaterThan(0)
-    })
-    expect(screen.queryByText("No saved agents yet")).toBeNull()
+    await screen.findByRole("grid", { name: "Agents" })
     expect(screen.queryByLabelText("Describe the agent")).toBeNull()
   })
 
   it("shows a Viewer no composer", async () => {
-    app("/agents", none, asRole("viewer"))
-    await screen.findByText("No agents")
-    expect(screen.queryByText("No saved agents yet")).toBeNull()
+    app("/agents", { "GET /agents": listedOf(["builtin"]) }, asRole("viewer"))
+    await screen.findByRole("grid", { name: "Agents" })
     expect(screen.queryByLabelText("Describe the agent")).toBeNull()
   })
 })

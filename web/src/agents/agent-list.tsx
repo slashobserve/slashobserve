@@ -21,6 +21,7 @@ import { RelativeTime } from "@/components/relative-time"
 import { SearchField } from "@/components/search-field"
 import { StatusLabel } from "@/components/status-label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -353,9 +354,7 @@ function AgentName({
     <span className="flex min-w-0 flex-col py-1.5">
       <span className="flex items-center gap-2">
         {name}
-        <span className="inline-flex h-5 items-center rounded-chip bg-muted px-1.5 text-11 whitespace-nowrap text-muted-foreground">
-          {agentKindText[row.kind]}
-        </span>
+        <Badge>{agentKindText[row.kind]}</Badge>
       </span>
       {summary.length === 0 ? null : (
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">

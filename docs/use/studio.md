@@ -43,7 +43,9 @@ Everyone sees the note.
 
 An Editor or an Admin sees **New agent**, which opens in **Describe** (see [Describe](#describe)) with **Manual** one selection away.
 Manual is the form where you name the agent, write its instructions, select datasources, folders, and tools, choose who to tell, set a model, an effort, and a budget per run and per month, and save it.
-With no saved agents, an Editor or an Admin sees the Describe composer under the list.
+While Observer is the only agent listed, an Editor or an Admin sees an empty Studio in place of the list.
+It asks what your first agent should watch, offers three requests under **Try one** that fill the composer, and shows Observer under **Agents**.
+Sending the request from its composer opens **New agent** in Describe with the draft on its way.
 
 An agent's page shows the same fields, and it also shows the following:
 
@@ -118,8 +120,8 @@ Over the CLI, run `observe agents draft --build-new`, and then `observe agents c
 The check runs after the model drafts, because only the draft shows the rule, so it costs one model call.
 The call counts toward the hourly limit that it shares with query drafts.
 
-The Describe composer is also the empty state of the Studio home, shown only while there are no saved agents.
-With saved agents, the home lists them and has no composer.
+The empty Studio has the same composer, and sending from it opens **New agent** with the draft.
+Once another agent is listed, Agent Studio shows the list and has no composer.
 
 Over the API, the request is `POST /api/v1/saved-agents/draft`, over MCP the `draft_agent` tool, and over the CLI `observe agents draft`.
 A server with no model answers `agent_unavailable`.
