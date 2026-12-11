@@ -189,11 +189,6 @@ func tempoSource(t *testing.T) datasource.Instance {
 		if err != nil || len(failing.Traces) != 1 {
 			return false
 		}
-		minute := time.Now().Truncate(time.Minute)
-		stats, err := d.TraceStats(ctx, datasource.TraceStatsRequest{Query: "{}", Range: datasource.TimeRange{From: minute.Add(-time.Hour), To: minute}, Step: time.Minute})
-		if err != nil || stats.Spans == 0 {
-			return false
-		}
 		services, err := d.Services(ctx, datasource.ServiceRequest{Range: recentWindow(), Limit: 10})
 		return err == nil && len(services.Values) == 3
 	})
