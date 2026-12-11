@@ -121,7 +121,7 @@ func TestDefaults(t *testing.T) {
 		"BrowserSignIn":         false,
 		"SessionTTL":            168 * time.Hour,
 		"CLISessionTTL":         12 * time.Hour,
-		"Workspace":             config.WorkspaceSettings{ActivityRetention: 4320 * time.Hour},
+		"Workspace":             config.WorkspaceSettings{ActivityRetention: 4320 * time.Hour, BuiltinAgent: true},
 		"Workspaces":            config.WorkspacesSingle,
 		"WorkspaceFromEnv":      0,
 		"AuditRetention":        8760 * time.Hour,
@@ -256,7 +256,7 @@ func TestEveryVariableIsRead(t *testing.T) {
 			SessionRenewBytes: 32 << 10, Workers: 64, InvestigationCalls: 50, InvestigationCallsMax: 50,
 			FindingGrounding: "off", CodeMode: true,
 		}, config.WorkspaceSettings{
-			ActivityRetention: 4320 * time.Hour, AgentRunTimeout: time.Minute, AgentRunMaxCostUSD: 2.5, AgentDailyMaxCostUSD: 1000000, AgentRunMaxModelCalls: 2000,
+			ActivityRetention: 4320 * time.Hour, AgentRunTimeout: time.Minute, AgentRunMaxCostUSD: 2.5, AgentDailyMaxCostUSD: 1000000, AgentRunMaxModelCalls: 2000, BuiltinAgent: true,
 		}}},
 		{"investigation calls and max", map[string]string{"SLASHOBSERVE_AGENT_INVESTIGATION_CALLS": "6", "SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX": "60", "SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF": "on", "SLASHOBSERVE_AGENT_FINDING_GROUNDING": "enforce"}, func(c config.Config) any {
 			return []any{c.Agent.InvestigationCalls, c.Agent.InvestigationCallsMax, c.Agent.InvestigationBrief, c.Agent.FindingGrounding}

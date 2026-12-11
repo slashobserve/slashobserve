@@ -53,7 +53,7 @@ The triggers section adds, edits, pauses, resumes, and deletes triggers, and run
 
 ## When the built-in agent is off
 
-The person who runs the server can switch the built-in agent off with `SLASHOBSERVE_BUILTIN_AGENT=off`.
+The person who runs the server can switch the built-in agent off with `SLASHOBSERVE_BUILTIN_AGENT=off`, and an Admin can switch it off for one workspace in **Settings**, **Agents and models**.
 For that person, [Turn the built-in agent off](../connect/llm-providers.md#turn-the-built-in-agent-off) lists what the server stops doing.
 This section is for everyone else, who sees these changes in the app, the CLI and the API.
 
@@ -65,7 +65,8 @@ In the web app:
   It keeps everyone's connected agents, the API keys and the run time limit, and it has no providers, models or spend limits.
 - The model picker next to a message box is gone, and `@observer` isn't offered when you mention an agent.
 - Where Home would offer a message box, it says "The built-in agent is off." with a **Connect an agent** link.
-  **Settings > Agents** shows the built-in agent as off, with its switch read only and the name of the variable that set it.
+  **Settings > Agents** shows the built-in agent as off.
+  When the server's variable set it, the switch is read only and names the variable, and when an Admin turned it off for the workspace, an Admin can turn it back on.
 
 In the CLI, `observe agents draft`, `observe models`, `observe models providers` and a prompt that asks for a query with `--ask` print `The built-in agent is off on this server.`
 `observe doctor` has a `builtin_agent` row that says `off`, and it skips the `model` check, because there is no model to check.

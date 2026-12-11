@@ -832,7 +832,7 @@ components:
           description: Present and true when the caller may manage the whole install - its workspaces, people and limits - in multi-workspace mode, or is a workspace Admin in single mode.
         builtin_agent:
           type: boolean
-          description: False when the server runs with `SLASHOBSERVE_BUILTIN_AGENT=off`; the built-in agent, its models and its providers are then not available, and clients hide them.
+          description: False when the server runs with `SLASHOBSERVE_BUILTIN_AGENT=off` or an Admin turned the built-in agent off for the workspace; the built-in agent, its models and its providers are then not available, and clients hide them.
         studio:
           type: boolean
           description: False when Agent Studio is not available on this server; clients hide it. Today it follows `builtin_agent`.
@@ -10520,7 +10520,7 @@ components:
             properties:
               key:
                 type: string
-                enum: [activity_retention, agent_run_timeout, agent_run_max_cost_usd, agent_daily_max_cost_usd, agent_run_max_model_calls]
+                enum: [activity_retention, agent_run_timeout, agent_run_max_cost_usd, agent_daily_max_cost_usd, agent_run_max_model_calls, builtin_agent]
               value:
                 type: string
                 description: The effective value, written as the environment writes it.
@@ -13024,13 +13024,13 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     AgentOffOrWorkspaceNotFound:
-      description: The built-in agent is switched off on this server (`agent_off`, `SLASHOBSERVE_BUILTIN_AGENT=off`), or the workspace the path names does not exist, is not served, or the caller is not a member of it; the last three are never told apart.
+      description: The built-in agent is switched off on this server or in this workspace (`agent_off`), or the workspace the path names does not exist, is not served, or the caller is not a member of it; the last three are never told apart.
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
     AgentOffOrNotFound:
-      description: The built-in agent is switched off on this server (`agent_off`, `SLASHOBSERVE_BUILTIN_AGENT=off`), or the resource does not exist or the caller cannot see it; those two are never told apart.
+      description: The built-in agent is switched off on this server or in this workspace (`agent_off`), or the resource does not exist or the caller cannot see it; those two are never told apart.
       content:
         application/json:
           schema:

@@ -8,11 +8,16 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
-const MaxNameRunes = 80
+const (
+	MaxNameRunes                         = 80
+	ActionAgentModuleToggle audit.Action = "agent_module.toggle"
+)
 
 var (
 	ErrNameInvalid       = errors.New("the workspace name must be 1 to 80 characters with no line breaks")
@@ -72,6 +77,9 @@ func (s *Store) Entries(ctx context.Context) ([]Entry, error) {
 		if row, ok := stored[info.Key]; ok {
 			entry.Value, entry.Source = row.Value, row.Source
 		}
+		if info.Key == config.KeyBuiltinAgent && s.installOff {
+			entry.Value, entry.Source = "off", SourceEnvironment
+		}
 		out = append(out, entry)
 	}
 	return out, nil
@@ -110,7 +118,10 @@ func (s *Store) Apply(ctx context.Context, settings, limits []Change) (Applied, 
 				return err
 			}
 		}
-		return s.checkCeiling(ctx, q, settings)
+		if err := s.checkCeiling(ctx, q, settings); err != nil {
+			return err
+		}
+		return recordModuleToggle(ctx, q, settings)
 	})
 	return done, err
 }
@@ -120,7 +131,7 @@ func (s *Store) apply(ctx context.Context, q *dbsqlc.Queries, stored map[string]
 	if !known || IsReservedKey(change.Key) {
 		return &UnknownSettingError{Key: change.Key}
 	}
-	if row, ok := stored[change.Key]; ok && row.Source == SourceEnvironment {
+	if row, ok := stored[change.Key]; (ok && row.Source == SourceEnvironment) || (change.Key == config.KeyBuiltinAgent && s.installOff) {
 		return &SetByEnvironmentError{Key: change.Key, Environment: env}
 	}
 	if change.Value == nil {
@@ -133,6 +144,21 @@ func (s *Store) apply(ctx context.Context, q *dbsqlc.Queries, stored map[string]
 	}
 	done.Set = append(done.Set, change.Key)
 	return q.UpsertWorkspaceSetting(ctx, dbsqlc.UpsertWorkspaceSettingParams{Key: change.Key, Value: value, Source: SourceWorkspace})
+}
+
+func recordModuleToggle(ctx context.Context, q *dbsqlc.Queries, settings []Change) error {
+	for _, c := range settings {
+		if c.Key != config.KeyBuiltinAgent {
+			continue
+		}
+		enabled := c.Value == nil || strings.TrimSpace(*c.Value) == "on"
+		target := audit.Target{Kind: "workspace"}
+		if w, ok := workspace.From(ctx); ok {
+			target.ID = w.ID.String()
+		}
+		return audit.Record(ctx, q, audit.Event{Action: ActionAgentModuleToggle, Target: target, Data: map[string]any{"enabled": enabled}})
+	}
+	return nil
 }
 
 func environmentOf(key string, limits bool) (string, bool) {

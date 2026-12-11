@@ -35,7 +35,7 @@ const (
 
 type Service struct {
 	db            *db.DB
-	builtInAgent  bool
+	builtIn       func(context.Context) bool
 	metrics       Metrics
 	logger        *slog.Logger
 	panels        PanelChecker
@@ -70,8 +70,8 @@ func NewService(database *db.DB, logger *slog.Logger, opts ...Option) *Service {
 	return s
 }
 
-func (s *Service) Available() bool {
-	return s != nil && s.builtInAgent
+func (s *Service) BuiltIn(ctx context.Context) bool {
+	return s != nil && s.builtIn != nil && s.builtIn(ctx)
 }
 
 type EnqueueParams struct {
@@ -124,7 +124,7 @@ func (s *Service) submit(ctx context.Context, p EnqueueParams) (Run, error) {
 }
 
 func (s *Service) Enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParams) (Run, error) {
-	if p.Assignee.builtin() && !s.Available() {
+	if p.Assignee.builtin() && !s.BuiltIn(ctx) {
 		return Run{}, ErrUnavailable
 	}
 	return s.enqueue(ctx, q, p)
@@ -258,7 +258,7 @@ type observeTurn struct {
 }
 
 func (s *Service) submitObserve(ctx context.Context, by auth.Principal, prompt string, turn observeTurn) (Run, error) {
-	if !s.Available() {
+	if !s.BuiltIn(ctx) {
 		return Run{}, ErrUnavailable
 	}
 	if err := s.checkRun(ctx, RunTarget{Intent: IntentAsk}, by); err != nil {
@@ -364,7 +364,7 @@ type InvestigateParams struct {
 }
 
 func (s *Service) SubmitInvestigate(ctx context.Context, p InvestigateParams) (Run, error) {
-	if p.Assignee.builtin() && !s.Available() {
+	if p.Assignee.builtin() && !s.BuiltIn(ctx) {
 		return Run{}, ErrUnavailable
 	}
 	if err := s.checkInvestigate(ctx, p); err != nil {

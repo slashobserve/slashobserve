@@ -65,3 +65,22 @@ func TestNoWordingPointsAtAModuleToolWhenTheBuiltInAgentIsOff(t *testing.T) {
 		}
 	}
 }
+
+func TestAModuleToolIsUnknownInAWorkspaceWhereTheBuiltInAgentIsOffAndKnownWhereItIsOn(t *testing.T) {
+	t.Parallel()
+	ctx := auth.WithPrincipal(context.Background(), person(auth.RoleViewer))
+	for _, on := range []bool{false, true} {
+		reg := New(Deps{BuiltinAgent: func(context.Context) bool { return on }})
+		if got := reg.ModuleOff(ctx); got == on {
+			t.Errorf("on=%v: ModuleOff = %v", on, got)
+		}
+		res, err := reg.Call(ctx, nameListModels, json.RawMessage(`{}`))
+		unknown := err == nil && res.IsError && errorOf(t, res).Code == codeUnknownTool
+		if unknown == on {
+			t.Errorf("on=%v: list_models unknown = %v (%+v, %v)", on, unknown, res, err)
+		}
+	}
+	if (New(Deps{})).ModuleOff(ctx) {
+		t.Error("a registry with no capability reports the module off")
+	}
+}
