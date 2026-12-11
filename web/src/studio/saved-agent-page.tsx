@@ -342,10 +342,7 @@ function Setup({ agent }: { agent: SavedAgent }) {
           />
         </CardRow>
         <CardRow label="Tell">
-          <Chips
-            items={tell}
-            none="Nobody. Answers stay in its observation."
-          />
+          <Chips items={tell} none="Nobody. Answers stay in its observation." />
         </CardRow>
         <CardRow label="Model">{modelText(agent)}</CardRow>
         <CardRow label="Budget">

@@ -465,9 +465,9 @@ describe("a run block", () => {
     const section = await screen.findByRole("region", {
       name: "Observer run",
     })
-    expect(await within(section).findByLabelText("Saved answer")).toHaveTextContent(
-      "Checkout is slow"
-    )
+    expect(
+      await within(section).findByLabelText("Saved answer")
+    ).toHaveTextContent("Checkout is slow")
   })
 
   it("shows the answer of a run that finishes after the page opened", async () => {
@@ -511,9 +511,9 @@ describe("a run block", () => {
     const section = await screen.findByRole("region", {
       name: "Observer run",
     })
-    expect(await within(section).findByLabelText("Saved answer")).toHaveTextContent(
-      "Checkout is slow"
-    )
+    expect(
+      await within(section).findByLabelText("Saved answer")
+    ).toHaveTextContent("Checkout is slow")
   })
 
   it("shows no answer for a finished run that saved none", async () => {
