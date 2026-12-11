@@ -17,6 +17,7 @@ import (
 const (
 	beforeChatsOnConversations = 88
 	chatsOnConversations       = 98
+	agentChatPinAndArchive     = 100
 	chatOwner                  = `(SELECT id FROM users WHERE oidc_subject = $1::uuid::text)`
 	chatDashboard              = `(SELECT id FROM dashboards WHERE workspace_id = $1::uuid)`
 )
@@ -82,6 +83,71 @@ func TestChatRowsReadEachChatFromItsConversation(t *testing.T) {
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("chat_rows:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestAnAgentsChatKeepsItsPinAndArchiveOnItsConversation(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.NewAtVersion(t, chatsOnConversations)
+	ws := dbtest.SeedWorkspace(t, raw)
+	db := raw.SQLDB(t)
+	for _, sql := range []string{
+		`INSERT INTO agents (workspace_id, id, name, owner_kind, cost_cap_usd, service_account_id)
+			VALUES ($1::uuid, md5($1::uuid::text || 'sa')::uuid, 'Bot', 'user', 1, (SELECT id FROM service_accounts WHERE workspace_id = $1::uuid))`,
+		`INSERT INTO conversations (workspace_id, id, subject_kind, visibility, owner_kind, owner_id, title) VALUES
+			($1::uuid, md5($1::uuid::text || 'account')::uuid, 'home', 'private', 'agent', md5($1::uuid::text || 'sa')::uuid, 'Account'),
+			($1::uuid, md5($1::uuid::text || 'person')::uuid, 'home', 'private', 'person', ` + chatOwner + `, 'Person')`,
+		`INSERT INTO chats (workspace_id, id, owner_kind, owner_id, title, pinned_at, archived_at) VALUES
+			($1::uuid, md5($1::uuid::text || 'account')::uuid, 'service_account', (SELECT id FROM service_accounts WHERE workspace_id = $1::uuid), 'Account', '2026-02-02', '2026-02-03'),
+			($1::uuid, md5($1::uuid::text || 'person')::uuid, 'user', ` + chatOwner + `, 'Person', '2026-02-04', '2026-02-05')`,
+	} {
+		if _, err := db.ExecContext(t.Context(), sql, ws); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	if err := raw.MigrateTo(t.Context(), agentChatPinAndArchive); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(t.Context(), `UPDATE chats SET pinned_at = NULL, archived_at = NULL WHERE workspace_id = $1::uuid`, ws); err != nil {
+		t.Fatal(err)
+	}
+
+	read := func(table string) string {
+		return rawScalar[string](t, raw, `SELECT string_agg(title || '|' || coalesce(pinned_at::date::text, '') || '|' || coalesce(archived_at::date::text, ''), ',' ORDER BY title)
+			FROM `+table+` WHERE workspace_id = $1::uuid AND visibility = 'private'`, ws)
+	}
+	if got, want := read("conversations"), "Account|2026-02-02|2026-02-03,Person||"; got != want {
+		t.Errorf("conversations hold %q, want only the agent's chat to carry its pin and archive: %q", got, want)
+	}
+	if got, want := rawScalar[string](t, raw, `SELECT string_agg(title || '|' || coalesce(pinned_at::date::text, '') || '|' || coalesce(archived_at::date::text, ''), ',' ORDER BY title)
+		FROM chat_rows WHERE workspace_id = $1::uuid`, ws), "Account|2026-02-02|2026-02-03,Person||"; got != want {
+		t.Errorf("chat_rows read %q, want %q from conversations and person_state alone", got, want)
+	}
+}
+
+func TestArchivingAnAgentsChatMarksItsConversation(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	w := seedTwoWorkspaces(t, raw, raw.DB)
+	q := raw.Queries()
+	account := pgUUID(t, rawScalar[string](t, raw, `INSERT INTO service_accounts (workspace_id, name) VALUES ($1, 'bot') RETURNING id::text`, w.aID))
+	raw.Exec(t, `INSERT INTO agents (workspace_id, name, owner_kind, cost_cap_usd, service_account_id) VALUES ($1, 'Bot', 'user', 1, $2)`, w.aID, account)
+	id := pgUUID2()
+	if err := q.InsertChatConversation(w.a, dbsqlc.InsertChatConversationParams{ID: id, OwnerKind: "service_account", OwnerID: account}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.CreateChat(w.a, dbsqlc.CreateChatParams{ID: id, OwnerKind: "service_account", OwnerID: account}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.ArchiveChat(w.a, dbsqlc.ArchiveChatParams{ID: id, OwnerKind: "service_account", OwnerID: account}); err != nil {
+		t.Fatal(err)
+	}
+	raw.Exec(t, `UPDATE chats SET archived_at = NULL WHERE id = $1`, id)
+	if !rawScalar[bool](t, raw, `SELECT archived_at IS NOT NULL FROM chat_rows WHERE id = $1`, id) {
+		t.Error("chat_rows reads the agent's chat as not archived")
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*) FROM person_state WHERE target_id = $1`, id); n != 0 {
+		t.Errorf("person_state holds %d rows for an agent's chat", n)
 	}
 }
 

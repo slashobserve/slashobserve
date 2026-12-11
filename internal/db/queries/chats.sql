@@ -66,6 +66,10 @@ WITH chat AS (
   UPDATE chats SET archived_at = coalesce(chats.archived_at, clock_timestamp())
   FROM chat c WHERE chats.id = c.id
   RETURNING chats.id
+), archived_for_agent AS (
+  UPDATE conversations v SET archived_at = coalesce(v.archived_at, clock_timestamp())
+  FROM chat c JOIN archived a ON a.id = c.id
+  WHERE v.id = c.id AND c.owner_kind = 'service_account'
 ), archived_for_owner AS (
   INSERT INTO person_state (user_id, kind, target_kind, target_id, archived_at)
   SELECT c.owner_id, 'archive', 'conversation', c.id, clock_timestamp() FROM chat c JOIN archived a ON a.id = c.id

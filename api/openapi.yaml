@@ -285,6 +285,8 @@ paths:
     $ref: "./paths/chats.yaml#/chats-id"
   /chats/{id}/messages:
     $ref: "./paths/chats.yaml#/chats-id-messages"
+  /chats/{id}/events:
+    $ref: "./paths/events.yaml#/chats-id-events"
   /chats/{id}/queued-turn:
     $ref: "./paths/chats.yaml#/chats-id-queued-turn"
   /chats/{id}/scope:
