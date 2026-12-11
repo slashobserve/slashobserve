@@ -349,6 +349,7 @@ threads-threadid-resolve:
       Resolving a thread that is already resolved answers 200 with the thread unchanged and records nothing.
       A real change is recorded as a `thread.resolved` activity event, and on a dashboard thread it sends `comment.updated` to the dashboard's event stream.
       Needs Comment on the thread's target, and a caller with only Comment resolves only a thread they started: for anyone else it answers 403 `not_starter`, and a caller who can edit resolves any thread.
+      An observation's page discussion is the top level of the observation's conversation and is never resolved: it answers 409 `top_level`.
     requestBody:
       required: false
       content:
@@ -376,6 +377,12 @@ threads-threadid-resolve:
         $ref: "../openapi.yaml#/components/responses/Forbidden"
       "404":
         $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: The thread is an observation's page discussion, which is never resolved (`top_level`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
       "413":
         $ref: "../openapi.yaml#/components/responses/TooLarge"
       "422":

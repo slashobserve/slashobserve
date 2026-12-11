@@ -82,7 +82,7 @@ func (s *Service) shareRestriction(ctx context.Context, by auth.Principal, runID
 		return nil, fmt.Errorf("read finding of run: %w", err)
 	}
 	out := ShareRestriction{RunRead: found.KeptWithAdmins, Refused: true}
-	if out.Evidence, out.Datasources, err = s.restrictedEvidence(ctx, q, found.Finding.Evidence); err != nil {
+	if out.Evidence, out.Datasources, err = s.restrictedEvidence(ctx, q, found.RunAnswer.Evidence); err != nil {
 		return nil, err
 	}
 	if !out.RunRead && len(out.Evidence) == 0 {

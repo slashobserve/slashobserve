@@ -608,12 +608,14 @@ export const savedAgentKeys = {
   list: () => ["saved-agents", "list"] as const,
   every: () => ["saved-agents", "list", "every"] as const,
   detail: (id: string) => ["saved-agents", "detail", id] as const,
-  tools: (agentId: string | undefined) =>
-    ["saved-agents", "tools", agentId ?? "mine"] as const,
+  tools: (agentId: string) => ["saved-agents", "tools", agentId] as const,
   triggers: (id: string) => ["saved-agents", "triggers", id] as const,
-  wakes: (id: string) => ["saved-agents", "wakes", id] as const,
-  draftBacktest: (body: object) =>
-    ["saved-agents", "draft-backtest", body] as const,
+  versions: (id: string) => ["saved-agents", "versions", id] as const,
+  threads: (id: string, show: string) =>
+    ["saved-agents", "threads", id, show] as const,
+  draftBacktests: ["saved-agents", "draft-backtest"] as const,
+  draftBacktest: (body: object, windowSeconds: number) =>
+    ["saved-agents", "draft-backtest", body, windowSeconds] as const,
   requestHandoff: ["saved-agents", "request-handoff"] as const,
 }
 

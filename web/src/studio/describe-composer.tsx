@@ -22,20 +22,16 @@ import {
 } from "@/conversation/delivery"
 import { agentFailedText } from "@/conversation/use-composer"
 
-import { describeExamples } from "./describe-state"
-import { Button } from "@/components/ui/button"
-
 type Props = {
   revising: boolean
   pending: boolean
   problem: string | null
   onSend: (request: string) => Promise<boolean>
-  examples?: boolean
   initialText?: string
 }
 
 const startPlaceholder = "Describe the agent you want"
-const revisePlaceholder = 'Ask for a change, like "only during business hours"'
+const revisePlaceholder = "Ask for a change"
 const toTheAgent: Delivery = { to: "agent", visibleTo: "me" }
 
 export function DescribeComposer({
@@ -43,7 +39,6 @@ export function DescribeComposer({
   pending,
   problem,
   onSend,
-  examples = false,
   initialText = "",
 }: Props) {
   const errorId = useId()
@@ -139,28 +134,6 @@ export function DescribeComposer({
           </p>
         )}
       </div>
-      {examples ? (
-        <div className="flex flex-col items-start gap-1.5 pt-1">
-          <p className="text-xs font-semibold text-muted-foreground">
-            Start from an example
-          </p>
-          {describeExamples.map((example) => (
-            <Button
-              key={example}
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-auto max-w-full justify-start py-1.5 text-left font-normal whitespace-normal"
-              onClick={() => {
-                setText(example)
-                field.current?.focus()
-              }}
-            >
-              {example}
-            </Button>
-          ))}
-        </div>
-      ) : null}
     </div>
   )
 }
