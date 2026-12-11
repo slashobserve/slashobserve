@@ -20,7 +20,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
-var ErrNoInput = errors.New("a suggest run, or a run that answers in no chat, has no run input")
+var ErrNoInput = errors.New("a suggest run, a run that answers in no chat, or one whose start message is gone has no run input")
 
 type Reads interface {
 	CauseReads
@@ -119,6 +119,9 @@ func (b *Builder) Build(ctx context.Context, q Reads, src Source) (RunInput, err
 	cause, err := ReadCause(ctx, q, CauseRequest{MessageID: src.MessageID, ObservationID: src.ObservationID, ThreadAsk: src.ThreadAsk, ContinueNote: src.ContinueNote})
 	if err != nil {
 		return RunInput{}, err
+	}
+	if cause.Kind == "" {
+		return RunInput{}, ErrNoInput
 	}
 	in.Layers.Cause = cause
 	if err := b.cards(ctx, q, src, reader, &in); err != nil {

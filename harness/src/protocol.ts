@@ -365,7 +365,7 @@ export const runBrief = z.object({
       everyone: z.boolean().default(false),
     })
   ),
-  run_input: runInput.nullish(),
+  run_input: runInput.nullish().catch(null),
   withheld: z.boolean().default(false),
   guide: z.object({ text: z.string(), schema: z.unknown() }),
   draft: z.unknown().nullish(),

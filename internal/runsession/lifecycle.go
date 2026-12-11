@@ -361,7 +361,7 @@ func (s *Service) runInput(ctx context.Context, req revisions.Request, writes to
 	if s.input == nil {
 		return nil
 	}
-	in, err := s.buildInput(auth.WithPrincipal(ctx, req.RequestedBy), req, writes, access)
+	in, err := s.buildInput(datasource.WithAccess(auth.WithPrincipal(ctx, req.RequestedBy), access), req, writes, access)
 	if errors.Is(err, transcript.ErrNoInput) {
 		return nil
 	}

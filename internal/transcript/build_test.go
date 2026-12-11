@@ -194,6 +194,10 @@ VALUES ($1, 'home', 'private', 'user', $2) RETURNING id::text`, workspaceID, e.a
 	if err != nil || in.Layers.Definition.Kind != KindObserver || in.Layers.Definition.Name != "Observer" {
 		t.Errorf("a run with no agent row = %+v, %v", in.Layers.Definition, err)
 	}
+	src.MessageID = parse(t, "33333333-3333-4333-8333-333333333333")
+	if _, err := e.builder.Build(t.Context(), e.d.Queries(), src); !errors.Is(err, ErrNoInput) {
+		t.Errorf("a run whose start message is gone: %v", err)
+	}
 }
 
 func TestBuildRefusesARunWithNoChatNoResultOrNoAccess(t *testing.T) {
