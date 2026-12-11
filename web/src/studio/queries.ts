@@ -8,12 +8,11 @@ import {
 import { api } from "@/api/client"
 import { unwrap, type ProblemTexts } from "@/api/errors"
 import { agentKeys, savedAgentKeys } from "@/api/keys"
-import type { components } from "@/api/schema.gen"
+import type { components, operations } from "@/api/schema.gen"
 import { followCursor } from "@/lib/follow-cursor"
 import { noCursor } from "@/lib/paging"
 
 export type SavedAgent = components["schemas"]["SavedAgent"]
-export type SavedAgentRun = components["schemas"]["SavedAgentRun"]
 export type SavedAgentState = SavedAgent["state"]
 export type SavedAgentVersion = components["schemas"]["SavedAgentVersion"]
 export type CreateSavedAgent = components["schemas"]["CreateSavedAgentRequest"]
@@ -74,6 +73,33 @@ export function savedAgentVersionsQuery(id: string) {
           params: {
             path: { id },
             query: pageParam === undefined ? {} : { cursor: pageParam },
+          },
+          signal,
+        })
+        .then(unwrap),
+    initialPageParam: noCursor,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    staleTime: 5_000,
+  })
+}
+
+export type RunThread = components["schemas"]["SavedAgentRunThread"]
+export type RunThreadShow = NonNullable<
+  NonNullable<
+    operations["listSavedAgentRunThreads"]["parameters"]["query"]
+  >["show"]
+>
+
+export function savedAgentRunThreadsQuery(id: string, show: RunThreadShow) {
+  return infiniteQueryOptions({
+    queryKey: savedAgentKeys.threads(id, show),
+    queryFn: ({ pageParam, signal }) =>
+      api
+        .GET("/saved-agents/{id}/threads", {
+          params: {
+            path: { id },
+            query:
+              pageParam === undefined ? { show } : { show, cursor: pageParam },
           },
           signal,
         })
