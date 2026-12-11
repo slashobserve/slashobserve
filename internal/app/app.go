@@ -96,6 +96,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/stars"
 	"github.com/slashobserve/slashobserve/internal/studio"
 	"github.com/slashobserve/slashobserve/internal/tailhttp"
+	"github.com/slashobserve/slashobserve/internal/transcript"
 	"github.com/slashobserve/slashobserve/internal/users"
 	"github.com/slashobserve/slashobserve/internal/viewers"
 	"github.com/slashobserve/slashobserve/internal/webhooks"
@@ -647,6 +648,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		DB: database, Runs: revisionsService, Claims: claimsService, Builds: dashboardsService, Dashboards: dashboardsService,
 		Imports: importsService, Statuses: registry, Datasources: registry, Steps: claimsService,
 		Prices: cfg.LLM.Prices, Settings: workspaceSettings, Logger: logger,
+		Input: &transcript.Builder{Cards: objectKinds, Log: activityStore, Access: folderAccess, Now: time.Now},
 	})
 	mcpSourcesService := inboundmcp.New(inboundmcp.Deps{
 		DB: database, Key: keyring, Domains: outbound,

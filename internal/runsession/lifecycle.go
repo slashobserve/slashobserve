@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -14,12 +15,15 @@ import (
 	"github.com/slashobserve/slashobserve/internal/agent/brief"
 	"github.com/slashobserve/slashobserve/internal/agent/route"
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
+	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/claims"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/datasource/auditsource"
 	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/transcript"
 )
 
 const (
@@ -347,7 +351,46 @@ func (s *Service) Brief(ctx context.Context, req revisions.Request, reason strin
 	if errors.Is(err, errRunNotRunning) || (err == nil && ended) {
 		return tools.BriefAnswer{}, tools.ErrRunEnded
 	}
+	if err == nil && answer.Brief != nil {
+		answer.Brief.RunInput = s.runInput(ctx, req, writes, access)
+	}
 	return answer, err
+}
+
+func (s *Service) runInput(ctx context.Context, req revisions.Request, writes tools.RunWrites, access datasource.Access) *transcript.RunInput {
+	if s.input == nil {
+		return nil
+	}
+	in, err := s.buildInput(auth.WithPrincipal(ctx, req.RequestedBy), req, writes, access)
+	if errors.Is(err, transcript.ErrNoInput) {
+		return nil
+	}
+	if err != nil {
+		s.logger.WarnContext(ctx, "the run's input could not be built, so its brief carries the request alone", logattrs.Failure("run_input_unbuilt", err, slog.String("agent_request_id", req.ID))...)
+		return nil
+	}
+	return &in
+}
+
+func (s *Service) buildInput(ctx context.Context, req revisions.Request, writes tools.RunWrites, access datasource.Access) (transcript.RunInput, error) {
+	id, err := db.ParseUUID(req.ID)
+	if err != nil {
+		return transcript.RunInput{}, err
+	}
+	q := s.db.Queries()
+	row, err := q.GetRun(ctx, id)
+	if err != nil {
+		return transcript.RunInput{}, fmt.Errorf("read the run: %w", err)
+	}
+	run, err := revisions.RunOf(row)
+	if err != nil {
+		return transcript.RunInput{}, err
+	}
+	src, err := transcript.SourceOf(run, req, writes.Folders, access)
+	if err != nil {
+		return transcript.RunInput{}, err
+	}
+	return s.input.Build(ctx, q, src)
 }
 
 func (s *Service) everyoneReads(ctx context.Context) func(uid string) bool {
