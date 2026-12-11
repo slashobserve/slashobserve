@@ -71,11 +71,11 @@ func (s *Service) ThreadMessages(ctx context.Context, by auth.Principal, id pgty
 
 func (s *Service) readableThread(ctx context.Context, by auth.Principal, id pgtype.UUID) (dbsqlc.Thread, scope, error) {
 	q := s.db.Queries()
-	row, err := q.GetThreadOfMessage(ctx, id)
+	row, err := getThreadOfMessage(ctx, q, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		var threadID pgtype.UUID
 		if threadID, err = q.GetThreadIDOfRoot(ctx, id); err == nil {
-			row, err = q.GetThread(ctx, threadID)
+			row, err = getThread(ctx, q, threadID)
 		}
 	}
 	if err != nil {
