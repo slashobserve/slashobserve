@@ -95,6 +95,7 @@ type EnqueueParams struct {
 	AppliesFindingID pgtype.UUID
 
 	chat     chatChoice
+	thread   priorThread
 	clientID pgtype.UUID
 }
 
@@ -170,6 +171,7 @@ func (s *Service) enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParam
 	row, err := insertRun(ctx, q, newRun{
 		id:         slot.turn,
 		chat:       slot.chat,
+		thread:     p.thread,
 		kind:       runKindRevise,
 		intent:     IntentApply,
 		by:         p.By,
@@ -250,6 +252,7 @@ func (s *Service) SubmitObserve(ctx context.Context, by auth.Principal, prompt s
 
 type observeTurn struct {
 	chat      chatChoice
+	thread    priorThread
 	retries   pgtype.UUID
 	continues pgtype.UUID
 	note      string
@@ -310,6 +313,7 @@ func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth
 	row, err := insertRun(ctx, q, newRun{
 		id:        slot.turn,
 		chat:      slot.chat,
+		thread:    turn.thread,
 		kind:      runKindBuild,
 		intent:    IntentAsk,
 		by:        by,
@@ -360,6 +364,7 @@ type InvestigateParams struct {
 	Investigate     bool
 
 	chat     chatChoice
+	thread   priorThread
 	clientID pgtype.UUID
 }
 
@@ -428,6 +433,7 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 	row, err := insertRun(ctx, q, newRun{
 		id:        slot.turn,
 		chat:      slot.chat,
+		thread:    p.thread,
 		kind:      askKind(p.investigation()),
 		intent:    IntentAsk,
 		by:        p.By,
