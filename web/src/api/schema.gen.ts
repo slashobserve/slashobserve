@@ -12592,10 +12592,7 @@ export interface components {
         PageCursor: string;
     };
     requestBodies: never;
-    headers: {
-        /** @description The date the operation was deprecated as an RFC 9745 structured date (`@1794355200`, 2026-11-11T00:00:00Z). Findings are observations now, and the finding operations are removed in the release after this one. */
-        Deprecation: string;
-    };
+    headers: never;
     pathItems: never;
 }
 export type $defs = Record<string, never>;

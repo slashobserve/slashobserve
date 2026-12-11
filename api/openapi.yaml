@@ -13066,14 +13066,6 @@ components:
               minimum: 0
         continue_note:
           type: string
-  headers:
-    Deprecation:
-      description: >-
-        The date the operation was deprecated as an RFC 9745 structured date (`@1794355200`, 2026-11-11T00:00:00Z).
-        Findings are observations now, and the finding operations are removed in the release after this one.
-      required: true
-      schema:
-        type: string
   responses:
     ObservationInvalid:
       description: >-
