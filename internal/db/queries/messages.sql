@@ -202,3 +202,8 @@ WITH gone AS (
 DELETE FROM messages m
 WHERE m.conversation_id = @conversation_id::uuid AND m.kind IN ('message', 'run') AND m.state = 'sent'
   AND NOT EXISTS (SELECT 1 FROM thread_messages tm WHERE tm.id = m.id);
+
+-- name: SetThreadConversationResponder :exec
+UPDATE conversations v SET responder_id = sqlc.narg('responder_id')::uuid
+FROM thread_id_map mp
+WHERE mp.thread_id = @thread_id::uuid AND v.workspace_id = mp.workspace_id AND v.id = mp.conversation_id;

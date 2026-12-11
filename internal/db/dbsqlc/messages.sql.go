@@ -635,6 +635,22 @@ func (q *Queries) SetMessageRefusalRef(ctx context.Context, arg SetMessageRefusa
 	return err
 }
 
+const setThreadConversationResponder = `-- name: SetThreadConversationResponder :exec
+UPDATE conversations v SET responder_id = $1::uuid
+FROM thread_id_map mp
+WHERE mp.thread_id = $2::uuid AND v.workspace_id = mp.workspace_id AND v.id = mp.conversation_id
+`
+
+type SetThreadConversationResponderParams struct {
+	ResponderID pgtype.UUID
+	ThreadID    pgtype.UUID
+}
+
+func (q *Queries) SetThreadConversationResponder(ctx context.Context, arg SetThreadConversationResponderParams) error {
+	_, err := q.db.Exec(ctx, setThreadConversationResponder, arg.ResponderID, arg.ThreadID)
+	return err
+}
+
 const syncMessageMentions = `-- name: SyncMessageMentions :exec
 UPDATE messages m SET refs = (m.refs - 'mentions') || COALESCE((SELECT jsonb_build_object('mentions', jsonb_agg(
     CASE WHEN x.user_id IS NOT NULL THEN jsonb_build_object('kind', 'user', 'id', x.user_id, 'name', x.name)

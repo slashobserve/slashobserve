@@ -591,6 +591,8 @@ func abortKnown(c *gin.Context, err error) bool {
 		httpapi.AbortError(c, http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, ErrOthersWroteHere):
 		httpapi.AbortError(c, http.StatusConflict, CodeOthersWroteHere, err.Error())
+	case errors.Is(err, ErrTopLevel):
+		httpapi.AbortError(c, http.StatusConflict, CodeTopLevel, err.Error())
 	case errors.Is(err, ErrNotStarter):
 		httpapi.AbortError(c, http.StatusForbidden, CodeNotStarter, err.Error())
 	case errors.Is(err, ErrUnknownPanel):

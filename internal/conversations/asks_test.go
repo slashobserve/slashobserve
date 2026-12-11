@@ -1,12 +1,15 @@
 package conversations_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
@@ -300,4 +303,58 @@ func TestAnAskKeepsAPersonOrAnAgentOnlyWhenTheAskerMayMentionThem(t *testing.T) 
 	for _, ref := range []string{`{"kind":"agent","id":"00000000-0000-0000-0000-000000000000"}`, `{"kind":"agent","id":"not-an-agent"}`, `{"kind":"person","id":"00000000-0000-0000-0000-000000000000"}`} {
 		wantLeftOut(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"body":"@observe x","context":[`+ref+`]}`), 1)
 	}
+}
+
+func TestAnObservationsPageDiscussionAnswersThroughItsResponderAndIsNeverResolved(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	o, err := w.obs.Create(ctxAs(t, ed), ed, observations.CreateInput{FolderID: w.general, Title: "Outage", Blocks: []observations.BlockInput{
+		{Kind: observations.KindText, Body: json.RawMessage(`{"markdown":"checkout failed"}`)},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := `"target":"observation:` + o.ID + `"`
+	responder := func() string {
+		return w.text(t, `SELECT coalesce(responder_id::text, '-') FROM conversations WHERE observation_id = $1 AND visibility = 'shared'`, o.ID)
+	}
+	observer := w.text(t, `SELECT id::text FROM agents WHERE builtin AND owner_id IS NULL`)
+
+	page := w.open(t, "ed", `{`+target+`,"body":"@observe what broke?"}`)
+
+	if page.Message.Run == nil || page.Thread.Agent == nil || page.Thread.Agent.Kind != "builtin" {
+		t.Fatalf("page = %+v %+v", page.Thread, page.Message)
+	}
+	if got := responder(); got != observer {
+		t.Errorf("responder = %s, want the Observer %s", got, observer)
+	}
+	if slices.Contains(page.Thread.AllowedActions, "resolve") {
+		t.Errorf("allowed actions = %v", page.Thread.AllowedActions)
+	}
+	next := w.reply(t, "ed", page.Thread.ID, `{"body":"and the latency?"}`)
+	if next.Message.Run == nil || next.Message.Run.AssignedKind != "builtin" {
+		t.Errorf("a new top-level message = %+v", next.Message)
+	}
+	if n := w.count(t, `SELECT count(*) FROM runs`); n != 2 {
+		t.Errorf("runs = %d, want one for each top-level message", n)
+	}
+	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+page.Thread.ID+"/resolve", ""), http.StatusConflict, "top_level", "")
+	if got := w.text(t, `SELECT status FROM threads WHERE id = $1`, page.Thread.ID); got != "open" {
+		t.Errorf("status = %s", got)
+	}
+
+	quiet := w.reply(t, "ed", page.Thread.ID, `{"body":"thanks all","to":"everyone"}`)
+	if quiet.Message.Run != nil || quiet.Thread.Agent != nil || quiet.Thread.AgentOff {
+		t.Errorf("to everyone = %+v %+v", quiet.Thread, quiet.Message)
+	}
+	if got := responder(); got != "-" {
+		t.Errorf("responder after to everyone = %s", got)
+	}
+
+	anchored := w.open(t, "ed", `{`+target+`,"block_id":"`+o.Blocks[0].ID+`","anchor":{"kind":"text","pos":{"x":0.5,"y":0.5},"quote":"checkout"},"body":"This word"}`)
+	if !slices.Contains(anchored.Thread.AllowedActions, "resolve") {
+		t.Errorf("block thread actions = %v", anchored.Thread.AllowedActions)
+	}
+	wantStatus(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+anchored.Thread.ID+"/resolve", ""), http.StatusOK)
 }
