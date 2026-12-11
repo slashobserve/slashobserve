@@ -134,10 +134,11 @@ A draft can also change an agent you own, or any agent if you're an Admin.
 The request starts from the agent as it is, such as "also watch new dashboards" or "spend less", and the draft shows what would move: the fields, the triggers it adds and the triggers it takes away.
 Drafting a change saves nothing on the agent, and the agent keeps its version until you apply it.
 The draft is kept on a hidden run that no run list, the Runs tab or the Inbox shows, so you can edit it and apply it later; it never expires, and it is deleted with the agent.
-A draft also has rows for who the agent tells and which model it uses, which you set by hand because the model doesn't pick them.
+A draft also has rows for who the agent tells and which model it uses, which you set by hand.
 A trigger whose filter or cooldown changes is taken away and added again, so it starts over, with no rule state or wake history.
 A request that would change nothing answers `cannot_draft`.
 A change is drafted from one version of the agent, so when the agent changes after that, the server answers `version_conflict` and you draft it again.
+
 Over the API, send `agent_id` with `POST /api/v1/saved-agents/draft`, and over MCP with `draft_agent`.
 
 Applying a drafted change saves it as one new version of the agent, all or nothing: the fields it moves, the triggers it adds and the triggers it takes away.
