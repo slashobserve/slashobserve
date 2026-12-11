@@ -2,6 +2,7 @@ package studio
 
 import (
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -220,6 +221,7 @@ func (h *Handler) registerTriggers(api auth.Routes) {
 	api.PATCH("/saved-agents/:id/triggers/:trigger_id", auth.RoleViewer, h.updateTrigger)
 	api.DELETE("/saved-agents/:id/triggers/:trigger_id", auth.RoleViewer, h.removeTrigger)
 	api.GET("/saved-agents/:id/wakes", auth.RoleViewer, h.wakes)
+	api.GET("/saved-agents/:id/threads", auth.RoleViewer, h.runThreads)
 }
 
 func (h *Handler) listTriggers(c *gin.Context) {
@@ -390,4 +392,84 @@ func triggerParams(c *gin.Context) (agent, trigger pgtype.UUID, ok bool) {
 	}
 	trigger, ok = httpapi.UUIDParam(c, "trigger_id")
 	return agent, trigger, ok
+}
+
+type runThreadJSON struct {
+	Kind        string             `json:"kind"`
+	ThreadID    *string            `json:"thread_id"`
+	FiringID    *string            `json:"firing_id"`
+	RootKind    string             `json:"root_kind"`
+	At          string             `json:"at"`
+	Text        string             `json:"text"`
+	By          *string            `json:"by"`
+	TriggerID   *string            `json:"trigger_id"`
+	TriggerKind *string            `json:"trigger_kind"`
+	Reason      *string            `json:"reason"`
+	ReasonText  *string            `json:"reason_text"`
+	Run         *threadRunJSON     `json:"run"`
+	Finding     *threadFindingJSON `json:"finding"`
+	Replies     int                `json:"replies"`
+}
+
+type threadRunJSON struct {
+	ID    string `json:"id"`
+	State string `json:"state"`
+}
+
+type threadFindingJSON struct {
+	Title      string `json:"title"`
+	NoIncident bool   `json:"no_incident"`
+}
+
+type runThreadsJSON struct {
+	Threads    []runThreadJSON `json:"threads"`
+	NextCursor *string         `json:"next_cursor"`
+}
+
+func runThreadJSONOf(t RunThread) runThreadJSON {
+	out := runThreadJSON{
+		Kind: t.Kind, ThreadID: httpapi.OptionalString(t.ThreadID), FiringID: httpapi.OptionalString(t.FiringID), RootKind: t.RootKind,
+		At: httpapi.FormatTime(t.At), Text: t.Text, By: httpapi.OptionalString(t.By),
+		TriggerID: httpapi.OptionalString(t.TriggerID), TriggerKind: httpapi.OptionalString(t.TriggerKind), Replies: t.Replies,
+	}
+	if t.Reason != "" {
+		text := ReasonText(t.Reason)
+		out.Reason, out.ReasonText = &t.Reason, &text
+	}
+	if t.RunID != "" {
+		out.Run = &threadRunJSON{ID: t.RunID, State: t.RunState}
+	}
+	if f := t.Finding; f != nil {
+		out.Finding = &threadFindingJSON{Title: f.Title, NoIncident: f.NoIncident}
+	}
+	return out
+}
+
+func (h *Handler) runThreads(c *gin.Context) {
+	id, ok := httpapi.UUIDParam(c, "id")
+	if !ok {
+		return
+	}
+	limit, ok := httpapi.LimitParam(c, defaultLimit, maxRunThreads)
+	if !ok {
+		return
+	}
+	show := c.DefaultQuery("show", ShowAll)
+	if !slices.Contains(Shows, show) {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "show must be one of all, findings, quiet or not_woken")
+		return
+	}
+	found, next, err := h.service.RunThreads(c.Request.Context(), httpapi.Caller(c), id, show, c.Query("cursor"), limit)
+	if err != nil {
+		h.fail(c, "list the runs of a saved agent", err)
+		return
+	}
+	body := runThreadsJSON{Threads: make([]runThreadJSON, len(found))}
+	for i, t := range found {
+		body.Threads[i] = runThreadJSONOf(t)
+	}
+	if next != "" {
+		body.NextCursor = &next
+	}
+	c.JSON(http.StatusOK, body)
 }
