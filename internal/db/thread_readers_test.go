@@ -104,11 +104,15 @@ func TestTheCommentCountsFollowTheMessagesOfTheSharedConversations(t *testing.T)
 		t.Errorf("panel comments = %v, want 3 on p1 and 1 on p2", comments)
 	}
 
+	reply, err := runOnDashboardIn(w.a, q, board.ID, w.user)
+	if err != nil {
+		t.Fatal(err)
+	}
 	obsTalk := h.conversation("observation", obs.ID, "shared")
 	h.conversation("observation", other.ID, "shared")
 	privateTalk := h.conversation("observation", obs.ID, "private")
 	h.message(obsTalk, nil, "message", nil)
-	h.message(obsTalk, nil, "run", uuid.New())
+	h.message(obsTalk, nil, "run", reply.ID)
 	block := h.message(obsTalk, nil, "message", nil)
 	h.message(obsTalk, block, "message", nil)
 	h.message(obsTalk, nil, "wake", nil)
@@ -296,7 +300,7 @@ func TestTheRunReadersFindTheirThreadThroughMessages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	shared, err := chatTurnIn(w.a, q, chat.ID, w.user, "turn")
+	shared, err := chatTurnIn(w.a, q, chat.ID, w.user, uuid.NewString())
 	if err != nil {
 		t.Fatal(err)
 	}
