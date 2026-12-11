@@ -89,7 +89,7 @@ func lockChatSubject(ctx context.Context, q *dbsqlc.Queries, chat chatSubject) e
 	return nil
 }
 
-func takeChat(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, choice chatChoice, subject chatSubject) (chatSlot, error) {
+func takeChat(ctx context.Context, conversations Conversations, q *dbsqlc.Queries, by auth.Principal, choice chatChoice, subject chatSubject) (chatSlot, error) {
 	if choice.mode == noChat {
 		return chatSlot{}, nil
 	}
@@ -124,7 +124,8 @@ func takeChat(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, choice 
 		}
 	}
 	id := pgtype.UUID{Bytes: uuid.New(), Valid: true}
-	if _, err := q.CreateChat(ctx, dbsqlc.CreateChatParams{ID: id, OwnerKind: owner, OwnerID: ownerID, DashboardID: subject.dashboard, ObservationID: subject.observation, Scope: scopeColumn(ctx)}); err != nil {
+	opening := ChatOpening{ID: id, OwnerKind: owner, OwnerID: ownerID, DashboardID: subject.dashboard, ObservationID: subject.observation, Scope: scopeColumn(ctx)}
+	if err := conversations.OpenChat(ctx, q, opening); err != nil {
 		return chatSlot{}, fmt.Errorf("create chat: %w", err)
 	}
 	return chatSlot{chat: id, turn: id, created: true, subject: subject}, nil

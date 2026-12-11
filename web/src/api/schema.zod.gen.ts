@@ -269,6 +269,8 @@ const schemaSavedAgentTools = z.strictObject({ tools: z.array(schemaSavedAgentTo
 const schemaSavedAgentRuleStatus = z.strictObject({ state: z.enum(["ok","pending","firing","no_data","error"]), since: z.nullable(z.string()), value: z.nullable(z.number()), checked_at: z.nullable(z.string()) })
 const schemaSavedAgentWake = z.strictObject({ id: z.string(), trigger_id: z.string(), trigger_kind: z.enum(["event","rule","schedule"]), fired_at: z.string(), resolved_at: z.nullable(z.string()), outcome: z.enum(["woke","refused"]), reason: z.nullable(z.string()), reason_text: z.nullable(z.string()), summary: z.string(), run_id: z.nullable(z.string()), thread_id: z.nullable(z.string()), hop: z.number() })
 const schemaSavedAgentWakes = z.strictObject({ wakes: z.array(schemaSavedAgentWake), next_cursor: z.nullable(z.string()) })
+const schemaSavedAgentRunThread = z.strictObject({ kind: z.enum(["thread","not_woken"]), thread_id: z.nullable(z.string()), firing_id: z.nullable(z.string()), root_kind: z.enum(["wake","system"]), at: z.string(), text: z.string(), by: z.nullable(z.string()), trigger_id: z.nullable(z.string()), trigger_kind: z.nullable(z.string()), reason: z.nullable(z.string()), reason_text: z.nullable(z.string()), run: z.nullable(z.strictObject({ id: z.string(), state: z.string() })), finding: z.nullable(z.strictObject({ title: z.string(), no_incident: z.boolean() })), replies: z.number() })
+const schemaSavedAgentRunThreads = z.strictObject({ threads: z.array(schemaSavedAgentRunThread), next_cursor: z.nullable(z.string()) })
 const schemaSavedAgentTrigger = z.strictObject({ id: z.string(), agent_id: z.string(), kind: z.enum(["event","rule","schedule"]), state: z.enum(["active","paused"]), cooldown_seconds: z.number(), event: z.nullable(schemaSavedAgentEventFilter), rule: z.nullable(schemaSavedAgentRuleFilter), schedule: z.nullable(schemaSavedAgentScheduleFilter), rule_status: z.nullable(schemaSavedAgentRuleStatus), next_due_at: z.nullable(z.string()), last_woke_at: z.nullable(z.string()), last_firing: z.nullable(schemaSavedAgentWake), created_at: z.string(), updated_at: z.string() })
 const schemaSavedAgentTriggers = z.strictObject({ triggers: z.array(schemaSavedAgentTrigger) })
 const schemaBacktestDraftSavedAgentTriggerRequest = z.strictObject({ trigger: schemaCreateSavedAgentTriggerRequest, datasource_uids: z.exactOptional(z.array(z.string())), cost_cap_usd: z.exactOptional(z.number()) })
@@ -697,6 +699,8 @@ export const componentSchemas = {
   SavedAgentRuleStatus: schemaSavedAgentRuleStatus,
   SavedAgentWake: schemaSavedAgentWake,
   SavedAgentWakes: schemaSavedAgentWakes,
+  SavedAgentRunThread: schemaSavedAgentRunThread,
+  SavedAgentRunThreads: schemaSavedAgentRunThreads,
   SavedAgentTrigger: schemaSavedAgentTrigger,
   SavedAgentTriggers: schemaSavedAgentTriggers,
   BacktestDraftSavedAgentTriggerRequest: schemaBacktestDraftSavedAgentTriggerRequest,
@@ -1047,6 +1051,7 @@ export const responseSchemas = {
   "/saved-agents/{id}/triggers/backtest": { post: { 200: schemaSavedAgentTriggerBacktest, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 422: schemaError, 500: schemaError } },
   "/saved-agents/{id}/triggers/{trigger_id}": { delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, patch: { 200: schemaSavedAgentTrigger, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 422: schemaError, 500: schemaError } },
   "/saved-agents/{id}/wakes": { get: { 200: schemaSavedAgentWakes, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError } },
+  "/saved-agents/{id}/threads": { get: { 200: schemaSavedAgentRunThreads, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError } },
   "/saved-searches": { get: { 200: schemaSavedSearchList, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError }, post: { 200: schemaSavedSearchReplayed, 201: schemaSavedSearch, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaRestrictedContentError, 413: schemaError, 422: schemaError, 500: schemaError } },
   "/saved-searches/{id}": { delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, patch: { 200: schemaSavedSearch, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaRestrictedContentError]), 413: schemaError, 422: schemaError, 500: schemaError } },
   "/news": { get: { 200: schemaNewsFeed, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError, 502: schemaError } },

@@ -48,7 +48,11 @@ func chatTurnIn(ctx context.Context, q *dbsqlc.Queries, chat, by pgtype.UUID, cl
 }
 
 func chatIn(ctx context.Context, q *dbsqlc.Queries, by, dashboard, observation pgtype.UUID) (dbsqlc.Chat, error) {
-	return q.CreateChat(ctx, dbsqlc.CreateChatParams{ID: pgUUID2(), OwnerKind: "user", OwnerID: by, DashboardID: dashboard, ObservationID: observation})
+	id := pgUUID2()
+	if err := q.InsertChatConversation(ctx, dbsqlc.InsertChatConversationParams{ID: id, OwnerKind: "user", OwnerID: by, DashboardID: dashboard, ObservationID: observation}); err != nil {
+		return dbsqlc.Chat{}, err
+	}
+	return q.CreateChat(ctx, dbsqlc.CreateChatParams{ID: id, OwnerKind: "user", OwnerID: by, DashboardID: dashboard, ObservationID: observation})
 }
 
 func pgUUID2() pgtype.UUID {
