@@ -297,6 +297,17 @@ func TestReadingAThreadClearsItsUnreadMarkForThatPersonOnly(t *testing.T) {
 		t.Error("a key has no unread state")
 	}
 	wantError(t, w.api.do(t, "bot", "POST", "/api/v1/threads/"+th.Thread.ID+"/read", ""), http.StatusForbidden, "forbidden", "service accounts cannot use this endpoint")
+	reads := `SELECT count(*) FROM person_state WHERE kind = 'read' AND target_kind = 'message' AND target_id = $1`
+	if n := w.count(t, reads, th.Thread.ID); n != 2 {
+		t.Errorf("%d read rows for the thread's root message, want one each for ed and co", n)
+	}
+	if n := w.count(t, `SELECT count(*) FROM thread_reads`); n != 0 {
+		t.Errorf("%d thread_reads rows, want none", n)
+	}
+	wantStatus(t, w.api.do(t, "ed", "DELETE", "/api/v1/messages/"+th.Thread.ID, ""), http.StatusNoContent)
+	if n := w.count(t, reads, th.Thread.ID); n != 0 {
+		t.Errorf("%d read rows left after the thread was deleted", n)
+	}
 }
 
 func TestMentionablePeopleAreThoseWhoCanSeeTheTarget(t *testing.T) {
