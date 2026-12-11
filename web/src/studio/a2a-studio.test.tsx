@@ -6,9 +6,11 @@ import { fixture } from "@/test/api-fixtures"
 import { pageOf } from "@/test/paged"
 import { asRole, problem, renderApp, type Routes } from "@/test/web-app"
 
+import type { SavedAgent } from "./queries"
+
 const agentId = "0a1b2c3d-0000-4000-8000-0000000000f1"
 
-const connection = {
+const connection: NonNullable<SavedAgent["a2a"]> = {
   card_url: "https://incidents.acme.internal/.well-known/agent-card.json",
   binding: "JSONRPC",
   endpoint_url: "https://incidents.acme.internal/a2a",
@@ -68,10 +70,12 @@ function listItem(patch: Record<string, unknown> = {}) {
   })
 }
 
-function overview(items: unknown[]) {
+function overview(agents: ReturnType<typeof listItem>[]) {
   return fixture(componentSchemas.AgentsOverview, {
     observe_agent: null,
-    ...pageOf("agents", items),
+    agents,
+    next_cursor: null,
+    total_count: agents.length,
   })
 }
 
