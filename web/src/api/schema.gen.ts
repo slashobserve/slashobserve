@@ -4117,6 +4117,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/saved-agents/{id}/apply-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply a drafted change to a saved agent as one version.
+         * @description Send a draft that `POST /saved-agents/draft` returned with this agent's `agent_id`, as it is or as edited. The server compares the draft with the agent again and applies the fields that differ, the triggers to add and the triggers to remove in one transaction, as one new version recorded on one `saved_agent.update` event. Everything is checked the way `PATCH /saved-agents/{id}` and `POST /saved-agents/{id}/triggers` check it, as the agent's owner. When the agent has moved past the draft's `change.base_version`, it answers 409 `version_conflict` and changes nothing. A removed trigger loses its rule state and wake history, and a trigger whose filter or cooldown changed is removed and added again. The owner or an Admin may call it; an A2A agent answers 422 `invalid`, because it is changed field by field. It makes no model call, so it answers with the built-in agent off too.
+         */
+        post: operations["applySavedAgentDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/saved-agents/{id}/triggers": {
         parameters: {
             query?: never;
@@ -11616,6 +11638,9 @@ export interface components {
             agent_id?: string;
             /** @description With `agent_id`, the agent's version the change starts from. */
             base_version?: number;
+        };
+        ApplySavedAgentDraftRequest: {
+            draft: components["schemas"]["SavedAgentDraft"];
         };
         SavedAgentChange: {
             /** Format: uuid */
@@ -23150,6 +23175,64 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    applySavedAgentDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplySavedAgentDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description The agent after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgent"];
+                };
+            };
+            /** @description The body is malformed, the draft is not a change to this agent, or it changes nothing (`invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The agent moved past the draft's version (`version_conflict`), or its state refuses a change. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["TooLarge"];
+            /** @description The change fails a check, with the check's code. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             500: components["responses"]["Internal"];
         };
     };

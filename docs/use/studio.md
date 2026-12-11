@@ -125,6 +125,11 @@ A request that would change nothing answers `cannot_draft`.
 A change is drafted from one version of the agent, so when the agent changes after that, the server answers `version_conflict` and you draft it again.
 Over the API, send `agent_id` with `POST /api/v1/saved-agents/draft`, and over MCP with `draft_agent`.
 
+Applying a drafted change saves it as one new version of the agent, all or nothing: the fields it moves, the triggers it adds and the triggers it takes away.
+The server compares the draft with the agent again and checks it as it checks any edit, so an edited draft is fine.
+Over the API, send the draft to `POST /api/v1/saved-agents/{id}/apply-draft`, and over MCP use `merge_agent_draft`.
+Applying works with the built-in agent off.
+
 The Describe composer is also the empty state of the Studio home, shown only while there are no saved agents.
 With saved agents, the home lists them and has no composer.
 
@@ -325,7 +330,7 @@ The `GET /api/v1/saved-agent-tools` request lists the tools that an owner can al
 When an Admin edits someone else's agent, `?agent_id=` gives the list of that agent's owner.
 
 `list_saved_agents` takes `state`, `limit` and `cursor`, and answers `next_cursor` and `total_count`, the number of agents that match.
-The MCP tools for agents are `list_saved_agents`, `get_saved_agent`, `draft_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent`, and `run_saved_agent`.
+The MCP tools for agents are `list_saved_agents`, `get_saved_agent`, `draft_agent`, `create_saved_agent`, `update_saved_agent`, `merge_agent_draft`, `pause_saved_agent`, `resume_saved_agent`, and `run_saved_agent`.
 The MCP tools for triggers are `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger`, and `list_agent_wakes`.
 The MCP tool for versions is `list_agent_versions`.
 No MCP tool deletes, and an agent inside a run can't call any of them.

@@ -383,6 +383,8 @@ paths:
     $ref: "./paths/saved-agents.yaml#/saved-agents-id-run"
   /saved-agents/{id}/versions:
     $ref: "./paths/saved-agents.yaml#/saved-agents-id-versions"
+  /saved-agents/{id}/apply-draft:
+    $ref: "./paths/saved-agents.yaml#/saved-agents-id-apply-draft"
   /saved-agents/{id}/triggers:
     $ref: "./paths/saved-agent-triggers.yaml#/saved-agents-id-triggers"
   /saved-agents/{id}/triggers/backtest:
@@ -11663,6 +11665,13 @@ components:
           type: integer
           minimum: 1
           description: With `agent_id`, the agent's version the change starts from.
+    ApplySavedAgentDraftRequest:
+      type: object
+      additionalProperties: false
+      required: [draft]
+      properties:
+        draft:
+          $ref: "#/components/schemas/SavedAgentDraft"
     SavedAgentChange:
       type: object
       additionalProperties: false

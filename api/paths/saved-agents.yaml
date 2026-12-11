@@ -494,3 +494,66 @@ saved-agents-id-versions:
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
+saved-agents-id-apply-draft:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  post:
+    operationId: applySavedAgentDraft
+    x-audit: { action: saved_agent.update, target: { kind: saved_agent, id: path.id } }
+    x-surfaces:
+      mcp: [merge_agent_draft]
+    summary: Apply a drafted change to a saved agent as one version.
+    description: >-
+      Send a draft that `POST /saved-agents/draft` returned with this agent's `agent_id`, as it is or as edited.
+      The server compares the draft with the agent again and applies the fields that differ, the triggers to add and the triggers to remove in one transaction, as one new version recorded on one `saved_agent.update` event.
+      Everything is checked the way `PATCH /saved-agents/{id}` and `POST /saved-agents/{id}/triggers` check it, as the agent's owner.
+      When the agent has moved past the draft's `change.base_version`, it answers 409 `version_conflict` and changes nothing.
+      A removed trigger loses its rule state and wake history, and a trigger whose filter or cooldown changed is removed and added again.
+      The owner or an Admin may call it; an A2A agent answers 422 `invalid`, because it is changed field by field.
+      It makes no model call, so it answers with the built-in agent off too.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ApplySavedAgentDraftRequest"
+    responses:
+      "200":
+        description: The agent after the change.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgent"
+      "400":
+        description: The body is malformed, the draft is not a change to this agent, or it changes nothing (`invalid_request`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: The agent moved past the draft's version (`version_conflict`), or its state refuses a change.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "413":
+        $ref: "../openapi.yaml#/components/responses/TooLarge"
+      "422":
+        description: The change fails a check, with the check's code.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"

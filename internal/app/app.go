@@ -873,6 +873,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			dashprovision.NewApplyHandler(dashprovision.NewApplier(database, dashboardsService, folderAccess), logger),
 			healthHandler,
 			module.routes(drafthttp.NewHandler(toolRegistry, logger)),
+			drafthttp.NewApplyHandler(toolRegistry, logger),
 			discoveryhttp.NewHandler(toolRegistry, logger),
 			datasourceadmin.NewHandler(datasourceAdmin, logger),
 			inboundmcp.NewHandler(mcpSourcesService, logger),
