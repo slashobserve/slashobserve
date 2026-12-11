@@ -2018,6 +2018,7 @@ When the turns do not all fit it answers `truncated: true` and a `next_offset` t
 Reads one chat as its messages, newest first, as `GET /api/v1/chats/{id}/messages` does.
 
 - The same people read it as `get_chat`: its owner, or an Admin read only, when `read_only` is true.
+- It also reads the shared chat of a dashboard, observation, proposal or saved agent for whoever can read that subject, with `read_only` false.
 - A page has 50 messages by default and at most 200, and pages back with `next_cursor`; `total_count` counts every top-level message.
 - A thread's replies are left out; a message's `thread` gives how many replies it has, when the last came, whether it was resolved and its digest.
 - `run` is the run that wrote the message, else the latest run the message started, with its `kind` and `state`.
