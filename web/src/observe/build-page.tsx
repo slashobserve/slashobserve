@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-query"
 import { useRouteContext } from "@tanstack/react-router"
 
-import { useChatPaneLayout } from "@/activity/activity-store"
+import { useChatPaneStacked } from "@/activity/activity-store"
 import { ChatPane } from "@/chat/chat-pane"
 import { pageClass } from "@/dashboards/dashboard-page-skeleton"
 import { DashboardTopRow } from "@/dashboards/dashboard-top-row"
@@ -70,7 +70,7 @@ function Notice({ children }: { children: string }) {
 export function BuildPage({ requestId }: { requestId: string }) {
   const { principal } = useRouteContext({ from: "/_authed" })
   const queryClient = useQueryClient()
-  const { stacked } = useChatPaneLayout()
+  const stacked = useChatPaneStacked()
   const requestQuery = useQuery(observeRequestQuery(requestId))
   const request = requestQuery.data
   const dashboardId = request?.dashboard_id ?? null

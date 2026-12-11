@@ -184,6 +184,7 @@ export function ConnectPanel({ onClose, trigger, start = "mcp" }: Props) {
   return (
     <SidePanel
       title="Connect an agent"
+      kind="connect-agent"
       onClose={onClose}
       closeDisabled={pending}
       trigger={trigger}

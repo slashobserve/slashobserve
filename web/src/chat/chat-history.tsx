@@ -76,12 +76,7 @@ export function ChatHistory({
               if (isOneOf(historyTabs, value)) setTab(value)
             }}
           >
-            <TabsList
-              variant="line"
-              activateOnFocus
-              aria-label="History"
-              className="mb-1 w-full border-b"
-            >
+            <TabsList activateOnFocus aria-label="History" className="mb-1">
               <TabsTrigger value="chats">Chats</TabsTrigger>
               <TabsTrigger value="imports">Imports</TabsTrigger>
             </TabsList>

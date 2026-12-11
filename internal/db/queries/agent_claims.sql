@@ -38,16 +38,6 @@ WHERE r.id = @id AND r.attempts = @attempts AND r.state <> 'queued'
   AND (@claim_epoch::integer = 0 OR r.claim_epoch = @claim_epoch::integer)
   AND EXISTS (SELECT 1 FROM run_events e WHERE e.run_id = r.id AND e.kind = 'state' AND e.data ->> 'claimed_by' = @claimed_by::text AND (e.data ->> 'claim_epoch')::integer = r.claim_epoch);
 
--- name: TouchAgentWorker :exec
-INSERT INTO agent_workers (id, principal_kind, principal_id, client, seen_at)
-VALUES (@id, @principal_kind, sqlc.narg('principal_id'), @client, clock_timestamp())
-ON CONFLICT (id) DO UPDATE SET client = EXCLUDED.client, seen_at = EXCLUDED.seen_at;
-
--- name: PruneAgentWorkers :execrows
-DELETE FROM agent_workers w
-WHERE (w.principal_kind = 'grant' AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.id = w.principal_id AND oauth_grant_live(g)))
-   OR (w.principal_kind = 'service_account' AND NOT EXISTS (SELECT 1 FROM service_accounts s WHERE s.id = w.principal_id));
-
 -- name: ListHeldRuns :many
 SELECT r.* FROM run_rows r
 WHERE r.state IN ('running', 'canceling') AND EXISTS (SELECT 1 FROM run_events e WHERE e.run_id = r.id AND e.kind = 'state' AND e.data ->> 'claimed_by' = @claimed_by::text AND (e.data ->> 'claim_epoch')::integer = r.claim_epoch);
