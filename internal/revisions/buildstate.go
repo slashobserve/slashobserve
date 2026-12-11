@@ -88,8 +88,8 @@ func buildFactsOf(row dbsqlc.ListAgentRequestBuildStateRow) buildFacts {
 	return buildFacts{
 		run:    State(row.RunState),
 		result: result,
-		held:   row.Saves.Valid,
-		panels: int(row.Panels.Int32),
+		held:   row.Held,
+		panels: int(row.Panels),
 		stale:  row.BaseVersion.Valid && row.LatestVersion > row.BaseVersion.Int32,
 		kept:   row.BuildSavedAt.Valid,
 		moved:  row.ContinuedBy.Valid,
@@ -97,7 +97,7 @@ func buildFactsOf(row dbsqlc.ListAgentRequestBuildStateRow) buildFacts {
 }
 
 func buildExpiry(row dbsqlc.ListAgentRequestBuildStateRow) *string {
-	if !row.Saves.Valid || !row.FinishedAt.Valid || !State(row.RunState).Terminal() {
+	if !row.Held || !row.FinishedAt.Valid || !State(row.RunState).Terminal() {
 		return nil
 	}
 	return httpapi.FormatOptionalTime(new(row.FinishedAt.Time.Add(BuildRetentionDays * 24 * time.Hour)))

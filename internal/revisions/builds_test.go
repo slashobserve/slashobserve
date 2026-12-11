@@ -64,7 +64,7 @@ func (w *world) stoppedBuild(p auth.Principal) string {
 	w.t.Helper()
 	id := w.ask(p, fmt.Sprintf("Build me a dashboard %d", w.n))
 	w.n++
-	if err := w.exec(`INSERT INTO agent_request_builds (workspace_id, agent_request_id, spec, summary, panels) VALUES ('00000000-0000-0000-0000-000000000001', $1, '{"title":"x","panels":[]}', 'one panel', 1)`, mustUUID(w.t, id)); err != nil {
+	if err := w.exec(`WITH n AS (UPDATE runs SET last_output_seq = last_output_seq + 1 WHERE id = $1::uuid RETURNING id, last_output_seq) INSERT INTO run_outputs (workspace_id, run_id, seq, kind, body) SELECT '00000000-0000-0000-0000-000000000001', n.id, n.last_output_seq, 'draft', '{"spec":{"title":"x","panels":[]},"summary":"one panel","panels":1,"saves":1}' FROM n`, mustUUID(w.t, id)); err != nil {
 		w.t.Fatal(err)
 	}
 	w.failWith(id, FailureCallCeiling)
@@ -115,6 +115,10 @@ func TestAStoppedBuildIsReadByItsRequesterAndSavedOrContinuedOnce(t *testing.T) 
 	next := w.want(ada, http.MethodPost, "/observe/"+moved+"/continue", map[string]any{"note": "add errors"}, http.StatusCreated)["request"].(map[string]any)
 	if next["continues_id"] != moved || next["build"] == nil || next["continue_note"] != "add errors" {
 		t.Errorf("continued build = %v", next)
+	}
+	var counted bool
+	if err := w.d.SQLDB(w.t).QueryRow(`SELECT o.seq = r.last_output_seq FROM run_outputs o JOIN runs r ON r.id = o.run_id WHERE o.run_id = $1 AND o.kind = 'draft'`, next["id"]).Scan(&counted); err != nil || !counted {
+		t.Errorf("the moved draft takes its seq from the successor's output counter: %v %v", counted, err)
 	}
 	if got := w.get(ada, moved); got["continued_by"] != next["id"] || got["build_state"] == "stopped" {
 		t.Errorf("the stopped run after continue = %v", got)

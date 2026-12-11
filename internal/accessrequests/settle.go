@@ -2,8 +2,10 @@ package accessrequests
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/activity"
@@ -36,17 +38,16 @@ func settle(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, params db
 		if !canCommentNow(r) {
 			continue
 		}
-		n, err := q.GrantAccessRequest(ctx, dbsqlc.GrantAccessRequestParams{ID: r.ID, GrantedByKind: string(by.Kind), GrantedByID: grantedBy})
+		_, err := q.DecideAccessRequest(ctx, dbsqlc.DecideAccessRequestParams{
+			ID: r.ID, Decision: string(StateGranted), DecidedByKind: string(by.Kind), DecidedByID: grantedBy, DecidedByName: nameOf(by),
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
 		if err != nil {
 			return fmt.Errorf("grant access request: %w", err)
 		}
-		if n == 0 {
-			continue
-		}
-		obj := Object{Kind: KindDashboard, ID: r.DashboardID}
-		if r.ObservationID.Valid {
-			obj = Object{Kind: KindObservation, ID: r.ObservationID}
-		}
+		obj := Object{Kind: Kind(r.TargetKind), ID: r.TargetID}
 		_, err = activity.Append(ctx, q, activity.Entry{
 			Type:     activity.TypeAccessRequestGranted,
 			TargetID: r.ID,
