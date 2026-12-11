@@ -279,4 +279,28 @@ func TestARunBlockThatCitesBlocksIsNotPublishedAgain(t *testing.T) {
 	if rca := w.publish(t, "ed", o.ID); len(rca.Blocks) != 1 || len(read) != 0 {
 		t.Errorf("blocks = %+v, reads = %v", rca.Blocks, read)
 	}
+	w.db.Exec(t, `UPDATE observation_blocks SET body = jsonb_set(body, '{cites}', '[]') WHERE observation_id = $1 AND kind = 'run'`, o.ID)
+	w.db.Exec(t, `UPDATE observation_blocks SET run_id = $2 WHERE id = $1`, intro, run)
+	if _, err := w.svc.AddBlock(ctxAs(t, ed), ed, id(t, o.ID), textBlock("more")); err != nil {
+		t.Fatal(err)
+	}
+	if rca := w.publish(t, "ed", o.ID); len(rca.Blocks) != 2 || len(read) != 0 {
+		t.Errorf("a run that left its own text was published again: %+v, reads = %v", rca.Blocks, read)
+	}
+}
+
+func TestPublishingAnUnchangedAnswerWithoutEvidenceIsRefused(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	o := w.create(t, ed, w.general, "Plain", textBlock("intro"))
+	run := w.run(t, ed, nil, "why")
+	if _, err := w.open(t, observations.RunOpen{Run: w.request(t, run), By: ed, ObservationID: id(t, o.ID), Strict: true}); err != nil {
+		t.Fatal(err)
+	}
+	w.answerOf(answers.Answer{ObservationID: o.ID, Title: "Short", Markdown: "no charts"}, nil)
+	if rca := w.publish(t, "ed", o.ID); len(rca.Blocks) != 2 || rca.Blocks[1]["markdown"] != "## Short\n\nno charts" {
+		t.Errorf("blocks = %+v", rca.Blocks)
+	}
+	wantError(t, w.api.do(t, "ed", http.MethodPost, "/api/v1/observations/"+o.ID+"/rcas", ""), 409, "rca_unchanged", "")
 }

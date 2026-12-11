@@ -372,9 +372,12 @@ func (s *Service) freezePanels(ctx context.Context, by auth.Principal, folder fo
 	page := frozenPage{panels: make(map[pgtype.UUID]frozenSnapshot), answers: make(map[pgtype.UUID]frozenAnswer)}
 	panels := make([]frozenSnapshot, len(live))
 	answerPanels := make([][]frozenSnapshot, len(live))
-	stopped := false
+	var stopped error
 	run := func(b dbsqlc.ObservationBlock, freeze func() (frozenSnapshot, error), into *frozenSnapshot) {
-		if stopped = stopped || ctx.Err() != nil; stopped {
+		if stopped == nil {
+			stopped = ctx.Err()
+		}
+		if stopped != nil {
 			return
 		}
 		group.Go(func() error {
@@ -404,8 +407,8 @@ func (s *Service) freezePanels(ctx context.Context, by auth.Principal, folder fo
 	if err := group.Wait(); err != nil {
 		return frozenPage{}, err
 	}
-	if stopped {
-		return frozenPage{}, context.DeadlineExceeded
+	if stopped != nil {
+		return frozenPage{}, stopped
 	}
 	for i, b := range live {
 		switch Kind(b.Kind) {

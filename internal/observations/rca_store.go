@@ -16,6 +16,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
+	"github.com/slashobserve/slashobserve/internal/placement"
 )
 
 func (s *store) rca(ctx context.Context, observationID pgtype.UUID, revision int) (dbsqlc.ObservationRca, error) {
@@ -167,6 +168,10 @@ func (s *Service) insertRCASnapshots(ctx context.Context, q *dbsqlc.Queries, par
 			answer, ok := frozen.answers[b.ID]
 			if !ok {
 				continue
+			}
+			runID, _ := uncitedRun(b)
+			if err := placement.Answer(ctx, q, runID, parent.FolderID); err != nil {
+				return nil, nil, err
 			}
 			h := heldRefs{markdown: answer.markdown}
 			for _, snap := range answer.panels {
