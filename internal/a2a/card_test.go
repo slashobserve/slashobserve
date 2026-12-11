@@ -178,3 +178,14 @@ func TestACredentialGoesToTheEndpointAndTheTokenURLHosts(t *testing.T) {
 		}
 	}
 }
+
+func TestAnUnreadableTokenURLHasNoHost(t *testing.T) {
+	t.Parallel()
+	card, err := a2a.ParseCard([]byte(`{"name":"A","supportedInterfaces":[{"url":"https://agent.example/rpc","protocolBinding":"JSONRPC","protocolVersion":"1.0"}],"securitySchemes":{"k":{"apiKeySecurityScheme":{"name":"X-Key","location":"header"}},"o":{"oauth2SecurityScheme":{"flows":{"clientCredentials":{"tokenUrl":"https://%zz/token","scopes":{}}}}}}}`), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := card.CredentialHosts(a2a.AuthOAuth2ClientCredentials); !slices.Equal(got, []string{"agent.example", ""}) {
+		t.Errorf("CredentialHosts = %q", got)
+	}
+}
