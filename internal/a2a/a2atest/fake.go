@@ -268,7 +268,7 @@ func (e executor) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) iter.
 			if !yield(wire.NewStatusUpdateEvent(ec, state, msg), nil) {
 				return
 			}
-			if state == wire.TaskStateAuthRequired || state == wire.TaskStateInputRequired && e.a.script.HoldInputRequired {
+			if e.holdsOpen(state) {
 				e.a.stop(ec.TaskID, i+1)
 				<-ctx.Done()
 				return
@@ -279,6 +279,10 @@ func (e executor) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) iter.
 			}
 		}
 	}
+}
+
+func (e executor) holdsOpen(state wire.TaskState) bool {
+	return state == wire.TaskStateAuthRequired || state == wire.TaskStateInputRequired && e.a.script.HoldInputRequired
 }
 
 func (e executor) Cancel(_ context.Context, ec *a2asrv.ExecutorContext) iter.Seq2[wire.Event, error] {
