@@ -10269,7 +10269,7 @@ components:
     Webhook:
       type: object
       additionalProperties: false
-      required: [id, name, url, format, event_types, owner, enabled, state, disabled_reason, disabled_at, consecutive_failures, next_attempt_at, waiting_events, created_at, updated_at]
+      required: [id, name, url, format, event_types, assigned_to, owner, enabled, state, disabled_reason, disabled_at, consecutive_failures, next_attempt_at, waiting_events, created_at, updated_at]
       properties:
         id:
           type: string
@@ -10290,6 +10290,10 @@ components:
           maxItems: 82
           items:
             $ref: "#/components/schemas/ActivityType"
+        assigned_to:
+          type: string
+          nullable: true
+          description: "Limits the webhook to the `run.*` events of runs an agent took: `agent:<id>` for an agent, `grant:<id>` for a connected agent's grant or `service_account:<id>` for a service account. With it set, the webhook sends no other type of event. Null sends every chosen type, and a webhook whose agent was deleted matches nothing."
         owner:
           $ref: "#/components/schemas/Actor"
         enabled:
@@ -10771,6 +10775,9 @@ components:
           uniqueItems: true
           items:
             $ref: "#/components/schemas/ActivityType"
+        assigned_to:
+          type: string
+          description: "Limits the webhook to the `run.*` events of runs an agent took: `agent:<id>` for an agent, `grant:<id>` for a connected agent's grant or `service_account:<id>` for a service account. With it set, the webhook sends no other type of event. The id must exist in the workspace, or the request answers 400, and a webhook whose agent is deleted later matches nothing. Leave it out to send every chosen type."
     UpdateWebhookRequest:
       type: object
       additionalProperties: false
@@ -10792,6 +10799,9 @@ components:
           uniqueItems: true
           items:
             $ref: "#/components/schemas/ActivityType"
+        assigned_to:
+          type: string
+          description: "The same as when creating. An empty string clears it, so the webhook sends every chosen type again."
         enabled:
           type: boolean
         owner:

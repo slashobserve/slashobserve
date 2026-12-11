@@ -16,6 +16,7 @@ type recordedWebhook struct {
 	Name       string   `json:"name"`
 	Host       string   `json:"host"`
 	EventTypes []string `json:"event_types,omitempty"`
+	AssignedTo string   `json:"assigned_to,omitempty"`
 }
 
 type recordedChanges struct {
@@ -23,6 +24,7 @@ type recordedChanges struct {
 	Host       *activity.Change[string]   `json:"host,omitempty"`
 	Enabled    *activity.Change[bool]     `json:"enabled,omitempty"`
 	EventTypes *activity.Change[[]string] `json:"event_types,omitempty"`
+	AssignedTo *activity.Change[string]   `json:"assigned_to,omitempty"`
 }
 
 type recordedUpdate struct {
@@ -53,9 +55,10 @@ func recordUpdate(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, bef
 		Name: after.Name,
 		Host: hostOf(after.Url),
 		Changes: recordedChanges{
-			Name:    activity.Changed(before.Name, after.Name),
-			Host:    activity.Changed(hostOf(before.Url), hostOf(after.Url)),
-			Enabled: activity.Changed(!before.DisabledAt.Valid, !after.DisabledAt.Valid),
+			Name:       activity.Changed(before.Name, after.Name),
+			Host:       activity.Changed(hostOf(before.Url), hostOf(after.Url)),
+			Enabled:    activity.Changed(!before.DisabledAt.Valid, !after.DisabledAt.Valid),
+			AssignedTo: activity.Changed(before.AssignedTo.String, after.AssignedTo.String),
 		},
 		URLChanged: before.Url != after.Url,
 	}
