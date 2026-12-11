@@ -392,3 +392,19 @@ func TestAPersonListsNoModuleToolsWhileTheBuiltInAgentIsOffAndListsThemAgainWhen
 		}
 	}
 }
+
+func TestAModuleToolCalledWhileTheBuiltInAgentIsOffAnswersUnknownToolAndIsAudited(t *testing.T) {
+	w := newWorld(t, options{builtin: func(context.Context) bool { return false }, audit: true})
+	ed := w.user("ed", auth.RoleEditor)
+	_, oauth := w.oauthGrant(ed, "Cursor", "direct")
+
+	res := w.connect(oauth, nil).call("list_models", map[string]any{}, nil)
+	if got := body(t, res); !res.IsError || got["code"] != "unknown_tool" {
+		t.Errorf("list_models with the agent off = %v %v, want an unknown_tool answer", res.IsError, got)
+	}
+	w.flush()
+	var rows int
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'agent.tool_call' AND target_id = 'list_models'`).Scan(&rows); err != nil || rows != 1 {
+		t.Errorf("%d audit rows for the call, want 1 (%v)", rows, err)
+	}
+}
