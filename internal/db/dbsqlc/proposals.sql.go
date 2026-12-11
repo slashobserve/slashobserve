@@ -66,13 +66,19 @@ func (q *Queries) CloseProposal(ctx context.Context, arg CloseProposalParams) (i
 }
 
 const countPanelComments = `-- name: CountPanelComments :many
-SELECT t.panel_id::text AS panel_id, count(m.id)::int AS comments
-FROM threads t
-JOIN thread_messages m ON m.thread_id = t.id
-WHERE t.dashboard_id = $1
-  AND t.proposal_id IS NULL
-  AND t.panel_id = ANY($2::text[])
-GROUP BY t.panel_id
+WITH roots AS (
+  SELECT r.id, (r.refs #>> '{anchor,panel_id}')::text AS panel_id FROM messages r
+  WHERE r.dashboard_id = $1 AND r.thread_id IS NULL
+    AND r.refs #>> '{anchor,panel_id}' = ANY($2::text[])
+), counted AS (
+  SELECT r.panel_id, r.id AS message_id FROM roots r
+  UNION ALL
+  SELECT r.panel_id, m.id FROM roots r
+  JOIN messages m ON m.thread_id = r.id AND m.kind IN ('message', 'run') AND m.state = 'sent'
+)
+SELECT c.panel_id::text AS panel_id, count(*)::int AS comments
+FROM counted c
+GROUP BY c.panel_id
 `
 
 type CountPanelCommentsParams struct {

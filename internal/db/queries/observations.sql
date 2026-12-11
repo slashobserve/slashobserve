@@ -68,10 +68,14 @@ RETURNING *;
 UPDATE observations SET updated_at = clock_timestamp() WHERE id = @id;
 
 -- name: ObservationThread :one
-SELECT id FROM threads WHERE observation_id = @observation_id AND anchor IS NULL AND block_id IS NULL;
+SELECT mp.thread_id AS id FROM thread_id_map mp
+JOIN conversations c ON c.id = mp.conversation_id
+WHERE c.observation_id = @observation_id AND c.visibility = 'shared' AND mp.message_id IS NULL;
 
 -- name: ObservationThreads :many
-SELECT observation_id, id FROM threads WHERE observation_id = ANY(@observation_ids::uuid[]) AND anchor IS NULL AND block_id IS NULL;
+SELECT c.observation_id, mp.thread_id AS id FROM thread_id_map mp
+JOIN conversations c ON c.id = mp.conversation_id
+WHERE c.observation_id = ANY(@observation_ids::uuid[]) AND c.visibility = 'shared' AND mp.message_id IS NULL;
 
 -- name: BlocksOfObservation :many
 SELECT * FROM observation_blocks WHERE observation_id = @observation_id ORDER BY position;
