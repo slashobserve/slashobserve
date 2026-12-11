@@ -69,7 +69,7 @@ FROM run_outputs o
 WHERE o.kind = 'answer' AND (o.body ->> 'finding_id')::uuid = @id::uuid
 FOR UPDATE;
 
--- name: UnsetFindingObservation :exec
+-- name: UnsetFindingObservation :execrows
 WITH mirror AS (
   UPDATE findings SET observation_id = NULL
   WHERE agent_request_id = @agent_request_id AND observation_id = @observation_id AND kept_at IS NULL

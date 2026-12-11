@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react"
+import { act, cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
@@ -7,7 +7,7 @@ import { must } from "@/test/must"
 import showPanelResult from "./fixtures/show-panel-result.json"
 import { connect, protocolVersion } from "./host"
 import { chartHeightFor, McpPanel, viewOf } from "./mcp-panel"
-import { failureOf, payloadOf } from "./payload"
+import { failureOf, isHttpUrl, payloadOf } from "./payload"
 import { rangeCaption } from "./range-caption"
 
 type Posted = {
@@ -117,6 +117,35 @@ describe("the MCP Apps host connection", () => {
     expect(page.listeners.size).toBe(0)
   })
 
+  it("rejects requests still waiting when it disconnects", async () => {
+    const page = frames()
+    const connecting = connect(page.target, page.self, {
+      onToolResult: vi.fn(),
+      onToolCancelled: vi.fn(),
+      onContext: vi.fn(),
+    })
+    page.answer("ui/initialize", {})
+    const host = await connecting
+
+    const first = host.openLink("https://example.test/d/1")
+    const second = host.openLink("https://example.test/d/2")
+    const settled = Promise.allSettled([first, second])
+    const requests = page.posted.filter(
+      (message) => message.method === "ui/open-link"
+    )
+    host.disconnect()
+
+    const results = await settled
+    expect(results.map((result) => result.status)).toEqual([
+      "rejected",
+      "rejected",
+    ])
+    for (const request of requests) {
+      page.send({ jsonrpc: "2.0", id: request.id, result: {} })
+    }
+    await expect(first).rejects.toThrow("disconnected")
+  })
+
   it("answers pings and teardown, refuses unknown methods and ignores strangers", async () => {
     const page = frames()
     const connecting = connect(page.target, page.self, {
@@ -184,6 +213,34 @@ describe("panel payloads", () => {
       data: { ...payload.data, meta: { ...payload.data.meta, from: "nope" } },
     }
     expect(rangeCaption(raw, "UTC")).toBe(`${payload.from} to ${payload.to}`)
+  })
+
+  it.each([
+    ["https://example.test/d/1", true],
+    ["http://example.test/d/1", true],
+    ["/explore/metrics/fake?from=now-1h", true],
+    ["javascript:alert(1)", false],
+    ["java\nscript:alert(1)", false],
+    ["data:text/html,<p>x</p>", false],
+    ["file:///etc/passwd", false],
+    ["vbscript:x", false],
+    ["http://[bad", false],
+  ])("judges %j as an http link: %s", (url, allowed) => {
+    expect(isHttpUrl(url)).toBe(allowed)
+  })
+
+  it("refuses a payload whose open_url is not http or https", () => {
+    const result = {
+      structuredContent: {
+        ...showPanelResult.structuredContent,
+        open_url: "javascript:alert(1)",
+      },
+    }
+    expect(payloadOf(result)).toBeUndefined()
+    expect(viewOf(result)).toEqual({
+      kind: "problem",
+      message: "The panel could not be shown.",
+    })
   })
 
   it.each([
@@ -260,6 +317,25 @@ describe("McpPanel", () => {
     expect(
       await screen.findByText("The host did not open the link.")
     ).toBeInTheDocument()
+  })
+
+  it("does not open the link itself when the panel closes while the host is asked", async () => {
+    const page = await started(null)
+    act(() =>
+      page.send({
+        jsonrpc: "2.0",
+        method: "ui/notifications/tool-result",
+        params: showPanelResult,
+      })
+    )
+    await userEvent.click(
+      screen.getByRole("button", { name: "Open in SlashObserve" })
+    )
+    await act(async () => {
+      cleanup()
+      await Promise.resolve()
+    })
+    expect(page.open).not.toHaveBeenCalled()
   })
 
   it.each([

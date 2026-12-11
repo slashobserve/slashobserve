@@ -6,8 +6,11 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/ttlcache"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -38,6 +41,7 @@ type Services struct {
 }
 
 type servicesKey struct {
+	workspace          uuid.UUID
 	datasource, signal string
 	window             time.Duration
 	asOf               int64
@@ -83,7 +87,8 @@ func (r *Runner) Services(ctx context.Context, req ServicesRequest) (Services, e
 		return Services{}, invalidNamesf("services are read on Loki, Tempo, Jaeger, ClickHouse, Elasticsearch, OpenSearch and Prometheus datasources; %s is a %s datasource", inst.UID, inst.Datasource.Type())
 	}
 	now := datasource.Now(ctx)
-	key := servicesKey{datasource: inst.UID, signal: req.Signal, window: window, asOf: pinnedUnixNano(ctx)}
+	ws, _ := workspace.From(ctx)
+	key := servicesKey{workspace: ws.ID, datasource: inst.UID, signal: req.Signal, window: window, asOf: pinnedUnixNano(ctx)}
 	if cached, _, hit := r.services.entries.Get(key); hit {
 		return cached, nil
 	}
