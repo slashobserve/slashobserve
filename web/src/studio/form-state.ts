@@ -26,7 +26,7 @@ export type FormState = {
   monthlyBudget: string
 }
 
-export const emptyForm: FormState = {
+const emptyForm: FormState = {
   name: "",
   instructions: "",
   datasources: [],
@@ -74,23 +74,8 @@ export type DraftExtras = {
   buildNew: boolean
 }
 
-export const noExtras: DraftExtras = { triggers: [], buildNew: false }
-
 export function extrasOfDraft(draft: SavedAgentDraft): DraftExtras {
   return { triggers: draft.triggers, buildNew: draft.build_new }
-}
-
-export function triggerProblems(
-  triggers: readonly CreateTrigger[],
-  datasources: readonly string[]
-): (string | null)[] {
-  return triggers.map((trigger) => {
-    const uid = trigger.rule?.datasource_uid
-    if (uid === undefined || datasources.length === 0) return null
-    return datasources.includes(uid)
-      ? null
-      : `It reads ${uid}, which this agent does not read. Remove it or add that datasource.`
-  })
 }
 
 function amountOf(text: string, most: number): number | null {
@@ -151,7 +136,7 @@ export function formProblem(form: FormState): FormProblem | null {
 
 export function createBody(
   form: FormState,
-  { triggers, buildNew }: DraftExtras = noExtras
+  { triggers, buildNew }: DraftExtras
 ): CreateSavedAgent {
   return {
     name: form.name.trim(),
@@ -171,7 +156,11 @@ export function createBody(
 }
 
 export function updateBody(form: FormState): UpdateSavedAgent {
-  return { ...createBody(form), model: form.model, effort: form.effort }
+  return {
+    ...createBody(form, { triggers: [], buildNew: false }),
+    model: form.model,
+    effort: form.effort,
+  }
 }
 
 export function toggled(list: readonly string[], item: string): string[] {

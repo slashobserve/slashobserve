@@ -41,6 +41,42 @@ sql:
             go_type:
               import: github.com/jackc/pgx/v5/pgtype
               type: Int4
+          - column: run_answers.origin
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Text
+          - column: run_answers.origin_client
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Text
+          - column: run_answers.suggested_change
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Text
+          - column: run_answers.root_cause_component
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Text
+          - column: run_answers.root_cause_kind
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Text
+          - column: run_answers.root_cause_summary
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Text
+          - column: run_answers.impact
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Text
+          - column: run_answers.confidence
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Text
+          - column: run_answers.no_incident
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Bool
           - column: "dashboard_health_status.checked_version"
             go_type:
               import: "github.com/jackc/pgx/v5/pgtype"

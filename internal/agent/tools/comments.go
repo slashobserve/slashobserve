@@ -36,6 +36,7 @@ const (
 	codeUnknownPanel      = "unknown_panel"
 	codeNotAuthor         = "not_author"
 	codeNotStarter        = "not_starter"
+	codeTopLevel          = "top_level"
 	commentNotFoundNotice = "comment or target not found"
 )
 
@@ -265,6 +266,8 @@ func commentFailure(err error) (Result, error) {
 		return toolError(codeNotAuthor, err.Error()), nil
 	case errors.Is(err, conversations.ErrNotStarter):
 		return toolError(codeNotStarter, err.Error()), nil
+	case errors.Is(err, conversations.ErrTopLevel):
+		return toolError(codeTopLevel, err.Error()), nil
 	case errors.Is(err, conversations.ErrUnknownPanel):
 		return toolError(codeUnknownPanel, err.Error()), nil
 	case errors.Is(err, conversations.ErrUnknownVersion):

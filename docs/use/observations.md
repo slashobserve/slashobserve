@@ -353,6 +353,11 @@ The web app sends your browser's time zone with each message, so the agent write
 Over the API a message can name a zone with `time_zone`, and a zone the server does not know is ignored and never stops the message; the CLI and MCP name none, so times are written in UTC.
 [Give an agent a run](agents.md#give-an-agent-a-run) describes who you can mention and what happens to the run.
 
+The agent you last asked keeps answering every new message about the whole page, without a mention, until a message is sent to everyone.
+A message sent to everyone stops that, and the next message that mentions an agent starts it again.
+The discussion about the whole page is never resolved: over the API, `POST /api/v1/threads/{thread_id}/resolve` on it answers 409 `top_level`, and the web page offers no Resolve for it.
+A thread on one block keeps its own agent and can be resolved.
+
 ### Messages over the API
 
 A message can be about one block of the page or about the whole observation, and a reply can quote the message it answers.
@@ -501,6 +506,9 @@ A revision freezes the following:
   A revision published before heights were kept has none, so its panels show at the default height for their width.
 
 A revision leaves out requested blocks, run blocks, and the query text of every panel.
+A run block that cites no blocks and holds an answer saved into this observation is published as that answer: its text as agent text, then each evidence panel frozen into a snapshot, all at full width.
+Publishing reads the answer as you, so a run whose answer you cannot read is left out.
+Its evidence is frozen like any panel, so publishing fails while one of those panels cannot be frozen, and names the run block.
 A published copy shows what the data was and never how to query your datasources.
 
 A published page lays its blocks out in rows of thirds like the observation page does, from 640 pixels of width up and in one column below that.
@@ -668,6 +676,8 @@ The same rule holds when the agent writes its answer over MCP, when you save an 
 
 A run block that finished normally shows the outcome and **View the run** on one line, and **Run details** unfolds the steps and the blocks it cites.
 A run that failed or was stopped stays unfolded, so its error and the retry control show without unfolding it.
+A run block that cites no blocks shows the run's answer as its card, read through the run.
+When you can read the observation but not the run, the block shows only that answer card.
 A text block written by a run that is longer than 600 characters shows its heading and first paragraph, and **The rest of the answer** shows or hides the remainder.
 Folding is only how the page is drawn, so the stored block, a published revision and a snapshot always hold the whole text.
 

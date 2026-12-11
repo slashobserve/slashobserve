@@ -12,7 +12,6 @@ import {
   createBody,
   extrasOfDraft,
   formOfDraft,
-  triggerProblems,
   updateBody,
 } from "./form-state"
 import { triggerSentence } from "./trigger-text"
@@ -67,7 +66,6 @@ describe("a draft as a form", () => {
     expect(
       createBody(formOfDraft(made), extrasOfDraft(made))
     ).not.toHaveProperty("build_new")
-    expect(createBody(formOfDraft(made))).not.toHaveProperty("triggers")
     expect(updateBody(formOfDraft(made))).not.toHaveProperty("triggers")
   })
 
@@ -77,26 +75,6 @@ describe("a draft as a form", () => {
       build_new: true,
     })
     expect(updateBody(formOfDraft(made))).not.toHaveProperty("build_new")
-  })
-
-  it("names a rule whose datasource the agent no longer reads", () => {
-    const watching = {
-      kind: "rule",
-      rule: {
-        datasource_uid: "prom",
-        signal: "error_rate",
-        service: "checkout",
-        comparison: "above",
-        threshold: 2,
-        hold_seconds: 300,
-      },
-    } as const
-    expect(triggerProblems([watching, every], ["prom"])).toEqual([null, null])
-    expect(triggerProblems([watching], [])).toEqual([null])
-    expect(triggerProblems([watching, every], ["loki"])).toEqual([
-      "It reads prom, which this agent does not read. Remove it or add that datasource.",
-      null,
-    ])
   })
 })
 
