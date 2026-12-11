@@ -461,7 +461,7 @@ The following list describes the data of each admin event.
 
 `data` holds IDs, numbers, enums, titles, and the version summary.
 A saved version reads `{"version": 12, "parent_version": 11, "title": "Checkout", "summary": "Add a latency panel"}`.
-It never holds a prompt, a comment, a finding's text, a query or Spec JSON.
+It never holds a prompt, a comment, an answer's text, a query or Spec JSON.
 To see more of the change, read the object through its own endpoint, which checks your access again.
 The following list describes the `data` of each kind of event.
 

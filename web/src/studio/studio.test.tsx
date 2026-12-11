@@ -119,7 +119,7 @@ describe("Saved agent runs", () => {
       runs.getByText("error_rate of checkout was 6.1, above 5")
     ).toBeInTheDocument()
     const finding = runs.getByRole("link", { name: /Checkout errors are up/ })
-    expect(finding).toHaveTextContent("Finding")
+    expect(finding).toHaveTextContent("Answer")
     expect(finding).toHaveTextContent("2 replies")
     expect(runs.getByText("Run now by Priya")).toBeInTheDocument()
     expect(runs.getByRole("link", { name: /Working on it/ })).toHaveAttribute(
@@ -179,9 +179,9 @@ describe("Saved agent runs", () => {
     })
     await screen.findByRole("link", { name: /Checkout errors are up/ })
     const filter = screen.getByRole("tablist", { name: "Show" })
-    await user.click(within(filter).getByRole("tab", { name: "Findings" }))
+    await user.click(within(filter).getByRole("tab", { name: "Answers" }))
     expect(
-      await screen.findByText("No run has reported a finding yet.")
+      await screen.findByText("No run has reported an answer yet.")
     ).toBeInTheDocument()
     await user.click(
       within(filter).getByRole("tab", { name: "Nothing to report" })

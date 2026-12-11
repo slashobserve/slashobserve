@@ -115,14 +115,14 @@ describe("SavedAnswerCard", () => {
       await screen.findByRole("link", { name: "Open in Explore" })
     ).toHaveAttribute("href", expect.stringContaining("/explore"))
 
-    await user.click(screen.getByRole("button", { name: "Finding actions" }))
+    await user.click(screen.getByRole("button", { name: "Answer actions" }))
     await user.click(
       await screen.findByRole("menuitem", {
-        name: "Show the finding as written",
+        name: "Show the answer as written",
       })
     )
     const written = screen.getByRole("region", {
-      name: "The finding as written",
+      name: "The answer as written",
     })
     expect(
       await within(written).findByText("Checkout fails since the deploy.")
@@ -169,7 +169,7 @@ describe("SavedAnswerCard", () => {
       />
     )
 
-    const finding_ = screen.getByLabelText("Finding")
+    const finding_ = screen.getByLabelText("Saved answer")
     expect(finding_).toHaveTextContent("The 14:02 deploy broke checkout.")
     expect(finding_).toHaveTextContent("Confirmed by 2 reads")
     expect(finding_).toHaveTextContent("Errors start with the rollout.")
@@ -311,7 +311,7 @@ describe("SavedAnswerCard", () => {
       value: { writeText },
       configurable: true,
     })
-    await user.click(screen.getByRole("button", { name: "Finding actions" }))
+    await user.click(screen.getByRole("button", { name: "Answer actions" }))
     await user.click(
       await screen.findByRole("menuitem", { name: "Copy answer" })
     )

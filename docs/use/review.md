@@ -302,7 +302,7 @@ The server attaches the comment to the latest version and the panel that you cho
    The box stays in the thread, so the next message goes there too until you remove the "Replying in" chip.
 
 The agent gets the earlier messages of the thread as context, the last 20 and at most 8000 characters.
-An earlier answer of the agent appears as its finding, with its title and text, not as the short reply that announced it.
+An earlier answer of the agent appears in full, with its title and text, not as the short reply that announced it.
 The agent that you asked becomes the thread's agent, so a later reply in the thread asks it again without a mention.
 
 A reply that mentions a person goes to the team and starts nothing, and the thread keeps its agent for the next reply.

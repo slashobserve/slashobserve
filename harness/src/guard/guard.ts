@@ -288,8 +288,8 @@ const streakStops: Record<StreakKind, StreakStop> = {
     limit: text.maxLengthRejections,
     failure: "validation_exhausted",
     step: () =>
-      `Stopped: ${text.maxLengthRejections} findings in a row were over the word limit`,
-    message: `the finding was still over the word limit after ${text.maxLengthRejections} saves`,
+      `Stopped: ${text.maxLengthRejections} answers in a row were over the word limit`,
+    message: `the answer was still over the word limit after ${text.maxLengthRejections} saves`,
   },
   generic: {
     limit: text.maxRejectionsInRow,
@@ -1130,7 +1130,7 @@ export class Guard {
       return {
         failure: "validation_exhausted",
         step: `Stopped: ${text.maxRejectedSaves} ${text.rejectedThing(s.mode)} were rejected without an accepted one`,
-        message: `the finding was rejected in ${text.maxRejectedSaves} saves without an accepted one`,
+        message: `the answer was rejected in ${text.maxRejectedSaves} saves without an accepted one`,
       }
     }
     return undefined
