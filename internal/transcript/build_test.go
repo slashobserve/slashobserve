@@ -14,8 +14,10 @@ import (
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 	"github.com/slashobserve/slashobserve/internal/objects"
 	"github.com/slashobserve/slashobserve/internal/origin"
 	"github.com/slashobserve/slashobserve/internal/revisions"
@@ -63,7 +65,8 @@ func (e *buildEnv) source(t *testing.T, own pgtype.UUID) Source {
 	return Source{
 		RunID: "11111111-1111-4111-8111-111111111111", Kind: "investigate", Intent: "ask", Finish: ResultAnswer,
 		ConversationID: e.conversationID(t), ThreadID: own, MessageID: own, AgentID: parseAgent(e.agent),
-		TriggerID: parseAgent(e.trigger), CreatedAt: at(20), AgentFolders: []pgtype.UUID{e.folder}, Scoped: true, Requester: e.ada,
+		TriggerID: parseAgent(e.trigger), CreatedAt: at(22), AgentFolders: []pgtype.UUID{e.folder}, Requester: e.ada,
+		Access: datasource.Access{By: e.ada},
 	}
 }
 
@@ -75,12 +78,17 @@ func parseAgent(id string) pgtype.UUID {
 
 func (e *buildEnv) changed(t *testing.T, title string) {
 	t.Helper()
+	e.changedIn(t, e.folder, e.ada, title)
+}
+
+func (e *buildEnv) changedIn(t *testing.T, folder pgtype.UUID, who auth.Principal, title string) {
+	t.Helper()
 	var dash pgtype.UUID
 	if err := e.d.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO dashboards (workspace_id, folder_id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
-VALUES ($1, $2, $3, 1, 'user', $4, 'Ada', 'direct') RETURNING id`, workspaceID, e.folder, title, e.ada.ID).Scan(&dash); err != nil {
+VALUES ($1, $2, $3, 1, 'user', $4, $5, 'direct') RETURNING id`, workspaceID, folder, title, who.ID, who.Name).Scan(&dash); err != nil {
 		t.Fatal(err)
 	}
-	by := actor.Of(e.ada, origin.Origin{Kind: origin.Web}, "")
+	by := actor.Of(who, origin.Origin{Kind: origin.Web}, "")
 	(&changesEnv{}).append(t, e.d.DB, activity.Entry{Type: activity.TypeDashboardVersionCreated, TargetID: dash, Owner: activity.OnDashboard(dash), Actor: by, Data: map[string]any{"title": title}})
 }
 
@@ -90,7 +98,8 @@ func TestBuildAssemblesASavedAgentWakeFromEveryLayer(t *testing.T) {
 	quiet := e.wake(t, "rule fired twice", "", 2, "")
 	own := e.wake(t, "p99_latency for checkout > 800 (now 1.2)", "", 20,
 		`{"wake":{"firing_id":"$firing","trigger_kind":"rule","hop":0},"objects":[{"kind":"dashboard","id":"d1"},{"kind":"dashboard","id":"gone"}]}`)
-	e.post(t, chatMessage{kind: "message", body: "Ada asks: is it the cart?", thread: own.String(), at: at(19)})
+	e.post(t, chatMessage{kind: "message", body: "Ada asks: is it the cart?", thread: own.String(), at: at(21)})
+	e.post(t, chatMessage{kind: "message", body: "written after the run started", thread: own.String(), at: at(23)})
 	e.changed(t, "Checkout latency")
 
 	in, err := e.builder.Build(t.Context(), e.d.Queries(), e.source(t, own))
@@ -163,6 +172,7 @@ VALUES ($1, 'home', 'private', 'user', $2) RETURNING id::text`, workspaceID, e.a
 	src := Source{
 		RunID: "22222222-2222-4222-8222-222222222222", Kind: "ask", Intent: "ask", Finish: ResultAnswer,
 		ConversationID: parse(t, home), MessageID: ask, AgentID: observer, CreatedAt: at(20), Requester: e.ada,
+		Access: datasource.Access{By: e.ada},
 	}
 
 	in, err := e.builder.Build(t.Context(), e.d.Queries(), src)
@@ -186,11 +196,18 @@ VALUES ($1, 'home', 'private', 'user', $2) RETURNING id::text`, workspaceID, e.a
 	}
 }
 
-func TestBuildRefusesARunWithNoChat(t *testing.T) {
+func TestBuildRefusesARunWithNoChatNoResultOrNoAccess(t *testing.T) {
 	t.Parallel()
 	b := &Builder{}
-	if _, err := b.Build(context.Background(), nil, Source{}); !errors.Is(err, ErrNoPlace) {
-		t.Errorf("err = %v", err)
+	chat := pgtype.UUID{Valid: true}
+	if _, err := b.Build(context.Background(), nil, Source{Finish: ResultAnswer}); !errors.Is(err, ErrNoInput) {
+		t.Errorf("no chat: %v", err)
+	}
+	if _, err := b.Build(context.Background(), nil, Source{ConversationID: chat}); !errors.Is(err, ErrNoInput) {
+		t.Errorf("a suggest run: %v", err)
+	}
+	if _, err := b.Build(context.Background(), nil, Source{ConversationID: chat, Finish: ResultAnswer}); !errors.Is(err, datasource.ErrNoAccess) {
+		t.Errorf("no access: %v", err)
 	}
 }
 
@@ -203,7 +220,8 @@ func (failingLevels) Levels(context.Context, auth.Principal) (folders.Levels, er
 func TestBuildFailsWhenTheRequestersFoldersCannotBeRead(t *testing.T) {
 	t.Parallel()
 	b := &Builder{Access: failingLevels{}}
-	if _, err := b.Build(context.Background(), nil, Source{ConversationID: pgtype.UUID{Valid: true}}); !errors.Is(err, errRead) {
+	src := Source{ConversationID: pgtype.UUID{Valid: true}, Finish: ResultAnswer, Access: datasource.Access{System: true}}
+	if _, err := b.Build(context.Background(), nil, src); !errors.Is(err, errRead) {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -218,16 +236,22 @@ func TestSourceOfNamesWhatTheRunMustSave(t *testing.T) {
 		{revisions.Request{Intent: revisions.IntentAsk}, ResultAnswer},
 		{revisions.Request{Intent: revisions.IntentApply, Source: revisions.SourceObserve}, ResultVersion},
 		{revisions.Request{Intent: revisions.IntentApply, Source: revisions.SourcePrompt}, ResultProposal},
+		{revisions.Request{Intent: revisions.IntentSuggest, Source: revisions.SourceSuggest}, ""},
 	}
 	for _, c := range cases {
-		if got := SourceOf(revisions.Run{}, c.req).Finish; got != c.want {
-			t.Errorf("%+v finishes with %q, want %q", c.req, got, c.want)
+		if got, err := SourceOf(revisions.Run{}, c.req, nil, datasource.Access{}); err != nil || got.Finish != c.want {
+			t.Errorf("%+v finishes with %q, %v, want %q", c.req, got.Finish, err, c.want)
 		}
 	}
 	run := revisions.Run{ID: parseAgent(trigger), RunKind: "investigate", Intent: "ask"}
-	src := SourceOf(run, revisions.Request{RequestedBy: dana, SavedAgent: &revisions.AgentScope{TriggerID: trigger, FolderIDs: []string{folder, "nope"}}})
-	if !src.Scoped || src.TriggerID != parseAgent(trigger) || !slices.Equal(src.AgentFolders, []pgtype.UUID{parseAgent(folder)}) || src.Requester.ID != dana.ID || src.RunID != trigger {
-		t.Errorf("source = %+v", src)
+	write := []pgtype.UUID{parseAgent(folder)}
+	src, err := SourceOf(run, revisions.Request{RequestedBy: dana, SavedAgent: &revisions.AgentScope{TriggerID: trigger, FolderIDs: []string{folder}}}, write, datasource.Access{By: dana})
+	if err != nil || src.TriggerID != parseAgent(trigger) || !slices.Equal(src.AgentFolders, write) || !slices.Equal(src.WriteFolders, write) ||
+		src.Requester.ID != dana.ID || src.Access.By.ID != dana.ID || src.RunID != trigger {
+		t.Errorf("source = %+v, %v", src, err)
+	}
+	if _, err := SourceOf(run, revisions.Request{SavedAgent: &revisions.AgentScope{FolderIDs: []string{"nope"}}}, nil, datasource.Access{}); err == nil {
+		t.Error("a malformed folder id widened the agent's scope")
 	}
 }
 
@@ -318,4 +342,52 @@ type okLevels struct{}
 
 func (okLevels) Levels(context.Context, auth.Principal) (folders.Levels, error) {
 	return folders.Levels{}, nil
+}
+
+func TestBuildLeavesOutWhatAnAdminOnlyFolderHoldsUnlessTheRunWritesThere(t *testing.T) {
+	e := newBuildEnv(t)
+	var id string
+	mustScan(t, e.d, &id, `WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('test', 'Ben', 'ben@example.com', 'Ben', 'admin') RETURNING id, role),
+m AS (INSERT INTO workspace_members (workspace_id, user_id, role) SELECT $1, id, role FROM u) SELECT id::text FROM u`, workspaceID)
+	ben := auth.Principal{Kind: auth.KindUser, ID: id, Name: "Ben", Role: auth.RoleAdmin}
+	payroll := foldertest.AdminsOnly(t, e.d, "Payroll")
+	e.changed(t, "Checkout latency")
+	e.changedIn(t, payroll, ben, "Salaries")
+	b := *e.builder
+	b.Cards = objects.New(
+		shelf{name: "saved_agent", cards: map[string]objects.Card{e.agent: {Title: "Latency watcher"}}},
+		shelf{name: "dashboard", cards: map[string]objects.Card{"d2": {Title: "Salaries", Folder: payroll.String(), AdminsOnly: true}}},
+	)
+	own := e.wake(t, "rule fired", "", 20, `{"objects":[{"kind":"dashboard","id":"d2"}]}`)
+	src := e.source(t, own)
+	open := parse(t, func() string {
+		var f string
+		mustScan(t, e.d, &f, `SELECT folder_ids[1]::text FROM agents WHERE id = $1`, e.agent)
+		return f
+	}())
+	src.Requester, src.Access, src.AgentFolders = ben, datasource.Access{By: ben}, []pgtype.UUID{open, payroll}
+
+	in, err := b.Build(t.Context(), e.d.Queries(), src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(in.Layers.References) != 0 || in.LeftOut.References != 1 || fmt.Sprint(in.Layers.Changes) != "[1 dashboard changed (Checkout latency: 1 change)]" {
+		t.Errorf("a run read by people who are not Admins saw %+v and %v", in.Layers.References, in.Layers.Changes)
+	}
+
+	src.WriteFolders = []pgtype.UUID{payroll}
+	in, err = b.Build(t.Context(), e.d.Queries(), src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(in.Layers.References) != 1 || len(in.Layers.Changes) != 1 || !strings.Contains(in.Layers.Changes[0], "Salaries") {
+		t.Errorf("a run that writes into Payroll saw %+v and %v", in.Layers.References, in.Layers.Changes)
+	}
+
+	src.AgentFolders, src.WriteFolders = nil, nil
+	src.Access = datasource.Access{By: ben, Audience: datasource.AudienceEveryone}
+	in, err = b.Build(t.Context(), e.d.Queries(), src)
+	if err != nil || len(in.Layers.Changes) != 1 {
+		t.Errorf("an agent with no folders reads what the requester reads: %v, %v", in.Layers.Changes, err)
+	}
 }

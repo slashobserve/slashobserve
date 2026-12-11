@@ -20,7 +20,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
-var ErrNoPlace = errors.New("the run answers in no chat")
+var ErrNoInput = errors.New("a suggest run, or a run that answers in no chat, has no run input")
 
 type Reads interface {
 	CauseReads
@@ -43,7 +43,6 @@ type Builder struct {
 	Now    func() time.Time
 }
 
-// Source is what a run's input is built from: where the run answers, what started it and whose scope it reads in.
 type Source struct {
 	RunID          string
 	Kind           string
@@ -59,31 +58,35 @@ type Source struct {
 	ThreadAsk      bool
 	ContinueNote   string
 	AgentFolders   []pgtype.UUID
-	Scoped         bool
+	WriteFolders   []pgtype.UUID
 	Requester      auth.Principal
+	Access         datasource.Access
 }
 
-func SourceOf(run revisions.Run, req revisions.Request) Source {
+func SourceOf(run revisions.Run, req revisions.Request, writeFolders []pgtype.UUID, access datasource.Access) (Source, error) {
 	s := Source{
 		RunID: uuidText(run.ID), Kind: run.RunKind, Intent: run.Intent, Finish: finishOf(req),
 		ConversationID: run.ConversationID, ThreadID: run.ThreadID, MessageID: run.MessageID, AgentID: run.AgentID,
 		CreatedAt: run.CreatedAt.Time, ObservationID: req.ObservationID, ThreadAsk: req.ThreadAsk, ContinueNote: req.ContinueNote,
-		Requester: req.RequestedBy,
+		Requester: req.RequestedBy, WriteFolders: writeFolders, Access: access,
 	}
 	if agent := req.SavedAgent; agent != nil {
-		s.Scoped = true
 		s.TriggerID, _ = db.ParseUUID(agent.TriggerID)
 		for _, f := range agent.FolderIDs {
-			if id, err := db.ParseUUID(f); err == nil {
-				s.AgentFolders = append(s.AgentFolders, id)
+			id, err := db.ParseUUID(f)
+			if err != nil {
+				return Source{}, fmt.Errorf("the saved agent's folder %q: %w", f, err)
 			}
+			s.AgentFolders = append(s.AgentFolders, id)
 		}
 	}
-	return s
+	return s, nil
 }
 
 func finishOf(req revisions.Request) string {
 	switch {
+	case req.Intent == revisions.IntentSuggest:
+		return ""
 	case req.Intent == revisions.IntentApply && req.Source == revisions.SourceObserve:
 		return ResultVersion
 	case req.Intent == revisions.IntentApply:
@@ -93,10 +96,13 @@ func finishOf(req revisions.Request) string {
 }
 
 func (b *Builder) Build(ctx context.Context, q Reads, src Source) (RunInput, error) {
-	if !src.ConversationID.Valid {
-		return RunInput{}, ErrNoPlace
+	if !src.ConversationID.Valid || src.Finish == "" {
+		return RunInput{}, ErrNoInput
 	}
-	reader := readerOf(ctx)
+	if src.Access.By.ID == "" && !src.Access.System {
+		return RunInput{}, datasource.ErrNoAccess
+	}
+	reader := objects.Reader{InRun: true, Everyone: src.Access.Audience == datasource.AudienceEveryone, ReadsAdmins: src.Access.Reads(datasource.AudienceAdmins)}
 	levels, err := b.Access.Levels(ctx, src.Requester)
 	if err != nil {
 		return RunInput{}, fmt.Errorf("read the requester's folders: %w", err)
@@ -119,7 +125,7 @@ func (b *Builder) Build(ctx context.Context, q Reads, src Source) (RunInput, err
 	if src.ObservationID != "" {
 		view.About = append(view.About, src.ObservationID)
 	}
-	for _, f := range src.AgentFolders {
+	for _, f := range src.WriteFolders {
 		view.WriteFolders = append(view.WriteFolders, uuidText(f))
 	}
 	ref, err := subjectRef(ctx, q, src.ConversationID)
@@ -140,15 +146,10 @@ func (b *Builder) Build(ctx context.Context, q Reads, src Source) (RunInput, err
 	if err != nil {
 		return RunInput{}, fmt.Errorf("read the reference cards: %w", err)
 	}
-	if err := b.changes(ctx, q, src, levels, &in); err != nil {
+	if err := b.changes(ctx, q, src, levels, reader, &in); err != nil {
 		return RunInput{}, err
 	}
 	return Fit(in, DefaultTotal), nil
-}
-
-func readerOf(ctx context.Context) objects.Reader {
-	access, inRun := datasource.AccessFrom(ctx)
-	return objects.Reader{InRun: inRun, Everyone: access.Audience == datasource.AudienceEveryone, ReadsAdmins: inRun && access.Reads(datasource.AudienceAdmins)}
 }
 
 func placeOf(src Source) Place {
@@ -194,7 +195,7 @@ func subjectRef(ctx context.Context, q Reads, conversation pgtype.UUID) (objects
 
 func (b *Builder) place(ctx context.Context, q Reads, src Source, cause Cause, in *RunInput) error {
 	before := cause.Message.CreatedAt
-	if before.IsZero() {
+	if src.CreatedAt.After(before) {
 		before = src.CreatedAt
 	}
 	place := PlaceRequest{ConversationID: src.ConversationID, ThreadID: src.ThreadID, CauseID: src.MessageID, Before: before}
@@ -216,7 +217,7 @@ func (b *Builder) place(ctx context.Context, q Reads, src Source, cause Cause, i
 	return nil
 }
 
-func (b *Builder) changes(ctx context.Context, q Reads, src Source, levels folders.Levels, in *RunInput) error {
+func (b *Builder) changes(ctx context.Context, q Reads, src Source, levels folders.Levels, reader objects.Reader, in *RunInput) error {
 	if b.Log == nil {
 		return nil
 	}
@@ -228,11 +229,12 @@ func (b *Builder) changes(ctx context.Context, q Reads, src Source, levels folde
 	if err != nil {
 		return fmt.Errorf("read the requester's audience: %w", err)
 	}
+	audience.Folders = titledFolders(levels, reader, src.WriteFolders)
 	now := time.Now
 	if b.Now != nil {
 		now = b.Now
 	}
-	summary, err := Changes(ctx, b.Log, audience, Scope{Folders: src.AgentFolders, Scoped: src.Scoped}, from, now(), budgets[LayerChanges])
+	summary, err := Changes(ctx, b.Log, audience, Scope{Folders: src.AgentFolders, WriteFolders: src.WriteFolders, Scoped: len(src.AgentFolders) > 0}, from, now(), budgets[LayerChanges])
 	if err != nil {
 		return fmt.Errorf("read what changed: %w", err)
 	}
@@ -242,6 +244,19 @@ func (b *Builder) changes(ctx context.Context, q Reads, src Source, levels folde
 	in.LeftOut.Changes = leftOutIf(summary.Cut)
 	in.Seen = summary.Position
 	return nil
+}
+
+// titledFolders keeps the folders whose changes the run may name: a change line carries its object's title.
+func titledFolders(levels folders.Levels, reader objects.Reader, write []pgtype.UUID) []pgtype.UUID {
+	rule := reader.TitleRule(false)
+	var kept []pgtype.UUID
+	for _, f := range levels.Folders() {
+		if rule.Show(f.AdminsOnly, slices.Contains(write, f.ID)) == objects.LeftOut {
+			continue
+		}
+		kept = append(kept, f.ID)
+	}
+	return kept
 }
 
 func bookmark(ctx context.Context, q Reads, src Source, kind string) (activity.Position, error) {
