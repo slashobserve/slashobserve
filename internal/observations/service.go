@@ -15,6 +15,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/actor"
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/conversations/subject"
 	"github.com/slashobserve/slashobserve/internal/db"
@@ -52,6 +53,13 @@ type Service struct {
 	dashboards  Dashboards
 	annotations Annotations
 	guard       *placement.Guard
+	answers     AnswerReader
+}
+
+type AnswerReader func(ctx context.Context, by auth.Principal, runID pgtype.UUID) (answers.Answer, bool, error)
+
+func (s *Service) ReadAnswersWith(read AnswerReader) {
+	s.answers = read
 }
 
 func New(database *db.DB, access *folders.Access, freezer Freezer, base links.Base, logger *slog.Logger, options ...Option) *Service {

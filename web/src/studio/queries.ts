@@ -1,4 +1,5 @@
 import {
+  infiniteQueryOptions,
   queryOptions,
   useMutation,
   useQueryClient,
@@ -9,11 +10,12 @@ import { unwrap, type ProblemTexts } from "@/api/errors"
 import { agentKeys, savedAgentKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 import { followCursor } from "@/lib/follow-cursor"
-import { pageOffset, type PageSize } from "@/lib/paging"
+import { noCursor } from "@/lib/paging"
 
 export type SavedAgent = components["schemas"]["SavedAgent"]
 export type SavedAgentRun = components["schemas"]["SavedAgentRun"]
 export type SavedAgentState = SavedAgent["state"]
+export type SavedAgentVersion = components["schemas"]["SavedAgentVersion"]
 export type CreateSavedAgent = components["schemas"]["CreateSavedAgentRequest"]
 export type UpdateSavedAgent = components["schemas"]["UpdateSavedAgentRequest"]
 export type SavedAgentDraft = components["schemas"]["SavedAgentDraft"]
@@ -24,23 +26,6 @@ export type DraftBacktestRequest =
 
 const everyPageSize = 250
 const maxPages = 100
-
-export function savedAgentsPageQuery(page: number, pageSize: PageSize) {
-  return queryOptions({
-    queryKey: savedAgentKeys.page(page, pageSize),
-    queryFn: ({ signal }) =>
-      api
-        .GET("/saved-agents", {
-          params: {
-            query: { limit: pageSize, offset: pageOffset(page, pageSize) },
-          },
-          signal,
-        })
-        .then(unwrap),
-    staleTime: 15_000,
-    placeholderData: (previous) => previous,
-  })
-}
 
 export function everySavedAgentQuery() {
   return queryOptions({
@@ -80,13 +65,32 @@ export function savedAgentQuery(id: string) {
   })
 }
 
-export function savedAgentToolsQuery(agentId?: string) {
+export function savedAgentVersionsQuery(id: string) {
+  return infiniteQueryOptions({
+    queryKey: savedAgentKeys.versions(id),
+    queryFn: ({ pageParam, signal }) =>
+      api
+        .GET("/saved-agents/{id}/versions", {
+          params: {
+            path: { id },
+            query: pageParam === undefined ? {} : { cursor: pageParam },
+          },
+          signal,
+        })
+        .then(unwrap),
+    initialPageParam: noCursor,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    staleTime: 5_000,
+  })
+}
+
+export function savedAgentToolsQuery(agentId: string) {
   return queryOptions({
     queryKey: savedAgentKeys.tools(agentId),
     queryFn: ({ signal }) =>
       api
         .GET("/saved-agent-tools", {
-          params: { query: agentId === undefined ? {} : { agent_id: agentId } },
+          params: { query: { agent_id: agentId } },
           signal,
         })
         .then(unwrap)
@@ -153,11 +157,20 @@ export function useDraftSavedAgent() {
   })
 }
 
-export function draftBacktestQuery(body: DraftBacktestRequest) {
+export function draftBacktestQuery(
+  body: DraftBacktestRequest,
+  windowSeconds: number
+) {
   return queryOptions({
-    queryKey: savedAgentKeys.draftBacktest(body),
+    queryKey: savedAgentKeys.draftBacktest(body, windowSeconds),
     queryFn: ({ signal }) =>
-      api.POST("/saved-agents/backtest", { body, signal }).then(unwrap),
+      api
+        .POST("/saved-agents/backtest", {
+          params: { query: { window_seconds: windowSeconds } },
+          body,
+          signal,
+        })
+        .then(unwrap),
     staleTime: 60_000,
     retry: false,
   })

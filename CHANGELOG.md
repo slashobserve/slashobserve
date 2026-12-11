@@ -39,6 +39,8 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 - The inbox bell shows its count beside the bell, up to 99+, and the button grows to fit it, so the count never covers the icon.
 - Settings sets its group labels apart from its items and indents the items under them.
 - A focused field with an error keeps a red focus ring instead of the teal one, so the error stays visible while you type.
+- Install audit events are rows of `audit_events` with no workspace and the scope `install`, and retention drops them with their daily partition.
+  Migration 00090 copies the `install_audit_events` rows into `audit_events`; no workspace's trail or the audit export shows them.
 - Servers and outside agent workers record their heartbeats only in the `presence` table, so the query that lists the servers reads `presence` where `kind = 'server'` instead of `server_instances`.
 
 ### Fixed

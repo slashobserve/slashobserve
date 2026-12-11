@@ -431,7 +431,7 @@ func (q Query) aggregate(w Window, aggs []Agg) (Aggregation, error) {
 	if len(selects) == 0 {
 		selects = []string{"1 AS one"}
 	}
-	ctes := []string{"matched AS (SELECT " + strings.Join(selects, ", ") + " FROM " + q.Trail.table() + " WHERE " + where + ")"}
+	ctes := []string{"matched AS (SELECT " + strings.Join(selects, ", ") + " FROM " + table + " WHERE " + where + ")"}
 	last, lastKeys, ranked := "", []string(nil), 0
 	for i, l := range plan.levels {
 		if l.Type != "terms" {

@@ -302,7 +302,7 @@ func TestAFindingRendersEveryFieldForTheAPI(t *testing.T) {
 func TestStoredColumnsReadBackAsStructuredFields(t *testing.T) {
 	t.Parallel()
 	text := func(s string) pgtype.Text { return pgtype.Text{String: s, Valid: true} }
-	row := dbsqlc.Finding{
+	row := dbsqlc.RunAnswer{
 		RootCauseComponent: text("db"), RootCauseKind: text("resource"), RootCauseSummary: text("Full disk"),
 		Onset: pgtype.Timestamptz{Time: from, Valid: true}, Confidence: text("high"), Causes: []byte(`not json`), Hypotheses: []byte(`{}`),
 	}
@@ -312,7 +312,7 @@ func TestStoredColumnsReadBackAsStructuredFields(t *testing.T) {
 	if len(got.Causes) != 1 || got.Causes[0].Component.Name != "db" || got.Causes[0].Estimate != "high" || !got.Causes[0].Onset.Equal(from) || got.Hypotheses != nil {
 		t.Errorf("structured = %+v", got)
 	}
-	if none := answers.StructuredOf(dbsqlc.Finding{}); none.Causes != nil || none.RootCause != nil {
+	if none := answers.StructuredOf(dbsqlc.RunAnswer{}); none.Causes != nil || none.RootCause != nil {
 		t.Errorf("empty = %+v", none)
 	}
 	for _, raw := range [][]byte{nil, []byte(`{`)} {

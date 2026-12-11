@@ -72,7 +72,12 @@ export function WorkspaceSwitcher({
     return (
       <div className="flex h-9 min-w-0 items-center gap-2.5 px-2 text-sm font-medium narrow:h-11">
         <WorkspaceMark name={shown.current.name} />
-        <span className="truncate">{shown.current.name}</span>
+        <span className="min-w-0 flex-1 truncate">{shown.current.name}</span>
+        <ChevronsUpDownIcon
+          aria-hidden="true"
+          className="size-4 flex-none text-muted-foreground opacity-40"
+          strokeWidth={1.8}
+        />
       </div>
     )
   }

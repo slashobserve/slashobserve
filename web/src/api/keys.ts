@@ -594,32 +594,28 @@ export const inboxKeys = {
 export const agentKeys = {
   all: ["agents"] as const,
   list: () => ["agents", "list"] as const,
-  connected: () => ["agents", "connected"] as const,
-  connectedPage: (page: number, pageSize: number) =>
-    ["agents", "connected", "page", page, pageSize] as const,
+  listPage: (
+    filters: Readonly<Record<string, string>>,
+    page: number,
+    pageSize: number
+  ) => ["agents", "list", "page", filters, page, pageSize] as const,
   connectedEvery: () => ["agents", "connected", "every"] as const,
-  serviceAccounts: () => ["agents", "service-accounts"] as const,
-  serviceAccountsPage: (page: number, pageSize: number) =>
-    ["agents", "service-accounts", "page", page, pageSize] as const,
   serviceAccountsEvery: () => ["agents", "service-accounts", "every"] as const,
-  a2aPage: (page: number, pageSize: number) =>
-    ["agents", "a2a", "page", page, pageSize] as const,
 }
 
 export const savedAgentKeys = {
   all: ["saved-agents"] as const,
   list: () => ["saved-agents", "list"] as const,
-  page: (page: number, pageSize: number) =>
-    ["saved-agents", "list", "page", page, pageSize] as const,
   every: () => ["saved-agents", "list", "every"] as const,
   detail: (id: string) => ["saved-agents", "detail", id] as const,
-  tools: (agentId: string | undefined) =>
-    ["saved-agents", "tools", agentId ?? "mine"] as const,
+  tools: (agentId: string) => ["saved-agents", "tools", agentId] as const,
   triggers: (id: string) => ["saved-agents", "triggers", id] as const,
   wakes: (id: string) => ["saved-agents", "wakes", id] as const,
-  draftBacktest: (body: object) =>
-    ["saved-agents", "draft-backtest", body] as const,
-  draftHandoff: ["saved-agents", "draft-handoff"] as const,
+  versions: (id: string) => ["saved-agents", "versions", id] as const,
+  draftBacktests: ["saved-agents", "draft-backtest"] as const,
+  draftBacktest: (body: object, windowSeconds: number) =>
+    ["saved-agents", "draft-backtest", body, windowSeconds] as const,
+  requestHandoff: ["saved-agents", "request-handoff"] as const,
 }
 
 export type AuditWindowKey = { q: string; since: string; until: string }

@@ -122,6 +122,53 @@ chats-id:
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
+chats-id-messages:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  get:
+    operationId: listChatMessages
+    x-audit: { action: chat.view, target: { kind: chat, id: path.id } }
+    x-surfaces:
+      mcp: [read_chat]
+      cli: [observe chats messages]
+    summary: Read one of your chats as messages, newest first, with each thread's reply count and digest.
+    description: >-
+      Lists the chat's top-level messages, newest first, so a client shows the latest and pages back with `next_cursor`.
+      A thread's replies are not listed; `thread` gives how many there are, when the last came, whether it was resolved and its digest.
+      `run` is the run that wrote the message, else the latest run the message started, with its kind and state.
+      `limit` is 50 by default and at most 200; `total_count` counts every top-level message in the chat.
+      The same people read it as `GET /chats/{id}`: the owner, or an Admin read only, when `read_only` is true.
+      A chat of someone else's for anyone but an Admin, an archived chat or an unknown id answers 404.
+      Every read is recorded in the audit trail as one `chat.view`, once per reader and chat in 10 minutes, as `GET /chats/{id}` records it.
+    parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
+    responses:
+      "200":
+        description: One page of the chat's messages.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/ChatMessages"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
 chats-id-scope:
   parameters:
     - name: id

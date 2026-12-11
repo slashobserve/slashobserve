@@ -182,10 +182,10 @@ func sameJSON(a, b any) bool {
 	return a == b
 }
 
-func (e *env) count(table, action string) int {
+func (e *env) count(scope, action string) int {
 	e.t.Helper()
 	var n int
-	if err := e.d.SQLDB(e.t).QueryRowContext(e.t.Context(), `SELECT count(*) FROM `+table+` WHERE action = $1`, action).Scan(&n); err != nil {
+	if err := e.d.SQLDB(e.t).QueryRowContext(e.t.Context(), `SELECT count(*) FROM audit_events WHERE scope = $1 AND action = $2`, scope, action).Scan(&n); err != nil {
 		e.t.Fatal(err)
 	}
 	return n
@@ -218,43 +218,47 @@ func TestInMultiModeSignInEventsGoToTheInstallAuditAndTheRestStayInTheirWorkspac
 			installed, scoped = 2, 0
 		}
 		for _, c := range []struct {
-			table, action string
+			scope, action string
 			want          int
 		}{
-			{"install_audit_events", "auth.login", installed},
-			{"audit_events", "auth.login", scoped},
-			{"install_audit_events", "auth.csrf_rejected", installed / 2},
-			{"audit_events", "auth.csrf_rejected", scoped / 2},
-			{"audit_events", "dashboard.update", 1},
-			{"audit_events", "dashboard.view", 1},
-			{"install_audit_events", "dashboard.view", 0},
+			{"install", "auth.login", installed},
+			{"workspace", "auth.login", scoped},
+			{"install", "auth.csrf_rejected", installed / 2},
+			{"workspace", "auth.csrf_rejected", scoped / 2},
+			{"workspace", "dashboard.update", 1},
+			{"workspace", "dashboard.view", 1},
+			{"install", "dashboard.view", 0},
 		} {
-			if got := e.count(c.table, c.action); got != c.want {
-				t.Errorf("multi=%v %s holds %d %s events, want %d", multi, c.table, got, c.action, c.want)
+			if got := e.count(c.scope, c.action); got != c.want {
+				t.Errorf("multi=%v the %s scope holds %d %s events, want %d", multi, c.scope, got, c.action, c.want)
 			}
 		}
 	}
 }
 
-func TestTheRetentionJobDeletesOldInstallEvents(t *testing.T) {
+func TestTheRetentionJobDropsOldInstallEventsWithTheirPartition(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, writerLimits{})
 	e.rec.multi = true
 	old := e.rowIn(t.Context(), Event{Action: "auth.login"})
 	old.OccurredAt.Time = time.Now().AddDate(0, 0, -30)
 	recent := e.rowIn(t.Context(), Event{Action: "auth.login"})
+	e.d.Exec(t, `SELECT audit_events_add_partition(($1::timestamptz AT TIME ZONE 'UTC')::date)`, old.OccurredAt.Time)
 	if err := e.d.InOwnerTx(t.Context(), func(q *dbsqlc.Queries) error {
 		return q.InsertAuditEvents(t.Context(), columnsOf([]dbsqlc.InsertAuditEventParams{old, recent}))
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if got := e.count("install", "auth.login"); got != 2 {
+		t.Fatalf("%d install events stored, want 2", got)
+	}
 	if err := e.rec.PartitionJob()(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if got := e.count("install_audit_events", "auth.login"); got != 1 {
+	if got := e.count("install", "auth.login"); got != 1 {
 		t.Errorf("%d install events left, want the recent one", got)
 	}
-	if data := e.one(`action = 'audit.prune'`)["data"].(map[string]any); data["install_events"] != 1.0 {
+	if data := e.one(`action = 'audit.prune'`)["data"].(map[string]any); data["partitions"].(float64) < 1 || data["install_events"] != nil {
 		t.Errorf("prune = %v", data)
 	}
 }

@@ -1,15 +1,15 @@
+-- name: InsertChatConversation :exec
+INSERT INTO conversations (id, subject_kind, dashboard_id, observation_id, visibility, owner_kind, owner_id, title, responder_id, scope)
+VALUES (@id, CASE WHEN sqlc.narg('dashboard_id')::uuid IS NOT NULL THEN 'dashboard' WHEN sqlc.narg('observation_id')::uuid IS NOT NULL THEN 'observation' ELSE 'home' END,
+  sqlc.narg('dashboard_id')::uuid, sqlc.narg('observation_id')::uuid, 'private',
+  CASE WHEN @owner_kind::text = 'user' THEN 'person' ELSE 'agent' END,
+  CASE WHEN @owner_kind::text = 'user' THEN @owner_id::uuid ELSE (SELECT a.id FROM agents a WHERE a.service_account_id = @owner_id::uuid) END,
+  sqlc.narg('title')::text,
+  (SELECT a.id FROM agents a WHERE a.builtin AND a.owner_id IS NULL),
+  sqlc.narg('scope')::jsonb)
+ON CONFLICT DO NOTHING;
+
 -- name: CreateChat :one
-WITH conversation AS (
-  INSERT INTO conversations (id, subject_kind, dashboard_id, observation_id, visibility, owner_kind, owner_id, title, responder_id, scope)
-  VALUES (@id, CASE WHEN sqlc.narg('dashboard_id')::uuid IS NOT NULL THEN 'dashboard' WHEN sqlc.narg('observation_id')::uuid IS NOT NULL THEN 'observation' ELSE 'home' END,
-    sqlc.narg('dashboard_id')::uuid, sqlc.narg('observation_id')::uuid, 'private',
-    CASE WHEN @owner_kind::text = 'user' THEN 'person' ELSE 'agent' END,
-    CASE WHEN @owner_kind::text = 'user' THEN @owner_id::uuid ELSE (SELECT a.id FROM agents a WHERE a.service_account_id = @owner_id::uuid) END,
-    sqlc.narg('title')::text,
-    (SELECT a.id FROM agents a WHERE a.builtin AND a.owner_id IS NULL),
-    sqlc.narg('scope')::jsonb)
-  ON CONFLICT DO NOTHING
-)
 INSERT INTO chats (id, owner_kind, owner_id, title, dashboard_id, observation_id, scope)
 VALUES (@id, @owner_kind::text, @owner_id::uuid, sqlc.narg('title')::text, sqlc.narg('dashboard_id')::uuid, sqlc.narg('observation_id')::uuid, sqlc.narg('scope')::jsonb)
 RETURNING *;
@@ -48,11 +48,7 @@ RETURNING *;
 SELECT id FROM conversations WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: ArchiveChat :one
-WITH unqueued AS (
-  DELETE FROM chat_queued_turns q
-  USING chats c
-  WHERE q.chat_id = c.id AND c.id = @id AND c.owner_kind = @owner_kind AND c.owner_id = @owner_id
-), unqueued_messages AS (
+WITH unqueued_messages AS (
   DELETE FROM messages m
   USING chats c
   WHERE m.conversation_id = c.id AND m.state = 'queued' AND c.id = @id AND c.owner_kind = @owner_kind AND c.owner_id = @owner_id

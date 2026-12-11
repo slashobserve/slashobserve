@@ -7,7 +7,16 @@ function participantOf(actor: Actor): Participant {
   switch (mark.kind) {
     case "observe-agent":
       return { key: "observe-agent", mark, label: "Observer" }
-    case "outside-agent":
+    case "saved-agent":
+    case "key-agent":
+    case "a2a-agent":
+      return {
+        key: `agent:${actor.agent?.kind ?? actor.kind}:${actor.agent?.name ?? actor.id}`,
+        mark,
+        label: actor.agent?.name ?? actor.name,
+      }
+    case "client-agent":
+    case "claude-agent":
       return {
         key: `agent:${actor.kind}:${actor.id}:${actor.client ?? ""}`,
         mark,

@@ -40,6 +40,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
+import { meQuery } from "@/api/me"
 import { Button } from "@/components/ui/button"
 import { useExploreSources } from "@/datasources/use-sources"
 import { readRecent } from "@/home/recent"
@@ -155,6 +156,7 @@ function Segments({ segments }: { segments: MatchSegment[] }) {
 
 function PaletteBody({ close }: { close: () => void }) {
   const navigate = useNavigate()
+  const builtIn = useQuery(meQuery()).data?.builtin_agent !== false
   const router = useRouter()
   const { principal } = useRouteContext({ from: "/_authed" })
   const [query, setQuery] = useState("")
@@ -226,7 +228,11 @@ function PaletteBody({ close }: { close: () => void }) {
     } else if (entry.id === "action:inbox") {
       useInboxPanelStore.getState().show()
     } else if (entry.id === "action:new-observation") {
-      void navigate({ to: "/", search: { tab: "observe" } })
+      void navigate(
+        builtIn
+          ? { to: "/", search: { tab: "observe" } }
+          : { to: "/observations", search: { new: "1" } }
+      )
     } else if (entry.id === "action:ask") {
       void navigate({ to: "/", search: {} })
     } else if (entry.id === "action:import") {
