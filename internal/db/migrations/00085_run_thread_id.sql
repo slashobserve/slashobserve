@@ -8,21 +8,6 @@ WHERE r.thread_id IS NULL AND m.workspace_id = r.workspace_id AND m.conversation
 ALTER TABLE runs ADD CONSTRAINT runs_thread_id_fkey FOREIGN KEY (workspace_id, conversation_id, thread_id) REFERENCES messages (workspace_id, conversation_id, id) ON DELETE SET NULL (thread_id);
 ALTER TABLE runs ADD CONSTRAINT runs_thread_requires_conversation_check CHECK (thread_id IS NULL OR conversation_id IS NOT NULL);
 
--- +goose StatementBegin
-CREATE FUNCTION runs_clear_thread_of_deleted_conversation() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
-    UPDATE runs SET thread_id = NULL
-    WHERE workspace_id = OLD.workspace_id AND conversation_id = OLD.id AND thread_id IS NOT NULL;
-    RETURN OLD;
-END;
-$$;
--- +goose StatementEnd
-
-CREATE TRIGGER runs_clear_thread_before_conversation_delete BEFORE DELETE ON conversations
-    FOR EACH ROW EXECUTE FUNCTION runs_clear_thread_of_deleted_conversation();
-
 CREATE OR REPLACE VIEW run_rows WITH (security_invoker = true) AS
 SELECT r.id, r.workspace_id, r.dashboard_id,
     (SELECT x.id FROM threads x WHERE x.id = (r.input ->> 'comment_id')::uuid)::uuid AS comment_id,
@@ -362,8 +347,6 @@ $$;
 -- +goose StatementEnd
 
 -- +goose Down
-DROP TRIGGER runs_clear_thread_before_conversation_delete ON conversations;
-DROP FUNCTION runs_clear_thread_of_deleted_conversation();
 DROP VIEW run_rows;
 CREATE VIEW run_rows WITH (security_invoker = true) AS
 SELECT r.id, r.workspace_id, r.dashboard_id,

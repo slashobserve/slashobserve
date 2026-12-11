@@ -1,10 +1,13 @@
 package db_test
 
 import (
-	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 )
 
 const (
@@ -77,12 +80,41 @@ func TestARunThreadIsKeptInItsOwnConversationAndGoesWhenItsRootOrConversationIsD
 
 	other := rawScalar[string](t, raw, `SELECT id::text FROM runs WHERE thread_id IS NOT NULL AND id <> $1 ORDER BY created_at, id LIMIT 1`, run)
 	conversation := rawScalar[string](t, raw, `SELECT conversation_id::text FROM runs WHERE id = $1`, other)
-	raw.Exec(t, `DELETE FROM conversations WHERE id = $1`, conversation)
-	if got := rawScalar[string](t, raw, `SELECT concat_ws('|', thread_id IS NULL, conversation_id IS NULL) FROM runs WHERE id = $1`, other); got != "t|t" {
-		t.Errorf("a run after its conversation was deleted has thread and conversation null = %s", got)
+	_, err = raw.SQLDB(t).ExecContext(t.Context(), `DELETE FROM conversations WHERE id = $1`, conversation)
+	if sqlState(err) != checkViolation {
+		t.Errorf("deleting a conversation without clearing its run threads = %v, want a check refusal", err)
 	}
-	if got := schemaProblems(t, raw); strings.Contains(got, "runs whose thread_id") {
-		t.Errorf("the schema check after the deletes names a run thread = %s", got)
+}
+
+func TestDeletingTheChatsOfADashboardClearsTheThreadsOfTheirRuns(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	w := seedTwoWorkspaces(t, raw, raw.DB)
+	q := raw.Queries()
+	ops := folderIn(w.a, t, q, "Ops")
+	board := dashboardIn(w.a, t, q, ops.ID, w.user, "Board")
+	chat, err := chatIn(w.a, q, w.user, board.ID, pgtype.UUID{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn, err := chatTurnIn(w.a, q, chat.ID, w.user, "9a000000-0000-4000-8000-000000000001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw.Exec(t, `UPDATE runs SET dashboard_id = $2 WHERE id = $1`, turn.ID, board.ID)
+	threaded, err := q.InsertRun(w.a, dbsqlc.InsertRunParams{
+		ConversationID: chat.ID, MessageID: turn.MessageID, ThreadID: turn.MessageID, DashboardID: board.ID, Kind: "build", Intent: "ask",
+		RequestedByKind: "user", RequestedByID: w.user, RequestedByName: "Ada", Origin: "mention", Input: []byte(`{}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := q.DeleteChatsEmptiedByDashboardDelete(w.a, board.ID); err != nil {
+		t.Fatalf("deleting the chats the dashboard delete empties = %v", err)
+	}
+	if got := rawScalar[string](t, raw, `SELECT concat_ws('|', thread_id IS NULL, conversation_id IS NULL) FROM runs WHERE id = $1`, threaded); got != "t|t" {
+		t.Errorf("a threaded run of a deleted chat has thread and conversation null = %s", got)
 	}
 }
 
