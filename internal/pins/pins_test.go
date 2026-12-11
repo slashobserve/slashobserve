@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -322,5 +323,49 @@ func TestAWorkspaceCannotPinOrListAnotherWorkspacesChatDashboardOrBlock(t *testi
 	}
 	if pins, err := e.service.List(inOther, w.pat, id(b.chat)); err != nil || len(pins) != 1 {
 		t.Errorf("listing inside the other workspace = %v, %v, want its one pin", pins, err)
+	}
+}
+
+func TestAPinOnARunDeletedWhileItWasBeingMadeIsNotFound(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	w := e.world(t)
+	id := func(s string) pgtype.UUID { return scalar[pgtype.UUID](t, e.d, `SELECT $1::uuid`, s) }
+	conn, err := pgx.Connect(t.Context(), e.d.URL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.Background()) }()
+	deleting, err := conn.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := deleting.Exec(t.Context(), `DELETE FROM runs WHERE id = $1`, w.run); err != nil {
+		t.Fatal(err)
+	}
+
+	pinned := make(chan error, 1)
+	go func() {
+		_, err := e.service.Pin(t.Context(), w.pat, id(w.chat), Input{RequestID: id(w.run), EvidenceID: "e1", DashboardID: id(w.dash), Version: 2})
+		pinned <- err
+	}()
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.After(15 * time.Second)
+	for waiting := 0; waiting == 0; {
+		select {
+		case <-tick.C:
+		case <-deadline:
+			t.Fatal("timed out waiting for the pin to wait on the deleted run")
+		}
+		if err := e.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%InsertPlacementPin%'`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := deleting.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-pinned; !errors.Is(err, ErrNotFound) {
+		t.Errorf("pinning a run deleted under it = %v, want not found", err)
 	}
 }

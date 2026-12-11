@@ -2,6 +2,7 @@ package inboundmcp
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -141,15 +142,14 @@ func argumentsOf(schema json.RawMessage) string {
 	for name := range parsed.Properties {
 		names = append(names, name)
 	}
-	slices.SortFunc(names, func(a, b string) int {
-		ra, rb := slices.Contains(parsed.Required, a), slices.Contains(parsed.Required, b)
-		switch {
-		case ra && !rb:
-			return -1
-		case rb && !ra:
-			return 1
+	requiredFirst := func(name string) int {
+		if slices.Contains(parsed.Required, name) {
+			return 0
 		}
-		return strings.Compare(a, b)
+		return 1
+	}
+	slices.SortFunc(names, func(a, b string) int {
+		return cmp.Or(cmp.Compare(requiredFirst(a), requiredFirst(b)), strings.Compare(a, b))
 	})
 	more := len(names) - maxOfferedArguments
 	if more > 0 {
