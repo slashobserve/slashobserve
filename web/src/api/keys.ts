@@ -606,8 +606,6 @@ export const agentKeys = {
 export const savedAgentKeys = {
   all: ["saved-agents"] as const,
   list: () => ["saved-agents", "list"] as const,
-  page: (page: number, pageSize: number) =>
-    ["saved-agents", "list", "page", page, pageSize] as const,
   every: () => ["saved-agents", "list", "every"] as const,
   detail: (id: string) => ["saved-agents", "detail", id] as const,
   tools: (agentId: string | undefined) =>
