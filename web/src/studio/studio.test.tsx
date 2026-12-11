@@ -218,6 +218,183 @@ describe("Saved agent runs", () => {
   })
 })
 
+describe("Saved agent chat", () => {
+  const chatId = "0a1b2c3d-0000-4000-8000-0000000000c9"
+  const messagesPath = `/chats/${chatId}/messages`
+  const person = {
+    kind: "user" as const,
+    id: "u1",
+    name: "Mei",
+    label: "Mei",
+    origin: null,
+    client: null,
+    run_id: null,
+    acting_for: null,
+    agent: null,
+  }
+
+  function chatMessage(patch: Record<string, unknown>) {
+    return fixture(componentSchemas.ChatMessage, {
+      actor: person,
+      edited_at: null,
+      context: [],
+      run: null,
+      thread: null,
+      created_at: "2026-12-04T10:00:00Z",
+      ...patch,
+    })
+  }
+
+  function chatPage(messages: unknown[], next: string | null = null) {
+    return fixture(componentSchemas.ChatMessages, {
+      chat_id: chatId,
+      read_only: false,
+      messages,
+      next_cursor: next,
+      total_count: messages.length,
+    })
+  }
+
+  const routes = (extra: Routes = {}): Routes => ({
+    [`GET /saved-agents/${agentId}`]: savedAgent({
+      runs: [],
+      chat_id: chatId,
+    }),
+    [`GET /saved-agents/${agentId}/threads`]: {
+      threads: [],
+      next_cursor: null,
+    },
+    ...extra,
+  })
+
+  it("lists the questions and answers oldest first and leaves out wakes", async () => {
+    app(
+      `/agents/saved/${agentId}`,
+      routes({
+        [`GET ${messagesPath}`]: chatPage([
+          chatMessage({
+            id: "0a1b2c3d-0000-4000-8000-000000000003",
+            kind: "run",
+            body: "Partly the same pattern.",
+            created_at: "2026-12-04T10:02:00Z",
+          }),
+          chatMessage({
+            id: "0a1b2c3d-0000-4000-8000-000000000002",
+            kind: "wake",
+            body: "Deploy woke it",
+            created_at: "2026-12-04T10:01:00Z",
+          }),
+          chatMessage({
+            id: "0a1b2c3d-0000-4000-8000-000000000001",
+            kind: "message",
+            body: "Is this the same as Tuesday?",
+          }),
+        ]),
+      })
+    )
+    const list = await screen.findByRole("list", { name: "Chat" })
+    const items = within(list).getAllByRole("listitem")
+    expect(items).toHaveLength(2)
+    expect(items[0]).toHaveTextContent("Is this the same as Tuesday?")
+    expect(items[1]).toHaveTextContent("Partly the same pattern.")
+    expect(within(list).queryByText("Deploy woke it")).toBeNull()
+  })
+
+  it("pages back to earlier messages", async () => {
+    const { user, calls } = app(
+      `/agents/saved/${agentId}`,
+      routes({
+        [`GET ${messagesPath}`]: (call: { search: URLSearchParams }) =>
+          call.search.get("cursor") === "older"
+            ? chatPage([
+                chatMessage({
+                  id: "0a1b2c3d-0000-4000-8000-000000000001",
+                  body: "First question",
+                }),
+              ])
+            : chatPage(
+                [
+                  chatMessage({
+                    id: "0a1b2c3d-0000-4000-8000-000000000002",
+                    body: "Latest question",
+                    created_at: "2026-12-04T11:00:00Z",
+                  }),
+                ],
+                "older"
+              ),
+      })
+    )
+    await user.click(
+      await screen.findByRole("button", { name: "Show earlier messages" })
+    )
+    expect(await screen.findByText("First question")).toBeInTheDocument()
+    expect(screen.getByText("Latest question")).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Show earlier messages" })
+    ).toBeNull()
+    expect(
+      calls("GET", messagesPath).map((call) => call.search.get("cursor"))
+    ).toEqual([null, "older"])
+  })
+
+  it("asks a question at the top level with Enter and empties the box", async () => {
+    const { user, calls } = app(
+      `/agents/saved/${agentId}`,
+      routes({
+        [`GET ${messagesPath}`]: chatPage([]),
+        [`POST ${messagesPath}`]: fixture(componentSchemas.ChatPosted, {
+          chat_id: chatId,
+          thread_id: null,
+          to: "agent",
+          run: null,
+          run_refusal: null,
+        }),
+      })
+    )
+    const box = await screen.findByRole("textbox", {
+      name: "Ask about Checkout watcher's runs",
+    })
+    const send = screen.getByRole("button", { name: "Send" })
+    expect(send).toBeDisabled()
+    await user.type(box, "Why did it wake?{Shift>}{Enter}{/Shift}Twice")
+    expect(box).toHaveValue("Why did it wake?\nTwice")
+    await user.keyboard("{Enter}")
+    await waitFor(() => expect(box).toHaveValue(""))
+    const [sent] = calls("POST", messagesPath)
+    expect(sent?.body).toMatchObject({ body: "Why did it wake?\nTwice" })
+    expect(sent?.body).not.toHaveProperty("thread_id")
+  })
+
+  it("says why a question was refused and keeps the text", async () => {
+    const { user } = app(
+      `/agents/saved/${agentId}`,
+      routes({
+        [`GET ${messagesPath}`]: chatPage([]),
+        [`POST ${messagesPath}`]: () => problem(403, "forbidden"),
+      })
+    )
+    const box = await screen.findByRole("textbox", {
+      name: "Ask about Checkout watcher's runs",
+    })
+    await user.type(box, "Hello")
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    expect(await screen.findByRole("alert")).toBeInTheDocument()
+    expect(box).toHaveValue("Hello")
+  })
+
+  it("shows no chat for an agent that has none", async () => {
+    app(
+      `/agents/saved/${agentId}`,
+      routes({
+        [`GET /saved-agents/${agentId}`]: savedAgent({ runs: [] }),
+      })
+    )
+    await screen.findByRole("tab", { name: /Runs/ })
+    await screen.findByText("It has not run yet.")
+    expect(screen.queryByRole("region", { name: "Chat" })).toBeNull()
+  })
+})
+
 describe("Saved agent page", () => {
   it("shows the agent's facts, its runs and its actions", async () => {
     const { user, calls, router } = app(`/agents/saved/${agentId}`, {
