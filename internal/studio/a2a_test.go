@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/egress/domains"
 	"github.com/slashobserve/slashobserve/internal/egress/egresstest"
 	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/sealed"
@@ -535,5 +537,81 @@ func TestAdmitRefusesARunOfAnA2AAgent(t *testing.T) {
 	var refusal *revisions.SavedAgentRefusal
 	if err := e.service.Admit(t.Context(), got.ID); !errors.As(err, &refusal) || !strings.Contains(refusal.Message, "A2A") {
 		t.Errorf("Admit = %v, want a refusal naming A2A", err)
+	}
+}
+
+func (e *env) a2aVersion(id pgtype.UUID) int {
+	e.t.Helper()
+	got, err := e.service.Get(e.t.Context(), e.people["Ada"], id)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return got.Version
+}
+
+func TestEachA2AChangeIsAVersionThatNeverHoldsTheSecret(t *testing.T) {
+	e, card := movingEnv(t)
+	id, _ := e.addMoving(a2a.AuthBearer)
+	ada := e.people["Ada"]
+	update := func(p Patch) {
+		t.Helper()
+		if _, err := e.service.Update(t.Context(), ada, id, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	update(Patch{Name: ptr("Renamed")})
+	update(Patch{A2A: &A2APatch{Secret: ptr("rotated-secret")}})
+	card.set("https://agent.example/a2a/v2", "https://agent.example/token")
+	update(Patch{A2A: &A2APatch{RefreshCard: true}})
+	update(Patch{Name: ptr("Renamed")})
+	if got := e.a2aVersion(id); got != 4 {
+		t.Fatalf("version %d, want 4", got)
+	}
+
+	listing, err := e.service.Versions(t.Context(), ada, id, httpapi.PageRequest{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if listing.Total != 3 {
+		t.Fatalf("%d versions, want 3", listing.Total)
+	}
+	refresh, rotation := listing.Versions[0], listing.Versions[1]
+	if *refresh.Version != 4 || !slices.Contains(refresh.Changed, "card") ||
+		refresh.Before.A2A.EndpointURL != "https://agent.example/a2a" || refresh.After.A2A.EndpointURL != "https://agent.example/a2a/v2" {
+		t.Errorf("refresh = %+v, before %+v, after %+v", refresh, refresh.Before.A2A, refresh.After.A2A)
+	}
+	if !slices.Contains(rotation.Changed, "secret") || !rotation.Before.A2A.SecretSet || !rotation.After.A2A.SecretSet {
+		t.Errorf("rotation = %+v, after %+v", rotation, rotation.After.A2A)
+	}
+	if n := e.scalar(`SELECT count(*) FROM audit_events WHERE data::text LIKE '%' || $1 || '%' OR data::text LIKE '%rotated-secret%'`, testSecret); n != "0" {
+		t.Errorf("%s audit events hold the secret", n)
+	}
+}
+
+func TestTwoA2AChangesAtOnceBothApplyAsTwoVersions(t *testing.T) {
+	e, _ := movingEnv(t)
+	id, _ := e.addMoving(a2a.AuthBearer)
+	patches := []Patch{{Name: ptr("Renamed")}, {A2A: &A2APatch{Role: ptr("editor")}}}
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	errs := make([]error, len(patches))
+	for i, p := range patches {
+		wg.Go(func() {
+			<-start
+			_, errs[i] = e.service.Update(t.Context(), e.people["Ada"], id, p)
+		})
+	}
+	close(start)
+	wg.Wait()
+	if err := errors.Join(errs...); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.service.Get(t.Context(), e.people["Ada"], id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "Renamed" || got.A2A.Role != "editor" || got.Version != 3 {
+		t.Errorf("name %q, role %q, version %d", got.Name, got.A2A.Role, got.Version)
 	}
 }

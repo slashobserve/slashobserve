@@ -991,7 +991,7 @@ SET name = $1, datasource_uids = $2::text[], folder_ids = $3::uuid[],
     role = $6, write_mode = $7, allow_private = $8,
     card_url = $9, card = $10, card_fetched_at = $11, skills = $12, binding = $13, endpoint_url = $14,
     auth_kind = $15::text, secret = $16::bytea,
-    updated_at = clock_timestamp()
+    version = version + 1, updated_at = clock_timestamp()
 WHERE id = $17 AND protocol = 'a2a' AND owner_id IS NOT NULL
 RETURNING id, workspace_id, name, owner_kind, owner_id, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, activation, cost_cap_usd, state, observation_id, created_at, updated_at, monthly_cap_usd, state_changed_at, version, seen_xid, seen_seq, protocol, builtin, grant_id, service_account_id, role, write_mode, allow_private, card_url, card, card_fetched_at, skills, binding, endpoint_url, auth_kind, secret
 `

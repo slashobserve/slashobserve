@@ -8684,7 +8684,7 @@ components:
     SavedAgentDefinition:
       type: object
       additionalProperties: false
-      required: [name, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, cost_cap_usd, monthly_cap_usd, triggers]
+      required: [name, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, cost_cap_usd, monthly_cap_usd, triggers, a2a]
       properties:
         name:
           type: string
@@ -8723,6 +8723,8 @@ components:
           type: number
         monthly_cap_usd:
           type: number
+        a2a:
+          $ref: "#/components/schemas/SavedAgentA2A"
         triggers:
           type: array
           items:

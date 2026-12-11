@@ -279,6 +279,7 @@ This server doesn't hand runs to A2A agents yet, so **Run now** and a trigger's 
 A saved agent has a version.
 It starts at 1, and it rises by one each time someone changes the agent's definition: its name, instructions, scope, tools, who it tells, model and effort, or either budget, or when a trigger is added or removed.
 Pausing, resuming, running and switching a trigger on or off don't change it.
+For an A2A agent, a change to its card or connection settings, or `refresh_card`, also raises it, and its definition shows `secret_set`, never the secret.
 
 `GET /api/v1/saved-agents/{id}/versions`, the `list_agent_versions` tool and `observe agents versions` list the changes, newest first.
 Each one names who made it and when, which fields changed, and the whole definition before and after, with its triggers.

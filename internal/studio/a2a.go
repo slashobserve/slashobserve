@@ -102,6 +102,17 @@ type connection struct {
 type fetched struct {
 	card   a2a.Card
 	skills []byte
+	key    cardKey
+}
+
+type cardKey struct {
+	url          string
+	allowPrivate bool
+	kind         a2a.AuthKind
+}
+
+func (c connection) cardKey() cardKey {
+	return cardKey{url: c.cardURL, allowPrivate: c.allowPrivate, kind: c.auth.Kind}
 }
 
 var errA2AOnly = invalid("card_url, auth_kind, secret, client_id, role, write_mode, allow_private and refresh_card apply only to an A2A agent")
@@ -267,7 +278,14 @@ func (s *Service) fetchCard(ctx context.Context, c connection) (fetched, error) 
 	if err != nil {
 		return fetched{}, err
 	}
-	return fetched{card: card, skills: raw}, nil
+	return fetched{card: card, skills: raw, key: c.cardKey()}, nil
+}
+
+func (s *Service) cardFor(ctx context.Context, c connection, prefetched *fetched) (fetched, error) {
+	if prefetched != nil && prefetched.key == c.cardKey() {
+		return *prefetched, nil
+	}
+	return s.fetchCard(ctx, c)
 }
 
 func (s *Service) sealCredential(ctx context.Context, id pgtype.UUID, a a2a.Auth) ([]byte, error) {
@@ -417,7 +435,7 @@ type a2aChange struct {
 	rescoped bool
 }
 
-func (s *Service) mergeA2A(ctx context.Context, row dbsqlc.Agent, p Patch) (a2aChange, error) {
+func (s *Service) mergeA2A(ctx context.Context, row dbsqlc.Agent, p Patch, prefetched *fetched) (a2aChange, error) {
 	if err := refuseBuiltInFields(p.Instructions != nil, p.Tools != nil, p.Model != nil, p.Effort != nil, p.CostCapUSD != nil, p.MonthlyCapUSD != nil); err != nil {
 		return a2aChange{}, err
 	}
@@ -433,13 +451,13 @@ func (s *Service) mergeA2A(ctx context.Context, row dbsqlc.Agent, p Patch) (a2aC
 	if p.A2A == nil {
 		return out, nil
 	}
-	if err := s.mergeConnection(ctx, row, p.A2A, &out); err != nil {
+	if err := s.mergeConnection(ctx, row, p.A2A, prefetched, &out); err != nil {
 		return a2aChange{}, err
 	}
 	return out, nil
 }
 
-func (s *Service) mergeConnection(ctx context.Context, row dbsqlc.Agent, ap *A2APatch, out *a2aChange) error {
+func (s *Service) mergeConnection(ctx context.Context, row dbsqlc.Agent, ap *A2APatch, prefetched *fetched, out *a2aChange) error {
 	ap, err := s.keepClientID(ctx, row, ap)
 	if err != nil {
 		return err
@@ -458,7 +476,7 @@ func (s *Service) mergeConnection(ctx context.Context, row dbsqlc.Agent, ap *A2A
 	if !ap.RefreshCard && !recredential && out.conn.cardURL == was.cardURL && out.conn.allowPrivate == was.allowPrivate {
 		return nil
 	}
-	card, err := s.fetchCard(ctx, out.conn)
+	card, err := s.cardFor(ctx, out.conn, prefetched)
 	if err != nil {
 		return err
 	}
@@ -557,42 +575,54 @@ func (s *Service) updateA2A(ctx context.Context, by auth.Principal, row dbsqlc.A
 	if !isA2A(row) {
 		return Agent{}, errA2AOnly
 	}
-	c, err := s.mergeA2A(ctx, row, p)
+	ahead, err := s.mergeA2A(ctx, row, p, nil)
 	if err != nil {
 		return Agent{}, err
 	}
-	if len(c.changed) == 0 {
+	if len(ahead.changed) == 0 {
 		return s.one(ctx, by, row)
 	}
+	plan := func(current dbsqlc.Agent) (a2aChange, error) {
+		c, err := s.mergeA2A(ctx, current, p, ahead.card)
+		if err != nil || len(c.changed) == 0 {
+			return c, err
+		}
+		return c, s.recheckA2A(ctx, by, current, c)
+	}
+	done, err := s.store.updateA2A(ctx, row.ID, plan, func(current dbsqlc.Agent) error { return permit(by, current, ActionUpdate) })
+	if err != nil {
+		return Agent{}, err
+	}
+	if len(done.changed) == 0 {
+		return s.one(ctx, by, done.after)
+	}
+	if done.after.Name != done.before.Name {
+		s.rename(ctx, by, done.after)
+	}
+	s.Logger.InfoContext(ctx, "A2A agent updated", slog.String("actor_id", by.ID), slog.String("saved_agent_id", row.ID.String()))
+	return s.one(ctx, by, done.after)
+}
+
+func (s *Service) recheckA2A(ctx context.Context, by auth.Principal, row dbsqlc.Agent, c a2aChange) error {
 	if row.Name != c.common.name {
 		taken, err := s.store.nameTaken(ctx, c.common.name, row.ID)
 		switch {
 		case err != nil:
-			return Agent{}, err
+			return err
 		case taken:
-			return Agent{}, errNameTaken(c.common.name)
+			return errNameTaken(c.common.name)
 		}
 	}
 	if err := s.checkTell(ctx, row.TellUserIds, row.TellTeamIds, c.common); err != nil {
-		return Agent{}, err
+		return err
 	}
-	if c.rescoped {
-		if err := s.checkScope(ctx, by, c.common.datasources, c.common.folders); err != nil {
-			return Agent{}, err
-		}
+	if !c.rescoped {
+		return nil
 	}
-	updated, err := s.store.updateA2A(ctx, row, c, func(current dbsqlc.Agent) error { return permit(by, current, ActionUpdate) })
-	if err != nil {
-		return Agent{}, err
-	}
-	if updated.Name != row.Name {
-		s.rename(ctx, by, updated)
-	}
-	s.Logger.InfoContext(ctx, "A2A agent updated", slog.String("actor_id", by.ID), slog.String("saved_agent_id", row.ID.String()))
-	return s.one(ctx, by, updated)
+	return s.checkScope(ctx, by, c.common.datasources, c.common.folders)
 }
 
-func (s *store) updateA2A(ctx context.Context, row dbsqlc.Agent, c a2aChange, verify verifyFunc) (dbsqlc.Agent, error) {
+func a2aParams(row dbsqlc.Agent, c a2aChange) dbsqlc.UpdateA2AAgentParams {
 	params := dbsqlc.UpdateA2AAgentParams{
 		ID: row.ID, Name: c.common.name, DatasourceUids: c.common.datasources, FolderIds: c.common.folders,
 		TellUserIds: c.common.tellUsers, TellTeamIds: c.common.tellTeams,
@@ -605,18 +635,35 @@ func (s *store) updateA2A(ctx context.Context, row dbsqlc.Agent, c a2aChange, ve
 		params.Binding, params.EndpointUrl = optionalText(string(c.card.card.Binding)), optionalText(c.card.card.Endpoint)
 		params.CardFetchedAt = pgtype.Timestamptz{Time: time.Now(), Valid: true}
 	}
-	var updated dbsqlc.Agent
-	err := s.locked(ctx, row.ID, verify, func(q *dbsqlc.Queries, current dbsqlc.Agent) error {
-		var err error
-		if updated, err = q.UpdateA2AAgent(ctx, params); err != nil {
+	return params
+}
+
+func (s *store) updateA2A(ctx context.Context, id pgtype.UUID, plan func(dbsqlc.Agent) (a2aChange, error), verify verifyFunc) (updated, error) {
+	var out updated
+	var wanted string
+	err := s.locked(ctx, id, verify, func(q *dbsqlc.Queries, current dbsqlc.Agent) error {
+		c, err := plan(current)
+		if err != nil {
 			return err
 		}
-		return record(ctx, q, auditUpdate, updated, map[string]any{"changed": c.changed, "from_name": current.Name})
+		out = updated{before: current, after: current, changed: c.changed}
+		if len(c.changed) == 0 {
+			return nil
+		}
+		wanted = c.common.name
+		before, err := snapshotOf(ctx, q, current)
+		if err != nil {
+			return err
+		}
+		if out.after, err = q.UpdateA2AAgent(ctx, a2aParams(current, c)); err != nil {
+			return err
+		}
+		return recordVersion(ctx, q, before, snapshot{agent: out.after, triggers: before.triggers}, c.changed)
 	})
 	if db.ViolatedUnique(err) == nameKey {
-		return dbsqlc.Agent{}, errNameTaken(c.common.name)
+		return updated{}, errNameTaken(wanted)
 	}
-	return updated, err
+	return out, err
 }
 
 var errNoReachMove = errors.New("the agent is not in a state this move leaves")

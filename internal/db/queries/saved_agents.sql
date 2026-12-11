@@ -115,7 +115,7 @@ SET name = @name, datasource_uids = @datasource_uids::text[], folder_ids = @fold
     role = @role, write_mode = @write_mode, allow_private = @allow_private,
     card_url = @card_url, card = @card, card_fetched_at = @card_fetched_at, skills = @skills, binding = @binding, endpoint_url = @endpoint_url,
     auth_kind = sqlc.narg('auth_kind')::text, secret = sqlc.narg('secret')::bytea,
-    updated_at = clock_timestamp()
+    version = version + 1, updated_at = clock_timestamp()
 WHERE id = @id AND protocol = 'a2a' AND owner_id IS NOT NULL
 RETURNING *;
 

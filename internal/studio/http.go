@@ -67,6 +67,7 @@ type AgentJSON struct {
 	State          State      `json:"state"`
 	StateChangedAt string     `json:"state_changed_at"`
 	ObservationID  *string    `json:"observation_id"`
+	Version        int        `json:"version"`
 	AllowedActions []Action   `json:"allowed_actions"`
 	Runs           *[]runJSON `json:"runs"`
 	CreatedAt      string     `json:"created_at"`
@@ -86,6 +87,17 @@ type a2aJSON struct {
 	WriteMode     string     `json:"write_mode"`
 	AllowPrivate  bool       `json:"allow_private"`
 	CardFetchedAt string     `json:"card_fetched_at"`
+}
+
+func a2aJSONOf(a *A2A) *a2aJSON {
+	if a == nil {
+		return nil
+	}
+	return &a2aJSON{
+		CardURL: a.CardURL, Binding: a.Binding, EndpointURL: a.EndpointURL, Skills: nonNil(a.Skills),
+		AuthKind: httpapi.OptionalString(a.AuthKind), SecretSet: a.SecretSet, Role: a.Role, WriteMode: a.WriteMode,
+		AllowPrivate: a.AllowPrivate, CardFetchedAt: httpapi.FormatTime(a.CardFetchedAt),
+	}
 }
 
 type listJSON struct {
@@ -134,18 +146,13 @@ func JSONOf(a Agent) AgentJSON {
 		State:          a.State,
 		StateChangedAt: httpapi.FormatTime(a.StateChangedAt),
 		ObservationID:  httpapi.OptionalString(a.ObservationID),
+		Version:        a.Version,
 		AllowedActions: a.AllowedActions,
 		CreatedAt:      httpapi.FormatTime(a.CreatedAt),
 		UpdatedAt:      httpapi.FormatTime(a.UpdatedAt),
 		Protocol:       a.Protocol,
 	}
-	if a.A2A != nil {
-		out.A2A = &a2aJSON{
-			CardURL: a.A2A.CardURL, Binding: a.A2A.Binding, EndpointURL: a.A2A.EndpointURL, Skills: nonNil(a.A2A.Skills),
-			AuthKind: httpapi.OptionalString(a.A2A.AuthKind), SecretSet: a.A2A.SecretSet, Role: a.A2A.Role, WriteMode: a.A2A.WriteMode,
-			AllowPrivate: a.A2A.AllowPrivate, CardFetchedAt: httpapi.FormatTime(a.A2A.CardFetchedAt),
-		}
-	}
+	out.A2A = a2aJSONOf(a.A2A)
 	if out.AllowedActions == nil {
 		out.AllowedActions = []Action{}
 	}
@@ -277,6 +284,7 @@ func (h *Handler) Register(api auth.Routes) {
 	api.POST("/saved-agents/:id/pause", auth.RoleViewer, h.pause)
 	api.POST("/saved-agents/:id/resume", auth.RoleViewer, h.resume)
 	api.POST("/saved-agents/:id/run", auth.RoleViewer, h.run)
+	api.GET("/saved-agents/:id/versions", auth.RoleViewer, h.versions)
 	h.registerTriggers(api)
 }
 

@@ -10129,6 +10129,7 @@ export interface components {
             effort: string | null;
             cost_cap_usd: number;
             monthly_cap_usd: number;
+            a2a: components["schemas"]["SavedAgentA2A"];
             triggers: {
                 /** Format: uuid */
                 id: string;
