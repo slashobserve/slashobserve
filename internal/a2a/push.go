@@ -8,15 +8,29 @@ import (
 	"strings"
 
 	wire "github.com/a2aproject/a2a-go/v2/a2a"
+
+	"github.com/slashobserve/slashobserve/internal/opaquetoken"
 )
 
-const bearerPrefix = "bearer "
+const (
+	bearerPrefix    = "bearer "
+	pushTokenPrefix = "sow_"
+)
 
-func VerifyPush(authorization, token string) bool {
-	if token == "" || len(authorization) < len(bearerPrefix) || !strings.EqualFold(authorization[:len(bearerPrefix)], bearerPrefix) {
+func NewPushToken() (token string, hash []byte) {
+	token, hash, _ = opaquetoken.New(pushTokenPrefix)
+	return token, hash
+}
+
+func VerifyPush(authorization string, hash []byte) bool {
+	if len(hash) == 0 || len(authorization) < len(bearerPrefix) || !strings.EqualFold(authorization[:len(bearerPrefix)], bearerPrefix) {
 		return false
 	}
-	return subtle.ConstantTimeCompare([]byte(authorization[len(bearerPrefix):]), []byte(token)) == 1
+	token := authorization[len(bearerPrefix):]
+	if !opaquetoken.Shaped(token, pushTokenPrefix) {
+		return false
+	}
+	return subtle.ConstantTimeCompare(opaquetoken.Hash(token), hash) == 1
 }
 
 type Delivery struct {
