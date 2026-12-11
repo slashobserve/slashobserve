@@ -34,7 +34,7 @@ func (s *Service) RunNow(ctx context.Context, by auth.Principal, id pgtype.UUID)
 	if err != nil {
 		return Started{}, err
 	}
-	run, err := s.queueRun(ctx, owner, row, runVia{still: func(current dbsqlc.Agent) error { return permit(by, current, ActionRun) }})
+	run, err := s.queueRun(ctx, owner, row, runVia{by: by, still: func(current dbsqlc.Agent) error { return permit(by, current, ActionRun) }})
 	if err != nil {
 		return Started{}, err
 	}
@@ -48,9 +48,12 @@ func (s *Service) RunNow(ctx context.Context, by auth.Principal, id pgtype.UUID)
 }
 
 type runVia struct {
-	triggerID string
-	hop       int
-	still     func(current dbsqlc.Agent) error
+	triggerID   string
+	triggerKind string
+	summary     string
+	hop         int
+	by          auth.Principal
+	still       func(current dbsqlc.Agent) error
 }
 
 func (s *Service) prepareRun(ctx context.Context, by auth.Principal, row dbsqlc.Agent) (auth.Principal, error) {
@@ -88,6 +91,10 @@ func (s *Service) queueRun(ctx context.Context, owner auth.Principal, row dbsqlc
 	if err != nil {
 		return revisions.Started{}, err
 	}
+	conversation, err := s.conversationOf(ctx, row.ID)
+	if err != nil {
+		return revisions.Started{}, err
+	}
 	var run revisions.Started
 	err = s.store.exclusive(ctx, row.ID, func(current dbsqlc.Agent) error {
 		if err := via.still(current); err != nil {
@@ -102,7 +109,11 @@ func (s *Service) queueRun(ctx context.Context, owner auth.Principal, row dbsqlc
 		}
 		scope := scopeOf(current, remaining)
 		scope.TriggerID, scope.Hop = via.triggerID, via.hop
-		run, err = s.Runs.Start(revisions.WithAgent(ctx, scope), owner, requestFor(current, observation))
+		post, err := postFor(conversation, current, via)
+		if err != nil {
+			return err
+		}
+		run, err = s.Runs.Start(revisions.WithPost(revisions.WithAgent(ctx, scope), post), owner, requestFor(current, observation))
 		return err
 	})
 	if !errors.Is(err, errOverBudget) {

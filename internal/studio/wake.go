@@ -108,7 +108,7 @@ func (s *Service) Wake(ctx context.Context, c Cause) (dbsqlc.AgentTriggerFiring,
 	}
 	var run revisions.Started
 	if reason == "" {
-		run, err = s.queueRun(ctx, owner, row, runVia{triggerID: c.Trigger.ID.String(), hop: hop, still: stillWakeable})
+		run, err = s.queueRun(ctx, owner, row, runVia{triggerID: c.Trigger.ID.String(), triggerKind: c.Trigger.Kind, summary: c.Summary, hop: hop, still: stillWakeable})
 		if err != nil {
 			reason = s.queueRefusal(ctx, row, c.Trigger, err)
 		}
@@ -123,7 +123,7 @@ func (s *Service) Wake(ctx context.Context, c Cause) (dbsqlc.AgentTriggerFiring,
 		params.RunID = run.ID
 		s.addEpisode(ctx, owner, row, c, now, &params)
 	}
-	return s.recordFiring(ctx, owner, row, c, params, now)
+	return s.recordFiring(ctx, owner, row, c, params, run.MessageID, now)
 }
 
 func (s *Service) admit(ctx context.Context, row dbsqlc.Agent, c Cause, hop int) (string, auth.Principal, error) {
@@ -261,7 +261,7 @@ func episodeText(agent, summary string, firedAt time.Time, end *episodeEnd) stri
 	return b.String()
 }
 
-func (s *Service) recordFiring(ctx context.Context, owner auth.Principal, row dbsqlc.Agent, c Cause, params dbsqlc.InsertAgentTriggerFiringParams, now time.Time) (dbsqlc.AgentTriggerFiring, error) {
+func (s *Service) recordFiring(ctx context.Context, owner auth.Principal, row dbsqlc.Agent, c Cause, params dbsqlc.InsertAgentTriggerFiringParams, runMessage pgtype.UUID, now time.Time) (dbsqlc.AgentTriggerFiring, error) {
 	recipients, err := s.store.db.Queries().AgentTriggerRecipients(ctx, dbsqlc.AgentTriggerRecipientsParams{UserIds: row.TellUserIds, TeamIds: row.TellTeamIds})
 	if err != nil {
 		return dbsqlc.AgentTriggerFiring{}, fmt.Errorf("find who to tell about a wake: %w", err)
@@ -280,6 +280,11 @@ func (s *Service) recordFiring(ctx context.Context, owner auth.Principal, row db
 		var err error
 		if firing, err = q.InsertAgentTriggerFiring(ctx, params); err != nil {
 			return err
+		}
+		if params.Outcome == OutcomeWoke && runMessage.Valid {
+			if err := q.LinkFiringToItsMessage(ctx, dbsqlc.LinkFiringToItsMessageParams{FiringID: firing.ID, MessageID: runMessage}); err != nil {
+				return err
+			}
 		}
 		if params.Outcome == OutcomeWoke {
 			if err := q.SetAgentTriggerWoke(ctx, dbsqlc.SetAgentTriggerWokeParams{ID: c.Trigger.ID, WokeAt: pgtype.Timestamptz{Time: now, Valid: true}}); err != nil {

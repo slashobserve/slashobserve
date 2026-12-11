@@ -390,6 +390,9 @@ func (s *Service) startInvestigation(ctx context.Context, by auth.Principal, req
 	if params.chat, err = investigationChat(req); err != nil {
 		return Run{}, err
 	}
+	if _, posted := postFrom(ctx); posted {
+		params.chat = chatChoice{}
+	}
 	if params.DashboardID, err = uuidField("dashboard_id", req.DashboardID); err != nil {
 		return Run{}, err
 	}

@@ -87,7 +87,14 @@ func insertRun(ctx context.Context, q *dbsqlc.Queries, p newRun) (Run, error) {
 		return Run{}, err
 	}
 	origin := runOrigin(p.trigger, input)
+	conversation := p.chat
 	var message, thread pgtype.UUID
+	if post, ok := postFrom(ctx); ok && !p.chat.Valid {
+		conversation = post.ConversationID
+		if message, thread, err = insertPost(ctx, q, post, p, origin); err != nil {
+			return Run{}, err
+		}
+	}
 	if p.chat.Valid {
 		if message, err = insertChatTurn(ctx, q, id, p, requesterID); err != nil {
 			return Run{}, err
@@ -107,7 +114,7 @@ func insertRun(ctx context.Context, q *dbsqlc.Queries, p newRun) (Run, error) {
 	}
 	if _, err := q.InsertRun(ctx, dbsqlc.InsertRunParams{
 		ID:              id,
-		ConversationID:  p.chat,
+		ConversationID:  conversation,
 		MessageID:       message,
 		ThreadID:        thread,
 		Kind:            p.kind,

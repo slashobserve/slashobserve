@@ -126,6 +126,7 @@ A request that can't become an agent answers `cannot_draft` with the reason.
 **Run now** starts an ordinary investigation as the owner, with the agent's instructions, datasource scope, model, and effort.
 The agent's tool list, folder scope, and cost cap hold for that run only, and editing the agent later changes none of the runs already waiting.
 The run record names the saved agent that it ran for, and the finding lands in the agent's observation.
+The run answers in a thread of the agent's own shared chat, under a message that reads "Run now by" and your name, and not in your Chats.
 If someone deleted the agent's observation, **Run now** makes a new one with the same name.
 Deleting an agent keeps its observation and findings.
 
@@ -153,6 +154,8 @@ The default is 30 minutes, and none for a schedule.
 ### What a wake does
 
 A wake starts an ordinary run as the owner, the same as **Run now**.
+The run answers in a thread of the agent's shared chat, under a wake message that carries the wake's summary, and the wake history links that message.
+A refused wake posts nothing in the chat.
 The run's `trigger` reads the kind of the trigger that woke it (`schedule`, `event` or `rule`), where **Run now** reads `person`, and the trigger's wake history names the run.
 The server checks the following, in order:
 
