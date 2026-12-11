@@ -92,7 +92,7 @@ func runActivityWith(row Run, typ string, assigneeName string, extra map[string]
 		if row.ContinuesID.Valid {
 			data["continues_id"] = row.ContinuesID.String()
 		}
-	case activity.TypeRunStarted:
+	case activity.TypeRunStarted, activity.TypeRunInputRequested:
 		columns.RunID = row.ID
 		data["attempt"] = row.Attempts
 	case activity.TypeRunSucceeded:
@@ -110,9 +110,6 @@ func runActivityWith(row Run, typ string, assigneeName string, extra map[string]
 	case activity.TypeRunReleased:
 		columns.RunID = row.ID
 		data["attempt"] = row.Attempts + 1
-	case activity.TypeRunInputRequested:
-		columns.RunID = row.ID
-		data["attempt"] = row.Attempts
 	case activity.TypeRunKept:
 		if row.ResultVersion.Valid {
 			data["result_version"] = row.ResultVersion.Int32

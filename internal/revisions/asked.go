@@ -110,3 +110,10 @@ func (s *Service) AnswerOf(ctx context.Context, run Run) (StoredAnswer, bool, er
 	}
 	return answer, true, nil
 }
+
+func statusOf(row dbsqlc.RunRow) string {
+	if State(row.State) == StateInputRequired {
+		return string(StatusRunning)
+	}
+	return row.Status
+}

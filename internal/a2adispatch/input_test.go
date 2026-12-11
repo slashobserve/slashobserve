@@ -25,8 +25,9 @@ func (m mayRun) MayRunA2A(_ context.Context, by auth.Principal, _ pgtype.UUID) (
 
 func (w *world) askInThread(by auth.Principal, prompt string) (revisions.Run, pgtype.UUID) {
 	w.t.Helper()
+	run := w.ask(by, prompt)
 	var chat pgtype.UUID
-	err := w.d.DB.InTx(w.t.Context(), func(q *dbsqlc.Queries) error {
+	err := w.d.InTx(w.t.Context(), func(q *dbsqlc.Queries) error {
 		if err := q.AddAgentConversation(w.t.Context(), w.agent); err != nil {
 			return err
 		}
@@ -37,17 +38,13 @@ func (w *world) askInThread(by auth.Principal, prompt string) (revisions.Run, pg
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	var author pgtype.UUID
-	if err := author.Scan(by.ID); err != nil {
+	var root pgtype.UUID
+	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `INSERT INTO messages (workspace_id, conversation_id, kind, state, author_kind, author_id, author_name, body)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'system', 'sent', 'agent', $2, 'Pager bot', 'Run now') RETURNING id`, chat, w.agent).Scan(&root); err != nil {
 		w.t.Fatal(err)
 	}
-	post := revisions.Post{ConversationID: chat, Kind: revisions.PostSystem, AuthorKind: string(by.Kind), AuthorID: author, AuthorName: by.Name, Body: "Run now by " + by.Name}
-	ctx := revisions.WithPost(revisions.WithAgent(w.t.Context(), revisions.AgentScope{ID: w.agent.String(), Name: "Pager bot", CostCapUSD: 1, A2A: true}), post)
-	started, err := w.runs.Start(ctx, by, revisions.StartRequest{Prompt: &prompt})
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	return started.Run, chat
+	w.d.Exec(w.t, `UPDATE runs SET conversation_id = $2, message_id = $3, thread_id = $3 WHERE id = $1`, run.ID, chat, root)
+	return w.state(run.ID), chat
 }
 
 func (w *world) until(id pgtype.UUID, state revisions.State) revisions.Run {
@@ -75,7 +72,7 @@ func (w *world) count(query string, args ...any) int {
 
 func (w *world) reply(by auth.Principal, run revisions.Run, chat pgtype.UUID, text string) error {
 	w.t.Helper()
-	return w.d.DB.InTx(w.t.Context(), func(q *dbsqlc.Queries) error {
+	return w.d.InTx(w.t.Context(), func(q *dbsqlc.Queries) error {
 		asked, err := w.runs.LockAsked(w.t.Context(), q, by, w.agent, chat, run.ThreadID)
 		if err != nil {
 			return err
@@ -226,7 +223,7 @@ func TestDeletingAnAgentEndsItsParkedRuns(t *testing.T) {
 	run, _ := w.askInThread(w.owner, "Why is checkout slow?")
 	w.until(run.ID, revisions.StateInputRequired)
 
-	err := w.d.DB.InTxWithSavepoints(t.Context(), func(q *dbsqlc.Queries, savepoint db.Savepoint) error {
+	err := w.d.InTxWithSavepoints(t.Context(), func(q *dbsqlc.Queries, savepoint db.Savepoint) error {
 		ended, err := w.runs.EndRunsOfDeletedAgent(t.Context(), q, savepoint, w.agent)
 		if err == nil && len(ended) != 1 {
 			t.Errorf("ended %d runs, want the parked one", len(ended))
@@ -249,12 +246,27 @@ func TestTheSameQuestionOfTheSameClaimIsPostedOnce(t *testing.T) {
 	held := w.state(run.ID)
 	runs := conversations.NewRuns()
 	for range 2 {
-		err := w.d.DB.InTx(t.Context(), func(q *dbsqlc.Queries) error { return runs.AgentAsked(t.Context(), q, held, question) })
+		err := w.d.InTx(t.Context(), func(q *dbsqlc.Queries) error { return runs.AgentAsked(t.Context(), q, held, question) })
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
 	if n := w.count(`SELECT count(*) FROM messages WHERE thread_id = $1 AND body = $2`, run.ThreadID, question); n != 1 {
 		t.Errorf("the thread holds %d copies of the question, want 1", n)
+	}
+}
+
+func TestARunWithNoThreadFailsWhenItsAgentAsksForInput(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking, a2a.StateInputRequired}, Question: question})
+	run := w.ask(w.owner, "Why is checkout slow?")
+	w.d.Exec(t, `UPDATE runs SET conversation_id = NULL, message_id = NULL, thread_id = NULL WHERE id = $1`, run.ID)
+
+	got := w.settled(run.ID)
+	if got.State != string(revisions.StateFailed) || got.FailureCode.String != string(revisions.FailureAgentFailed) || got.Error.String != messageInputRequired {
+		t.Errorf("run %s with failure %q: %q, want it failed with %q", got.State, got.FailureCode.String, got.Error.String, messageInputRequired)
+	}
+	if task, err := w.dialFake().Get(t.Context(), w.taskOf(run)); err != nil || task.State != a2a.StateCanceled {
+		t.Errorf("task %s, %v; want canceled", task.State, err)
 	}
 }

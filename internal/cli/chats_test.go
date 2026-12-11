@@ -106,7 +106,7 @@ func TestChatsAndRequests(t *testing.T) {
 			err:   "Showing 1 of 4. More: --cursor n, or --all for every page.\n",
 		},
 		{name: "requests list without a summary", args: []string{"requests", "list"}, calls: []call{{req: "GET observe?limit=50", reply: `{"requests":[],"next_cursor":null}`, loose: true}}, out: tab("ID\tSTATE\tINTENT\tDASHBOARD\tAT\tTITLE")},
-		{name: "requests list refuses an unknown state", args: []string{"requests", "list", "--state", "done"}, code: 2, err: "--state must be one of queued, running, canceling, succeeded, failed, canceled\n"},
+		{name: "requests list refuses an unknown state", args: []string{"requests", "list", "--state", "done"}, code: 2, err: "--state must be one of queued, running, canceling, input_required, succeeded, failed, canceled\n"},
 		{name: "requests list refuses an unknown scope", args: []string{"requests", "list", "--scope", "x"}, code: 2, err: "--scope must be one of mine, all\n"},
 		{name: "requests list refuses a bad dashboard", args: []string{"requests", "list", "--dashboard", "d"}, code: 2, err: "\"d\" is not a valid id\n"},
 		{name: "requests list refuses a bad observation", args: []string{"requests", "list", "--observation", "o"}, code: 2, err: "\"o\" is not a valid id\n"},
