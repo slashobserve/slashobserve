@@ -74,8 +74,9 @@ func TestAQueuedTurnOfAChatAndOneOfItsThreadsAreIndependent(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ada := w.user("Ada", auth.RoleEditor)
-	first := w.start(ada, map[string]any{"prompt": "Why is checkout slow?"})
-	chat, root := first["chat_id"].(string), first["id"].(string)
+	chat := w.start(ada, map[string]any{"prompt": "Why is checkout slow?"})["chat_id"].(string)
+	w.endNext(t)
+	root := w.start(ada, map[string]any{"prompt": "And payments?", "chat_id": chat})["id"].(string)
 	path := "/chats/" + chat + "/queued-turn"
 
 	w.want(ada, http.MethodPut, path, map[string]any{"prompt": "Chat level"}, http.StatusOK)
