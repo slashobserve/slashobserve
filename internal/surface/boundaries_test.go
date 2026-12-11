@@ -37,6 +37,8 @@ var forbiddenImports = []struct{ within, never string }{
 
 var subjectImporters = []string{"internal/revisions", "internal/dashboards", "internal/observations", "internal/annotations", "internal/studio"}
 
+var conversationLeaves = []string{"internal/conversations/subject", "internal/conversations/place"}
+
 var networkAndDatabase = []string{"net", "net/http", "database/sql"}
 
 var mcpGoUsers = map[string][]string{
@@ -77,7 +79,7 @@ func TestPackagesKeepTheirImportBoundaries(t *testing.T) {
 				imported, _ := strconv.Unquote(spec.Path.Value)
 				for _, rule := range forbiddenImports {
 					target := strings.TrimPrefix(imported, modulePath)
-					if underDir(dir, rule.within) && underDir(target, rule.never) && (!slices.Contains(subjectImporters, rule.within) || !underDir(target, "internal/conversations/subject")) {
+					if underDir(dir, rule.within) && underDir(target, rule.never) && (!slices.Contains(subjectImporters, rule.within) || !slices.ContainsFunc(conversationLeaves, func(leaf string) bool { return underDir(target, leaf) })) {
 						t.Errorf("%s imports %s, but %s never imports it", rel, imported, rule.within)
 					}
 				}
@@ -85,6 +87,9 @@ func TestPackagesKeepTheirImportBoundaries(t *testing.T) {
 					if underDir(strings.TrimPrefix(imported, modulePath), module) && !underDir(dir, module) && !underDir(dir, "internal/app") {
 						t.Errorf("%s imports %s, which only internal/app may: the built-in agent is an install switch", rel, imported)
 					}
+				}
+				if underDir(dir, "internal/conversations/place") && strings.Contains(strings.SplitN(imported, "/", 2)[0], ".") {
+					t.Errorf("%s imports %s, but the placement rule is pure and imports only the standard library", rel, imported)
 				}
 				if underDir(dir, "internal/conversations/subject") && !subjectMayImport(imported) {
 					t.Errorf("%s imports %s, but the subject locks import only the standard library, pgx and internal/db/dbsqlc", rel, imported)
