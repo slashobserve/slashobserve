@@ -703,7 +703,7 @@ describe("Agent Studio with the built-in agent off", () => {
 
   it("keeps the saved-agent pages when the built-in agent is on", async () => {
     const { router } = agentsApp("/agents/new")
-    await screen.findByRole("heading", { name: "New agent" })
+    await screen.findByRole("heading", { name: "New agent", level: 1 })
     expect(router.state.location.pathname).toBe("/agents/new")
   })
 })

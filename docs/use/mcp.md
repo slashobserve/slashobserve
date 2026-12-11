@@ -1487,7 +1487,7 @@ Saves a logs, trace or metrics search with a title, so people can open it from t
 
 #### `draft_agent`
 
-Turns a plain request, such as "tell me when checkout errors pass 2%", into the draft of a saved agent, as **Describe** in the [Agent Studio](studio.md#describe) does, and saves nothing.
+Turns a plain request, such as "tell me when checkout errors pass 2%", into the draft of a saved agent, as **New agent** in the [Agent Studio](studio.md#describe) does, and saves nothing.
 It needs an Editor, and a run cannot call it, because a run's cost is counted once for the run and `draft_agent` makes model calls outside it.
 
 - The draft has a `number`, a `name`, `instructions`, `datasource_uids`, `folder_ids`, `tools`, `triggers` as real rules, `cost_cap_usd` and `monthly_cap_usd`, who it `acts_as` and what it `writes_to`.
