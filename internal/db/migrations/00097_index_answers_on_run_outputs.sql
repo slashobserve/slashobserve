@@ -12,8 +12,12 @@ DROP INDEX CONCURRENTLY IF EXISTS run_outputs_answer_root_cause_search_idx;
 CREATE INDEX CONCURRENTLY run_outputs_answer_root_cause_search_idx ON run_outputs USING gin (search_vector(body ->> 'root_cause_component', ''::text, ''::text, ''::text))
     WHERE kind = 'answer' AND (body ->> 'root_cause_component') IS NOT NULL;
 DROP INDEX CONCURRENTLY IF EXISTS run_outputs_root_cause_component_search_idx;
+DROP INDEX CONCURRENTLY IF EXISTS run_outputs_answer_text_search_idx;
+CREATE INDEX CONCURRENTLY run_outputs_answer_text_search_idx ON run_outputs USING gin (search_vector(COALESCE(body ->> 'root_cause_component', ''::text), ''::text, (COALESCE(body ->> 'title', ''::text) || E'\n\n'::text) || COALESCE(body ->> 'markdown', ''::text), ''::text))
+    WHERE kind = 'answer' AND ref_id IS NOT NULL;
 
 -- +goose Down
+DROP INDEX CONCURRENTLY IF EXISTS run_outputs_answer_text_search_idx;
 DROP INDEX CONCURRENTLY IF EXISTS run_outputs_root_cause_component_search_idx;
 CREATE INDEX CONCURRENTLY run_outputs_root_cause_component_search_idx ON run_outputs USING gin (search_vector(body ->> 'root_cause_component', ''::text, ''::text, ''::text))
     WHERE kind = 'answer' AND body ? 'root_cause_component';

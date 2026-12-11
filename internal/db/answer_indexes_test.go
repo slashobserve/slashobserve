@@ -36,6 +36,7 @@ ANALYZE run_outputs`)
 		"run_outputs_answer_public_key":            `SELECT * FROM run_answers f WHERE f.id = ` + id + ` OR f.answer_id = ` + id,
 		"run_outputs_answer_observation_idx":       `SELECT * FROM run_answers f WHERE f.observation_id = ` + id,
 		"run_outputs_answer_dashboard_idx":         `SELECT f.agent_request_id FROM run_answers f WHERE f.dashboard_id = ` + id + ` AND f.annotation_id IS NOT NULL`,
+		"run_outputs_answer_text_search_idx":       `SELECT f.id FROM run_answers f WHERE f.observation_id IS NOT NULL AND search_vector(coalesce(f.root_cause_component, ''), '', f.title || E'\n\n' || f.markdown, '') @@ to_tsquery('simple', 'checkout')`,
 		"run_outputs_answer_root_cause_search_idx": `SELECT f.id FROM run_answers f WHERE f.root_cause_component IS NOT NULL AND search_vector(f.root_cause_component, '', '', '') @@ to_tsquery('simple', 'checkout')`,
 	} {
 		rows, err := conn.Query(t.Context(), `EXPLAIN `+query)
