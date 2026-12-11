@@ -937,6 +937,15 @@ func (e *env) inboxWorld(t *testing.T) inboxWorld {
 	message := func(thread, body string, p auth.Principal) string {
 		return insert(`INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'user', $3, $4)`, thread, body, p.ID, p.Name)
 	}
+	conversation := insert(`INSERT INTO conversations (workspace_id, subject_kind, dashboard_id, visibility) VALUES ('00000000-0000-0000-0000-000000000001', 'dashboard', $1, 'shared')`, w.dash)
+	mirror := func(id, thread string, root any) {
+		e.d.Exec(t, `INSERT INTO messages (id, workspace_id, conversation_id, thread_id, run_id, kind, author_kind, author_id, author_name, body, created_at)
+			SELECT tm.id, tm.workspace_id, $2::uuid, $3::uuid, tm.run_id, CASE WHEN tm.run_id IS NULL THEN 'message' ELSE 'run' END, tm.author_kind, tm.author_id, tm.author_name, tm.body, tm.created_at
+			FROM thread_messages tm WHERE tm.id = $1`, id, conversation, root)
+		if root == nil {
+			e.d.Exec(t, `INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id, message_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, $3)`, thread, conversation, id)
+		}
+	}
 	failedRun := func(kind, intent, origin string, dashboard any, input map[string]any, failure any) string {
 		encoded, err := json.Marshal(input)
 		if err != nil {
@@ -951,14 +960,17 @@ func (e *env) inboxWorld(t *testing.T) inboxWorld {
 
 	first := insert(`INSERT INTO threads (workspace_id, dashboard_id, dashboard_version) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1)`, w.dash)
 	hey := message(first, "hey @[Ann](user:"+w.ann.ID+")\n look  at p99", w.bob)
+	mirror(hey, first, nil)
 	w.mention = e.add(t, Entry{Type: TypeThreadMentioned, TargetID: uid(t, first), Owner: OnDashboard(dash), Actor: by(w.bob),
 		Data: map[string]any{"message_id": hey, "mentioned": map[string]any{"kind": "user", "id": w.ann.ID}}})
 
 	second := insert(`INSERT INTO threads (workspace_id, dashboard_id, dashboard_version) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1)`, w.dash)
 	asked := message(second, "why is p99 high?", w.ann)
+	mirror(asked, second, nil)
 	run := insert(`INSERT INTO runs (workspace_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin)
 		VALUES ('00000000-0000-0000-0000-000000000001', 'ask', 'ask', jsonb_build_object('prompt', 'why is p99 high?', 'thread_message_id', $2::uuid), 'user', $1, 'Ann', 'mention')`, w.ann.ID, asked)
 	answer := insert(`INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name, run_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'because of GC', 'user', $2, 'Bob', $3)`, second, w.bob.ID, run)
+	mirror(answer, second, asked)
 	w.reply = e.add(t, Entry{Type: TypeThreadReplied, TargetID: uid(t, second), Owner: OnDashboard(dash), Actor: by(w.bob),
 		Data: map[string]any{"message_id": answer, "object": map[string]any{"kind": "annotation", "id": w.dash}}})
 
