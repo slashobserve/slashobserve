@@ -923,6 +923,7 @@ type inboxWorld struct {
 	ann, bob, ada                 auth.Principal
 	dash                          string
 	mention, reply, failed, owned int64
+	chat, first, second, asked    string
 }
 
 func (e *env) inboxWorld(t *testing.T) inboxWorld {
@@ -1002,6 +1003,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', $1, 'discarded', 'Faster p99', '
 	read := "0190a0b0-0000-7000-8000-0000000000ff"
 	seq := e.add(t, Entry{Type: TypeDatasourceAccessRequested, TargetID: uid(t, read), Actor: by(w.bob)})
 	e.d.Exec(t, `INSERT INTO access_requests (id, target_kind, target_id, requester_kind, requester_id, requester_name, note, granters, activity_seq, workspace_id) VALUES ($1, 'datasource', $2, 'user', $3, 'Bob', 'debugging checkout', '{}', $4, '00000000-0000-0000-0000-000000000001')`, read, source, w.bob.ID, seq)
+	w.chat, w.first, w.second, w.asked = conversation, first, second, asked
 	return w
 }
 
@@ -1017,6 +1019,44 @@ func items(body InboxJSON) []string {
 		out = append(out, strings.Join([]string{i.Type, str(i.Reason), i.State, str(i.TargetTitle), str(i.Excerpt), str(i.Question)}, " | "))
 	}
 	return out
+}
+
+func TestAnInboxItemNamesTheChatAndThreadItHappenedIn(t *testing.T) {
+	e := newEnv(t)
+	w := e.inboxWorld(t)
+	run := scalar[string](t, e.d, `INSERT INTO runs (workspace_id, requested_by_kind, requested_by_id, requested_by_name, state, kind, intent, origin, conversation_id, message_id, thread_id)
+		VALUES ('00000000-0000-0000-0000-000000000001', 'user', $1, 'Ann', 'failed', 'ask', 'ask', 'person', $2, $3, $3) RETURNING id::text`, w.ann.ID, w.chat, w.asked)
+	e.add(t, Entry{Type: TypeRunFailed, TargetID: uid(t, run), Owner: General(), Actor: by(w.ann)})
+
+	places := map[string]string{}
+	for _, item := range decode[InboxJSON](t, e.do("Ann", http.MethodGet, "/api/v1/inbox", "")).Items {
+		place := "-"
+		if item.ChatID != nil && item.ThreadID != nil {
+			place = *item.ChatID + " " + *item.ThreadID
+		} else if item.ChatID != nil || item.ThreadID != nil {
+			place = "only one of chat_id and thread_id"
+		}
+		places[item.Type+" "+item.Target.ID] = place
+	}
+	named := map[string]string{
+		"thread.mentioned " + w.first: w.chat + " " + w.first,
+		"thread.replied " + w.second:  w.chat + " " + w.second,
+		"run.failed " + run:           w.chat + " " + w.second,
+	}
+	for key, place := range places {
+		want, ok := named[key]
+		if !ok {
+			want = "-"
+		}
+		if place != want {
+			t.Errorf("%s names %q, want %q", key, place, want)
+		}
+	}
+	for key := range named {
+		if _, ok := places[key]; !ok {
+			t.Errorf("the inbox lists no %s item", key)
+		}
+	}
 }
 
 func TestTheInboxListsWhatNeedsEachPersonWithItsText(t *testing.T) {

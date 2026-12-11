@@ -120,6 +120,46 @@ func (q *Queries) InboxProposalCloseReasons(ctx context.Context, ids []pgtype.UU
 	return items, nil
 }
 
+const inboxRunPlaces = `-- name: InboxRunPlaces :many
+SELECT r.id, r.conversation_id,
+  coalesce((SELECT mp.thread_id FROM thread_id_map mp WHERE mp.message_id = r.thread_id), r.thread_id)::uuid AS thread_id
+FROM runs r
+JOIN conversations c ON c.id = r.conversation_id
+WHERE r.id = ANY($1::uuid[])
+  AND (c.visibility = 'shared' OR (c.owner_kind = 'person' AND c.owner_id = $2::uuid))
+`
+
+type InboxRunPlacesParams struct {
+	Ids      []pgtype.UUID
+	ReaderID pgtype.UUID
+}
+
+type InboxRunPlacesRow struct {
+	ID             pgtype.UUID
+	ConversationID pgtype.UUID
+	ThreadID       pgtype.UUID
+}
+
+func (q *Queries) InboxRunPlaces(ctx context.Context, arg InboxRunPlacesParams) ([]InboxRunPlacesRow, error) {
+	rows, err := q.db.Query(ctx, inboxRunPlaces, arg.Ids, arg.ReaderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InboxRunPlacesRow
+	for rows.Next() {
+		var i InboxRunPlacesRow
+		if err := rows.Scan(&i.ID, &i.ConversationID, &i.ThreadID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const inboxRunTexts = `-- name: InboxRunTexts :many
 SELECT r.id, coalesce(r.error, '')::text AS error, r.prompt, r.dashboard_id, r.subject_observation_id, r.observation_id, r.thread_message_id, r.trigger FROM run_rows r WHERE r.id = ANY($1::uuid[])
 `
@@ -154,6 +194,44 @@ func (q *Queries) InboxRunTexts(ctx context.Context, ids []pgtype.UUID) ([]Inbox
 			&i.ThreadMessageID,
 			&i.Trigger,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const inboxThreadPlaces = `-- name: InboxThreadPlaces :many
+SELECT mp.thread_id AS id, mp.conversation_id
+FROM thread_id_map mp
+JOIN conversations c ON c.id = mp.conversation_id
+WHERE mp.thread_id = ANY($1::uuid[])
+  AND (c.visibility = 'shared' OR (c.owner_kind = 'person' AND c.owner_id = $2::uuid))
+`
+
+type InboxThreadPlacesParams struct {
+	Ids      []pgtype.UUID
+	ReaderID pgtype.UUID
+}
+
+type InboxThreadPlacesRow struct {
+	ID             pgtype.UUID
+	ConversationID pgtype.UUID
+}
+
+func (q *Queries) InboxThreadPlaces(ctx context.Context, arg InboxThreadPlacesParams) ([]InboxThreadPlacesRow, error) {
+	rows, err := q.db.Query(ctx, inboxThreadPlaces, arg.Ids, arg.ReaderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InboxThreadPlacesRow
+	for rows.Next() {
+		var i InboxThreadPlacesRow
+		if err := rows.Scan(&i.ID, &i.ConversationID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

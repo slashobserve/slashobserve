@@ -81,6 +81,8 @@ type InboxItem struct {
 	TargetTitle string
 	Excerpt     string
 	Question    string
+	ChatID      string
+	ThreadID    string
 }
 
 type InboxPage struct {
