@@ -10,6 +10,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 )
 
 func (w *world) finding(run Run, change any) pgtype.UUID {
@@ -21,6 +22,7 @@ func (w *world) finding(run Run, change any) pgtype.UUID {
 	if err != nil {
 		w.t.Fatal(err)
 	}
+	w.d.Exec(w.t, dbtest.AnswersOfFindings)
 	return id
 }
 

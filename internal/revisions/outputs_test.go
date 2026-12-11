@@ -166,7 +166,7 @@ func TestAnAnswerKeepsItsRunIdAsItsPublicIdAfterItsDashboardIsDeleted(t *testing
 	dash := w.dashboard("Checkout", pgtype.UUID{})
 	run := mustUUID(t, w.start(ada, map[string]any{"prompt": "Why is checkout slow?", "dashboard_id": dash.String()})["id"].(string))
 	q := w.d.Queries()
-	answer := func(run pgtype.UUID) dbsqlc.Finding {
+	answer := func(run pgtype.UUID) dbsqlc.InsertFindingRow {
 		t.Helper()
 		row, err := q.InsertFinding(t.Context(), dbsqlc.InsertFindingParams{
 			AgentRequestID: run, ObservationID: w.observation(pgtype.UUID{}, ada), Title: "Slow checkout", Markdown: "The cache is cold.", Evidence: []byte(`[]`),
@@ -186,7 +186,7 @@ func TestAnAnswerKeepsItsRunIdAsItsPublicIdAfterItsDashboardIsDeleted(t *testing
 	w.d.Exec(t, `DELETE FROM dashboards WHERE id = $1`, dash)
 	var kept pgtype.UUID
 	var runGone bool
-	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT answer_id, agent_request_id IS NULL FROM findings WHERE id = $1`, saved.ID).Scan(&kept, &runGone); err != nil {
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT answer_id, agent_request_id IS NULL FROM run_answers WHERE id = $1`, saved.ID).Scan(&kept, &runGone); err != nil {
 		t.Fatal(err)
 	}
 	if !runGone || kept != run {
