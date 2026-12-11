@@ -22,7 +22,7 @@ WHERE v.id = $1 AND (
       WHEN 'dashboard' THEN EXISTS (SELECT 1 FROM dashboards d WHERE d.id = v.dashboard_id AND d.folder_id = ANY($4::uuid[]))
       WHEN 'observation' THEN EXISTS (SELECT 1 FROM observations o WHERE o.id = v.observation_id AND o.folder_id = ANY($4::uuid[]))
       WHEN 'proposal' THEN EXISTS (SELECT 1 FROM proposals p JOIN dashboards d ON d.id = p.dashboard_id WHERE p.id = v.proposal_id AND d.folder_id = ANY($4::uuid[]))
-      WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = v.agent_id AND a.owner_id IS NOT NULL)
+      WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = v.agent_id AND a.owner_id IS NOT NULL AND ($5::boolean OR (a.owner_kind = $2::text AND a.owner_id = $3::uuid) OR EXISTS (SELECT 1 FROM observations ao WHERE ao.id = a.observation_id AND ao.folder_id = ANY($4::uuid[]))))
       ELSE false
     END
     AND (
@@ -34,10 +34,11 @@ WHERE v.id = $1 AND (
 `
 
 type ChatForStateParams struct {
-	ID         pgtype.UUID
-	ReaderKind string
-	ReaderID   pgtype.UUID
-	Folders    []pgtype.UUID
+	ID          pgtype.UUID
+	ReaderKind  string
+	ReaderID    pgtype.UUID
+	Folders     []pgtype.UUID
+	ReaderAdmin bool
 }
 
 type ChatForStateRow struct {
@@ -54,6 +55,7 @@ func (q *Queries) ChatForState(ctx context.Context, arg ChatForStateParams) (Cha
 		arg.ReaderKind,
 		arg.ReaderID,
 		arg.Folders,
+		arg.ReaderAdmin,
 	)
 	var i ChatForStateRow
 	err := row.Scan(

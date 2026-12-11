@@ -16,9 +16,15 @@ SELECT CASE @kind::text
   WHEN 'dashboard' THEN EXISTS (SELECT 1 FROM dashboards d WHERE d.id = @id::uuid AND d.folder_id = ANY(sqlc.arg('folders')::uuid[]))
   WHEN 'observation' THEN EXISTS (SELECT 1 FROM observations o WHERE o.id = @id::uuid AND o.folder_id = ANY(sqlc.arg('folders')::uuid[]))
   WHEN 'proposal' THEN EXISTS (SELECT 1 FROM proposals p JOIN dashboards d ON d.id = p.dashboard_id WHERE p.id = @id::uuid AND d.folder_id = ANY(sqlc.arg('folders')::uuid[]))
-  WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = @id::uuid AND a.owner_id IS NOT NULL)
+  WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = @id::uuid AND a.owner_id IS NOT NULL AND (@reader_admin::boolean OR (a.owner_kind = @reader_kind::text AND a.owner_id = @reader_id::uuid) OR EXISTS (SELECT 1 FROM observations ao WHERE ao.id = a.observation_id AND ao.folder_id = ANY(sqlc.arg('folders')::uuid[]))))
   ELSE false
 END::boolean AS viewable;
+
+-- name: KeyShareChatProposal :one
+SELECT id FROM proposals WHERE id = @id FOR KEY SHARE;
+
+-- name: KeyShareChatAgent :one
+SELECT id FROM agents WHERE id = @id AND owner_id IS NOT NULL FOR KEY SHARE;
 
 -- name: CreateChat :one
 INSERT INTO chats (id, owner_kind, owner_id, title, dashboard_id, observation_id, scope)
@@ -100,10 +106,12 @@ SELECT c.* FROM chat c JOIN archived a ON a.id = c.id;
 WITH chat AS (
   UPDATE chats SET dashboard_id = @dashboard_id
   WHERE chats.id = @id AND chats.dashboard_id IS NULL AND chats.observation_id IS NULL
+    AND EXISTS (SELECT 1 FROM conversations v WHERE v.id = chats.id AND v.proposal_id IS NULL AND v.agent_id IS NULL)
   RETURNING chats.id
 )
 UPDATE conversations SET subject_kind = 'dashboard', dashboard_id = @dashboard_id
-FROM chat WHERE conversations.id = chat.id AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL;
+FROM chat WHERE conversations.id = chat.id AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL
+  AND conversations.proposal_id IS NULL AND conversations.agent_id IS NULL;
 
 -- name: AttachRunChatToDashboard :exec
 WITH chat AS (
@@ -111,11 +119,13 @@ WITH chat AS (
   FROM runs r
   WHERE r.id = @run_id AND chats.id = r.conversation_id
     AND chats.dashboard_id IS NULL AND chats.observation_id IS NULL
+    AND EXISTS (SELECT 1 FROM conversations v WHERE v.id = chats.id AND v.proposal_id IS NULL AND v.agent_id IS NULL)
     AND EXISTS (SELECT 1 FROM chat_rows x WHERE x.id = chats.id AND x.owner_kind = @owner_kind AND x.owner_id = @owner_id)
   RETURNING chats.id
 )
 UPDATE conversations SET subject_kind = 'dashboard', dashboard_id = @dashboard_id
-FROM chat WHERE conversations.id = chat.id AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL;
+FROM chat WHERE conversations.id = chat.id AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL
+  AND conversations.proposal_id IS NULL AND conversations.agent_id IS NULL;
 
 -- name: ListChats :many
 WITH c AS (
@@ -135,7 +145,7 @@ WITH c AS (
       WHEN 'dashboard' THEN EXISTS (SELECT 1 FROM dashboards d WHERE d.id = v.dashboard_id AND d.folder_id = ANY(sqlc.arg('folders')::uuid[]))
       WHEN 'observation' THEN EXISTS (SELECT 1 FROM observations o WHERE o.id = v.observation_id AND o.folder_id = ANY(sqlc.arg('folders')::uuid[]))
       WHEN 'proposal' THEN EXISTS (SELECT 1 FROM proposals p JOIN dashboards d ON d.id = p.dashboard_id WHERE p.id = v.proposal_id AND d.folder_id = ANY(sqlc.arg('folders')::uuid[]))
-      WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = v.agent_id AND a.owner_id IS NOT NULL)
+      WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = v.agent_id AND a.owner_id IS NOT NULL AND (@reader_admin::boolean OR (a.owner_kind = @reader_kind::text AND a.owner_id = @reader_id::uuid) OR EXISTS (SELECT 1 FROM observations ao WHERE ao.id = a.observation_id AND ao.folder_id = ANY(sqlc.arg('folders')::uuid[]))))
       ELSE false
     END
     AND (
@@ -159,6 +169,7 @@ LEFT JOIN LATERAL (
   WHERE p.id = c.proposal_id AND pd.folder_id = ANY(sqlc.arg('folders')::uuid[])
 ) pr ON true
 LEFT JOIN agents sa ON sa.id = c.agent_id AND sa.owner_id IS NOT NULL
+  AND (@reader_admin::boolean OR (sa.owner_kind = @reader_kind::text AND sa.owner_id = @reader_id::uuid) OR EXISTS (SELECT 1 FROM observations so WHERE so.id = sa.observation_id AND so.folder_id = ANY(sqlc.arg('folders')::uuid[])))
 CROSS JOIN LATERAL (SELECT count(*) AS count FROM runs t WHERE t.conversation_id = c.id) turns
 LEFT JOIN LATERAL (
   SELECT t.prompt, t.requested_by_name FROM run_rows t WHERE t.conversation_id = c.id ORDER BY t.created_at, t.id LIMIT 1
@@ -203,7 +214,7 @@ WITH c AS (
       WHEN 'dashboard' THEN EXISTS (SELECT 1 FROM dashboards d WHERE d.id = v.dashboard_id AND d.folder_id = ANY(sqlc.arg('folders')::uuid[]))
       WHEN 'observation' THEN EXISTS (SELECT 1 FROM observations o WHERE o.id = v.observation_id AND o.folder_id = ANY(sqlc.arg('folders')::uuid[]))
       WHEN 'proposal' THEN EXISTS (SELECT 1 FROM proposals p JOIN dashboards d ON d.id = p.dashboard_id WHERE p.id = v.proposal_id AND d.folder_id = ANY(sqlc.arg('folders')::uuid[]))
-      WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = v.agent_id AND a.owner_id IS NOT NULL)
+      WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = v.agent_id AND a.owner_id IS NOT NULL AND (@reader_admin::boolean OR (a.owner_kind = @reader_kind::text AND a.owner_id = @reader_id::uuid) OR EXISTS (SELECT 1 FROM observations ao WHERE ao.id = a.observation_id AND ao.folder_id = ANY(sqlc.arg('folders')::uuid[]))))
       ELSE false
     END
     AND (

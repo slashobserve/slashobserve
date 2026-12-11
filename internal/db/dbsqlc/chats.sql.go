@@ -88,11 +88,13 @@ WITH chat AS (
   FROM runs r
   WHERE r.id = $2 AND chats.id = r.conversation_id
     AND chats.dashboard_id IS NULL AND chats.observation_id IS NULL
+    AND EXISTS (SELECT 1 FROM conversations v WHERE v.id = chats.id AND v.proposal_id IS NULL AND v.agent_id IS NULL)
     AND EXISTS (SELECT 1 FROM chat_rows x WHERE x.id = chats.id AND x.owner_kind = $3 AND x.owner_id = $4)
   RETURNING chats.id
 )
 UPDATE conversations SET subject_kind = 'dashboard', dashboard_id = $1
 FROM chat WHERE conversations.id = chat.id AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL
+  AND conversations.proposal_id IS NULL AND conversations.agent_id IS NULL
 `
 
 type AttachRunChatToDashboardParams struct {
@@ -117,19 +119,29 @@ SELECT CASE $1::text
   WHEN 'dashboard' THEN EXISTS (SELECT 1 FROM dashboards d WHERE d.id = $2::uuid AND d.folder_id = ANY($3::uuid[]))
   WHEN 'observation' THEN EXISTS (SELECT 1 FROM observations o WHERE o.id = $2::uuid AND o.folder_id = ANY($3::uuid[]))
   WHEN 'proposal' THEN EXISTS (SELECT 1 FROM proposals p JOIN dashboards d ON d.id = p.dashboard_id WHERE p.id = $2::uuid AND d.folder_id = ANY($3::uuid[]))
-  WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = $2::uuid AND a.owner_id IS NOT NULL)
+  WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = $2::uuid AND a.owner_id IS NOT NULL AND ($4::boolean OR (a.owner_kind = $5::text AND a.owner_id = $6::uuid) OR EXISTS (SELECT 1 FROM observations ao WHERE ao.id = a.observation_id AND ao.folder_id = ANY($3::uuid[]))))
   ELSE false
 END::boolean AS viewable
 `
 
 type ChatSubjectViewableParams struct {
-	Kind    string
-	ID      pgtype.UUID
-	Folders []pgtype.UUID
+	Kind        string
+	ID          pgtype.UUID
+	Folders     []pgtype.UUID
+	ReaderAdmin bool
+	ReaderKind  string
+	ReaderID    pgtype.UUID
 }
 
 func (q *Queries) ChatSubjectViewable(ctx context.Context, arg ChatSubjectViewableParams) (bool, error) {
-	row := q.db.QueryRow(ctx, chatSubjectViewable, arg.Kind, arg.ID, arg.Folders)
+	row := q.db.QueryRow(ctx, chatSubjectViewable,
+		arg.Kind,
+		arg.ID,
+		arg.Folders,
+		arg.ReaderAdmin,
+		arg.ReaderKind,
+		arg.ReaderID,
+	)
 	var viewable bool
 	err := row.Scan(&viewable)
 	return viewable, err
@@ -153,7 +165,7 @@ WITH c AS (
       WHEN 'dashboard' THEN EXISTS (SELECT 1 FROM dashboards d WHERE d.id = v.dashboard_id AND d.folder_id = ANY($14::uuid[]))
       WHEN 'observation' THEN EXISTS (SELECT 1 FROM observations o WHERE o.id = v.observation_id AND o.folder_id = ANY($14::uuid[]))
       WHEN 'proposal' THEN EXISTS (SELECT 1 FROM proposals p JOIN dashboards d ON d.id = p.dashboard_id WHERE p.id = v.proposal_id AND d.folder_id = ANY($14::uuid[]))
-      WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = v.agent_id AND a.owner_id IS NOT NULL)
+      WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = v.agent_id AND a.owner_id IS NOT NULL AND ($15::boolean OR (a.owner_kind = $7::text AND a.owner_id = $8::uuid) OR EXISTS (SELECT 1 FROM observations ao WHERE ao.id = a.observation_id AND ao.folder_id = ANY($14::uuid[]))))
       ELSE false
     END
     AND (
@@ -192,6 +204,7 @@ type CountChatsParams struct {
 	OwnerID       pgtype.UUID
 	OwnerKind     pgtype.Text
 	Folders       []pgtype.UUID
+	ReaderAdmin   bool
 }
 
 func (q *Queries) CountChats(ctx context.Context, arg CountChatsParams) (int64, error) {
@@ -210,6 +223,7 @@ func (q *Queries) CountChats(ctx context.Context, arg CountChatsParams) (int64, 
 		arg.OwnerID,
 		arg.OwnerKind,
 		arg.Folders,
+		arg.ReaderAdmin,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -413,6 +427,28 @@ func (q *Queries) InsertChatConversation(ctx context.Context, arg InsertChatConv
 	return err
 }
 
+const keyShareChatAgent = `-- name: KeyShareChatAgent :one
+SELECT id FROM agents WHERE id = $1 AND owner_id IS NOT NULL FOR KEY SHARE
+`
+
+func (q *Queries) KeyShareChatAgent(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, keyShareChatAgent, id)
+	var id_2 pgtype.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const keyShareChatProposal = `-- name: KeyShareChatProposal :one
+SELECT id FROM proposals WHERE id = $1 FOR KEY SHARE
+`
+
+func (q *Queries) KeyShareChatProposal(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, keyShareChatProposal, id)
+	var id_2 pgtype.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const listChatRequests = `-- name: ListChatRequests :many
 SELECT id, workspace_id, dashboard_id, comment_id, status, state, attempts, check_failures, lease_until, result_version, result_kind, build_saved_at, committed_kind, committed_version, committed_dashboard_id, error, failure_code, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, run_usage, draft, suggestion, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, conclude_requested_at, continues_id, retries_id, rerun_of, applies_finding_id, title, pinned_at, archived_at, trigger, assigned_kind, assigned_id, claim_epoch, observation_id, thread_message_id, thread_context, thread_replied_at, thread_reply_abandoned_at, chat_id, client_id, intent, kind, investigation, read_restricted, model, effort, input, prompt, conversation_id, message_id, agent_id, applies_run_id, run_kind, run_origin, subject_observation_id, base_version, anchor, has_finding, thread_id FROM run_rows WHERE conversation_id = $1 ORDER BY created_at, id
 `
@@ -513,27 +549,27 @@ WITH c AS (
     r.pinned_at, r.created_at, r.last_turn_at, r.scope
   FROM chat_rows r JOIN conversations v ON v.id = r.id
   WHERE r.archived_at IS NULL
-    AND ($19::uuid IS NULL OR (r.owner_kind = $20::text AND r.owner_id = $19::uuid))
+    AND ($20::uuid IS NULL OR (r.owner_kind = $21::text AND r.owner_id = $20::uuid))
   UNION ALL
   SELECT v.id, ''::text, NULL::uuid, v.title, v.dashboard_id, v.observation_id, v.proposal_id, v.agent_id, v.subject_kind, v.responder_id, v.visibility,
     pin.pinned_at, v.created_at, v.last_message_at, v.scope
   FROM conversations v
-  LEFT JOIN person_state pin ON pin.user_id = $9::uuid AND pin.kind = 'pin' AND pin.target_kind = 'conversation' AND pin.target_id = v.id
+  LEFT JOIN person_state pin ON pin.user_id = $4::uuid AND pin.kind = 'pin' AND pin.target_kind = 'conversation' AND pin.target_id = v.id
   WHERE v.visibility = 'shared'
-    AND NOT EXISTS (SELECT 1 FROM person_state a WHERE a.user_id = $9::uuid AND a.kind = 'archive' AND a.target_kind = 'conversation' AND a.target_id = v.id)
+    AND NOT EXISTS (SELECT 1 FROM person_state a WHERE a.user_id = $4::uuid AND a.kind = 'archive' AND a.target_kind = 'conversation' AND a.target_id = v.id)
     AND CASE v.subject_kind
       WHEN 'dashboard' THEN EXISTS (SELECT 1 FROM dashboards d WHERE d.id = v.dashboard_id AND d.folder_id = ANY($1::uuid[]))
       WHEN 'observation' THEN EXISTS (SELECT 1 FROM observations o WHERE o.id = v.observation_id AND o.folder_id = ANY($1::uuid[]))
       WHEN 'proposal' THEN EXISTS (SELECT 1 FROM proposals p JOIN dashboards d ON d.id = p.dashboard_id WHERE p.id = v.proposal_id AND d.folder_id = ANY($1::uuid[]))
-      WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = v.agent_id AND a.owner_id IS NOT NULL)
+      WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = v.agent_id AND a.owner_id IS NOT NULL AND ($2::boolean OR (a.owner_kind = $3::text AND a.owner_id = $4::uuid) OR EXISTS (SELECT 1 FROM observations ao WHERE ao.id = a.observation_id AND ao.folder_id = ANY($1::uuid[]))))
       ELSE false
     END
     AND (
-      EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = v.id AND m.state = 'sent' AND m.author_kind = $8::text AND m.author_id = $9::uuid)
-      OR ($8::text = 'user' AND EXISTS (
+      EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = v.id AND m.state = 'sent' AND m.author_kind = $3::text AND m.author_id = $4::uuid)
+      OR ($3::text = 'user' AND EXISTS (
         SELECT 1 FROM messages m CROSS JOIN LATERAL jsonb_array_elements(COALESCE(m.refs -> 'mentions', '[]'::jsonb)) AS e(mention)
-        WHERE m.conversation_id = v.id AND m.state = 'sent' AND e.mention ->> 'kind' = 'user' AND e.mention ->> 'id' = $9::text))
-      OR EXISTS (SELECT 1 FROM runs t WHERE t.conversation_id = v.id AND t.requested_by_kind = $8::text AND t.requested_by_id = $9::uuid))
+        WHERE m.conversation_id = v.id AND m.state = 'sent' AND e.mention ->> 'kind' = 'user' AND e.mention ->> 'id' = $4::text))
+      OR EXISTS (SELECT 1 FROM runs t WHERE t.conversation_id = v.id AND t.requested_by_kind = $3::text AND t.requested_by_id = $4::uuid))
 )
 SELECT c.id, c.owner_kind, c.owner_id, c.title, c.dashboard_id, c.observation_id, c.proposal_id, c.agent_id, c.subject_kind, c.responder_id, c.visibility, c.pinned_at, c.created_at, c.last_turn_at, c.scope, turns.count AS turns, coalesce(first.prompt, '')::text AS first_prompt, coalesce(first.requested_by_name, '')::text AS owner_name,
   last.id AS last_turn_id, coalesce(last.state, '')::text AS last_turn_state, coalesce(last.prompt, '')::text AS last_turn_prompt,
@@ -549,6 +585,7 @@ LEFT JOIN LATERAL (
   WHERE p.id = c.proposal_id AND pd.folder_id = ANY($1::uuid[])
 ) pr ON true
 LEFT JOIN agents sa ON sa.id = c.agent_id AND sa.owner_id IS NOT NULL
+  AND ($2::boolean OR (sa.owner_kind = $3::text AND sa.owner_id = $4::uuid) OR EXISTS (SELECT 1 FROM observations so WHERE so.id = sa.observation_id AND so.folder_id = ANY($1::uuid[])))
 CROSS JOIN LATERAL (SELECT count(*) AS count FROM runs t WHERE t.conversation_id = c.id) turns
 LEFT JOIN LATERAL (
   SELECT t.prompt, t.requested_by_name FROM run_rows t WHERE t.conversation_id = c.id ORDER BY t.created_at, t.id LIMIT 1
@@ -557,35 +594,36 @@ LEFT JOIN LATERAL (
   SELECT t.id, t.state, t.prompt, t.investigation, t.subject_observation_id, t.anchor, (t.input ->> 'block_id')::uuid AS block_id
   FROM run_rows t WHERE t.conversation_id = c.id ORDER BY t.created_at DESC, t.id DESC LIMIT 1
 ) last ON true
-WHERE ($2::uuid IS NULL OR c.dashboard_id = $2::uuid)
-  AND ($3::uuid IS NULL OR c.observation_id = $3::uuid)
-  AND ($4::text IS NULL OR (c.subject_kind = $4::text
-    AND ($5::uuid IS NULL OR coalesce(c.dashboard_id, c.observation_id, c.proposal_id, c.agent_id) = $5::uuid)))
-  AND ($6::text IS NULL OR c.visibility = $6::text)
-  AND ($7::boolean IS NULL
-    OR (c.visibility = 'shared' OR (c.owner_kind = $8::text AND c.owner_id = $9::uuid)) = $7::boolean)
-  AND ($10::uuid IS NULL OR c.agent_id = $10::uuid OR c.responder_id = $10::uuid)
-  AND ($11::boolean IS NULL OR (c.pinned_at IS NOT NULL) = $11::boolean)
-  AND ($12::text IS NULL OR c.title ILIKE $12::text OR EXISTS (
-    SELECT 1 FROM run_rows t WHERE t.conversation_id = c.id AND t.prompt ILIKE $12::text))
-  AND ($13::timestamptz IS NULL
-    OR (($14::boolean AND c.pinned_at IS NOT NULL) = $15::boolean
-      AND (c.last_turn_at, c.id) < ($13::timestamptz, $16::uuid))
-    OR ($15::boolean AND NOT ($14::boolean AND c.pinned_at IS NOT NULL)))
-ORDER BY ($14::boolean AND c.pinned_at IS NOT NULL) DESC, c.last_turn_at DESC, c.id DESC
-LIMIT $18 OFFSET $17
+WHERE ($5::uuid IS NULL OR c.dashboard_id = $5::uuid)
+  AND ($6::uuid IS NULL OR c.observation_id = $6::uuid)
+  AND ($7::text IS NULL OR (c.subject_kind = $7::text
+    AND ($8::uuid IS NULL OR coalesce(c.dashboard_id, c.observation_id, c.proposal_id, c.agent_id) = $8::uuid)))
+  AND ($9::text IS NULL OR c.visibility = $9::text)
+  AND ($10::boolean IS NULL
+    OR (c.visibility = 'shared' OR (c.owner_kind = $3::text AND c.owner_id = $4::uuid)) = $10::boolean)
+  AND ($11::uuid IS NULL OR c.agent_id = $11::uuid OR c.responder_id = $11::uuid)
+  AND ($12::boolean IS NULL OR (c.pinned_at IS NOT NULL) = $12::boolean)
+  AND ($13::text IS NULL OR c.title ILIKE $13::text OR EXISTS (
+    SELECT 1 FROM run_rows t WHERE t.conversation_id = c.id AND t.prompt ILIKE $13::text))
+  AND ($14::timestamptz IS NULL
+    OR (($15::boolean AND c.pinned_at IS NOT NULL) = $16::boolean
+      AND (c.last_turn_at, c.id) < ($14::timestamptz, $17::uuid))
+    OR ($16::boolean AND NOT ($15::boolean AND c.pinned_at IS NOT NULL)))
+ORDER BY ($15::boolean AND c.pinned_at IS NOT NULL) DESC, c.last_turn_at DESC, c.id DESC
+LIMIT $19 OFFSET $18
 `
 
 type ListChatsParams struct {
 	Folders       []pgtype.UUID
+	ReaderAdmin   bool
+	ReaderKind    string
+	ReaderID      pgtype.UUID
 	DashboardID   pgtype.UUID
 	ObservationID pgtype.UUID
 	SubjectKind   pgtype.Text
 	SubjectID     pgtype.UUID
 	Visibility    pgtype.Text
 	Mine          pgtype.Bool
-	ReaderKind    string
-	ReaderID      pgtype.UUID
 	SavedAgent    pgtype.UUID
 	Pinned        pgtype.Bool
 	Pattern       pgtype.Text
@@ -632,14 +670,15 @@ type ListChatsRow struct {
 func (q *Queries) ListChats(ctx context.Context, arg ListChatsParams) ([]ListChatsRow, error) {
 	rows, err := q.db.Query(ctx, listChats,
 		arg.Folders,
+		arg.ReaderAdmin,
+		arg.ReaderKind,
+		arg.ReaderID,
 		arg.DashboardID,
 		arg.ObservationID,
 		arg.SubjectKind,
 		arg.SubjectID,
 		arg.Visibility,
 		arg.Mine,
-		arg.ReaderKind,
-		arg.ReaderID,
 		arg.SavedAgent,
 		arg.Pinned,
 		arg.Pattern,
@@ -758,10 +797,12 @@ const setChatSubjectDashboard = `-- name: SetChatSubjectDashboard :exec
 WITH chat AS (
   UPDATE chats SET dashboard_id = $1
   WHERE chats.id = $2 AND chats.dashboard_id IS NULL AND chats.observation_id IS NULL
+    AND EXISTS (SELECT 1 FROM conversations v WHERE v.id = chats.id AND v.proposal_id IS NULL AND v.agent_id IS NULL)
   RETURNING chats.id
 )
 UPDATE conversations SET subject_kind = 'dashboard', dashboard_id = $1
 FROM chat WHERE conversations.id = chat.id AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL
+  AND conversations.proposal_id IS NULL AND conversations.agent_id IS NULL
 `
 
 type SetChatSubjectDashboardParams struct {

@@ -62,7 +62,7 @@ func (s *Service) SetChatState(ctx context.Context, by auth.Principal, id pgtype
 	}
 	var state ChatState
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		target, err := q.ChatForState(ctx, dbsqlc.ChatForStateParams{ID: id, ReaderKind: reader.kind, ReaderID: reader.id, Folders: visible})
+		target, err := q.ChatForState(ctx, dbsqlc.ChatForStateParams{ID: id, ReaderKind: reader.kind, ReaderID: reader.id, ReaderAdmin: reader.admin, Folders: visible})
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			return chatRefusal(ctx, q, by, id)

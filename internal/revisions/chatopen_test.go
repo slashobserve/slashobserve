@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
 const testWorkspace = "00000000-0000-0000-0000-000000000001"
@@ -35,6 +36,20 @@ func (w *world) sharedChat(dashboard pgtype.UUID, author auth.Principal, mention
 	}
 	if err := w.exec(`INSERT INTO messages (workspace_id, conversation_id, kind, author_kind, author_id, author_name, body, refs) VALUES ($1, $2, 'message', 'user', $3, $4, 'Look at p99', $5::jsonb)`,
 		testWorkspace, id, author.ID, author.Name, refs); err != nil {
+		w.t.Fatal(err)
+	}
+	return id
+}
+
+func (w *world) sharedAgentChat(agent string, author auth.Principal) string {
+	w.t.Helper()
+	var id string
+	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `INSERT INTO conversations (workspace_id, subject_kind, agent_id, visibility) VALUES ($1, 'agent', $2, 'shared') RETURNING id::text`,
+		testWorkspace, agent).Scan(&id); err != nil {
+		w.t.Fatal(err)
+	}
+	if err := w.exec(`INSERT INTO messages (workspace_id, conversation_id, kind, author_kind, author_id, author_name, body) VALUES ($1, $2, 'message', 'user', $3, $4, 'Watch p99')`,
+		testWorkspace, id, author.ID, author.Name); err != nil {
 		w.t.Fatal(err)
 	}
 	return id
@@ -212,4 +227,67 @@ func TestTheChatListIncludesTheSharedChatsItsReaderTookPartIn(t *testing.T) {
 		t.Errorf("chats that are not Ada's = %v", got)
 	}
 	w.want(ada, http.MethodGet, "/chats/"+spoken, nil, http.StatusNotFound)
+}
+
+func TestASavedAgentsChatIsOpenedAndListedOnlyByWhoeverMayViewTheAgent(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada, vic, root := w.user("Ada", auth.RoleEditor), w.user("Vic", auth.RoleViewer), w.user("Root", auth.RoleAdmin)
+	agent := w.savedAgent(ada, "Watcher")
+	subject := map[string]any{"subject": map[string]any{"kind": "agent", "id": agent}}
+
+	if got := w.want(vic, http.MethodPost, "/chats", subject, http.StatusNotFound); got["code"] != "not_found" {
+		t.Errorf("a Viewer opening a chat on an agent they cannot view = %v", got)
+	}
+	w.want(ada, http.MethodPost, "/chats", subject, http.StatusCreated)
+	w.want(root, http.MethodPost, "/chats", subject, http.StatusCreated)
+
+	shared := w.sharedAgentChat(agent, ada)
+	if err := w.exec(`INSERT INTO messages (workspace_id, conversation_id, kind, author_kind, author_id, author_name, body) VALUES ($1, $2, 'message', 'user', $3, 'Vic', 'Me too')`, testWorkspace, shared, vic.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.exec(`INSERT INTO messages (workspace_id, conversation_id, kind, author_kind, author_id, author_name, body) VALUES ($1, $2, 'message', 'user', $3, 'Root', 'Noted')`, testWorkspace, shared, root.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		by   auth.Principal
+		want bool
+	}{{"the owner", ada, true}, {"an Admin", root, true}, {"a past participant who cannot view the agent", vic, false}} {
+		listed := w.want(c.by, http.MethodGet, "/chats?visibility=shared", nil, http.StatusOK)
+		found := len(chatIDs(listed)) == 1
+		if found != c.want || int(listed["total_count"].(float64)) != len(chatIDs(listed)) {
+			t.Errorf("%s lists shared chats %v with total %v, want listed %v", c.name, chatIDs(listed), listed["total_count"], c.want)
+		}
+	}
+}
+
+func TestAChatOnAnAgentOrProposalIsNotAttachedToADashboardAnAnswerMakes(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleEditor)
+	dashboard := w.dashboard("Checkout", pgtype.UUID{})
+	owner := mustUUID(t, ada.ID)
+	agent, proposal := w.savedAgent(ada, "Watcher"), w.proposal(dashboard, ada)
+	for kind, id := range map[string]string{"agent": agent, "proposal": proposal} {
+		chat := w.want(ada, http.MethodPost, "/chats", map[string]any{"subject": map[string]any{"kind": kind, "id": id}}, http.StatusCreated)["id"].(string)
+		chatID := mustUUID(t, chat)
+		err := w.svc.db.InTx(t.Context(), func(q *dbsqlc.Queries) error {
+			if err := q.SetChatSubjectDashboard(t.Context(), dbsqlc.SetChatSubjectDashboardParams{ID: chatID, DashboardID: dashboard}); err != nil {
+				return err
+			}
+			return q.AttachRunChatToDashboard(t.Context(), dbsqlc.AttachRunChatToDashboardParams{RunID: chatID, DashboardID: dashboard, OwnerKind: "user", OwnerID: owner})
+		})
+		if err != nil {
+			t.Fatalf("attaching a %s chat: %v", kind, err)
+		}
+		var subjectKind string
+		var attached bool
+		if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT v.subject_kind, c.dashboard_id IS NOT NULL OR v.dashboard_id IS NOT NULL FROM conversations v JOIN chats c ON c.id = v.id WHERE v.id = $1`, chat).Scan(&subjectKind, &attached); err != nil {
+			t.Fatal(err)
+		}
+		if subjectKind != kind || attached {
+			t.Errorf("a %s chat reads subject %s attached %v after an answer was saved as a dashboard", kind, subjectKind, attached)
+		}
+	}
 }

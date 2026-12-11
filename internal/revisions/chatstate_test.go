@@ -125,3 +125,16 @@ func TestASharedChatsStateIsEachReadersOwn(t *testing.T) {
 	w.want(vic, http.MethodPut, path, map[string]any{"pinned": true}, http.StatusNotFound)
 	w.want(root, http.MethodPut, path, map[string]any{"pinned": true}, http.StatusNotFound)
 }
+
+func TestASharedAgentChatsStateIsForWhoeverMayViewTheAgent(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada, vic := w.user("Ada", auth.RoleEditor), w.user("Vic", auth.RoleViewer)
+	shared := w.sharedAgentChat(w.savedAgent(ada, "Watcher"), ada)
+	if err := w.exec(`INSERT INTO messages (workspace_id, conversation_id, kind, author_kind, author_id, author_name, body) VALUES ($1, $2, 'message', 'user', $3, 'Vic', 'Me too')`, testWorkspace, shared, vic.ID); err != nil {
+		t.Fatal(err)
+	}
+	path := "/chats/" + shared + "/state"
+	w.want(ada, http.MethodPut, path, map[string]any{"pinned": true}, http.StatusOK)
+	w.want(vic, http.MethodPut, path, map[string]any{"pinned": true}, http.StatusNotFound)
+}
