@@ -256,7 +256,7 @@
         {"check":{"streak":{"kind":"generic","count":2}}},
         {"turn":{"saves":1}},
         {"call":{"name":"save_answer","input":{"n":5}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
-        {"end_turn":{"stop":{"failure":"validation_exhausted","step":"Stopped: 3 findings in a row were rejected","message":""}}}
+        {"end_turn":{"stop":{"failure":"validation_exhausted","step":"Stopped: 3 answers in a row were rejected","message":""}}}
       ]
     },
     {
@@ -333,7 +333,7 @@
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
         {"call":{"name":"save_answer","input":{"n":8}},"result":{"is_error":true,"content":{"code":"invalid_spec","failing_panels":["evidence-1"],"issues":[{"code":"query_empty"}]}}},
-        {"end_turn":{"stop":{"failure":"validation_exhausted","step":"Stopped: 8 findings were rejected without an accepted one","message":"the finding was rejected in 8 saves without an accepted one"}}}
+        {"end_turn":{"stop":{"failure":"validation_exhausted","step":"Stopped: 8 answers were rejected without an accepted one","message":"the answer was rejected in 8 saves without an accepted one"}}}
       ]
     },
     {
@@ -355,7 +355,7 @@
         {"end_turn":{"stop":null}},
         {"turn":{"saves":1}},
         {"call":{"name":"save_answer","input":{"n":5}},"result":{"is_error":true,"content":{"code":"finding_too_long","message":"the finding is 413 words and the limit is 400"}}},
-        {"end_turn":{"stop":{"failure":"validation_exhausted","step":"Stopped: 5 findings in a row were over the word limit","message":"the finding was still over the word limit after 5 saves"}}}
+        {"end_turn":{"stop":{"failure":"validation_exhausted","step":"Stopped: 5 answers in a row were over the word limit","message":"the answer was still over the word limit after 5 saves"}}}
       ]
     },
     {

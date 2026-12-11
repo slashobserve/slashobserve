@@ -189,6 +189,9 @@ func AgentOf(ctx context.Context, q *dbsqlc.Queries, assignee Assignee) (pgtype.
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return pgtype.UUID{}, fmt.Errorf("read the agent of the assignee: %w", err)
 	}
+	if assignee.Kind == AssignA2A {
+		return pgtype.UUID{}, ErrAssigneeUnavailable
+	}
 	for _, suffixed := range []bool{false, true} {
 		id, err = q.InsertAgentOfAssignee(ctx, dbsqlc.InsertAgentOfAssigneeParams{ID: params.ID, Kind: params.Kind, Suffixed: suffixed})
 		if errors.Is(err, pgx.ErrNoRows) {

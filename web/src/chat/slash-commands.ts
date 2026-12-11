@@ -6,7 +6,7 @@ export const commandLabels: Record<SlashCommand, string> = {
 }
 
 export const commandHints: Record<SlashCommand, string> = {
-  investigate: "asks a question and answers with a finding",
+  investigate: "asks a question and ends with an answer",
   import: "imports a Grafana dashboard from a link or its JSON",
 }
 

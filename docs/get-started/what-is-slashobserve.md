@@ -82,5 +82,5 @@ To read further:
 - [Known limitations](known-limitations.md) lists what SlashObserve does not do yet.
 - [Glossary](../reference/glossary.md) defines the terms the docs use.
 - [How the agent builds a dashboard](../concepts/agent.md) explains the tool loop and its limits.
-- [Investigate](../concepts/investigate.md) explains questions, findings and observations.
+- [Investigate](../concepts/investigate.md) explains questions, answers and observations.
 - [Switch from Grafana](../use/switch-from-grafana.md) moves a team over step by step.

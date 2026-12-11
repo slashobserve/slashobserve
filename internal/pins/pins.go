@@ -53,6 +53,7 @@ type Pin struct {
 }
 
 type Input struct {
+	ThreadID      pgtype.UUID
 	RequestID     pgtype.UUID
 	EvidenceID    string
 	DashboardID   pgtype.UUID
@@ -111,7 +112,7 @@ func (s *Service) Pin(ctx context.Context, by auth.Principal, chatID pgtype.UUID
 	}
 	var pin Pin
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		ok, err := q.PinnableEvidence(ctx, dbsqlc.PinnableEvidenceParams{AgentRequestID: in.RequestID, ChatID: chatID, UserID: userID, EvidenceID: in.EvidenceID})
+		ok, err := q.PinnableEvidence(ctx, dbsqlc.PinnableEvidenceParams{AgentRequestID: in.RequestID, ChatID: chatID, ThreadID: in.ThreadID, UserID: userID, EvidenceID: in.EvidenceID})
 		if err != nil {
 			return fmt.Errorf("pinnable evidence: %w", err)
 		}
@@ -160,7 +161,7 @@ func targetTitle(ctx context.Context, q *dbsqlc.Queries, target Target, userID p
 	return title, nil
 }
 
-func (s *Service) List(ctx context.Context, by auth.Principal, chatID pgtype.UUID) ([]Pin, error) {
+func (s *Service) List(ctx context.Context, by auth.Principal, chatID, threadID pgtype.UUID) ([]Pin, error) {
 	userID, err := db.ParseUUID(by.ID)
 	if err != nil || by.Kind != auth.KindUser {
 		return nil, ErrNotFound
@@ -181,7 +182,7 @@ func (s *Service) List(ctx context.Context, by auth.Principal, chatID pgtype.UUI
 		return nil, fmt.Errorf("pin folders: %w", err)
 	}
 	rows, err := q.ListChatPins(ctx, dbsqlc.ListChatPinsParams{
-		Folders: levels.Visible(), ChatID: chatID, UserID: userID, Editable: editable(levels), RowLimit: maxListed,
+		Folders: levels.Visible(), ChatID: chatID, ThreadID: threadID, UserID: userID, Editable: editable(levels), RowLimit: maxListed,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list pins: %w", err)

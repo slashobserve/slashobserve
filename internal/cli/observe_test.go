@@ -291,11 +291,11 @@ func TestPrompt(t *testing.T) {
 			out:   "Disk full\n\nThe disk\nfilled.\n\n{server}/o/" + id3 + "\n",
 		},
 		{
-			name:  "an investigation without a finding fails",
+			name:  "an investigation without an answer fails",
 			args:  []string{"a b"},
 			calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, {req: getRun, reply: request(`,"kind":"investigate","state":"succeeded"`)}},
 			code:  1,
-			err:   "the investigation finished without a finding: observe status " + id1 + "\n",
+			err:   "the investigation finished without an answer: observe status " + id1 + "\n",
 		},
 		{
 			name: "a chat answer names where to ask for the change",

@@ -57,6 +57,9 @@ func (s *Service) accessOf(ctx context.Context, w workspace.Workspace, held dbsq
 	}
 	req := revisions.RequestOf(run)
 	req.RequestedBy = requester
+	if revisions.AssigneeKind(run.AssignedKind) == revisions.AssignA2A {
+		req.RequestedBy = actingAs(requester, held.AgentRole)
+	}
 	return RunAccess{Request: req, Mode: grantmode.Parse(held.GrantMode), Agent: revisions.AssignedAgent(run, held.AssigneeName), Workspace: w}, true, nil
 }
 
@@ -66,4 +69,15 @@ func (s *Service) RecordStep(ctx context.Context, req revisions.Request, st revi
 
 func (s *Service) LinkEvidence(ctx context.Context, req revisions.Request, evidence []revisions.EvidenceQuery) {
 	s.steps.LinkEvidence(ctx, req, evidence)
+}
+
+func actingAs(p auth.Principal, agentRole string) auth.Principal {
+	role, ok := auth.ParseRole(agentRole)
+	if !ok {
+		role = auth.RoleViewer
+	}
+	if p.Role.AtLeast(role) {
+		p.Role = role
+	}
+	return p
 }

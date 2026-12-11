@@ -99,6 +99,11 @@ const texts: Record<string, FailureText> = {
     meaning: "The outside agent said it could not finish the run.",
     next: "Read its message, then try again.",
   },
+  a2a_auth_required: {
+    meaning:
+      "The A2A agent refused this server's credentials or asked for more, so it could not work the run.",
+    next: "Ask an Admin to check the agent's credentials in Studio, then try again.",
+  },
   call_ceiling: {
     meaning:
       "The investigation used every model call up to its ceiling before it concluded. Its evidence and hypotheses are kept.",
@@ -125,7 +130,7 @@ const texts: Record<string, FailureText> = {
     next: "Ask it again when one of them ends.",
   },
   no_finding: {
-    meaning: "The agent ended without writing a finding.",
+    meaning: "The agent ended without writing an answer.",
     next: "Ask a narrower question, with the service and the time range.",
   },
 }

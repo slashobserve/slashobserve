@@ -2,6 +2,7 @@ package a2a
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"io"
 	"mime"
@@ -85,7 +86,7 @@ func egressCause(err error) error {
 
 func unreachable(err error) error {
 	if cause := egressCause(err); cause != nil {
-		return errors.Join(ErrUnreachable, cause)
+		return errors.Join(ErrUnreachable, ErrNotSent, cause)
 	}
 	var status *statusError
 	if errors.As(err, &status) {
@@ -93,13 +94,25 @@ func unreachable(err error) error {
 	}
 	var op *net.OpError
 	if errors.As(err, &op) {
+		if op.Op == "dial" {
+			return errors.Join(ErrUnreachable, ErrNotSent, op)
+		}
 		return errors.Join(ErrUnreachable, op)
+	}
+	if failedHandshake(err) {
+		return errors.Join(ErrUnreachable, ErrNotSent)
 	}
 	var netErr net.Error
 	if errors.As(err, &netErr) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return ErrUnreachable
 	}
 	return nil
+}
+
+func failedHandshake(err error) bool {
+	var verification *tls.CertificateVerificationError
+	var record tls.RecordHeaderError
+	return errors.As(err, &verification) || errors.As(err, &record)
 }
 
 var wireErrors = []struct{ from, to error }{

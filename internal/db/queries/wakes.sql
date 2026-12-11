@@ -46,7 +46,7 @@ WITH chat AS (
         OR NOT run_answer_kept_with_admins(r.id, '{}'))
     ORDER BY r.created_at DESC, r.id DESC LIMIT 1
   ) r ON true
-  LEFT JOIN findings f ON f.agent_request_id = r.id AND f.observation_id = chat.observation_id
+  LEFT JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL AND f.observation_id = chat.observation_id
   WHERE sqlc.narg('show')::text IS DISTINCT FROM 'not_woken'
     AND m.thread_id IS NULL AND m.kind IN ('wake', 'system') AND m.state = 'sent'
   UNION ALL

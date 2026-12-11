@@ -277,7 +277,7 @@ describe("composer kinds and hints", () => {
       "Investigate something on Checkout",
     ],
     [{ kind: "investigate" as const }, "Describe what to investigate"],
-    [{ afterFinding: true }, "Ask about this finding"],
+    [{ afterFinding: true }, "Ask about this answer"],
     [{ about: "dashboard" as const }, "Ask about Checkout"],
     [{ about: "observation" as const }, "Ask about this observation"],
     [{ replaying: true }, "Ask inside the replay window"],
@@ -559,6 +559,9 @@ describe("answers in threads", () => {
     )
     expect(runSummaryText({ calls: 3, assigned_kind: "grant" })).toBe(
       "3 MCP calls · connected agent"
+    )
+    expect(runSummaryText({ calls: 2, assigned_kind: "a2a" })).toBe(
+      "2 MCP calls · A2A agent"
     )
     const tools = [
       { name: "query", source: null, calls: 1 },

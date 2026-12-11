@@ -95,7 +95,7 @@ type threadObjects struct{ s *Service }
 func (threadObjects) Name() string { return kindThread }
 
 func (k threadObjects) Card(ctx context.Context, p auth.Principal, ref objects.Ref, _ int) (objects.Card, error) {
-	row, chat, err := k.s.readableThread(ctx, p, ref.ID)
+	row, chat, err := k.s.readableThreadCard(ctx, p, ref.ID)
 	if err != nil {
 		return objects.Card{}, err
 	}
@@ -134,7 +134,7 @@ func (k threadObjects) Card(ctx context.Context, p auth.Principal, ref objects.R
 }
 
 func (k threadObjects) State(ctx context.Context, p auth.Principal, ref objects.Ref) (lifecycle.View, error) {
-	row, chat, err := k.s.readableThread(ctx, p, ref.ID)
+	row, chat, err := k.s.readableThreadCard(ctx, p, ref.ID)
 	if err != nil {
 		return lifecycle.View{}, err
 	}
@@ -293,7 +293,7 @@ func hiddenSubject(err error) error {
 	return err
 }
 
-func (s *Service) readableThread(ctx context.Context, by auth.Principal, rawID string) (dbsqlc.GetThreadCardRow, readableChat, error) {
+func (s *Service) readableThreadCard(ctx context.Context, by auth.Principal, rawID string) (dbsqlc.GetThreadCardRow, readableChat, error) {
 	id, err := db.ParseUUID(rawID)
 	if err != nil {
 		return dbsqlc.GetThreadCardRow{}, readableChat{}, objects.ErrNotFound
