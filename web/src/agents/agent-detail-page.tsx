@@ -5,6 +5,7 @@ import { Link, useRouteContext } from "@tanstack/react-router"
 import { ApiError, loadProblemText } from "@/api/errors"
 import { AuthorMark } from "@/components/author-mark"
 import { LoadProblem } from "@/components/load-problem"
+import { PageHeader } from "@/components/page-header"
 import { RelativeTime } from "@/components/relative-time"
 import { buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -186,21 +187,12 @@ function LoadedAgent({ found }: { found: FoundAgent }) {
   const header = headerOf(found, principal.name)
   return (
     <div className={columnClass}>
-      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <AuthorMark mark={header.mark} />
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <h1 className="text-xl font-semibold wrap-anywhere">
-              {header.name}
-            </h1>
-            <p className="text-13 text-muted-foreground">{header.subtitle}</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {header.controls}
-          <span className="text-13 text-muted-foreground">{header.status}</span>
-        </div>
-      </header>
+      <PageHeader title={header.name} actions={header.controls} />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-13 text-muted-foreground">
+        <AuthorMark mark={header.mark} size={20} />
+        <span>{header.subtitle}</span>
+        <span>{header.status}</span>
+      </div>
       <Details found={found} />
       <RecentWork
         agentRef={
