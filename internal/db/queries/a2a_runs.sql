@@ -31,3 +31,7 @@ LIMIT @row_limit;
 
 -- name: ClearA2ARunPush :execrows
 UPDATE runs SET push_config = NULL WHERE id = @id AND push_config = @push_config;
+
+-- name: ClearExpiredA2APushes :execrows
+UPDATE runs SET push_config = NULL
+WHERE origin = 'a2a' AND push_config IS NOT NULL AND finished_at <= @since;

@@ -64,7 +64,7 @@ A send waits until the task ends, unless its `configuration` sets `returnImmedia
 | --- | --- |
 | `GetTask` | Reads one task. |
 | `ListTasks` | Lists the caller's tasks, newest first, by `contextId`, state and time. |
-| `CancelTask` | Cancels a task that has not ended. |
+| `CancelTask` | Cancels a task that has not ended. A running task comes back as working while it is canceling, and ends as canceled once it stops. |
 | `SubscribeToTask` | Streams a running task's updates. |
 
 A caller sees and cancels only its own tasks.
@@ -99,6 +99,7 @@ Delivery works as follows:
 - A `2xx` answer delivers the post.
 - A `4xx` answer other than `408` and `429`, a domain that isn't allowed and an address that isn't public drop the post.
 - Any other failure is tried again every minute, until an hour after the task ended.
+- The stored push config is cleared once it is delivered or dropped, and in any case two hours after the task ended.
 - Only the end of a task is pushed, so stream the task with `SubscribeToTask` to see each update.
 
 ## What a finished task holds

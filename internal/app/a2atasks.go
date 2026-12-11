@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -77,7 +78,10 @@ func (a a2aRuns) Start(ctx context.Context, s inbound.Start) (inbound.Run, error
 		push := *s.Push
 		push.TaskID = run.ID
 		if err := a.SetPush(ctx, push); err != nil {
-			a.logger.WarnContext(ctx, "keep the push config of an A2A task", append(logattrs.Failure("a2a_push_unset", err), slog.String("run_id", run.ID))...)
+			if _, cancelErr := a.Cancel(ctx, run.ID); cancelErr != nil {
+				a.logger.WarnContext(ctx, "cancel an A2A task whose push config was not kept", append(logattrs.Failure("a2a_push_unset", cancelErr), slog.String("run_id", run.ID))...)
+			}
+			return inbound.Run{}, fmt.Errorf("keep the push config of an A2A task: %w", err)
 		}
 	}
 	return run, nil

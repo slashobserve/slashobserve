@@ -53,7 +53,16 @@ func TestAPushHostIsTheUrlsHostName(t *testing.T) {
 	}
 }
 
-func TestAFinishedTasksPushIsDueOnceAndOneThatCanNeverBeSentIsDropped(t *testing.T) {
+type pushWorld struct {
+	d     *dbtest.Database
+	tasks a2aRuns
+	ctx   context.Context
+	ada   context.Context
+	logs  *logtest.Capture
+}
+
+func newPushWorld(t *testing.T, keyed bool) pushWorld {
+	t.Helper()
 	d := dbtest.New(t)
 	logger, logs := logtest.New()
 	public := &url.URL{Scheme: "https", Host: "so.example"}
@@ -68,8 +77,10 @@ func TestAFinishedTasksPushIsDueOnceAndOneThatCanNeverBeSentIsDropped(t *testing
 	}
 	ctx := workspace.With(t.Context(), workspace.Default())
 	ring := secretkeys.New(d.DB, sealed.Key("0123456789abcdef0123456789abcdef"), logger)
-	if err := ring.Ensure(ctx); err != nil {
-		t.Fatal(err)
+	if keyed {
+		if err := ring.Ensure(ctx); err != nil {
+			t.Fatal(err)
+		}
 	}
 	runs := revisions.NewService(d.DB, logger, revisions.WithPrincipals(principals), revisions.WithAccess(access), revisions.WithBuiltInAgent(), revisions.WithConversations(conversations.NewRuns()), revisions.WithClaimSweepEvery(0))
 	tasks := a2aRuns{runs: runs, findings: findings, base: links.NewBase(public, nil, false), key: ring, logger: logger}
@@ -79,6 +90,12 @@ func TestAFinishedTasksPushIsDueOnceAndOneThatCanNeverBeSentIsDropped(t *testing
 	}
 	d.Exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'editor')`, workspace.DefaultID, user.ID)
 	ada := auth.WithPrincipal(ctx, auth.Principal{Kind: auth.KindUser, ID: user.ID.String(), Name: "Ada", Email: user.Email, Role: auth.RoleEditor})
+	return pushWorld{d: d, tasks: tasks, ctx: ctx, ada: ada, logs: logs}
+}
+
+func TestAFinishedTasksPushIsDueOnceAndOneThatCanNeverBeSentIsDropped(t *testing.T) {
+	w := newPushWorld(t, true)
+	d, tasks, ctx, ada, logs := w.d, w.tasks, w.ctx, w.ada, w.logs
 	start := func(prompt string) inbound.Run {
 		t.Helper()
 		run, err := tasks.Start(ada, inbound.Start{Prompt: prompt, Skill: inbound.SkillAsk, Push: &a2aserve.PushConfig{ID: "default", URL: "https://hooks.example/" + prompt, Token: "tok"}})
@@ -110,5 +127,44 @@ func TestAFinishedTasksPushIsDueOnceAndOneThatCanNeverBeSentIsDropped(t *testing
 	}
 	if left, err := tasks.Due(ctx); err != nil || len(left) != 0 {
 		t.Errorf("after delivery = %+v, %v", left, err)
+	}
+}
+
+func countRuns(t *testing.T, d *dbtest.Database, where string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM runs WHERE `+where, args...).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestAPushConfigOutlivingItsDeliveryWindowIsClearedWhetherOrNotItCouldBeSent(t *testing.T) {
+	w := newPushWorld(t, true)
+	run, err := w.tasks.Start(w.ada, inbound.Start{Prompt: "old", Skill: inbound.SkillAsk, Push: &a2aserve.PushConfig{ID: "default", URL: "https://hooks.example/old", Token: "tok"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.d.Exec(t, `UPDATE runs SET state = 'succeeded', finished_at = now() - interval '3 hours' WHERE id = $1`, run.ID)
+	if countRuns(t, w.d, `id = $1 AND push_config IS NOT NULL`, run.ID) != 1 {
+		t.Fatal("the push config was not kept")
+	}
+	due, err := w.tasks.Due(w.ctx)
+	if err != nil || len(due) != 0 {
+		t.Fatalf("due = %+v, %v", due, err)
+	}
+	if countRuns(t, w.d, `id = $1 AND push_config IS NOT NULL`, run.ID) != 0 {
+		t.Error("the sealed push config outlived its delivery window")
+	}
+}
+
+func TestATaskWhosePushConfigCannotBeKeptIsCanceledAndTheCallerToldSo(t *testing.T) {
+	w := newPushWorld(t, false)
+	_, err := w.tasks.Start(w.ada, inbound.Start{Prompt: "q", Skill: inbound.SkillAsk, Push: &a2aserve.PushConfig{ID: "default", URL: "https://hooks.example/q", Token: "tok"}})
+	if err == nil {
+		t.Fatal("the caller was told the task started with its push config kept")
+	}
+	if countRuns(t, w.d, `origin = 'a2a' AND state IN ('canceled', 'canceling')`) != 1 {
+		t.Error("the task keeps running with no push config")
 	}
 }

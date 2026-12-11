@@ -84,7 +84,11 @@ func (a a2aRuns) DeletePush(ctx context.Context, taskID string) error {
 }
 
 func (a a2aRuns) Due(ctx context.Context) ([]inbound.Push, error) {
-	due, err := a.runs.DueA2APushes(ctx, time.Now().Add(-a2aPushWindow), a2aPushBatch)
+	since := time.Now().Add(-a2aPushWindow)
+	if _, err := a.runs.ExpireA2APushes(ctx, since); err != nil {
+		return nil, err
+	}
+	due, err := a.runs.DueA2APushes(ctx, since, a2aPushBatch)
 	if err != nil {
 		return nil, err
 	}

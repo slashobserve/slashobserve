@@ -28,6 +28,19 @@ func (q *Queries) ClearA2ARunPush(ctx context.Context, arg ClearA2ARunPushParams
 	return result.RowsAffected(), nil
 }
 
+const clearExpiredA2APushes = `-- name: ClearExpiredA2APushes :execrows
+UPDATE runs SET push_config = NULL
+WHERE origin = 'a2a' AND push_config IS NOT NULL AND finished_at <= $1
+`
+
+func (q *Queries) ClearExpiredA2APushes(ctx context.Context, since pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, clearExpiredA2APushes, since)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countA2ARuns = `-- name: CountA2ARuns :one
 SELECT count(*)::int FROM runs r
 WHERE r.requested_by_kind = $1 AND r.requested_by_id = $2 AND r.origin = 'a2a'

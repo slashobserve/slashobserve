@@ -160,6 +160,14 @@ func (s *Service) DueA2APushes(ctx context.Context, since time.Time, limit int32
 	return out, nil
 }
 
+func (s *Service) ExpireA2APushes(ctx context.Context, since time.Time) (int64, error) {
+	n, err := s.db.Queries().ClearExpiredA2APushes(ctx, pgtype.Timestamptz{Time: since, Valid: true})
+	if err != nil {
+		return 0, fmt.Errorf("clear expired A2A pushes: %w", err)
+	}
+	return n, nil
+}
+
 func (s *Service) A2APushDone(ctx context.Context, p DuePush) error {
 	if _, err := s.db.Queries().ClearA2ARunPush(ctx, dbsqlc.ClearA2ARunPushParams{ID: p.RunID, PushConfig: p.Sealed}); err != nil {
 		return fmt.Errorf("clear a delivered A2A push: %w", err)
