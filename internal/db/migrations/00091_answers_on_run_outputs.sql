@@ -1,8 +1,4 @@
 -- +goose Up
-CREATE INDEX run_outputs_answer_finding_idx ON run_outputs (((body ->> 'finding_id')::uuid)) WHERE kind = 'answer';
-CREATE INDEX run_outputs_answer_public_id_idx ON run_outputs (((body ->> 'answer_id')::uuid)) WHERE kind = 'answer';
-CREATE INDEX run_outputs_answer_observation_idx ON run_outputs (ref_id) WHERE kind = 'answer' AND ref_id IS NOT NULL;
-
 -- +goose StatementBegin
 DO $$
 BEGIN
@@ -92,7 +88,7 @@ SELECT (o.body ->> 'finding_id')::uuid AS id,
     (o.body -> 'hypotheses')::jsonb AS hypotheses,
     (o.body -> 'existing')::jsonb AS existing,
     o.workspace_id,
-    COALESCE((o.body ->> 'answer_id')::uuid, o.run_id)::uuid AS answer_id,
+    (o.body ->> 'answer_id')::uuid AS answer_id,
     o.run_id
 FROM run_outputs o
 WHERE o.kind = 'answer';
@@ -223,7 +219,7 @@ CREATE OR REPLACE FUNCTION dashboard_holds_restricted_answer(dashboard uuid) RET
     OR EXISTS (SELECT 1 FROM dashboards d WHERE d.id = dashboard AND d.copied_restricted_answer)
     OR EXISTS (SELECT 1 FROM annotations n WHERE n.dashboard_id = dashboard AND n.copied_restricted_answer)
     OR EXISTS (SELECT 1 FROM dashboards d JOIN runs r ON r.id = d.created_run_id WHERE d.id = dashboard AND run_answer_kept_with_admins(r.id, ARRAY[dashboard]))
-    OR EXISTS (SELECT 1 FROM run_answers f JOIN runs r ON r.id = f.run_id WHERE r.dashboard_id = dashboard AND f.agent_request_id IS NOT NULL AND f.dashboard_id = dashboard AND f.annotation_id IS NOT NULL AND run_answer_kept_with_admins(r.id, ARRAY[dashboard]))
+    OR EXISTS (SELECT 1 FROM run_answers f JOIN runs r ON r.id = f.run_id WHERE f.agent_request_id IS NOT NULL AND f.dashboard_id = dashboard AND f.annotation_id IS NOT NULL AND run_answer_kept_with_admins(r.id, ARRAY[dashboard]))
     OR EXISTS (SELECT 1 FROM proposals p JOIN runs r ON r.id = p.run_id WHERE p.dashboard_id = dashboard AND run_answer_kept_with_admins(r.id, ARRAY[dashboard]))
     OR EXISTS (SELECT 1 FROM threads t JOIN thread_messages m ON m.thread_id = t.id JOIN runs r ON r.id = m.run_id WHERE t.dashboard_id = dashboard AND run_answer_kept_with_admins(r.id, ARRAY[dashboard]))
     OR EXISTS (SELECT 1 FROM annotations n JOIN threads t ON t.annotation_id = n.id JOIN thread_messages m ON m.thread_id = t.id JOIN runs r ON r.id = m.run_id WHERE n.dashboard_id = dashboard AND run_answer_kept_with_admins(r.id, ARRAY[dashboard]))
@@ -270,9 +266,9 @@ CREATE OR REPLACE FUNCTION delete_dashboard_findings() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
+  DELETE FROM run_outputs o WHERE o.kind = 'answer' AND (o.body ->> 'dashboard_id')::uuid = OLD.id;
   DELETE FROM run_outputs o USING runs r
-  WHERE r.dashboard_id = OLD.id AND o.run_id = r.id AND o.kind = 'answer'
-    AND (o.ref_id IS NULL OR o.body ->> 'dashboard_id' = OLD.id::text);
+  WHERE r.dashboard_id = OLD.id AND o.run_id = r.id AND o.kind = 'answer' AND o.ref_id IS NULL;
   DELETE FROM findings WHERE dashboard_id = OLD.id AND observation_id IS NULL;
   DELETE FROM findings f USING runs r
   WHERE r.dashboard_id = OLD.id AND f.agent_request_id = r.id AND f.observation_id IS NULL;
@@ -288,13 +284,14 @@ CREATE OR REPLACE FUNCTION delete_unsaved_findings() RETURNS trigger
 BEGIN
   DELETE FROM findings WHERE agent_request_id = OLD.id AND observation_id IS NULL;
   INSERT INTO runs (id, workspace_id, kind, intent, title, agent_id, requested_by_kind, requested_by_id, requested_by_name, origin, state,
-      input, created_at, started_at, finished_at, last_output_seq)
+      dashboard_id, input, created_at, started_at, finished_at, last_output_seq)
   SELECT (o.body ->> 'finding_id')::uuid, o.workspace_id, 'ask', 'ask', left(o.body ->> 'title', 120),
       (SELECT a.id FROM agents a WHERE a.workspace_id = o.workspace_id AND a.builtin AND a.owner_id IS NULL),
       o.body ->> 'created_by_kind', (o.body ->> 'created_by_id')::uuid, o.body ->> 'created_by_name', 'system', 'succeeded',
+      (SELECT d.id FROM dashboards d WHERE d.id = (o.body ->> 'dashboard_id')::uuid),
       jsonb_strip_nulls(jsonb_build_object(
-          'anchor', CASE WHEN o.body ? 'annotation_id' THEN jsonb_build_object('annotation_id', o.body -> 'annotation_id') END,
-          'ask_dashboard_id', o.body -> 'ask_dashboard_id',
+          'anchor', (SELECT jsonb_build_object('annotation_id', n.id) FROM annotations n WHERE n.id = (o.body ->> 'annotation_id')::uuid),
+          'ask_dashboard_id', (SELECT d.id FROM dashboards d WHERE d.id = (o.body ->> 'ask_dashboard_id')::uuid),
           'subject_observation_id', o.ref_id,
           'origin', o.body -> 'origin',
           'origin_client', o.body -> 'origin_client')),
@@ -592,6 +589,3 @@ LEFT JOIN LATERAL (
 ) c ON true;
 
 DROP VIEW run_answers;
-DROP INDEX run_outputs_answer_observation_idx;
-DROP INDEX run_outputs_answer_public_id_idx;
-DROP INDEX run_outputs_answer_finding_idx;

@@ -59,6 +59,7 @@ func TestAnAnswerFollowsItsFindingWhenItsRunDashboardOrObservationGoes(t *testin
 	raw := answersFixture(t)
 	steps := []struct{ name, sql string }{
 		{"the run of a kept answer goes", `DELETE FROM runs WHERE id = 'e4659762-4915-41e1-ab02-3abda9a838d8'`},
+		{"the run of an answer kept on a dashboard goes", `DELETE FROM runs WHERE id = 'b0161a08-7d31-418b-889e-36bd2e0d8d55'`},
 		{"a dashboard with answers goes", `DELETE FROM dashboards WHERE id = '4ca0a321-6a8b-4123-a889-9b901b979994'`},
 		{"an observation holding answers goes", `DELETE FROM observations WHERE id = '041f7b9e-938e-4449-bf9e-f6461a346ba6'`},
 	}

@@ -1,6 +1,6 @@
 package dbtest
 
-// AnswersOfFindings gives every findings row written straight into the table its answer output, as answers.Save would.
+// AnswersOfFindings must follow a test's own insert into findings, since every query reads answers from their run outputs.
 const AnswersOfFindings = `WITH missing AS (
   SELECT f.* FROM findings f
   WHERE NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.kind = 'answer' AND ((o.body ->> 'finding_id')::uuid = f.id OR o.run_id = coalesce(f.agent_request_id, f.id)))
