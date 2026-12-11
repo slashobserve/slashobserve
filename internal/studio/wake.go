@@ -138,7 +138,7 @@ func (s *Service) Wake(ctx context.Context, c Cause) (dbsqlc.AgentTriggerFiring,
 
 func (s *Service) admit(ctx context.Context, row dbsqlc.Agent, c Cause, hop int) (string, auth.Principal, error) {
 	switch {
-	case s.builtInOff(ctx):
+	case s.offFor(ctx, row):
 		return ReasonBuiltinAgentOff, auth.Principal{}, nil
 	case hop > MaxHops:
 		return ReasonHopLimit, auth.Principal{}, nil
