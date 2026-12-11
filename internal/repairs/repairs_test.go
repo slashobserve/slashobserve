@@ -298,7 +298,7 @@ func TestARepairStartsAsASystemThreadInTheDashboardsSharedChatAndOpensOneWhenThe
 func TestARepairUsesTheSharedChatThatAlreadyExists(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, revisions.WithBuiltInAgent())
-	chat := e.uuid(t, `INSERT INTO conversations (subject_kind, dashboard_id, visibility) VALUES ('dashboard', $1, 'shared') RETURNING id::text`, e.broken)
+	chat := e.uuid(t, `INSERT INTO conversations (workspace_id, subject_kind, dashboard_id, visibility) VALUES ('00000000-0000-0000-0000-000000000001', 'dashboard', $1, 'shared') RETURNING id::text`, e.broken)
 	got := e.request(t, "admin", `{"dashboard_ids":["`+e.broken.String()+`"]}`)
 	if len(got.Queued) != 1 {
 		t.Fatalf("queued = %+v", got.Queued)
