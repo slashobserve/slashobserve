@@ -68,7 +68,7 @@ func (q *Queries) CloseProposal(ctx context.Context, arg CloseProposalParams) (i
 const countPanelComments = `-- name: CountPanelComments :many
 WITH roots AS (
   SELECT r.id, (r.refs #>> '{anchor,panel_id}')::text AS panel_id FROM messages r
-  WHERE r.dashboard_id = $1 AND r.thread_id IS NULL
+  WHERE r.dashboard_id = $1 AND r.thread_id IS NULL AND r.kind IN ('message', 'run') AND r.state = 'sent'
     AND r.refs #>> '{anchor,panel_id}' = ANY($2::text[])
 ), counted AS (
   SELECT r.panel_id, r.id AS message_id FROM roots r

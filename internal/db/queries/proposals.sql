@@ -71,7 +71,7 @@ LIMIT @row_limit;
 -- name: CountPanelComments :many
 WITH roots AS (
   SELECT r.id, (r.refs #>> '{anchor,panel_id}')::text AS panel_id FROM messages r
-  WHERE r.dashboard_id = @dashboard_id AND r.thread_id IS NULL
+  WHERE r.dashboard_id = @dashboard_id AND r.thread_id IS NULL AND r.kind IN ('message', 'run') AND r.state = 'sent'
     AND r.refs #>> '{anchor,panel_id}' = ANY(@panel_ids::text[])
 ), counted AS (
   SELECT r.panel_id, r.id AS message_id FROM roots r
