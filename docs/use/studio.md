@@ -30,17 +30,20 @@ Make sure you have the following:
 ## Open Agent Studio
 
 **Agent Studio** is the page that was called Agents.
-It has four tabs: **Saved agents**, **Observer**, **Connected agents**, and **Service accounts**.
+It lists every agent that you can see: Observer, saved agents, your connected agents, the service accounts that take runs, and A2A agents.
+Each row shows the agent's kind, its owner, its state, its last run and, for a saved agent, its spend this month against its monthly budget.
+The line under a name says how the agent wakes, with a saved agent's first triggers, when you connected an agent, a service account's role, or an A2A agent's address and what happens to its changes.
+**Search agents** finds agents by name, and **Kind**, **Owner** and **State** narrow the list (`q`, `kind`, `owner` and `state` in the address).
+The list shows 50 agents per page, and the pager under it sets 50, 100 or 250 (`page` and `page_size` in the address).
 
-The **Saved agents** tab lists every agent that you can see with its owner, state, budget per run, and spend this month against its monthly budget.
-The tab shows 50 agents per page, and the pager under the list sets 50, 100 or 250 (`page` and `page_size` in the address).
-Each row has a **Run now** button where you can run the agent.
+A saved agent's row has a **Run now** button where you can run it.
+Each row's menu opens the agent and, where the server allows them for you, edits, pauses or resumes a saved agent.
 An Admin also sees **Pause all**, and **Resume all** in a note that says when an Admin paused agents.
 Everyone sees the note.
 
 An Editor or an Admin sees **New agent**, which opens in **Describe** (see [Describe](#describe)) with **Manual** one selection away.
 Manual is the form where you name the agent, write its instructions, select datasources, folders, and tools, choose who to tell, set a model, an effort, and a budget per run and per month, and save it.
-With no saved agents, the Saved agents tab shows the Describe composer in place of its list.
+With no saved agents, an Editor or an Admin sees the Describe composer under the list.
 
 An agent's page shows the same fields, and it also shows the following:
 
@@ -59,8 +62,8 @@ This section is for everyone else, who sees these changes in the app, the CLI an
 
 In the web app:
 
-- Agent Studio has only the **Connected agents** and **Service accounts** tabs, because saved agents and Observer need the built-in agent.
-  A link to **Saved agents** or **Observer**, and the pages for a new, an open or an edited saved agent, open **Connected agents** instead.
+- Agent Studio still lists saved and A2A agents, but their rows open no page and have no **Run now**, because saved agents need the built-in agent.
+  The pages for a new, an open or an edited saved agent open Agent Studio instead.
 - **Settings** calls the **Agents and models** section **Agents**.
   It keeps everyone's connected agents, the API keys and the run time limit, and it has no providers, models or spend limits.
 - The model picker next to a message box is gone, and `@observer` isn't offered when you mention an agent.
@@ -258,7 +261,7 @@ The 409 names the state and the reason, whether the agent is paused, over its mo
 An Admin can add an outside agent that speaks A2A 1.0 from its agent card.
 In Agent Studio, choose **Connect an agent**, then **A2A agent**, and enter the card URL, the sign-in, the role and what happens to its changes.
 After **Add agent**, the panel shows the card the server read: its name, interface and skills.
-The **A2A agents** tab lists them with their state, and an agent's page shows its connection; **Edit** there changes it, rotates its secret or reads its card again.
+Agent Studio lists them with their state, and an agent's page shows its connection; **Edit** there changes it, rotates its secret or reads its card again.
 From the API, send `protocol: a2a` and `card_url` to `POST /api/v1/saved-agents`, or run `observe agents add --a2a <card url>`.
 The card URL can be the card itself or the agent's base URL, where the server reads `/.well-known/agent-card.json`.
 

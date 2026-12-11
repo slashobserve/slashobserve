@@ -25,25 +25,22 @@ Before you use the Agents page, check the following:
 
 To see your agents, follow these steps:
 
-1. In the sidebar, select **Agents**, which opens `/agents`.
-2. Read the three parts of the page.
+1. In the sidebar, select **Agents**, which opens Agent Studio at `/agents`.
+2. Read the list, which [Open Agent Studio](studio.md#open-agent-studio) describes, and select an agent's name to open its page.
 
-**Observer** shows whether the agent is On or Off, and the provider and model that it uses, or "No model configured".
-The part also shows four counts for the last seven days: Runs, Failed, Cost, and Median wait.
+**Observer**'s page shows whether the agent is On or Off, and the provider and model that it uses, or "No model configured".
+The page also shows four counts for the last seven days: Runs, Failed, Cost, and Median wait.
 Cost adds up the runs that recorded a cost.
 When some finished runs recorded none, Cost reads "at least" that sum, and a note under it says how many.
 Under the counts, "Last 7 days, everyone" shows for an Admin and "Last 7 days, yours" for anyone else.
 
-**Connected agents** lists your own live connections.
-Each row has the agent name, its **Mode**, its status, and its writes in the last 7 days.
+The list shows only your own live connections.
+A connected agent's page shows its **Mode**, its status, and its writes in the last 7 days.
 The status is "Working", "Listening", "Offline, last seen" with a time, or "Never seen".
-With no connection, the page says "No connected agents yet."
-**Manage in Preferences** opens Connected agents in Preferences, where you disconnect an agent.
-The table shows 50 connections at a time, and the pager under it sets 50, 100 or 250.
+**Manage in Preferences**, in the row's menu and on the page, opens Connected agents in Preferences, where you disconnect an agent.
 
-**Service accounts that take runs** lists each account with its status.
-An Admin also sees each account's runs and failures for the last 7 days, and an **API keys** link that opens the page that creates keys (`/keys`).
-The table pages like the connected agents.
+A service account's page shows its status and its runs.
+An Admin also sees each account's runs and failures for the last 7 days, and the row's menu has **API keys**, which opens the page that creates keys (`/keys`).
 
 The page, `GET /api/v1/agents/connected` and `GET /api/v1/agents/service-accounts` need a signed-in person.
 `GET /api/v1/agents` also answers a service-account key, with `observe_agent` null.

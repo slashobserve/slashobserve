@@ -592,20 +592,25 @@ describe("Describe on the Studio home", () => {
   })
 
   it("shows no composer once an agent is saved", async () => {
-    app("/agents", {
+    const { calls } = app("/agents", {
       "GET /saved-agents": {
         saved_agents: [savedAgent],
         next_cursor: null,
         total_count: 1,
       },
     })
-    await screen.findByRole("grid", { name: "Saved agents" })
+    await screen.findByText("No agents")
+    await waitFor(() => {
+      expect(calls("GET", "/saved-agents").length).toBeGreaterThan(0)
+    })
+    expect(screen.queryByText("No saved agents yet")).toBeNull()
     expect(screen.queryByLabelText("Describe the agent")).toBeNull()
   })
 
   it("shows a Viewer no composer", async () => {
     app("/agents", none, asRole("viewer"))
-    await screen.findByText("No saved agents yet")
+    await screen.findByText("No agents")
+    expect(screen.queryByText("No saved agents yet")).toBeNull()
     expect(screen.queryByLabelText("Describe the agent")).toBeNull()
   })
 })

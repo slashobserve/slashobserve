@@ -13,11 +13,10 @@ import { observeAgentMark, type AuthorMarkModel } from "@/lib/author"
 import { cn } from "@/lib/utils"
 
 import { findAgent, type AgentRef, type FoundAgent } from "./agent-ref"
-import { PresenceStatus, grantMark } from "./connected-table"
-import { PowerState } from "./observe-agent-card"
+import { PresenceStatus, accountMark, grantMark } from "./agent-marks"
+import { PowerState, modelLine } from "./power-state"
 import { agentsQuery, connectedQuery, runTakingAccountsQuery } from "./queries"
 import { RecentWork } from "./recent-work"
-import { accountMark } from "./service-accounts-table"
 import { scopeLine, statCells, type Stats } from "./stats"
 
 const columnClass = "flex w-full min-w-0 flex-col gap-6"
@@ -101,7 +100,11 @@ function headerOf(found: FoundAgent, personName: string): Header {
         mark: observeAgentMark,
         name: "Observer",
         subtitle: "Runs for anyone who asks",
-        controls: null,
+        controls: (
+          <span className="text-13 text-muted-foreground">
+            {modelLine(found.row)}
+          </span>
+        ),
         status: <PowerState enabled={found.row.enabled} />,
       }
     case "grant":
