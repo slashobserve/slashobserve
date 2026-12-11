@@ -34,6 +34,7 @@ type fakeRules struct {
 	readErr  error
 	deadline []time.Duration
 	capped   bool
+	keeps    time.Duration
 }
 
 func (f *fakeRules) CheckSeries(context.Context, string, string) error { return f.checkErr }
@@ -53,7 +54,11 @@ func (f *fakeRules) Series(ctx context.Context, req signals.SeriesRequest) (sign
 		if req.Service != "" && req.Service != name {
 			continue
 		}
-		for at := req.From; !at.After(req.To); at = at.Add(req.Step) {
+		from := req.From
+		if f.keeps > 0 && req.To.Add(-f.keeps).After(from) {
+			from = req.To.Add(-f.keeps)
+		}
+		for at := from; !at.After(req.To); at = at.Add(req.Step) {
 			answer.ByService[name] = append(answer.ByService[name], signals.Point{At: at, Value: f.value(name, at)})
 		}
 	}
@@ -698,7 +703,7 @@ func TestARealProviderRefusesATriggerCreatedActiveAndSaysWhoTurnsItOn(t *testing
 	if got, err := e.service.CreateTrigger(t.Context(), e.people["Ed"], e.id(agent), in); err != nil || got.State != TriggerPaused {
 		t.Errorf("an explicit paused create: %+v %v", got, err)
 	}
-	if _, err := e.service.Backtest(t.Context(), e.people["Ed"], e.id(agent), TriggerInput{Kind: KindSchedule, Schedule: &ScheduleFilter{IntervalSeconds: 60}, State: &active}); err != nil {
+	if _, err := e.service.Backtest(t.Context(), e.people["Ed"], e.id(agent), TriggerInput{Kind: KindSchedule, Schedule: &ScheduleFilter{IntervalSeconds: 60}, State: &active}, 0); err != nil {
 		t.Errorf("a backtest creates nothing and is not refused for its state: %v", err)
 	}
 
@@ -928,8 +933,8 @@ func TestBacktestsAreReadOnlyAndCountWhatWouldHaveWoken(t *testing.T) {
 
 	every := schedule(3600)
 	every.CooldownSeconds = &hour
-	got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, every)
-	if err != nil || got.Kind != KindSchedule || got.WouldWake != 168 || got.To.Sub(got.From) != BacktestWindow {
+	got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, every, 0)
+	if err != nil || got.Kind != KindSchedule || got.WouldWake != 168 || got.To.Sub(got.From) != DefaultBacktestWindow {
 		t.Fatalf("schedule backtest %+v %v, want 168 wakes over 7 days", got, err)
 	}
 	if got.EstimatedUSD == nil || *got.EstimatedUSD < 0.4*168-1e-6 || got.UpperBoundUSD != DefaultCostCapUSD*168 {
@@ -945,31 +950,31 @@ func TestBacktestsAreReadOnlyAndCountWhatWouldHaveWoken(t *testing.T) {
 	zero := 0
 	events := eventInput(activity.TypeObservationCreated)
 	events.CooldownSeconds = &zero
-	if got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, events); err != nil || got.Matching < 3 || got.WouldWake != got.Matching {
+	if got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, events, 0); err != nil || got.Matching < 3 || got.WouldWake != got.Matching {
 		t.Errorf("event backtest %+v %v, want every recent event", got, err)
 	}
 	events.CooldownSeconds = &hour
-	if got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, events); err != nil || got.WouldWake != 1 {
+	if got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, events, 0); err != nil || got.WouldWake != 1 {
 		t.Errorf("event backtest with a cooldown %+v %v, want one wake", got, err)
 	}
 
 	e.rules.value = func(_ string, at time.Time) float64 {
-		if m := at.Sub(e.base.Add(-BacktestWindow)) / time.Hour; m%48 < 2 {
+		if m := at.Sub(e.base.Add(-DefaultBacktestWindow)) / time.Hour; m%48 < 2 {
 			return 9
 		}
 		return 1
 	}
 	rule := ruleInput("checkout", 5)
-	got, err = e.service.Backtest(t.Context(), e.people["Ed"], id, rule)
+	got, err = e.service.Backtest(t.Context(), e.people["Ed"], id, rule, 0)
 	if err != nil || got.Threshold == nil || *got.Threshold != 5 || len(got.Series) == 0 || got.WouldWake < 3 || got.WouldWake > 4 {
 		t.Errorf("rule backtest %+v %v, want the series and a few episodes", got, err)
 	}
 	e.rules.readErr = signals.ErrNoData
-	if got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, rule); err != nil || !got.NoData || got.WouldWake != 0 {
+	if got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, rule, 0); err != nil || !got.NoData || got.WouldWake != 0 {
 		t.Errorf("rule backtest with no data %+v %v", got, err)
 	}
 	e.rules.readErr = errors.New("down")
-	if _, err := e.service.Backtest(t.Context(), e.people["Ed"], id, rule); err == nil {
+	if _, err := e.service.Backtest(t.Context(), e.people["Ed"], id, rule, 0); err == nil {
 		t.Error("a failing read gave a backtest")
 	}
 
@@ -979,11 +984,39 @@ func TestBacktestsAreReadOnlyAndCountWhatWouldHaveWoken(t *testing.T) {
 	if n := len(e.mustList(agent)); n != 0 {
 		t.Errorf("%d triggers stored by backtests", n)
 	}
-	if _, err := e.service.Backtest(t.Context(), e.people["Eve"], id, every); err == nil {
+	if _, err := e.service.Backtest(t.Context(), e.people["Eve"], id, every, 0); err == nil {
 		t.Error("another editor ran a backtest")
 	}
-	_, err = e.service.Backtest(t.Context(), e.people["Ed"], id, schedule(5))
+	_, err = e.service.Backtest(t.Context(), e.people["Ed"], id, schedule(5), 0)
 	wantInvalid(t, err, CodeInvalidTrigger)
+}
+
+func TestABacktestReplaysTheWindowItIsGivenUpToWhatTheDatasourceKeeps(t *testing.T) {
+	e := newTriggerEnv(t)
+	id := e.id(e.create("Ed", basic("Checkout watcher")))
+	every := schedule(3600)
+	got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, every, 24*time.Hour)
+	if err != nil || got.WouldWake != 24 || got.To.Sub(got.From) != 24*time.Hour {
+		t.Fatalf("a day's backtest %+v %v, want 24 hourly wakes", got, err)
+	}
+	if got, err := e.service.BacktestDraft(t.Context(), e.people["Ed"], DraftBacktestInput{Trigger: every, Window: MaxBacktestWindow}); err != nil || got.WouldWake != 720 {
+		t.Errorf("a draft's 30 day backtest %+v %v, want 720 wakes", got, err)
+	}
+	for _, window := range []time.Duration{time.Minute, MaxBacktestWindow + time.Hour} {
+		_, err := e.service.Backtest(t.Context(), e.people["Ed"], id, every, window)
+		wantInvalid(t, err, CodeInvalidTrigger)
+		_, err = e.service.BacktestDraft(t.Context(), e.people["Ed"], DraftBacktestInput{Trigger: every, Window: window})
+		wantInvalid(t, err, CodeInvalidTrigger)
+	}
+	e.rules.value = func(string, time.Time) float64 { return 1 }
+	e.rules.keeps = 10 * 24 * time.Hour
+	got, err = e.service.Backtest(t.Context(), e.people["Ed"], id, ruleInput("checkout", 5), MaxBacktestWindow)
+	if err != nil || got.To.Sub(got.From) != e.rules.keeps {
+		t.Errorf("a rule over 30 days of a datasource that keeps 10 %+v %v, want it to start where the data does", got.To.Sub(got.From), err)
+	}
+	if last := e.rules.reads[len(e.rules.reads)-1]; last.To.Sub(last.From) != MaxBacktestWindow {
+		t.Errorf("the rule read %v, want the whole window asked for", last.To.Sub(last.From))
+	}
 }
 
 func TestADraftBacktestReplaysATriggerOfAnAgentThatIsNotSaved(t *testing.T) {
@@ -991,7 +1024,7 @@ func TestADraftBacktestReplaysATriggerOfAnAgentThatIsNotSaved(t *testing.T) {
 	runsBefore := e.scalar(`SELECT count(*)::text FROM runs`)
 	agentsBefore := e.scalar(`SELECT count(*)::text FROM agents`)
 	e.rules.value = func(_ string, at time.Time) float64 {
-		if m := at.Sub(e.base.Add(-BacktestWindow)) / time.Hour; m%48 < 2 {
+		if m := at.Sub(e.base.Add(-DefaultBacktestWindow)) / time.Hour; m%48 < 2 {
 			return 9
 		}
 		return 1

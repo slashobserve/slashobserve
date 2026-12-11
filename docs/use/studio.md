@@ -194,6 +194,8 @@ It reports how often the trigger would have woken the agent, honoring the cooldo
 The spend has two figures: an estimate from the average of the agent's last 10 priced runs, and an upper bound from its budget per run.
 A rule backtest also shows the series against the threshold.
 It reads the same server-built series as a live rule and counts at most 1000 events.
+The API, `backtest_agent_trigger` and `observe agents triggers backtest` take a window from 1 hour to 30 days, 7 days by default.
+When a rule's datasource keeps less data than the window, the backtest starts where the data starts.
 
 You can also backtest a trigger before its agent exists, which is how a Describe draft shows its rules.
 You give the trigger, the datasources that the agent would read, and its budget per run, and the server makes the reads as you.
