@@ -353,7 +353,7 @@ func (r *Runner) queryOptions(ctx context.Context, d *spec.Dashboard, idx int, r
 	if r.values == nil {
 		values, err = fetch(ctx)
 	} else {
-		values, err = r.values.get(ctx, valueKey(inst.UID, q, rng), fetch)
+		values, err = r.values.get(ctx, valueKey(ctx, inst.UID, q, rng), fetch)
 	}
 	if err != nil {
 		return nil, err

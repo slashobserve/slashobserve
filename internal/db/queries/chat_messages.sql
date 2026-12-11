@@ -21,3 +21,16 @@ WHERE m.conversation_id = @conversation_id::uuid AND m.thread_id IS NULL AND m.s
   AND (sqlc.narg('before_at')::timestamptz IS NULL OR (m.created_at, m.id) < (sqlc.narg('before_at')::timestamptz, sqlc.narg('before_id')::uuid))
 ORDER BY m.created_at DESC, m.id DESC
 LIMIT @row_limit::int;
+
+-- name: GetPostConversation :one
+SELECT id, visibility, subject_kind, dashboard_id, observation_id, proposal_id, agent_id
+FROM conversations
+WHERE id = @id;
+
+-- name: GetMessagePlace :one
+SELECT conversation_id, thread_id FROM messages WHERE id = @id AND state = 'sent';
+
+-- name: IsThreadRootOf :one
+SELECT EXISTS (
+  SELECT 1 FROM thread_id_map WHERE message_id = @message_id AND conversation_id = @conversation_id
+)::boolean;
