@@ -55,6 +55,22 @@ func (in OpenChatInput) check() error {
 	return nil
 }
 
+func openingOn(subject ChatSubject, reader chatReader, scope []byte) (ChatOpening, chatSubject) {
+	opening := ChatOpening{ID: pgtype.UUID{Bytes: uuid.New(), Valid: true}, OwnerKind: reader.kind, OwnerID: reader.id, Scope: scope}
+	var held chatSubject
+	switch subject.Kind {
+	case ChatSubjectDashboard:
+		opening.DashboardID, held.dashboard = subject.ID, subject.ID
+	case ChatSubjectObservation:
+		opening.ObservationID, held.observation = subject.ID, subject.ID
+	case ChatSubjectProposal:
+		opening.ProposalID = subject.ID
+	case ChatSubjectAgent:
+		opening.AgentID = subject.ID
+	}
+	return opening, held
+}
+
 func (s *Service) OpenChat(ctx context.Context, by auth.Principal, in OpenChatInput) (Chat, error) {
 	if err := in.check(); err != nil {
 		return Chat{}, err
@@ -71,18 +87,7 @@ func (s *Service) OpenChat(ctx context.Context, by auth.Principal, in OpenChatIn
 	if err != nil {
 		return Chat{}, err
 	}
-	opening := ChatOpening{ID: pgtype.UUID{Bytes: uuid.New(), Valid: true}, OwnerKind: reader.kind, OwnerID: reader.id, Scope: scopeColumn(ctx)}
-	var held chatSubject
-	switch in.Subject.Kind {
-	case ChatSubjectDashboard:
-		opening.DashboardID, held.dashboard = in.Subject.ID, in.Subject.ID
-	case ChatSubjectObservation:
-		opening.ObservationID, held.observation = in.Subject.ID, in.Subject.ID
-	case ChatSubjectProposal:
-		opening.ProposalID = in.Subject.ID
-	case ChatSubjectAgent:
-		opening.AgentID = in.Subject.ID
-	}
+	opening, held := openingOn(in.Subject, reader, scopeColumn(ctx))
 	var row dbsqlc.GetChatRow
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		if err := lockChatSubject(ctx, q, held); err != nil {

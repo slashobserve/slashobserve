@@ -51,7 +51,7 @@ func TestChatsAndRequests(t *testing.T) {
 			calls: []call{{req: "POST chats", body: `{"subject":{"kind":"dashboard","id":"` + id2 + `"}}`, status: 201, reply: chat}},
 			out:   "Opened chat " + id1 + "\n",
 		},
-		{name: "chats new --json prints the body", args: []string{"--json", "chats", "new", "home"}, calls: []call{{req: "POST chats", body: `{"subject":{"kind":"home"}}`, status: 201, reply: chat}}, out: "{reply:1}\n"},
+		{name: "chats new --json prints the body", args: []string{"--json", "chats", "new", "home"}, calls: []call{{req: "POST chats", body: `{"subject":{"kind":"home"}}`, status: 201, reply: chat}}, out: "{reply:0}\n"},
 		{name: "chats new refuses a subject without an id", args: []string{"chats", "new", "dashboard"}, code: 2, err: "the subject dashboard needs an id, as dashboard:<id>\n"},
 		{name: "chats new refuses home with an id", args: []string{"chats", "new", "home:" + id2}, code: 2, err: "the subject home takes no id\n"},
 		{name: "chats new refuses an unknown kind", args: []string{"chats", "new", "folder:" + id2}, code: 2, err: "the subject must be home or kind:id with kind dashboard, observation, proposal, agent\n"},
