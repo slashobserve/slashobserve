@@ -399,7 +399,7 @@ func (h *ObserveHandler) setChatState(c *gin.Context) {
 	if !httpapi.DecodeBody(c, &req, maxRequestBytes) {
 		return
 	}
-	raw, err := h.runs.SetChatState(c.Request.Context(), httpapi.Caller(c), id, ChatStateInput{Pinned: req.Pinned, Archived: req.Archived, Read: req.Read, Muted: req.Muted})
+	raw, err := h.runs.SetChatState(c.Request.Context(), httpapi.Caller(c), id, ChatStateInput(req))
 	var invalid *StartError
 	if errors.As(err, &invalid) {
 		httpapi.AbortText(c, http.StatusBadRequest, "invalid_request", invalid)
