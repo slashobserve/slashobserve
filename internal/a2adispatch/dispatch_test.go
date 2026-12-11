@@ -129,6 +129,8 @@ type world struct {
 	onCall func()
 	refuse func(method string) bool
 	drops  []context.CancelFunc
+
+	streamed []context.Context
 }
 
 func newWorld(t *testing.T, script a2atest.Script, allow ...string) *world {

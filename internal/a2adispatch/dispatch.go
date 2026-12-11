@@ -85,6 +85,7 @@ type Dispatcher struct {
 	known     *workspace.Keyed[*known]
 	streams   *streams
 	leaderFor time.Duration
+	holdEvery time.Duration
 	lastPass  atomic.Int64
 	pushLimit ratelimit.Gate
 	seenMu    sync.Mutex
@@ -140,7 +141,7 @@ func New(c Config) *Dispatcher {
 	}
 	d := &Dispatcher{
 		db: c.DB, claims: c.Claims, runs: c.Runs, agents: c.Agents, finisher: c.Finisher, egress: c.Egress, logger: c.Logger, now: c.Now, sendFor: sendFor, pushTo: c.PublicURL,
-		known: workspace.NewKeyed(newKnown), streams: newStreams(), leaderFor: leaderFor,
+		known: workspace.NewKeyed(newKnown), streams: newStreams(), leaderFor: leaderFor, holdEvery: CheckEvery,
 		pushLimit: ratelimit.Gate{PerClient: ratelimit.New(pushesPerClient, time.Minute, nil), Total: ratelimit.NewShared(pushesInTotal, time.Minute, nil)},
 		seen:      ttlcache.New[string, struct{}](seenFor, seenBytes),
 	}
@@ -167,6 +168,7 @@ func (d *Dispatcher) InEveryWorkspace(served workspace.Set) func(context.Context
 	var next int
 	return func(ctx context.Context) error {
 		all := served.All()
+		d.streams.keepWorkspaces(all)
 		if len(all) == 0 {
 			return nil
 		}
@@ -207,10 +209,12 @@ handing:
 
 func (d *Dispatcher) Pass(ctx context.Context) error {
 	d.passed()
+	listedAt := time.Now()
 	agents, err := d.db.Queries().ListA2AAgents(ctx)
 	if err != nil {
 		return fmt.Errorf("list the A2A agents: %w", err)
 	}
+	d.streams.keepAgents(ctx, agents, listedAt)
 	d.known.For(ctx).keep(agents)
 	return atOnce(ctx, len(agents), agentsAtOnce, func(i int) error { return d.serve(ctx, agents[i]) })
 }
@@ -221,6 +225,7 @@ func claimerOf(row dbsqlc.Agent) claims.Claimer {
 
 func (d *Dispatcher) serve(ctx context.Context, row dbsqlc.Agent) error {
 	c := claimerOf(row)
+	listedAt := time.Now()
 	rows, err := d.db.Queries().ListHeldRuns(ctx, revisions.Claimant{Kind: c.Kind, ID: c.ID}.Key())
 	if err != nil {
 		return fmt.Errorf("list the runs A2A agent %s holds: %w", row.ID, err)
@@ -233,6 +238,7 @@ func (d *Dispatcher) serve(ctx context.Context, row dbsqlc.Agent) error {
 		}
 		held = append(held, run)
 	}
+	d.streams.keepHeld(ctx, row.ID, held, listedAt)
 	k := d.known.For(ctx)
 	k.keepPolled(row.ID, held)
 	unreachable := studio.State(row.State) == studio.StateUnreachable
@@ -456,6 +462,7 @@ func cut(err error) bool {
 }
 
 func (d *Dispatcher) CancelTasks(ctx context.Context, row dbsqlc.Agent, runs []revisions.Run) {
+	d.streams.stopAgent(row.ID)
 	ctx = cleanup(ctx)
 	agent, _, err := d.dial(ctx, row)
 	if err != nil {

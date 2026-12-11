@@ -2,18 +2,25 @@ package a2adispatch
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/a2a"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 type stream struct {
 	epoch int32
+	agent pgtype.UUID
+	in    uuid.UUID
+	since time.Time
+	ctx   context.Context
 	stop  context.CancelFunc
 }
 
@@ -28,8 +35,8 @@ func newStreams() *streams {
 	return &streams{runs: map[pgtype.UUID]*stream{}}
 }
 
-// start detaches the stream from the pass that hands the run over, since it outlives the pass; Close and the leader watch end it.
-func (s *streams) start(ctx context.Context, run revisions.Run) (context.Context, context.CancelFunc, bool) {
+// start detaches the stream from the pass that hands the run over, since it outlives the pass; Close, the passes and the stream's own watch end it.
+func (s *streams) start(ctx context.Context, agent pgtype.UUID, run revisions.Run) (context.Context, context.CancelFunc, bool) {
 	sctx, stop := context.WithCancel(context.WithoutCancel(ctx))
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -40,7 +47,7 @@ func (s *streams) start(ctx context.Context, run revisions.Run) (context.Context
 	if old := s.runs[run.ID]; old != nil {
 		old.stop()
 	}
-	me := &stream{epoch: run.ClaimEpoch, stop: stop}
+	me := &stream{epoch: run.ClaimEpoch, agent: agent, in: workspaceOf(ctx), since: time.Now(), ctx: sctx, stop: stop}
 	s.runs[run.ID] = me
 	context.AfterFunc(sctx, func() {
 		s.mu.Lock()
@@ -53,11 +60,16 @@ func (s *streams) start(ctx context.Context, run revisions.Run) (context.Context
 	return sctx, stop, true
 }
 
+func workspaceOf(ctx context.Context) uuid.UUID {
+	w, _ := workspace.From(ctx)
+	return w.ID
+}
+
 func (s *streams) live(run revisions.Run) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := s.runs[run.ID]
-	return st != nil && st.epoch == run.ClaimEpoch
+	return st != nil && st.epoch == run.ClaimEpoch && st.ctx.Err() == nil
 }
 
 func (s *streams) stopUpTo(run revisions.Run) {
@@ -66,6 +78,53 @@ func (s *streams) stopUpTo(run revisions.Run) {
 	if st := s.runs[run.ID]; st != nil && st.epoch <= run.ClaimEpoch {
 		st.stop()
 	}
+}
+
+func (s *streams) stopWhere(gone func(pgtype.UUID, *stream) bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, st := range s.runs {
+		if gone(id, st) {
+			st.stop()
+		}
+	}
+}
+
+func (s *streams) stopAgent(agent pgtype.UUID) {
+	s.stopWhere(func(_ pgtype.UUID, st *stream) bool { return st.agent == agent })
+}
+
+func (s *streams) keepWorkspaces(served []workspace.Workspace) {
+	kept := make(map[uuid.UUID]bool, len(served))
+	for _, w := range served {
+		kept[w.ID] = true
+	}
+	s.stopWhere(func(_ pgtype.UUID, st *stream) bool { return !kept[st.in] })
+}
+
+// A stream started after listedAt is not in the list yet.
+func (s *streams) keepAgents(ctx context.Context, agents []dbsqlc.Agent, listedAt time.Time) {
+	in := workspaceOf(ctx)
+	listed := make(map[pgtype.UUID]bool, len(agents))
+	for _, row := range agents {
+		listed[row.ID] = true
+	}
+	s.stopWhere(func(_ pgtype.UUID, st *stream) bool {
+		return st.in == in && !listed[st.agent] && st.since.Before(listedAt)
+	})
+}
+
+// A stream started after listedAt is not in the list yet.
+func (s *streams) keepHeld(ctx context.Context, agent pgtype.UUID, held []revisions.Run, listedAt time.Time) {
+	in := workspaceOf(ctx)
+	holding := make(map[pgtype.UUID]int32, len(held))
+	for _, run := range held {
+		holding[run.ID] = run.ClaimEpoch
+	}
+	s.stopWhere(func(id pgtype.UUID, st *stream) bool {
+		epoch, ok := holding[id]
+		return st.in == in && st.agent == agent && st.since.Before(listedAt) && (!ok || epoch != st.epoch)
+	})
 }
 
 func (s *streams) close() {
@@ -88,7 +147,7 @@ func taskOfEvent(ev a2a.Event) a2a.Task {
 }
 
 func (d *Dispatcher) streamHandOff(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent, run revisions.Run, rec record, msg a2a.Message) bool {
-	sctx, stop, started := d.streams.start(ctx, run)
+	sctx, stop, started := d.streams.start(ctx, row.ID, run)
 	if !started {
 		d.unsent(ctx, row, run)
 		return false
@@ -129,7 +188,7 @@ func (d *Dispatcher) follower(ctx context.Context, stop context.CancelFunc, row 
 				return
 			}
 			taskID, renewed = ev.TaskID, time.Now()
-			go d.watch(ctx, stop)
+			go d.watch(ctx, stop, run)
 			continue
 		}
 		if err != nil || !d.applyEvent(ctx, row, agent, run, taskID, ev, &renewed) {
@@ -157,18 +216,36 @@ func (d *Dispatcher) applyEvent(ctx context.Context, row dbsqlc.Agent, agent a2a
 	return d.settle(ctx, row, agent, run, task)
 }
 
-func (d *Dispatcher) watch(ctx context.Context, stop context.CancelFunc) {
-	tick := time.NewTicker(d.leaderFor / 2)
-	defer tick.Stop()
+func (d *Dispatcher) watch(ctx context.Context, stop context.CancelFunc, run revisions.Run) {
+	leader := time.NewTicker(d.leaderFor / 2)
+	defer leader.Stop()
+	hold := time.NewTicker(d.holdEvery)
+	defer hold.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-tick.C:
+		case <-leader.C:
 			if d.leaderGone() {
+				stop()
+				return
+			}
+		case <-hold.C:
+			if !d.stillHeld(ctx, run) {
 				stop()
 				return
 			}
 		}
 	}
+}
+
+func (d *Dispatcher) stillHeld(ctx context.Context, run revisions.Run) bool {
+	now, err := d.runs.GetByID(ctx, run.ID)
+	switch {
+	case errors.Is(err, revisions.ErrRequestNotFound):
+		return false
+	case err != nil:
+		return ctx.Err() == nil
+	}
+	return held(now) && now.ClaimEpoch == run.ClaimEpoch
 }

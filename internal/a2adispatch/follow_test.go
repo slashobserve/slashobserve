@@ -24,6 +24,8 @@ import (
 	"github.com/slashobserve/slashobserve/internal/claims"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
+	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/observations"
@@ -58,8 +60,37 @@ func (w *world) droppable(r *http.Request) *http.Request {
 	ctx, cancel := context.WithCancel(r.Context())
 	w.mu.Lock()
 	w.drops = append(w.drops, cancel)
+	w.streamed = append(w.streamed, r.Context())
 	w.mu.Unlock()
 	return r.WithContext(ctx)
+}
+
+func (w *world) streamRequests() []context.Context {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]context.Context(nil), w.streamed...)
+}
+
+// followersEnd fails unless every stream's follower ends and the agent sees each streamed request closed.
+func (w *world) followersEnd() {
+	w.t.Helper()
+	ended := make(chan struct{})
+	go func() {
+		w.dispatcher().streams.wg.Wait()
+		close(ended)
+	}()
+	select {
+	case <-ended:
+	case <-time.After(10 * time.Second):
+		w.t.Fatal("a stream's follower is still running")
+	}
+	for _, ctx := range w.streamRequests() {
+		select {
+		case <-ctx.Done():
+		case <-time.After(10 * time.Second):
+			w.t.Fatal("the agent still holds a streamed request open")
+		}
+	}
 }
 
 func (w *world) dropStreams() {
@@ -549,6 +580,78 @@ func TestAStreamThatNeverAnswersInTimeEndsTheRunWithoutASecondSend(t *testing.T)
 	}
 	if w.dispatcher().streams.live(w.state(run.ID)) {
 		t.Error("a cut handoff left its stream open")
+	}
+}
+
+func TestAStreamStopsWhenItsRunEndsWhileTheAgentSendsNothing(t *testing.T) {
+	t.Parallel()
+	deleteAgent := func(w *world) (dbsqlc.Agent, []revisions.Run) {
+		row := w.agentRow()
+		var ended []revisions.Run
+		if err := w.d.InTxWithSavepoints(w.t.Context(), func(q *dbsqlc.Queries, savepoint db.Savepoint) error {
+			var err error
+			ended, err = w.runs.EndRunsOfDeletedAgent(w.t.Context(), q, savepoint, row.ID)
+			return err
+		}); err != nil {
+			w.t.Fatal(err)
+		}
+		w.d.Exec(w.t, `DELETE FROM agents WHERE id = $1`, row.ID)
+		return row, ended
+	}
+	endElsewhere := func(w *world, run revisions.Run) {
+		if _, err := w.runs.End(w.t.Context(), w.state(run.ID), revisions.Ending{Failure: revisions.FailureRunTimeout, Message: "ended elsewhere"}); err != nil {
+			w.t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		name      string
+		holdEvery time.Duration
+		end       func(w *world, run revisions.Run)
+	}{
+		{name: "it times out at a pass", end: func(w *world, run revisions.Run) {
+			w.d.Exec(w.t, `UPDATE run_tokens SET expires_at = clock_timestamp() - interval '1 second', time_limited = true WHERE run_id = $1`, run.ID)
+			w.later()
+			w.pass()
+		}},
+		{name: "its agent is deleted", end: func(w *world, _ revisions.Run) {
+			row, ended := deleteAgent(w)
+			w.dispatcher().CancelTasks(w.t.Context(), row, ended)
+		}},
+		{name: "its agent is gone at a pass", end: func(w *world, _ revisions.Run) {
+			deleteAgent(w)
+			w.pass()
+		}},
+		{name: "it ends elsewhere before a pass", end: func(w *world, run revisions.Run) {
+			endElsewhere(w, run)
+			w.later()
+			w.pass()
+		}},
+		{name: "it ends elsewhere and no pass runs", holdEvery: 100 * time.Millisecond, end: endElsewhere},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			work, started, _ := holdWork(t)
+			w := newWorld(t, a2atest.Script{Binding: a2a.BindingJSONRPC, Streaming: true, Work: work})
+			w.refuseCalls(func(method string) bool { return method == "CancelTask" })
+			if c.holdEvery > 0 {
+				w.dispatcher().holdEvery = c.holdEvery
+			}
+			run := w.ask(w.owner, "Why is checkout slow?")
+			w.pass()
+			<-started
+			held := w.state(run.ID)
+			if !w.dispatcher().streams.live(held) {
+				t.Fatal("the run is not followed by its stream")
+			}
+			c.end(w, run)
+			if got := w.terminal(run.ID); !revisions.State(got.State).Terminal() {
+				t.Fatalf("the run is %s", got.State)
+			}
+			w.followersEnd()
+			if w.dispatcher().streams.live(held) {
+				t.Error("the ended run is still followed by its stream")
+			}
+		})
 	}
 }
 

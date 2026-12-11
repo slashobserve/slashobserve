@@ -223,6 +223,7 @@ func (d *Dispatcher) renew(ctx context.Context, row dbsqlc.Agent, agent a2a.Agen
 	answer, err := d.claims.Report(ctx, claimerOf(row), claims.ReportInput{RunID: run.ID.String(), Attempt: int(run.Attempts), ClaimEpoch: int(run.ClaimEpoch)})
 	switch {
 	case errors.Is(err, claims.ErrNotYourRun):
+		d.streams.stopUpTo(run)
 		return false
 	case cut(err):
 		return ctx.Err() == nil
@@ -232,6 +233,7 @@ func (d *Dispatcher) renew(ctx context.Context, row dbsqlc.Agent, agent a2a.Agen
 	case !answer.Stop:
 		return true
 	}
+	d.streams.stopUpTo(run)
 	d.cancelTask(ctx, run, agent, taskID)
 	if answer.State == string(revisions.StateCanceling) {
 		d.end(ctx, run, revisions.FailureCanceled, messageCanceled)
