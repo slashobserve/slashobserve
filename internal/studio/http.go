@@ -65,6 +65,7 @@ type AgentJSON struct {
 	MonthlyCapUSD  float64    `json:"monthly_cap_usd"`
 	SpentUSD       float64    `json:"spent_this_month_usd"`
 	State          State      `json:"state"`
+	StateReason    *string    `json:"state_reason"`
 	StateChangedAt string     `json:"state_changed_at"`
 	ObservationID  *string    `json:"observation_id"`
 	Version        int        `json:"version"`
@@ -118,6 +119,7 @@ func JSONOf(a Agent) AgentJSON {
 		MonthlyCapUSD:  a.MonthlyCapUSD,
 		SpentUSD:       a.SpentUSD,
 		State:          a.State,
+		StateReason:    httpapi.OptionalString(a.StateReason),
 		StateChangedAt: httpapi.FormatTime(a.StateChangedAt),
 		ObservationID:  httpapi.OptionalString(a.ObservationID),
 		Version:        a.Version,
@@ -423,7 +425,7 @@ func (h *Handler) fail(c *gin.Context, action string, err error) {
 		lifecycle.AbortRefusal(c, refusal)
 	case errors.Is(err, folders.ErrForbidden), errors.Is(err, revisions.ErrForbidden):
 		c.AbortWithStatusJSON(http.StatusForbidden, forbidden.BodyOf(err))
-	case errors.As(err, &invalid) && (invalid.Code == CodeStopped || invalid.Code == CodeBudgetSpent):
+	case errors.As(err, &invalid) && (invalid.Code == CodeStopped || invalid.Code == CodeBudgetSpent || invalid.Code == ReasonBuiltinAgentOff):
 		httpapi.AbortText(c, http.StatusConflict, invalid.Code, invalid)
 	case errors.As(err, &invalid):
 		httpapi.AbortText(c, http.StatusUnprocessableEntity, invalid.Code, invalid)

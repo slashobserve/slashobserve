@@ -160,8 +160,14 @@ func (s *Service) render(ctx context.Context, by auth.Principal, rows []dbsqlc.A
 	if err != nil {
 		return nil, err
 	}
+	off := s.builtInOff(ctx)
 	out := make([]Agent, len(rows))
 	for i, row := range rows {
+		state, reason, actions := State(row.State), "", ownActions(Machine.Allowed(State(row.State), capabilities(by, row)))
+		if off && (state == StateActive || state == StatePausedBudget || state == StatePausedAdmin) {
+			state, reason = StatePausedAdmin, ReasonBuiltinAgentOff
+			actions = slices.DeleteFunc(actions, func(a Action) bool { return a == ActionRun })
+		}
 		out[i] = Agent{
 			ID:             row.ID.String(),
 			Name:           row.Name,
@@ -175,13 +181,14 @@ func (s *Service) render(ctx context.Context, by auth.Principal, rows []dbsqlc.A
 			CostCapUSD:     row.CostCapUsd,
 			MonthlyCapUSD:  row.MonthlyCapUsd,
 			SpentUSD:       spends[row.ID].spent,
-			State:          State(row.State),
+			State:          state,
+			StateReason:    reason,
 			StateChangedAt: row.StateChangedAt.Time,
 			ObservationID:  row.ObservationID.String(),
 			Version:        int(row.Version),
 			CreatedAt:      row.CreatedAt.Time,
 			UpdatedAt:      row.UpdatedAt.Time,
-			AllowedActions: ownActions(Machine.Allowed(State(row.State), capabilities(by, row))),
+			AllowedActions: actions,
 		}
 		out[i].Model, out[i].Effort = textPtr(row.Model), textPtr(row.Effort)
 	}

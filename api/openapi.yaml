@@ -8581,7 +8581,7 @@ components:
     SavedAgent:
       type: object
       additionalProperties: false
-      required: [id, name, owner, instructions, datasource_uids, folder_ids, tools, tell, model, effort, activation, cost_cap_usd, monthly_cap_usd, spent_this_month_usd, state, state_changed_at, observation_id, version, allowed_actions, runs, created_at, updated_at]
+      required: [id, name, owner, instructions, datasource_uids, folder_ids, tools, tell, model, effort, activation, cost_cap_usd, monthly_cap_usd, spent_this_month_usd, state, state_reason, state_changed_at, observation_id, version, allowed_actions, runs, created_at, updated_at]
       properties:
         id:
           type: string
@@ -8656,6 +8656,11 @@ components:
         state:
           type: string
           enum: [active, paused, paused_budget, paused_admin, stopped_lost_access]
+        state_reason:
+          type: string
+          nullable: true
+          enum: [builtin_agent_off]
+          description: "`builtin_agent_off` while the built-in agent is off for the workspace: the agent then reads as `paused_admin`, no trigger wakes it and Run now is refused. Nothing is stored, so turning the built-in agent back on returns the agent to the state it was in. Null otherwise."
         state_changed_at:
           type: string
           format: date-time
@@ -9092,7 +9097,7 @@ components:
         reason:
           type: string
           nullable: true
-          description: Why a wake was refused, a code such as `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access`, `budget_spent`, `model_unpriced`, `cooldown`, `duplicate`, `hop_limit` or `start_failed`; null when it woke.
+          description: Why a wake was refused, a code such as `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access`, `budget_spent`, `model_unpriced`, `cooldown`, `duplicate`, `hop_limit`, `builtin_agent_off` or `start_failed`; null when it woke.
         reason_text:
           type: string
           nullable: true

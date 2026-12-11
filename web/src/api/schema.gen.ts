@@ -3922,7 +3922,7 @@ export interface paths {
         };
         /**
          * List the saved agents the caller can see, most recently changed first.
-         * @description Lists the saved agents the caller owns, every saved agent for an Admin, and the agents whose observation the caller can view, newest `updated_at` first. `state` keeps only the agents in one state. `limit` is 20 by default, and `total_count` is how many agents match `state` and are visible to the caller. The list leaves `runs` null; read one agent for its last runs.
+         * @description Lists the saved agents the caller owns, every saved agent for an Admin, and the agents whose observation the caller can view, newest `updated_at` first. `state` keeps only the agents in one state. `limit` is 20 by default, and `total_count` is how many agents match `state` and are visible to the caller. The list leaves `runs` null; read one agent for its last runs. While the built-in agent is off for the workspace, every `active`, `paused_budget` and `paused_admin` agent reads `paused_admin` with `state_reason` `builtin_agent_off`, and `state` filters the stored state.
          */
         get: operations["listSavedAgents"];
         put?: never;
@@ -4104,7 +4104,7 @@ export interface paths {
         put?: never;
         /**
          * Run a saved agent now.
-         * @description Open to the owner and Admins while the agent is `active` and under its monthly budget. A paused agent answers 409 `invalid_transition` with a `reason`, and an agent that has used its monthly budget answers 409 `saved_agent_budget_spent` and moves to `paused_budget`; neither starts a run. The run's cost cap is the smaller of the agent's `cost_cap_usd` and what is left of `monthly_cap_usd`. Starts an investigation as the owner with the agent's instructions, datasource scope, model and effort; its tool list, folder scope and cost cap hold for the run, and the finding lands in the agent's observation. The run is an ordinary request: follow it with `GET /observe/{id}` and the run record names the saved agent it ran for. If the owner can no longer read something in the scope the agent moves to `stopped_lost_access` and this answers 409 `saved_agent_stopped` without starting a run. The refusals of `POST /observe` apply too: 429 `too_many_requests` or `agent_busy`, and 503 `agent_unavailable` when no model is set up.
+         * @description Open to the owner and Admins while the agent is `active` and under its monthly budget. While the built-in agent is off for the workspace this answers 409 `builtin_agent_off` and starts no run. A paused agent answers 409 `invalid_transition` with a `reason`, and an agent that has used its monthly budget answers 409 `saved_agent_budget_spent` and moves to `paused_budget`; neither starts a run. The run's cost cap is the smaller of the agent's `cost_cap_usd` and what is left of `monthly_cap_usd`. Starts an investigation as the owner with the agent's instructions, datasource scope, model and effort; its tool list, folder scope and cost cap hold for the run, and the finding lands in the agent's observation. The run is an ordinary request: follow it with `GET /observe/{id}` and the run record names the saved agent it ran for. If the owner can no longer read something in the scope the agent moves to `stopped_lost_access` and this answers 409 `saved_agent_stopped` without starting a run. The refusals of `POST /observe` apply too: 429 `too_many_requests` or `agent_busy`, and 503 `agent_unavailable` when no model is set up.
          */
         post: operations["runSavedAgent"];
         delete?: never;
@@ -10096,6 +10096,11 @@ export interface components {
             /** @enum {string} */
             state: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access";
             /**
+             * @description `builtin_agent_off` while the built-in agent is off for the workspace: the agent then reads as `paused_admin`, no trigger wakes it and Run now is refused. Nothing is stored, so turning the built-in agent back on returns the agent to the state it was in. Null otherwise.
+             * @enum {string|null}
+             */
+            state_reason: "builtin_agent_off" | null;
+            /**
              * Format: date-time
              * @description When the agent last moved to its state; an edit does not change it.
              */
@@ -10280,7 +10285,7 @@ export interface components {
             resolved_at: string | null;
             /** @enum {string} */
             outcome: "woke" | "refused";
-            /** @description Why a wake was refused, a code such as `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access`, `budget_spent`, `model_unpriced`, `cooldown`, `duplicate`, `hop_limit` or `start_failed`; null when it woke. */
+            /** @description Why a wake was refused, a code such as `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access`, `budget_spent`, `model_unpriced`, `cooldown`, `duplicate`, `hop_limit`, `builtin_agent_off` or `start_failed`; null when it woke. */
             reason: string | null;
             reason_text: string | null;
             /** @description What caused it, from names and ids only. */

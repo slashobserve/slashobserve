@@ -82,6 +82,7 @@ type Config struct {
 	Activity           ActivitySource
 	Rules              RuleReader
 	Now                func() time.Time
+	BuiltIn            func(ctx context.Context) bool
 	Logger             *slog.Logger
 
 	TriggersStartPaused bool
@@ -91,6 +92,8 @@ type Service struct {
 	store *store
 	Config
 }
+
+func (s *Service) builtInOff(ctx context.Context) bool { return s.BuiltIn != nil && !s.BuiltIn(ctx) }
 
 func New(cfg Config) *Service {
 	return &Service{store: &store{db: cfg.DB}, Config: cfg}

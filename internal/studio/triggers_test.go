@@ -83,6 +83,10 @@ func newTriggerEnv(t *testing.T) *triggerEnv {
 	return te
 }
 
+func (e *triggerEnv) builtIn(on bool) {
+	e.service.BuiltIn = func(context.Context) bool { return on }
+}
+
 func (e *triggerEnv) after(d time.Duration) { e.at(e.base.Add(d)) }
 
 func (e *triggerEnv) agentWithTell(as string, in Input, tell ...string) Agent {
@@ -485,6 +489,13 @@ func TestAWakeFollowsTheBrakesInOrder(t *testing.T) {
 		}}}},
 		"an agent an Admin paused": {0, []step{{key: "a", reason: string(StatePausedAdmin), before: func(e *triggerEnv, _ Agent) {
 			if _, err := e.service.PauseAll(e.t.Context(), e.people["Ada"]); err != nil {
+				e.t.Fatal(err)
+			}
+		}}}},
+		"the built-in agent off for the workspace": {0, []step{{key: "a", reason: ReasonBuiltinAgentOff, before: func(e *triggerEnv, _ Agent) { e.builtIn(false) }}}},
+		"the built-in agent off before every other brake": {0, []step{{key: "a", hop: 3, reason: ReasonBuiltinAgentOff, before: func(e *triggerEnv, a Agent) {
+			e.builtIn(false)
+			if _, err := e.service.Pause(e.t.Context(), e.people["Ed"], e.id(a)); err != nil {
 				e.t.Fatal(err)
 			}
 		}}}},
@@ -1076,7 +1087,7 @@ func TestTheTriggerAPISavesListsBacktestsAndDeletes(t *testing.T) {
 func TestReasonTextNamesEveryRefusalReason(t *testing.T) {
 	for _, reason := range []string{
 		string(StatePaused), string(StatePausedBudget), string(StatePausedAdmin), string(StateStoppedLostAccess),
-		ReasonHopLimit, ReasonCooldown, ReasonDuplicate, ReasonBudgetSpent, ReasonModelUnpriced, ReasonStartFailed,
+		ReasonHopLimit, ReasonCooldown, ReasonDuplicate, ReasonBudgetSpent, ReasonModelUnpriced, ReasonStartFailed, ReasonBuiltinAgentOff,
 	} {
 		if ReasonText(reason) == "" {
 			t.Errorf("reason %q has no text", reason)
@@ -1514,4 +1525,78 @@ func TestACreateOnARealProviderStartsItsTriggersPausedAndRefusesActive(t *testin
 	in.Name, in.Triggers = "Another watcher", []TriggerInput{loud}
 	_, err = e.service.Create(t.Context(), e.people["Ed"], in)
 	wantInvalid(t, err, CodeInvalidTrigger)
+}
+
+func TestTheTriggerJobSkipsAWorkspaceWithTheBuiltInAgentOffAndReplaysNothingWhenItIsBackOn(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.agentWithTell("Ed", basic("Checkout watcher"), "Eve")
+	scheduled := e.trigger("Ed", agent, schedule(60))
+	listening := e.trigger("Ed", agent, eventInput(activity.TypeObservationCreated))
+	e.evaluate()
+
+	e.builtIn(false)
+	if _, err := e.notes.Create(t.Context(), e.people["Ed"], observations.CreateInput{Title: "While off"}); err != nil {
+		t.Fatal(err)
+	}
+	e.after(2 * time.Minute)
+	e.evaluate()
+	e.after(10 * time.Minute)
+	e.evaluate()
+	if len(e.runs.started) != 0 || len(e.wakes(agent)) != 0 {
+		t.Fatalf("%d runs and %d wakes while the built-in agent was off, want none and none recorded", len(e.runs.started), len(e.wakes(agent)))
+	}
+	if due := e.row(scheduled).NextDueAt.Time; !due.After(e.service.now()) {
+		t.Errorf("the schedule is due at %v, want it moved past now so it does not fire the moment the agent is back", due)
+	}
+
+	e.builtIn(true)
+	e.evaluate()
+	if len(e.runs.started) != 0 {
+		t.Fatalf("%d runs on the first tick back, want the missed schedule and event not replayed", len(e.runs.started))
+	}
+	if _, err := e.notes.Create(t.Context(), e.people["Ed"], observations.CreateInput{Title: "After"}); err != nil {
+		t.Fatal(err)
+	}
+	e.evaluate()
+	if len(e.runs.started) != 1 || !e.row(listening).LastWokeAt.Valid {
+		t.Errorf("%d runs after an event with the agent back on, want 1", len(e.runs.started))
+	}
+}
+
+func TestSavedAgentsReadAsAdminPausedWithTheirReasonWhileTheBuiltInAgentIsOffAndRunNowIsRefused(t *testing.T) {
+	e := newEnv(t)
+	active := e.create("Ed", basic("Active one"))
+	paused := e.create("Ed", basic("Paused one"))
+	if _, err := e.service.Pause(t.Context(), e.people["Ed"], e.id(paused)); err != nil {
+		t.Fatal(err)
+	}
+	e.service.BuiltIn = func(context.Context) bool { return false }
+
+	got, err := e.service.Get(t.Context(), e.people["Ed"], e.id(active))
+	if err != nil || got.State != StatePausedAdmin || got.StateReason != ReasonBuiltinAgentOff || contains(got.AllowedActions, ActionRun) {
+		t.Fatalf("an active agent reads %v / %q with %v (%v), want paused_admin, builtin_agent_off and no Run now", got.State, got.StateReason, got.AllowedActions, err)
+	}
+	if got, err := e.service.Get(t.Context(), e.people["Ed"], e.id(paused)); err != nil || got.State != StatePaused || got.StateReason != "" {
+		t.Errorf("an agent its owner paused reads %v / %q (%v), want it unchanged", got.State, got.StateReason, err)
+	}
+	if stored := e.scalar(`SELECT state FROM agents WHERE id = $1::uuid`, active.ID); stored != string(StateActive) {
+		t.Errorf("stored state %q, want active: nothing is written", stored)
+	}
+	_, err = e.service.RunNow(t.Context(), e.people["Ed"], e.id(active))
+	wantInvalid(t, err, ReasonBuiltinAgentOff)
+	if len(e.runs.started) != 0 {
+		t.Error("Run now started a run with the built-in agent off")
+	}
+	if err := e.service.Admit(t.Context(), active.ID); err == nil {
+		t.Error("Admit let a run through with the built-in agent off")
+	}
+
+	e.service.BuiltIn = func(context.Context) bool { return true }
+	back, err := e.service.Get(t.Context(), e.people["Ed"], e.id(active))
+	if err != nil || back.State != StateActive || back.StateReason != "" || !contains(back.AllowedActions, ActionRun) {
+		t.Errorf("after turning it on the agent reads %v / %q with %v (%v), want active and runnable", back.State, back.StateReason, back.AllowedActions, err)
+	}
+	if _, err := e.service.RunNow(t.Context(), e.people["Ed"], e.id(active)); err != nil {
+		t.Errorf("Run now with the built-in agent on: %v", err)
+	}
 }

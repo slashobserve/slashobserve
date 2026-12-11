@@ -618,6 +618,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Activity:            activityStore,
 		Rules:               signalsService,
 		TriggersStartPaused: cfg.LLM.Provider != config.LLMProviderReplay,
+		BuiltIn:             module.enabled,
 		Logger:              logger,
 	})
 	revisionsService.SavedAgentsWith(savedAgentsService)

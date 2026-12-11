@@ -32,6 +32,8 @@ const (
 	ReasonModelUnpriced = "model_unpriced"
 	ReasonStartFailed   = "start_failed"
 
+	ReasonBuiltinAgentOff = "builtin_agent_off"
+
 	maxSummaryRunes   = 300
 	minRefusalSpacing = 10 * time.Minute
 )
@@ -47,6 +49,7 @@ var refusalTexts = map[string]string{
 	ReasonBudgetSpent:              "the agent has used its monthly budget",
 	ReasonModelUnpriced:            "the agent's model has no price, so its budget cannot be enforced",
 	ReasonStartFailed:              "the run could not be queued",
+	ReasonBuiltinAgentOff:          "the built-in agent is off for this workspace",
 }
 
 func ReasonText(code string) string { return refusalTexts[code] }
@@ -125,6 +128,8 @@ func (s *Service) Wake(ctx context.Context, c Cause) (dbsqlc.AgentTriggerFiring,
 
 func (s *Service) admit(ctx context.Context, row dbsqlc.Agent, c Cause, hop int) (string, auth.Principal, error) {
 	switch {
+	case s.builtInOff(ctx):
+		return ReasonBuiltinAgentOff, auth.Principal{}, nil
 	case hop > MaxHops:
 		return ReasonHopLimit, auth.Principal{}, nil
 	case noWakeReason(State(row.State)) != "":
