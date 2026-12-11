@@ -16,7 +16,9 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/actor"
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
@@ -150,17 +152,92 @@ type snapshotRef struct {
 	panel json.RawMessage
 }
 
+type heldAnswer struct {
+	markdown string
+	panels   []PanelBody
+}
+
+type frozenAnswer struct {
+	markdown string
+	panels   []frozenSnapshot
+}
+
+type heldRefs struct {
+	markdown  string
+	snapshots []snapshotRef
+}
+
+type frozenPage struct {
+	panels  map[pgtype.UUID]frozenSnapshot
+	answers map[pgtype.UUID]frozenAnswer
+}
+
 func publishable(rows []dbsqlc.ObservationBlock) []dbsqlc.ObservationBlock {
 	out := make([]dbsqlc.ObservationBlock, 0, len(rows))
 	for _, b := range rows {
 		if BlockState(b.State) != BlockLive {
 			continue
 		}
-		if k := Kind(b.Kind); k == KindText || k == KindPanel || k == KindSnapshot {
+		switch Kind(b.Kind) {
+		case KindText, KindPanel, KindSnapshot:
 			out = append(out, b)
+		case KindRun:
+			if _, ok := uncitedRun(b); ok {
+				out = append(out, b)
+			}
 		}
 	}
 	return out
+}
+
+func uncitedRun(b dbsqlc.ObservationBlock) (pgtype.UUID, bool) {
+	var body runBody
+	if Kind(b.Kind) != KindRun || json.Unmarshal(b.Body, &body) != nil || len(body.Cites) > 0 {
+		return pgtype.UUID{}, false
+	}
+	id, err := db.ParseUUID(body.RunID)
+	return id, err == nil
+}
+
+func (s *Service) heldAnswers(ctx context.Context, by auth.Principal, parent dbsqlc.Observation, live []dbsqlc.ObservationBlock) (map[pgtype.UUID]heldAnswer, error) {
+	held := make(map[pgtype.UUID]heldAnswer)
+	if s.answers == nil {
+		return held, nil
+	}
+	for _, b := range live {
+		runID, ok := uncitedRun(b)
+		if !ok {
+			continue
+		}
+		copied, err := s.store.db.Queries().RunHasTextBlock(ctx, dbsqlc.RunHasTextBlockParams{ObservationID: parent.ID, RunID: runID})
+		if err != nil {
+			return nil, fmt.Errorf("check run result: %w", err)
+		}
+		if copied {
+			continue
+		}
+		answer, found, err := s.answers(ctx, by, runID)
+		if err != nil {
+			return nil, fmt.Errorf("read the answer of run %s: %w", runID, err)
+		}
+		if !found || answer.ObservationID != parent.ID.String() {
+			continue
+		}
+		in, err := conclusionOf(answers.Conclusion{RunID: runID, Title: answer.Title, Markdown: answer.Markdown, Evidence: answer.Evidence, From: answer.From, To: answer.To, Windows: answer.Windows, Causes: answer.Structured.Causes})
+		if err != nil {
+			return nil, err
+		}
+		h := heldAnswer{markdown: conclusionText(in)}
+		for _, prepared := range s.conclusionPanels(ctx, in) {
+			var body PanelBody
+			if err := json.Unmarshal(prepared.body, &body); err != nil {
+				return nil, fmt.Errorf("decode evidence panel: %w", err)
+			}
+			h.panels = append(h.panels, body)
+		}
+		held[b.ID] = h
+	}
+	return held, nil
 }
 
 func sameFrozenInputs(a, b dbsqlc.Observation) bool {
@@ -188,9 +265,20 @@ func panelTitle(panel json.RawMessage) string {
 	return fields.Title
 }
 
-func rcaBlocks(blocks []dbsqlc.ObservationBlock, refs map[pgtype.UUID]snapshotRef) ([]RCABlock, error) {
+func rcaBlocks(blocks []dbsqlc.ObservationBlock, refs map[pgtype.UUID]snapshotRef, held map[pgtype.UUID]heldRefs) ([]RCABlock, error) {
 	out := make([]RCABlock, 0, len(blocks))
 	for _, b := range blocks {
+		if Kind(b.Kind) == KindRun {
+			answer, ok := held[b.ID]
+			if !ok {
+				continue
+			}
+			out = append(out, RCABlock{Kind: KindText, Markdown: answer.markdown, AgentText: true, Width: WidthFull})
+			for _, ref := range answer.snapshots {
+				out = append(out, RCABlock{Kind: KindSnapshot, SnapshotID: ref.id.String(), Panel: ref.panel, Title: panelTitle(ref.panel), Width: WidthFull})
+			}
+			continue
+		}
 		item := RCABlock{Kind: Kind(b.Kind), Width: Width(b.Width)}
 		if item.Kind == KindText {
 			var body TextBody
@@ -248,7 +336,11 @@ func (s *Service) publish(ctx context.Context, by auth.Principal, row dbsqlc.Obs
 		return RCA{}, err
 	}
 	live := publishable(rows)
-	frozen, err := s.freezePanels(ctx, by, folder, observationID, live)
+	held, err := s.heldAnswers(ctx, by, row, live)
+	if err != nil {
+		return RCA{}, err
+	}
+	frozen, err := s.freezePanels(ctx, by, folder, row, live, held)
 	if err != nil {
 		return RCA{}, err
 	}
@@ -272,38 +364,60 @@ func (s *Service) publish(ctx context.Context, by auth.Principal, row dbsqlc.Obs
 	return rcaOf(published)
 }
 
-func (s *Service) freezePanels(ctx context.Context, by auth.Principal, folder folders.Folder, observationID pgtype.UUID, live []dbsqlc.ObservationBlock) (map[pgtype.UUID]frozenSnapshot, error) {
+func (s *Service) freezePanels(ctx context.Context, by auth.Principal, folder folders.Folder, parent dbsqlc.Observation, live []dbsqlc.ObservationBlock, held map[pgtype.UUID]heldAnswer) (frozenPage, error) {
 	ctx, cancel := context.WithTimeout(ctx, publishTimeout)
 	defer cancel()
 	group, ctx := errgroup.WithContext(ctx)
 	group.SetLimit(publishConcurrency)
-	results := make([]*frozenSnapshot, len(live))
-	for i, b := range live {
-		if Kind(b.Kind) != KindPanel {
-			continue
-		}
-		if ctx.Err() != nil {
-			break
+	page := frozenPage{panels: make(map[pgtype.UUID]frozenSnapshot), answers: make(map[pgtype.UUID]frozenAnswer)}
+	panels := make([]frozenSnapshot, len(live))
+	answerPanels := make([][]frozenSnapshot, len(live))
+	stopped := false
+	run := func(b dbsqlc.ObservationBlock, freeze func() (frozenSnapshot, error), into *frozenSnapshot) {
+		if stopped = stopped || ctx.Err() != nil; stopped {
+			return
 		}
 		group.Go(func() error {
-			snap, err := s.freeze(ctx, by, folder, observationID, b.ID, anyBlock)
+			snap, err := freeze()
 			if err != nil {
-				return s.panelFailure(ctx, observationID, b, err)
+				return s.panelFailure(ctx, parent.ID, b, err)
 			}
-			results[i] = &snap
+			*into = snap
 			return nil
 		})
 	}
-	if err := group.Wait(); err != nil {
-		return nil, err
-	}
-	out := make(map[pgtype.UUID]frozenSnapshot)
-	for i, snap := range results {
-		if snap != nil {
-			out[live[i].ID] = *snap
+	for i, b := range live {
+		switch Kind(b.Kind) {
+		case KindPanel:
+			run(b, func() (frozenSnapshot, error) { return s.freeze(ctx, by, folder, parent.ID, b.ID, anyBlock) }, &panels[i])
+		case KindRun:
+			answer, ok := held[b.ID]
+			if !ok {
+				continue
+			}
+			answerPanels[i] = make([]frozenSnapshot, len(answer.panels))
+			for j, body := range answer.panels {
+				run(b, func() (frozenSnapshot, error) { return s.freezeBody(ctx, by, folder, parent, body) }, &answerPanels[i][j])
+			}
 		}
 	}
-	return out, nil
+	if err := group.Wait(); err != nil {
+		return frozenPage{}, err
+	}
+	if stopped {
+		return frozenPage{}, context.DeadlineExceeded
+	}
+	for i, b := range live {
+		switch Kind(b.Kind) {
+		case KindPanel:
+			page.panels[b.ID] = panels[i]
+		case KindRun:
+			if answer, ok := held[b.ID]; ok {
+				page.answers[b.ID] = frozenAnswer{markdown: answer.markdown, panels: answerPanels[i]}
+			}
+		}
+	}
+	return page, nil
 }
 
 func (s *Service) panelFailure(ctx context.Context, observationID pgtype.UUID, b dbsqlc.ObservationBlock, err error) error {

@@ -32,7 +32,7 @@ func (s *store) rca(ctx context.Context, observationID pgtype.UUID, revision int
 	return row, nil
 }
 
-func (s *Service) insertRCA(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observation, live []dbsqlc.ObservationBlock, frozen map[pgtype.UUID]frozenSnapshot, who actor.Actor) (dbsqlc.ObservationRca, error) {
+func (s *Service) insertRCA(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observation, live []dbsqlc.ObservationBlock, frozen frozenPage, who actor.Actor) (dbsqlc.ObservationRca, error) {
 	current, err := q.BlocksOfObservation(ctx, parent.ID)
 	if err != nil {
 		return dbsqlc.ObservationRca{}, fmt.Errorf("list observation blocks: %w", err)
@@ -51,11 +51,11 @@ func (s *Service) insertRCA(ctx context.Context, q *dbsqlc.Queries, parent dbsql
 	if err != nil {
 		return dbsqlc.ObservationRca{}, err
 	}
-	refs, err := s.insertRCASnapshots(ctx, q, parent, live, frozen, cols)
+	refs, held, err := s.insertRCASnapshots(ctx, q, parent, live, frozen, cols)
 	if err != nil {
 		return dbsqlc.ObservationRca{}, err
 	}
-	blocks, err := rcaBlocks(live, refs)
+	blocks, err := rcaBlocks(live, refs, held)
 	if err != nil {
 		return dbsqlc.ObservationRca{}, err
 	}
@@ -146,42 +146,64 @@ func publishedSummary(o dbsqlc.Observation) pgtype.Text {
 	return o.Summary
 }
 
-func (s *Service) insertRCASnapshots(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observation, live []dbsqlc.ObservationBlock, frozen map[pgtype.UUID]frozenSnapshot, cols actor.Columns) (map[pgtype.UUID]snapshotRef, error) {
+func (s *Service) insertRCASnapshots(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observation, live []dbsqlc.ObservationBlock, frozen frozenPage, cols actor.Columns) (map[pgtype.UUID]snapshotRef, map[pgtype.UUID]heldRefs, error) {
 	refs := make(map[pgtype.UUID]snapshotRef, len(live))
+	held := make(map[pgtype.UUID]heldRefs)
 	for _, b := range live {
 		switch Kind(b.Kind) {
 		case KindPanel:
-			snap := frozen[b.ID]
-			if err := s.placeBlock(ctx, q, parent, KindSnapshot, nil, &snap); err != nil {
-				return nil, err
-			}
-			inserted, err := q.InsertSnapshot(ctx, dbsqlc.InsertSnapshotParams{
-				ObservationID:  parent.ID,
-				Panel:          snap.panel,
-				Query:          snap.query,
-				Frames:         snap.frames,
-				UserScoped:     snap.userScoped,
-				DatasourceUids: snap.datasources,
-				TimeFrom:       pgtype.Timestamptz{Time: snap.from, Valid: true},
-				TimeTo:         pgtype.Timestamptz{Time: snap.to, Valid: true},
-				CreatedByKind:  cols.Kind,
-				CreatedByID:    cols.ID,
-				CreatedByName:  cols.Name,
-				Origin:         cols.Origin,
-				OriginClient:   cols.Client,
-				RunID:          cols.RunID,
-			})
+			ref, err := s.insertRCASnapshot(ctx, q, parent, frozen.panels[b.ID], cols)
 			if err != nil {
-				return nil, fmt.Errorf("insert snapshot: %w", err)
+				return nil, nil, err
 			}
-			refs[b.ID] = snapshotRef{id: inserted.ID, panel: inserted.Panel}
+			refs[b.ID] = ref
 		case KindSnapshot:
 			existing, err := q.SnapshotByID(ctx, b.SnapshotID)
 			if err != nil {
-				return nil, fmt.Errorf("read snapshot of block %s: %w", b.ID, err)
+				return nil, nil, fmt.Errorf("read snapshot of block %s: %w", b.ID, err)
 			}
 			refs[b.ID] = snapshotRef{id: existing.ID, panel: existing.Panel}
+		case KindRun:
+			answer, ok := frozen.answers[b.ID]
+			if !ok {
+				continue
+			}
+			h := heldRefs{markdown: answer.markdown}
+			for _, snap := range answer.panels {
+				ref, err := s.insertRCASnapshot(ctx, q, parent, snap, cols)
+				if err != nil {
+					return nil, nil, err
+				}
+				h.snapshots = append(h.snapshots, ref)
+			}
+			held[b.ID] = h
 		}
 	}
-	return refs, nil
+	return refs, held, nil
+}
+
+func (s *Service) insertRCASnapshot(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observation, snap frozenSnapshot, cols actor.Columns) (snapshotRef, error) {
+	if err := s.placeBlock(ctx, q, parent, KindSnapshot, nil, &snap); err != nil {
+		return snapshotRef{}, err
+	}
+	inserted, err := q.InsertSnapshot(ctx, dbsqlc.InsertSnapshotParams{
+		ObservationID:  parent.ID,
+		Panel:          snap.panel,
+		Query:          snap.query,
+		Frames:         snap.frames,
+		UserScoped:     snap.userScoped,
+		DatasourceUids: snap.datasources,
+		TimeFrom:       pgtype.Timestamptz{Time: snap.from, Valid: true},
+		TimeTo:         pgtype.Timestamptz{Time: snap.to, Valid: true},
+		CreatedByKind:  cols.Kind,
+		CreatedByID:    cols.ID,
+		CreatedByName:  cols.Name,
+		Origin:         cols.Origin,
+		OriginClient:   cols.Client,
+		RunID:          cols.RunID,
+	})
+	if err != nil {
+		return snapshotRef{}, fmt.Errorf("insert snapshot: %w", err)
+	}
+	return snapshotRef{id: inserted.ID, panel: inserted.Panel}, nil
 }
