@@ -113,7 +113,7 @@ var conversationLocks = []string{
 }
 
 var oldThreadWrites = []string{
-	"CreateThread", "CreateMessage", "InsertRunReply", "EditMessage", "SetThreadStatus", "SetThreadAgent", "SetMessageRunRefusal",
+	"CreateThread", "CreateChat", "CreateMessage", "InsertRunReply", "EditMessage", "SetThreadStatus", "SetThreadAgent", "SetMessageRunRefusal",
 	"DeleteMentions", "InsertMention", "DeleteThread", "DeleteMessage", "DeleteSharedMessages",
 }
 

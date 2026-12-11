@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
 func mirrorCreateThread(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.CreateThreadParams) (dbsqlc.Thread, error) {
@@ -62,4 +63,23 @@ func mirrorDeleteMessage(ctx context.Context, q *dbsqlc.Queries, message pgtype.
 
 func mirrorDeleteShared(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.DeleteSharedMessagesParams) ([]pgtype.UUID, error) {
 	return q.DeleteSharedMessages(ctx, params)
+}
+
+func (r *Runs) OpenChat(ctx context.Context, q *dbsqlc.Queries, chat revisions.ChatOpening) error {
+	err := q.InsertChatConversation(ctx, dbsqlc.InsertChatConversationParams{
+		ID: chat.ID, OwnerKind: chat.OwnerKind, OwnerID: chat.OwnerID,
+		DashboardID: chat.DashboardID, ObservationID: chat.ObservationID, Scope: chat.Scope,
+	})
+	if err != nil {
+		return fmt.Errorf("create the chat's conversation: %w", err)
+	}
+	return mirrorCreateChat(ctx, q, dbsqlc.CreateChatParams{
+		ID: chat.ID, OwnerKind: chat.OwnerKind, OwnerID: chat.OwnerID,
+		DashboardID: chat.DashboardID, ObservationID: chat.ObservationID, Scope: chat.Scope,
+	})
+}
+
+func mirrorCreateChat(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.CreateChatParams) error {
+	_, err := q.CreateChat(ctx, params)
+	return err
 }

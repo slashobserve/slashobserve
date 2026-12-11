@@ -14,6 +14,7 @@ import (
 )
 
 type threadsFake struct {
+	chatWriter
 	mu    sync.Mutex
 	fail  bool
 	ended []string
