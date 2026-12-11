@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils"
 
 import { useReactToMessage, type Reaction } from "./reaction-queries"
 
-export const reactionChoices = ["👍", "👎", "❤️", "🎉", "👀", "🚀"] as const
+const reactionChoices = ["👍", "👎", "❤️", "🎉", "👀", "🚀"] as const
 
 function reactedBy(reaction: Reaction): string {
   const names = reaction.actors.map((actor) => actor.name)

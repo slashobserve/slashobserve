@@ -14,7 +14,7 @@ import type { ThreadPage } from "./thread-queries"
 
 export type Reaction = components["schemas"]["Reaction"]
 
-export function withReactions(
+function withReactions(
   data: InfiniteData<ThreadPage, string | undefined> | undefined,
   messageId: string,
   reactions: Reaction[]
