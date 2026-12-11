@@ -1582,6 +1582,7 @@ An example is `dashboard:0a1b2c3d-0000-4000-8000-000000000001`.
 
 ```sh
 observe threads list DASHBOARD_ID
+observe threads show COMMENT_ID
 observe threads open --on dashboard:DASHBOARD_ID --panel PANEL_ID "The p99 line jumps at 10:00"
 observe threads reply COMMENT_ID "Rolled back at 10:20"
 observe threads resolve COMMENT_ID
@@ -1610,6 +1611,10 @@ Exactly one of the dashboard id and `--on` is required, and a single argument th
 
 The table has the columns `ID`, `THREAD`, `PANEL`, `STATUS`, `AUTHOR`, `CREATED` and `COMMENT`.
 `THREAD` shows `-` for a thread's first comment, and `PANEL` shows the target kind, or `<panel> (removed)`.
+
+`threads show <thread-id>` prints one thread's comments, oldest first, in the same table.
+The id is the thread's, any of its comments' from `threads list`, or its first message's from `chats messages`.
+`--limit`, `--cursor` and `--all` page through it as in `threads list`.
 `AUTHOR` shows who wrote it and, for an agent, who it acted for, such as `Observer for Ada` or `Ada (via Claude Code)`.
 `COMMENT` is cut at the first line and 80 characters, and for a run's reply it shows the answer's title after `Answered.`
 
@@ -2640,7 +2645,7 @@ The commands that list rows in pages take `--limit`, `--cursor` and `--all`.
 | Command | Default limit | Largest limit |
 | --- | --- | --- |
 | `dashboards list`, `dashboards versions`, `dashboards revisions` | 50 | 200 |
-| `threads list`, `annotations list` | 50 | 500 |
+| `threads list`, `threads show`, `annotations list` | 50 | 500 |
 | `people list`, `people invites` | 50 | 500 |
 | `o list`, `saved-searches list`, `proposals list` | 50 | 100 |
 | `requests list`, `health` | 50 | 100 |
@@ -2857,6 +2862,7 @@ The following table lists the commands that write up and discuss what you find.
 | `o delete <id>` | `--yes` |
 | `o withdraw <id> <revision>` | `--yes` |
 | `threads list [<dashboard-id>]` | `--on`, `--status` (open), `--panel`, `--limit` (50), `--cursor`, `--all` |
+| `threads show <thread-id>` | `--limit` (50), `--cursor`, `--all` |
 | `threads open <text...>` | `--on` (required), `--panel`, `--version`, `--block`, `--at`, `--to` (everyone) |
 | `threads reply <comment-id> <text...>` | `--block`, `--reply-to`, `--to` |
 | `threads edit <comment-id> <text...>` | None. |

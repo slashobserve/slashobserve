@@ -1617,7 +1617,11 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read one thread's messages.
+         * @description The path takes the thread's id or the id of any of its messages, as a chat's messages name a thread by its first message. Pages through the thread's messages oldest first and returns them with the thread, in the shape of `GET /threads`. A page past the last message returns the thread with no messages. `can_comment` says whether the caller may reply. Reading needs View on the thread's target, and a thread the caller cannot see answers 404, never 403.
+         */
+        get: operations["readThread"];
         put?: never;
         /**
          * Add a message to a thread.
@@ -16934,6 +16938,36 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            500: components["responses"]["Internal"];
+        };
+    };
+    readThread: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The thread's id, or the id of any of its messages. */
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the thread's messages with the thread. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["Internal"];
         };
     };
