@@ -122,6 +122,157 @@ chats-id:
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
+chats-id-messages:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  get:
+    operationId: listChatMessages
+    x-audit: { action: chat.view, target: { kind: chat, id: path.id } }
+    x-surfaces:
+      mcp: [read_chat]
+      cli: [observe chats messages]
+    summary: Read one of your chats as messages, newest first, with each thread's reply count and digest.
+    description: >-
+      Lists the chat's top-level messages, newest first, so a client shows the latest and pages back with `next_cursor`.
+      A thread's replies are not listed; `thread` gives how many there are, when the last came, whether it was resolved and its digest.
+      `run` is the run that wrote the message, else the latest run the message started, with its kind and state.
+      `limit` is 50 by default and at most 200; `total_count` counts every top-level message in the chat.
+      The same people read it as `GET /chats/{id}`: the owner, or an Admin read only, when `read_only` is true.
+      A chat of someone else's for anyone but an Admin, an archived chat or an unknown id answers 404.
+      Every read is recorded in the audit trail as one `chat.view`, once per reader and chat in 10 minutes, as `GET /chats/{id}` records it.
+    parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      - $ref: "../openapi.yaml#/components/parameters/PageCursor"
+    responses:
+      "200":
+        description: One page of the chat's messages.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/ChatMessages"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+  post:
+    operationId: postChatMessage
+    x-audit: { action: message.post, target: { kind: chat, id: path.id } }
+    x-surfaces:
+      mcp: [post_message]
+      cli: [observe chats post]
+    summary: Post a message in a chat, at its top level or in one of its threads.
+    description: >-
+      In one of your private chats the message is a new turn for the chat's responder, as `POST /observe` with `chat_id` and `thread_id` starts it: `kind` picks the run (`ask` by default, or `investigate`), and the answer carries `run`.
+      Only the chat's owner posts there; an Admin who can read it gets 403 `chat_read_only`, and anyone else, an archived chat or an unknown id 404.
+      In a dashboard's, observation's or proposal's shared chat the message goes to everyone who can read the subject, and an agent answers only when the message mentions it or `to` is `agent`, as on `POST /threads`: without `thread_id` it starts a thread on the subject, and with one it is a reply there, as on `POST /threads/{thread_id}/messages`.
+      Writing there needs Comment on the subject, and a subject you cannot read answers 404.
+      `thread_id` names the root message of one of the chat's threads; any other id answers 422 `invalid_thread`.
+      `kind` is refused in a shared chat, and `block_id` and `reply_to_id` in a private one, with 422 `field_not_allowed`; `to` has no effect in a private chat, where every message goes to its responder.
+      A saved agent's chat holds only its wakes and runs and answers 422 `chat_not_postable`.
+      The body rules, mentions, `client_id`, `time_zone`, `model`, `effort` and `context` are those of `POST /threads/{thread_id}/messages`.
+      The post is recorded as that route records it: a run queued in a private chat as `run.queue`, a shared chat's message as `thread.open` or `thread.message`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [body]
+            properties:
+              body:
+                type: string
+              thread_id:
+                type: string
+                format: uuid
+                nullable: true
+                description: The root message of the thread to post in; absent or null posts at the chat's top level.
+              kind:
+                type: string
+                enum: [ask, investigate]
+                nullable: true
+                description: In a private chat, the run the message starts; absent means `ask`.
+              block_id:
+                type: string
+                format: uuid
+                nullable: true
+                description: In an observation's shared chat, the block the message is about.
+              reply_to_id:
+                type: string
+                format: uuid
+                nullable: true
+                description: In a shared chat's thread, a message of that thread the post answers.
+              to:
+                type: string
+                enum: [agent, everyone]
+                description: In a shared chat, who the message is for; absent decides from the mentions and the thread's agent.
+              client_id:
+                type: string
+                format: uuid
+                nullable: true
+                description: A UUID the caller makes for this message, so a resend returns the message already posted.
+              time_zone:
+                type: string
+                maxLength: 64
+                description: The IANA time zone the person reads times in; a run this message starts writes its times in it.
+              model:
+                type: string
+                description: The model the built-in agent runs on when this message asks it, one of `GET /models`.
+              effort:
+                type: string
+                description: The effort the built-in agent runs with when this message asks it.
+              context:
+                type: array
+                maxItems: 20
+                items:
+                  $ref: "../openapi.yaml#/components/schemas/ContextRefInput"
+                description: Typed references the message carries, at most 20, as on `POST /threads/{thread_id}/messages`.
+    responses:
+      "200":
+        description: The message `client_id` names was already posted; it is returned as it was, with `replayed` true.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/ChatPosted"
+      "201":
+        description: The message was posted, with the run it started or the reason none was.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/ChatPosted"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        $ref: "../openapi.yaml#/components/responses/Conflict"
+      "413":
+        $ref: "../openapi.yaml#/components/responses/TooLarge"
+      "422":
+        $ref: "../openapi.yaml#/components/responses/ThreadRefused"
+      "429":
+        $ref: "../openapi.yaml#/components/responses/TooManyRequests"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
 chats-id-scope:
   parameters:
     - name: id

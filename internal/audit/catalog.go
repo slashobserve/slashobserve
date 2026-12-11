@@ -68,7 +68,7 @@ var (
 	linkKeys          = []string{"object", "title", "prefix", "expires_at"}
 	accessKeys        = []string{"object", "title", "general", "requested_by"}
 	dsAccessKeys      = []string{"uid", "name", "requested_by"}
-	accountKeys       = []string{"name", "role", "takes_runs", "key_id", "key_name", "expires_at"}
+	accountKeys       = []string{"name", "role", "takes_runs", "takes_a2a_tasks", "key_id", "key_name", "expires_at"}
 	personKeys        = []string{"name", "email", "role", "from_role", "to_role", "manual", "source", "sessions", "grants"}
 	webhookKeys       = []string{"name", "host", "event_types", "changes", "url_changed"}
 	grantKeys         = []string{"client", "person_id", "person_name", "mode", "reason"}
@@ -87,7 +87,7 @@ var (
 	callKeys          = []string{"host", "private", "tool", "arguments", "truncated"}
 	sharingKeys       = []string{"admins_only", "admins_only_before"}
 	gapKeys           = []string{"lost"}
-	pruneKeys         = []string{"partitions", "before", "install_events"}
+	pruneKeys         = []string{"partitions", "before"}
 	readKeys          = []string{"form", "since", "until", "query", "row_count"}
 	searchKeys        = []string{"view", "field"}
 	exportKeys        = []string{"format", "truncated"}
@@ -232,6 +232,7 @@ var catalog = map[Action]Spec{
 	"chat.scope":                  change(CategoryConversation),
 	"chat.queue_turn":             change(CategoryConversation, messageKeys),
 	"chat.unqueue_turn":           change(CategoryConversation),
+	"message.post":                change(CategoryConversation, messageKeys),
 	"run.share":                   change(CategoryConversation, []string{"finding_id", "on_the_page"}),
 	"run.withdraw":                change(CategoryConversation, []string{"finding_id"}),
 	"finding.apply":               change(CategoryConversation, []string{"run_id"}),

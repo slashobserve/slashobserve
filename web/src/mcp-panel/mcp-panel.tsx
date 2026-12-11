@@ -6,6 +6,7 @@ import { connect, type Host, type HostContext } from "./host"
 import { PanelApp } from "./panel-app"
 import {
   failureOf,
+  isHttpUrl,
   payloadOf,
   type PanelPayload,
   type ToolResult,
@@ -98,8 +99,12 @@ export function McpPanel({ target = window.parent, self = window }: Props) {
   const height = chartHeightFor(context.containerDimensions)
 
   const open = (url: string) => {
-    setOpenFailed(false)
-    host.current?.openLink(url).catch(() => {
+    const allowed = isHttpUrl(url)
+    setOpenFailed(!allowed)
+    if (!allowed) return
+    const asked = host.current
+    asked?.openLink(url).catch(() => {
+      if (host.current !== asked) return
       if (self.open(url, "_blank", "noopener") === null) setOpenFailed(true)
     })
   }

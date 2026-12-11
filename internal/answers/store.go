@@ -25,6 +25,8 @@ type store struct {
 
 type conclude func(q *dbsqlc.Queries) (id pgtype.UUID, created bool, err error)
 
+type hold func(q *dbsqlc.Queries, runID, observationID pgtype.UUID) error
+
 type answerParts struct {
 	claims, windows, coverage, hypotheses, existing []byte
 }
@@ -50,7 +52,7 @@ func encodeParts(in SaveInput) (answerParts, error) {
 	return out, nil
 }
 
-func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclude conclude) (Answer, bool, error) {
+func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclude conclude, hold hold) (Answer, bool, error) {
 	cols, err := by.Columns()
 	if err != nil {
 		return Answer{}, false, err
@@ -68,7 +70,7 @@ func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclu
 	if err != nil {
 		return Answer{}, false, err
 	}
-	var row dbsqlc.Finding
+	var row dbsqlc.InsertFindingRow
 	insert := func(q *dbsqlc.Queries) error {
 		observationID, created, err := conclude(q)
 		if err != nil {
@@ -119,13 +121,16 @@ func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclu
 		if err != nil {
 			return err
 		}
+		if err := holdSaved(q, hold, row); err != nil {
+			return err
+		}
 		return appendCreated(ctx, q, by, row)
 	}
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		if err := insert(q); err != nil {
 			return err
 		}
-		return recordRun(ctx, q, in, row.ID)
+		return recordRun(ctx, q, in)
 	})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -143,7 +148,18 @@ func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclu
 	return f, false, err
 }
 
-func appendCreated(ctx context.Context, q *dbsqlc.Queries, by actor.Actor, row dbsqlc.Finding) error {
+func holdSaved(q *dbsqlc.Queries, hold hold, row dbsqlc.InsertFindingRow) error {
+	if !row.ObservationID.Valid {
+		return nil
+	}
+	run := row.AgentRequestID
+	if !run.Valid {
+		run = row.ID
+	}
+	return hold(q, run, row.ObservationID)
+}
+
+func appendCreated(ctx context.Context, q *dbsqlc.Queries, by actor.Actor, row dbsqlc.InsertFindingRow) error {
 	if !row.ObservationID.Valid {
 		return nil
 	}
@@ -165,14 +181,8 @@ func appendCreated(ctx context.Context, q *dbsqlc.Queries, by actor.Actor, row d
 	return err
 }
 
-func recordRun(ctx context.Context, q *dbsqlc.Queries, in SaveInput, finding pgtype.UUID) error {
-	if !in.AgentRequestID.Valid {
-		if err := q.InsertFindingSystemRun(ctx, finding); err != nil {
-			return fmt.Errorf("record the run of an answer saved without one: %w", err)
-		}
-		return nil
-	}
-	if in.ClaimEpoch == 0 {
+func recordRun(ctx context.Context, q *dbsqlc.Queries, in SaveInput) error {
+	if !in.AgentRequestID.Valid || in.ClaimEpoch == 0 {
 		return nil
 	}
 	n, err := q.MarkRunFindingCommitted(ctx, dbsqlc.MarkRunFindingCommittedParams{ID: in.AgentRequestID, ClaimEpoch: httpapi.Int32(in.ClaimEpoch)})
@@ -193,7 +203,7 @@ func (s *store) runObservation(ctx context.Context, requestID pgtype.UUID) (pgty
 	return id, nil
 }
 
-func (s *store) keepInObservation(ctx context.Context, id pgtype.UUID, conclude conclude) (SaveOutcome, error) {
+func (s *store) keepInObservation(ctx context.Context, id, runID pgtype.UUID, conclude conclude, hold hold) (SaveOutcome, error) {
 	var outcome SaveOutcome
 	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		locked, err := q.LockFinding(ctx, id)
@@ -213,7 +223,13 @@ func (s *store) keepInObservation(ctx context.Context, id pgtype.UUID, conclude 
 			}
 			outcome = SaveCreated
 		}
-		return q.KeepFindingInObservation(ctx, dbsqlc.KeepFindingInObservationParams{ID: id, ObservationID: observationID})
+		if err := q.KeepFindingInObservation(ctx, dbsqlc.KeepFindingInObservationParams{ID: id, ObservationID: observationID}); err != nil {
+			return err
+		}
+		if outcome != SaveCreated {
+			return nil
+		}
+		return hold(q, runID, observationID)
 	})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -232,9 +248,9 @@ func (s *store) get(ctx context.Context, id pgtype.UUID) (Answer, error) {
 	case err != nil:
 		return Answer{}, fmt.Errorf("get finding: %w", err)
 	}
-	f, err := answerOf(row.Finding, row.ObservationFolderID, row.RequestTo, requester(row.RequestedByKind.String, row.RequestedByID))
+	f, err := answerOf(row.RunAnswer, row.ObservationFolderID, row.RequestTo, requester(row.RequestedByKind.String, row.RequestedByID))
 	f.SharedIn, f.Restricted = row.RequestThreadMessageID, row.KeptWithAdmins
-	return withAskOn(f, row.Finding.AskDashboardID, row.AskDashboardTitle), err
+	return withAskOn(f, row.RunAnswer.AskDashboardID, row.AskDashboardTitle), err
 }
 
 func (s *store) forRequest(ctx context.Context, requestID pgtype.UUID) (Answer, bool, error) {
@@ -249,9 +265,9 @@ func (s *store) forRequestIn(ctx context.Context, q *dbsqlc.Queries, requestID p
 	case err != nil:
 		return Answer{}, false, fmt.Errorf("get finding of agent request: %w", err)
 	}
-	f, err := answerOf(row.Finding, row.ObservationFolderID, pgtype.Timestamptz{}, requester(row.RequestedByKind, row.RequestedByID))
+	f, err := answerOf(row.RunAnswer, row.ObservationFolderID, pgtype.Timestamptz{}, requester(row.RequestedByKind, row.RequestedByID))
 	f.SharedIn, f.Restricted = row.RequestThreadMessageID, row.KeptWithAdmins
-	return withAskOn(f, row.Finding.AskDashboardID, row.AskDashboardTitle), err == nil, err
+	return withAskOn(f, row.RunAnswer.AskDashboardID, row.AskDashboardTitle), err == nil, err
 }
 
 func withAskOn(f Answer, id pgtype.UUID, title pgtype.Text) Answer {
@@ -261,7 +277,7 @@ func withAskOn(f Answer, id pgtype.UUID, title pgtype.Text) Answer {
 	return f
 }
 
-func createdOwner(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.Finding) (activity.Owner, error) {
+func createdOwner(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.InsertFindingRow) (activity.Owner, error) {
 	kept, err := folders.RunAnswerKeptWithAdmins(ctx, q, row.AgentRequestID)
 	if err != nil || !kept {
 		return activityOwner(row.DashboardID, row.ObservationID), err
@@ -283,7 +299,7 @@ func requester(kind string, id pgtype.UUID) Author {
 	return Author{Kind: kind, ID: id.String()}
 }
 
-func answerOf(r dbsqlc.Finding, observationFolder pgtype.UUID, requestTo pgtype.Timestamptz, requestedBy Author) (Answer, error) {
+func answerOf(r dbsqlc.RunAnswer, observationFolder pgtype.UUID, requestTo pgtype.Timestamptz, requestedBy Author) (Answer, error) {
 	f := Answer{
 		ID:          r.AnswerID.String(),
 		RowID:       r.ID.String(),
@@ -391,7 +407,7 @@ func rootCauseColumns(c *RootCause) causeColumns {
 	return causeColumns{component: optionalText(c.Component), kind: optionalText(c.Kind), summary: optionalText(c.Summary)}
 }
 
-func StructuredOf(r dbsqlc.Finding) Structured {
+func StructuredOf(r dbsqlc.RunAnswer) Structured {
 	s := Structured{
 		Onset:      timeOf(r.Onset),
 		Impact:     r.Impact.String,

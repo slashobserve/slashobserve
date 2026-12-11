@@ -11,6 +11,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getAgentBookmark = `-- name: GetAgentBookmark :one
+SELECT a.seen_xid, a.seen_seq FROM agents a WHERE a.id = $1::uuid
+`
+
+type GetAgentBookmarkRow struct {
+	SeenXid pgtype.Uint64
+	SeenSeq pgtype.Int8
+}
+
+func (q *Queries) GetAgentBookmark(ctx context.Context, id pgtype.UUID) (GetAgentBookmarkRow, error) {
+	row := q.db.QueryRow(ctx, getAgentBookmark, id)
+	var i GetAgentBookmarkRow
+	err := row.Scan(&i.SeenXid, &i.SeenSeq)
+	return i, err
+}
+
 const getCauseMessage = `-- name: GetCauseMessage :one
 SELECT m.id, m.kind, m.author_name, m.created_at, m.body, m.refs
 FROM messages m WHERE m.id = $1
@@ -75,6 +91,22 @@ func (q *Queries) GetChatLayerRoot(ctx context.Context, arg GetChatLayerRootPara
 	return i, err
 }
 
+const getConversationBookmark = `-- name: GetConversationBookmark :one
+SELECT c.seen_xid, c.seen_seq FROM conversations c WHERE c.id = $1::uuid
+`
+
+type GetConversationBookmarkRow struct {
+	SeenXid pgtype.Uint64
+	SeenSeq pgtype.Int8
+}
+
+func (q *Queries) GetConversationBookmark(ctx context.Context, id pgtype.UUID) (GetConversationBookmarkRow, error) {
+	row := q.db.QueryRow(ctx, getConversationBookmark, id)
+	var i GetConversationBookmarkRow
+	err := row.Scan(&i.SeenXid, &i.SeenSeq)
+	return i, err
+}
+
 const getDefinitionAgent = `-- name: GetDefinitionAgent :one
 SELECT a.name, coalesce(a.instructions, '')::text AS instructions, a.folder_ids, a.datasource_uids,
        (CASE
@@ -125,6 +157,23 @@ func (q *Queries) GetSiblingChat(ctx context.Context, id pgtype.UUID) (GetSiblin
 	row := q.db.QueryRow(ctx, getSiblingChat, id)
 	var i GetSiblingChatRow
 	err := row.Scan(&i.SubjectKind, &i.SharedID)
+	return i, err
+}
+
+const getTranscriptSubject = `-- name: GetTranscriptSubject :one
+SELECT c.subject_kind, coalesce(c.dashboard_id, c.observation_id, c.proposal_id, c.agent_id) AS subject_id
+FROM conversations c WHERE c.id = $1::uuid
+`
+
+type GetTranscriptSubjectRow struct {
+	SubjectKind string
+	SubjectID   pgtype.UUID
+}
+
+func (q *Queries) GetTranscriptSubject(ctx context.Context, id pgtype.UUID) (GetTranscriptSubjectRow, error) {
+	row := q.db.QueryRow(ctx, getTranscriptSubject, id)
+	var i GetTranscriptSubjectRow
+	err := row.Scan(&i.SubjectKind, &i.SubjectID)
 	return i, err
 }
 

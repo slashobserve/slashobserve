@@ -13,6 +13,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 	"github.com/slashobserve/slashobserve/internal/observations"
@@ -137,7 +138,7 @@ func TestARunWithNoObservationOpensOneWhereItsRequesterMayWrite(t *testing.T) {
 	w.logs.Find(t, "run block not added: the observation is full")
 }
 
-func TestAConclusionWritesItsTextAndEvidenceOnce(t *testing.T) {
+func TestAConclusionCopiesNothingIntoTheRunsObservation(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ed := w.user(t, "ed", auth.RoleEditor)
@@ -147,43 +148,31 @@ func TestAConclusionWritesItsTextAndEvidenceOnce(t *testing.T) {
 	if _, err := w.open(t, observations.RunOpen{Run: w.request(t, run), By: ed, ObservationID: id(t, o.ID)}); err != nil {
 		t.Fatal(err)
 	}
-	from, to := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC), time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
-	c := answers.Conclusion{
-		RunID: run, Title: "Root cause", Markdown: "the cache expired",
-		Evidence: evidence(t, errorsPanel, `{"type":"text","content":"not data"}`, `{"type":"stat","title":"Up","datasource":"prom","queries":[{"query":"vector(2)"}]}`),
-		From:     from, To: to,
-		Windows: map[string]answers.Window{"ec": {From: from.Add(-time.Hour), To: to}},
-	}
+	c := answers.Conclusion{RunID: run, Title: "Root cause", Markdown: "the cache expired", Evidence: evidence(t, errorsPanel), From: time.Now().Add(-time.Hour), To: time.Now()}
 	write := func(c answers.Conclusion) (pgtype.UUID, bool, error) {
-		var id pgtype.UUID
+		var got pgtype.UUID
 		var created bool
 		err := w.db.InTx(t.Context(), func(q *dbsqlc.Queries) error {
 			var err error
-			id, created, err = w.svc.WriteConclusion(ctxAs(t, ed), q, ed, c)
-			return err
+			if got, created, err = w.svc.WriteConclusion(ctxAs(t, ed), q, ed, c); err != nil {
+				return err
+			}
+			return w.svc.HoldAnswer(ctxAs(t, ed), q, ed, run, got)
 		})
-		return id, created, err
+		return got, created, err
 	}
-	got, created, err := write(c)
-	if err != nil || created || got.String() != o.ID {
-		t.Fatalf("write = %v %v %v", got, created, err)
-	}
-	blocks := w.blocks(t, "ed", o.ID)
-	if kinds(blocks) != "run@0,## Root cause\n\nthe cache expired@1,panel@2,panel@3" {
-		t.Errorf("blocks = %s", kinds(blocks))
-	}
-	if cites := blocks[0].Body["cites"].([]any); len(cites) != 3 || cites[0] != blocks[1].ID {
-		t.Errorf("cites = %v", blocks[0].Body)
-	}
-	if blocks[3].Body["from"] != "2026-11-01T08:00:00Z" {
-		t.Errorf("the window of a panel = %v", blocks[3].Body)
-	}
-	w.logs.Find(t, "run evidence panel skipped")
-	if _, _, err := write(c); err != nil {
-		t.Fatal(err)
-	}
-	if n := len(w.blocks(t, "ed", o.ID)); n != 4 {
-		t.Errorf("a second conclusion wrote again: %d blocks", n)
+	for range 2 {
+		got, created, err := write(c)
+		if err != nil || created || got.String() != o.ID {
+			t.Fatalf("write = %v %v %v", got, created, err)
+		}
+		blocks := w.blocks(t, "ed", o.ID)
+		if kinds(blocks) != "run@0" {
+			t.Fatalf("blocks = %s", kinds(blocks))
+		}
+		if cites := blocks[0].Body["cites"].([]any); len(cites) != 0 {
+			t.Errorf("cites = %v", blocks[0].Body)
+		}
 	}
 	c.Into = id(t, unknownID)
 	if _, _, err := write(c); !errors.Is(err, observations.ErrNotFound) {
@@ -191,7 +180,7 @@ func TestAConclusionWritesItsTextAndEvidenceOnce(t *testing.T) {
 	}
 }
 
-func TestAConclusionAskedOnABlockLandsUnderItsRunBlock(t *testing.T) {
+func TestHoldingAnAnswerAddsTheRunBlockUnderTheBlockItWasAskedOn(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ed := w.user(t, "ed", auth.RoleEditor)
@@ -199,31 +188,74 @@ func TestAConclusionAskedOnABlockLandsUnderItsRunBlock(t *testing.T) {
 	top := w.blocks(t, "ed", o.ID)[0].ID
 	run := w.run(t, ed, nil, "about the top")
 	w.db.Exec(t, `UPDATE runs SET input = input || jsonb_build_object('block_id', $2::uuid) WHERE id = $1`, run, top)
-	w.runOn(t, run, o.ID)
-	if _, err := w.open(t, observations.RunOpen{Run: w.request(t, run), By: ed, ObservationID: id(t, o.ID)}); err != nil {
-		t.Fatal(err)
-	}
 	err := w.db.InTx(t.Context(), func(q *dbsqlc.Queries) error {
-		_, _, err := w.svc.WriteConclusion(ctxAs(t, ed), q, ed, answers.Conclusion{RunID: run, Title: "Answer", Markdown: "here", Evidence: evidence(t, errorsPanel), From: time.Now().Add(-time.Hour), To: time.Now()})
-		return err
+		if _, _, err := w.svc.WriteConclusion(ctxAs(t, ed), q, ed, answers.Conclusion{RunID: run, Into: id(t, o.ID), Title: "Answer", Markdown: "here"}); err != nil {
+			return err
+		}
+		return w.svc.HoldAnswer(ctxAs(t, ed), q, ed, run, id(t, o.ID))
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := kinds(w.blocks(t, "ed", o.ID)); got != "top@0,run@1,## Answer\n\nhere@2,panel@3,bottom@4" {
-		t.Errorf("blocks = %q", got)
+	blocks := w.blocks(t, "ed", o.ID)
+	if got := kinds(blocks); got != "top@0,run@1,bottom@2" {
+		t.Fatalf("blocks = %q", got)
 	}
-	other := w.run(t, ed, nil, "no run block")
-	w.db.Exec(t, `UPDATE runs SET input = input || jsonb_build_object('block_id', $2::uuid) WHERE id = $1`, other, top)
-	err = w.db.InTx(t.Context(), func(q *dbsqlc.Queries) error {
-		_, _, err := w.svc.WriteConclusion(ctxAs(t, ed), q, ed, answers.Conclusion{RunID: other, Into: id(t, o.ID), Title: "Second", Markdown: "below top"})
-		return err
+	if blocks[1].Body["run_id"] != run.String() {
+		t.Errorf("run block = %v", blocks[1].Body)
+	}
+}
+
+func TestHoldingAnAnswerCopiedBeforeAddsNoRunBlock(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	o := w.create(t, ed, w.general, "Copied")
+	run := w.run(t, ed, nil, "why")
+	w.db.Exec(t, `INSERT INTO observation_blocks (workspace_id, observation_id, kind, state, position, width, body, created_by_kind, created_by_id, created_by_name, run_id)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'text', 'live', 0, 'full', '{"markdown":"## Old copy"}', 'user', $2, 'ed', $3)`, o.ID, ed.ID, run)
+	err := w.db.InTx(t.Context(), func(q *dbsqlc.Queries) error {
+		return w.svc.HoldAnswer(ctxAs(t, ed), q, ed, run, id(t, o.ID))
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := kinds(w.blocks(t, "ed", o.ID)); !strings.HasPrefix(got, "top@0,## Second\n\nbelow top@1,run@2") {
+	if got := kinds(w.blocks(t, "ed", o.ID)); got != "## Old copy@0" {
 		t.Errorf("blocks = %q", got)
+	}
+}
+
+func TestReleasingAnAnswerRemovesOnlyTheRunBlockAddedToShowIt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	shown := w.create(t, ed, w.general, "Shown", textBlock("note"))
+	own := w.create(t, ed, w.general, "Own")
+	run := w.run(t, ed, nil, "why")
+	w.runOn(t, run, own.ID)
+	inTx := func(fn func(q *dbsqlc.Queries) error) {
+		t.Helper()
+		if err := w.db.InTx(t.Context(), fn); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, o := range []string{shown.ID, own.ID} {
+		inTx(func(q *dbsqlc.Queries) error { return w.svc.HoldAnswer(ctxAs(t, ed), q, ed, run, id(t, o)) })
+	}
+	if got := kinds(w.blocks(t, "ed", shown.ID)); got != "note@0,run@1" {
+		t.Fatalf("blocks = %q", got)
+	}
+	for _, o := range []string{shown.ID, own.ID, unknownID} {
+		inTx(func(q *dbsqlc.Queries) error { return w.svc.ReleaseAnswer(ctxAs(t, ed), q, ed, run, id(t, o)) })
+	}
+	if got := kinds(w.blocks(t, "ed", shown.ID)); got != "note@0" {
+		t.Errorf("shown blocks = %q", got)
+	}
+	if got := kinds(w.blocks(t, "ed", own.ID)); got != "run@0" {
+		t.Errorf("the run's own observation lost its run block: %q", got)
+	}
+	if n := w.count(t, `SELECT count(*) FROM activity WHERE type = 'observation.block_removed' AND target_id = $1`, shown.ID); n != 1 {
+		t.Errorf("block removed events = %d, want 1", n)
 	}
 }
 
@@ -255,7 +287,7 @@ func TestAConclusionWithNoObservationCreatesOneWhereItBelongs(t *testing.T) {
 	if linked := w.text(t, `SELECT observation_id::text FROM run_rows WHERE id = $1`, run); linked != made.String() {
 		t.Errorf("run observation = %s", linked)
 	}
-	if got := kinds(w.blocks(t, "ed", made.String())); !strings.HasPrefix(got, "run@0,## ") {
+	if got := kinds(w.blocks(t, "ed", made.String())); got != "run@0" {
 		t.Errorf("blocks = %s", got)
 	}
 	again, created, err := write(answers.Conclusion{RunID: run, Title: "again", Markdown: "m"})
@@ -444,6 +476,7 @@ func TestTheObservationShowsItsThreadAndAnsweredFindings(t *testing.T) {
 	run := w.run(t, ed, nil, "why")
 	w.db.Exec(t, `INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name, observation_id, confidence, impact)
 		VALUES ('00000000-0000-0000-0000-000000000001', $1, $1, 'f', 'm', now() - interval '1 hour', now(), 'user', $2, 'ed', $3, 'high', 'checkout down')`, run, ed.ID, o.ID)
+	w.db.Exec(t, dbtest.AnswersOfFindings)
 	w.db.Exec(t, `INSERT INTO observation_blocks (workspace_id, observation_id, kind, state, position, width, body, created_by_kind, created_by_id, created_by_name, run_id)
 		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'text', 'live', 0, 'full', '{"markdown":"answer"}', 'user', $2, 'ed', $3)`, o.ID, ed.ID, run)
 	rec := w.api.do(t, "ed", http.MethodGet, "/api/v1/observations/"+o.ID, "")

@@ -19,12 +19,15 @@
   `TestATurnOnAChatNeverDeadlocksWithAnotherWriterOfThatChat` runs them against each other; the one order for chats moves into `subject.Lock` when chats move onto conversations.
 - `client_id` is unique per author: a resend is `ON CONFLICT DO NOTHING`, re-reads the stored message with `replayed`, and starts nothing.
 - An observation has one page thread (`threads_observation_page_idx`); `Asks.Open` turns a lost race for it into a reply.
+- Deleting a dashboard, observation or saved agent calls `subject.Deleting` first, in its transaction, which deletes the subject's shared conversations (a dashboard's proposals' too) with their messages, reactions and read marks, as v0.1.7 deleted their threads; private chats about the subject stay with the subject unlinked.
+  An annotation's threads live in a conversation that stays, so `DeletingAnnotation` and `Done` delete only their messages and read marks.
 
 ## Asks
 
 - `Asks` is the one place a message asks an agent, and `recipientOf` (`recipient.go`, checked against `spec/examples/threads/recipient-cases.json`) decides who is asked.
 - An ask runs `revisions.CheckRun` before the transaction and re-decides on the locked thread inside it.
 - The thread's agent moves only through `AgentMachine` (`agent_machine.go`).
+- An observation's page thread is its conversation's top level (`isTopLevel`): its agent is also the conversation's `responder_id` (`writeResponder`), it is never off (a send to everyone clears it), and it is never resolved (`ErrTopLevel`, 409); `conversation_mirror_problems()` checks both.
 - The run is enqueued in the message's transaction; only `too_many_runs` leaves the message committed, and any other enqueue error rolls it back.
 - A refused ask stores its `run_refusal` on the message row, so a resend answers it again.
 - A thread agent no longer mentionable is cleared and answers `agent_unavailable`; someone else's live grant answers `agent_not_yours`.

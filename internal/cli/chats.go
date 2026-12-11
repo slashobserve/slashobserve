@@ -15,7 +15,33 @@ import (
 	"github.com/slashobserve/slashobserve/internal/anchor"
 )
 
-const maxChatPage = 50
+const (
+	maxChatPage        = 50
+	maxChatMessagePage = 200
+)
+
+type chatMessagesBody struct {
+	ChatID     string           `json:"chat_id"`
+	Messages   []chatMessageRow `json:"messages"`
+	NextCursor *string          `json:"next_cursor"`
+	TotalCount *int             `json:"total_count"`
+}
+
+type chatMessageRow struct {
+	ID        string    `json:"id"`
+	Kind      string    `json:"kind"`
+	Body      string    `json:"body"`
+	Actor     actorText `json:"actor"`
+	CreatedAt string    `json:"created_at"`
+	Run       *struct {
+		ID    string `json:"id"`
+		State string `json:"state"`
+	} `json:"run"`
+	Thread *struct {
+		Replies    int     `json:"replies"`
+		ResolvedAt *string `json:"resolved_at"`
+	} `json:"thread"`
+}
 
 type chatTurnRow struct {
 	ID           string         `json:"id"`
@@ -71,7 +97,7 @@ func (a *app) chatsCommand() *cobra.Command {
 		Args:  groupArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(a.chatsListCommand(), a.chatsShowCommand(), a.chatsPinCommand(true), a.chatsPinCommand(false), a.chatsScopeCommand(), a.chatsArchiveCommand())
+	cmd.AddCommand(a.chatsListCommand(), a.chatsShowCommand(), a.chatsMessagesCommand(), a.chatsPostCommand(), a.chatsPinCommand(true), a.chatsPinCommand(false), a.chatsScopeCommand(), a.chatsArchiveCommand())
 	return cmd
 }
 
@@ -224,6 +250,55 @@ func (a *app) chatsShowCommand() *cobra.Command {
 			})
 		},
 	}
+}
+
+func (a *app) chatsMessagesCommand() *cobra.Command {
+	var page pageOptions
+	cmd := &cobra.Command{
+		Use:   "messages <chat-id>",
+		Short: "Print one of your chats as messages, newest first",
+		Long:  "messages prints the messages of one of your chats, newest first, each with who wrote it, the run it wrote or started and how many replies its thread has.\nA thread's replies are left out.\nAn Admin may read anyone's chat, read only, and the read is recorded in the audit trail.",
+		Args:  exactArgs(1, "one chat id"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := page.check(); err != nil {
+				return err
+			}
+			id, err := parseID(args[0])
+			if err != nil {
+				return err
+			}
+			c, err := a.newClient()
+			if err != nil {
+				return err
+			}
+			data, err := c.getPages(cmd.Context(), "chats/"+id+"/messages", page.query(), page.all)
+			if err != nil {
+				return err
+			}
+			out := a.output()
+			return render(out, data, func(list chatMessagesBody) error {
+				rows := make([][]string, 0, len(list.Messages))
+				for _, m := range list.Messages {
+					run, state, replies := "-", "-", "-"
+					if m.Run != nil {
+						run, state = text(m.Run.ID), requestStateWord(m.Run.State)
+					}
+					if m.Thread != nil {
+						replies = strconv.Itoa(m.Thread.Replies)
+						if m.Thread.ResolvedAt != nil {
+							replies += " resolved"
+						}
+					}
+					rows = append(rows, []string{text(m.ID), when(m.CreatedAt), text(m.Actor.String()), run, state, replies, firstLine(m.Body)})
+				}
+				out.table([]string{"MESSAGE", "SENT", "FROM", "RUN", "STATE", "REPLIES", "BODY"}, rows)
+				pageFooter(out, len(list.Messages), list.TotalCount, list.NextCursor)
+				return nil
+			})
+		},
+	}
+	addPageFlags(cmd, &page, maxChatMessagePage)
+	return cmd
 }
 
 func (a *app) chatsPinCommand(pin bool) *cobra.Command {
