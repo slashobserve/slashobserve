@@ -617,6 +617,9 @@ func TestAHandoffThatGetsNoAnswerInTimeIsNeverSentAgain(t *testing.T) {
 	run := w.ask(w.owner, "Why is checkout slow?")
 	w.onCall = func() { time.Sleep(600 * time.Millisecond) }
 	w.pass()
+	if w.agentState() != string(studio.StateUnreachable) {
+		t.Errorf("an agent that did not answer in time is %s, want unreachable", w.agentState())
+	}
 	got := w.state(run.ID)
 	if got.State != string(revisions.StateFailed) || got.FailureCode.String != string(revisions.FailureAgentFailed) || got.Error.String != messageNoAnswer {
 		t.Errorf("a handoff cut off by its deadline left the run %s %q: %q", got.State, got.FailureCode.String, got.Error.String)
@@ -724,7 +727,12 @@ func TestAnAgentThatCannotBeDialedIsLoggedOnceAndADeletedAgentIsForgotten(t *tes
 	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking}})
 	w.pass()
 	w.d.Exec(t, `UPDATE agents SET card = '{}', updated_at = clock_timestamp() WHERE id = $1`, w.agent)
-	for range 3 {
+	w.later()
+	w.pass()
+	if w.agentState() != string(studio.StateUnreachable) {
+		t.Errorf("an agent that cannot be dialed is %s, want unreachable", w.agentState())
+	}
+	for range 2 {
 		w.later()
 		w.pass()
 	}
@@ -739,6 +747,31 @@ func TestAnAgentThatCannotBeDialedIsLoggedOnceAndADeletedAgentIsForgotten(t *tes
 	w.pass()
 	if len(k.failing)+len(k.polled)+len(k.dialed)+len(k.probed) != 0 {
 		t.Errorf("a deleted agent is still known: %+v", k)
+	}
+}
+
+func TestOnlyATimeoutOfTheCallItselfCountsAsTheAgentNotAnswering(t *testing.T) {
+	t.Parallel()
+	expired, stop := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer stop()
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	for _, c := range []struct {
+		name string
+		ctx  context.Context
+		err  error
+		want bool
+	}{
+		{"a call that timed out under a live pass", t.Context(), context.DeadlineExceeded, true},
+		{"a wrapped timeout", t.Context(), fmt.Errorf("get: %w", context.DeadlineExceeded), true},
+		{"a pass past its deadline", expired, context.DeadlineExceeded, false},
+		{"a canceled pass", canceled, context.DeadlineExceeded, false},
+		{"a canceled call", t.Context(), context.Canceled, false},
+		{"no error", t.Context(), nil, false},
+	} {
+		if got := timedOut(c.ctx, c.err); got != c.want {
+			t.Errorf("%s: timedOut = %v, want %v", c.name, got, c.want)
+		}
 	}
 }
 
