@@ -1,15 +1,20 @@
 -- name: InsertAgentRequestBuild :one
+WITH next AS (
+  UPDATE runs r SET last_output_seq = r.last_output_seq + 1
+  WHERE r.id = @agent_request_id::uuid AND r.state IN ('running', 'canceling') AND r.claim_epoch = @claim_epoch::integer
+    AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND ((o.kind = 'version' AND NOT coalesce((o.body ->> 'partial')::boolean, false)) OR (o.kind = 'proposal' AND o.ref_kind = 'proposal')))
+    AND NOT EXISTS (SELECT 1 FROM run_outputs x WHERE x.run_id = r.id AND x.kind = 'draft')
+    AND (sqlc.narg('dashboard_id')::uuid IS NULL OR EXISTS (SELECT 1 FROM dashboards d WHERE d.id = sqlc.narg('dashboard_id')::uuid))
+    AND (sqlc.narg('folder_id')::uuid IS NULL OR EXISTS (SELECT 1 FROM folders f WHERE f.id = sqlc.narg('folder_id')::uuid))
+  RETURNING r.id, r.last_output_seq
+)
 INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body)
-SELECT r.id, (SELECT coalesce(max(x.seq), 0) + 1 FROM run_outputs x WHERE x.run_id = r.id), 'draft',
+SELECT n.id, n.last_output_seq, 'draft',
   CASE WHEN sqlc.narg('dashboard_id')::uuid IS NOT NULL THEN 'dashboard' END, sqlc.narg('dashboard_id')::uuid, sqlc.narg('base_version')::integer,
   jsonb_build_object('spec', @spec::jsonb, 'planned_panels', @planned_panels::integer, 'summary', @summary::text, 'panels', @panels::integer, 'saves', 1)
     || CASE WHEN sqlc.narg('unverified')::jsonb IS NOT NULL THEN jsonb_build_object('unverified', sqlc.narg('unverified')::jsonb) ELSE '{}'::jsonb END
     || CASE WHEN sqlc.narg('folder_id')::uuid IS NOT NULL THEN jsonb_build_object('folder_id', sqlc.narg('folder_id')::uuid) ELSE '{}'::jsonb END
-FROM runs r
-WHERE r.id = @agent_request_id::uuid AND r.state IN ('running', 'canceling') AND r.claim_epoch = @claim_epoch::integer
-  AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND ((o.kind = 'version' AND NOT coalesce((o.body ->> 'partial')::boolean, false)) OR (o.kind = 'proposal' AND o.ref_kind = 'proposal')))
-  AND (sqlc.narg('dashboard_id')::uuid IS NULL OR EXISTS (SELECT 1 FROM dashboards d WHERE d.id = sqlc.narg('dashboard_id')::uuid))
-  AND (sqlc.narg('folder_id')::uuid IS NULL OR EXISTS (SELECT 1 FROM folders f WHERE f.id = sqlc.narg('folder_id')::uuid))
+FROM next n
 ON CONFLICT DO NOTHING
 RETURNING (body ->> 'saves')::integer AS saves, (body ->> 'folder_id')::uuid AS folder_id, updated_at;
 
@@ -131,11 +136,19 @@ WHERE b.run_id = @agent_request_id::uuid AND b.kind = 'draft' AND b.body ? 'spec
   AND r.id = b.run_id AND EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND o.kind = 'version' AND coalesce((o.body ->> 'partial')::boolean, false));
 
 -- name: MoveAgentRequestBuild :execrows
-UPDATE run_outputs b
-SET run_id = @to_id::uuid, seq = (SELECT coalesce(max(x.seq), 0) + 1 FROM run_outputs x WHERE x.run_id = @to_id::uuid)
-FROM runs r
-WHERE b.run_id = @from_id::uuid AND b.kind = 'draft' AND b.body ? 'spec'
-  AND r.id = b.run_id AND r.state = ANY(@from_states::text[]) AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND o.kind = 'version' AND coalesce((o.body ->> 'partial')::boolean, false));
+WITH moving AS (
+  SELECT b.run_id, b.seq FROM run_outputs b
+  JOIN runs r ON r.id = b.run_id
+  WHERE b.run_id = @from_id::uuid AND b.kind = 'draft' AND b.body ? 'spec'
+    AND r.state = ANY(@from_states::text[]) AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND o.kind = 'version' AND coalesce((o.body ->> 'partial')::boolean, false))
+), next AS (
+  UPDATE runs SET last_output_seq = last_output_seq + 1
+  WHERE id = @to_id::uuid AND EXISTS (SELECT 1 FROM moving)
+  RETURNING id, last_output_seq
+)
+UPDATE run_outputs b SET run_id = n.id, seq = n.last_output_seq
+FROM moving m, next n
+WHERE b.run_id = m.run_id AND b.seq = m.seq;
 
 -- name: MarkRunCommitted :execrows
 SELECT r.id FROM runs r

@@ -261,7 +261,7 @@ func TestARevisionBuildRebasesCommitsProposesOrIsKeptAfterAStop(t *testing.T) {
 	e.finish(none, "failed")
 	empty := e.run(ed, id, 5)
 	e.finish(empty, "failed")
-	e.d.Exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, ref_version, body) VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $1::uuid), 'draft', 'dashboard', $2::uuid, 5, '{"spec":{"specVersion":"0","title":"Shop","time":{"from":"now-1h","to":"now"}},"summary":"x","saves":1}')`, empty, id)
+	e.d.Exec(t, `WITH n AS (UPDATE runs SET last_output_seq = last_output_seq + 1 WHERE id = $1::uuid RETURNING id, last_output_seq) INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, ref_version, body) SELECT '00000000-0000-0000-0000-000000000001', n.id, n.last_output_seq, 'draft', 'dashboard', $2::uuid, 5, '{"spec":{"specVersion":"0","title":"Shop","time":{"from":"now-1h","to":"now"}},"summary":"x","saves":1}' FROM n`, empty, id)
 	if _, _, _, err := e.svc.SaveStoppedBuild(ctx, ed, empty); !errors.Is(err, ErrBuildEmpty) {
 		t.Errorf("keeping an empty build = %v", err)
 	}
@@ -319,6 +319,9 @@ func TestARunKeepsOneDraftOutputAndASecondOneIsRefused(t *testing.T) {
 	}
 	if n := e.scalar(`SELECT count(*)::text FROM run_outputs WHERE run_id = $1 AND kind = 'draft'`, request); n != "1" {
 		t.Errorf("%s draft outputs, want 1", n)
+	}
+	if got := e.scalar(`SELECT (r.last_output_seq = (SELECT max(o.seq) FROM run_outputs o WHERE o.run_id = r.id))::text FROM runs r WHERE r.id = $1`, request); got != "true" {
+		t.Errorf("the run's output counter is behind its outputs after the draft")
 	}
 	if got := e.scalar(`SELECT body #>> '{spec,title}' || ' ' || (body ->> 'saves') FROM run_outputs WHERE run_id = $1 AND kind = 'draft'`, request); got != "Build 1" {
 		t.Errorf("the draft output holds %q, want the first save", got)

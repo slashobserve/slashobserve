@@ -215,17 +215,22 @@ func (q *Queries) GetAgentRequestBuildView(ctx context.Context, agentRequestID p
 }
 
 const insertAgentRequestBuild = `-- name: InsertAgentRequestBuild :one
+WITH next AS (
+  UPDATE runs r SET last_output_seq = r.last_output_seq + 1
+  WHERE r.id = $9::uuid AND r.state IN ('running', 'canceling') AND r.claim_epoch = $10::integer
+    AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND ((o.kind = 'version' AND NOT coalesce((o.body ->> 'partial')::boolean, false)) OR (o.kind = 'proposal' AND o.ref_kind = 'proposal')))
+    AND NOT EXISTS (SELECT 1 FROM run_outputs x WHERE x.run_id = r.id AND x.kind = 'draft')
+    AND ($1::uuid IS NULL OR EXISTS (SELECT 1 FROM dashboards d WHERE d.id = $1::uuid))
+    AND ($8::uuid IS NULL OR EXISTS (SELECT 1 FROM folders f WHERE f.id = $8::uuid))
+  RETURNING r.id, r.last_output_seq
+)
 INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body)
-SELECT r.id, (SELECT coalesce(max(x.seq), 0) + 1 FROM run_outputs x WHERE x.run_id = r.id), 'draft',
+SELECT n.id, n.last_output_seq, 'draft',
   CASE WHEN $1::uuid IS NOT NULL THEN 'dashboard' END, $1::uuid, $2::integer,
   jsonb_build_object('spec', $3::jsonb, 'planned_panels', $4::integer, 'summary', $5::text, 'panels', $6::integer, 'saves', 1)
     || CASE WHEN $7::jsonb IS NOT NULL THEN jsonb_build_object('unverified', $7::jsonb) ELSE '{}'::jsonb END
     || CASE WHEN $8::uuid IS NOT NULL THEN jsonb_build_object('folder_id', $8::uuid) ELSE '{}'::jsonb END
-FROM runs r
-WHERE r.id = $9::uuid AND r.state IN ('running', 'canceling') AND r.claim_epoch = $10::integer
-  AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND ((o.kind = 'version' AND NOT coalesce((o.body ->> 'partial')::boolean, false)) OR (o.kind = 'proposal' AND o.ref_kind = 'proposal')))
-  AND ($1::uuid IS NULL OR EXISTS (SELECT 1 FROM dashboards d WHERE d.id = $1::uuid))
-  AND ($8::uuid IS NULL OR EXISTS (SELECT 1 FROM folders f WHERE f.id = $8::uuid))
+FROM next n
 ON CONFLICT DO NOTHING
 RETURNING (body ->> 'saves')::integer AS saves, (body ->> 'folder_id')::uuid AS folder_id, updated_at
 `
@@ -414,21 +419,29 @@ func (q *Queries) MarkRunCommitted(ctx context.Context, arg MarkRunCommittedPara
 }
 
 const moveAgentRequestBuild = `-- name: MoveAgentRequestBuild :execrows
-UPDATE run_outputs b
-SET run_id = $1::uuid, seq = (SELECT coalesce(max(x.seq), 0) + 1 FROM run_outputs x WHERE x.run_id = $1::uuid)
-FROM runs r
-WHERE b.run_id = $2::uuid AND b.kind = 'draft' AND b.body ? 'spec'
-  AND r.id = b.run_id AND r.state = ANY($3::text[]) AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND o.kind = 'version' AND coalesce((o.body ->> 'partial')::boolean, false))
+WITH moving AS (
+  SELECT b.run_id, b.seq FROM run_outputs b
+  JOIN runs r ON r.id = b.run_id
+  WHERE b.run_id = $1::uuid AND b.kind = 'draft' AND b.body ? 'spec'
+    AND r.state = ANY($2::text[]) AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND o.kind = 'version' AND coalesce((o.body ->> 'partial')::boolean, false))
+), next AS (
+  UPDATE runs SET last_output_seq = last_output_seq + 1
+  WHERE id = $3::uuid AND EXISTS (SELECT 1 FROM moving)
+  RETURNING id, last_output_seq
+)
+UPDATE run_outputs b SET run_id = n.id, seq = n.last_output_seq
+FROM moving m, next n
+WHERE b.run_id = m.run_id AND b.seq = m.seq
 `
 
 type MoveAgentRequestBuildParams struct {
-	ToID       pgtype.UUID
 	FromID     pgtype.UUID
 	FromStates []string
+	ToID       pgtype.UUID
 }
 
 func (q *Queries) MoveAgentRequestBuild(ctx context.Context, arg MoveAgentRequestBuildParams) (int64, error) {
-	result, err := q.db.Exec(ctx, moveAgentRequestBuild, arg.ToID, arg.FromID, arg.FromStates)
+	result, err := q.db.Exec(ctx, moveAgentRequestBuild, arg.FromID, arg.FromStates, arg.ToID)
 	if err != nil {
 		return 0, err
 	}
