@@ -944,4 +944,16 @@ func TestOnlyTheDispatcherTakesARunOfAnA2AAgentThatTakesRuns(t *testing.T) {
 	if _, found, err := w.svc.Take(t.Context(), c); found || err != nil {
 		t.Errorf("a second take = %v, %v", found, err)
 	}
+
+	answer, err := w.svc.Report(t.Context(), c, ReportInput{RunID: row.ID.String(), Attempt: int(taken.Claimed.Row.Attempts), ClaimEpoch: int(taken.Claimed.Row.ClaimEpoch)})
+	if err != nil || answer.Stop || answer.LeaseUntil == nil {
+		t.Errorf("renewing the lease = %+v, %v", answer, err)
+	}
+	if strings.Contains(w.logs.String(), "agent_worker_touch_failed") {
+		t.Errorf("renewing an A2A run's lease recorded a worker: %s", w.logs.String())
+	}
+	var workers int
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM agent_workers`).Scan(&workers); err != nil || workers != 0 {
+		t.Errorf("%d agent workers after an A2A run's report, %v", workers, err)
+	}
 }

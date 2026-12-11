@@ -261,7 +261,7 @@ func formatTime(t *time.Time) *string {
 }
 
 func (s *Service) touch(ctx context.Context, c Claimer) time.Time {
-	if c.Kind == revisions.AssignBuiltin {
+	if c.Kind == revisions.AssignBuiltin || c.Kind == revisions.AssignA2A {
 		return time.Now()
 	}
 	id, err := db.ParseUUID(c.ID)
