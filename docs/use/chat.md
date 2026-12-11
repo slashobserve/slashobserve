@@ -580,6 +580,7 @@ A run you stopped shows "You stopped this run." instead.
 | `daily_run_limit` | The workspace reached its limit of agent runs for the day, so the run did not start. | Try again after midnight UTC, or ask an admin to raise the [limit](../operate/workspace-settings.md#limits-on-a-workspace). |
 | `too_many_requests` | Your queued follow-up did not start, because too many of your runs were queued or running. | Ask it again when one of them ends. |
 | `agent_unavailable` | No outside agent took this run within 10 minutes. | Check that the agent is connected and asking for work, then try again. |
+| `agent_off` | An Admin turned the built-in agent off for this workspace while the run was queued, so it did not start. | Ask an Admin to turn it back on in Settings, or ask an outside agent. |
 | `agent_failed` | The outside agent said it could not finish the run. | Read its message, then try again. |
 
 For `validation_exhausted` and `check_failed`, the reason names the panels that kept failing.

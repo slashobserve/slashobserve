@@ -11,6 +11,7 @@ saved-agents:
       `state` keeps only the agents in one state.
       `limit` is 20 by default, and `total_count` is how many agents match `state` and are visible to the caller.
       The list leaves `runs` null; read one agent for its last runs.
+      While the built-in agent is off for the workspace, every `active`, `paused_budget` and `paused_admin` agent reads `paused_admin` with `state_reason` `builtin_agent_off`, and `state` filters on that same reading.
     parameters:
       - name: state
         in: query
@@ -395,6 +396,7 @@ saved-agents-id-run:
     summary: Run a saved agent now.
     description: >-
       Open to the owner and Admins while the agent is `active` and under its monthly budget.
+      While the built-in agent is off for the workspace this answers 409 `builtin_agent_off` and starts no run.
       A paused agent answers 409 `invalid_transition` with a `reason`, and an agent that has used its monthly budget answers 409 `saved_agent_budget_spent` and moves to `paused_budget`; neither starts a run.
       The run's cost cap is the smaller of the agent's `cost_cap_usd` and what is left of `monthly_cap_usd`.
       Starts an investigation as the owner with the agent's instructions, datasource scope, model and effort; its tool list, folder scope and cost cap hold for the run, and the finding lands in the agent's observation.

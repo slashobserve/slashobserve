@@ -18,7 +18,7 @@ The proxy accepts no query text (403 `query_not_in_spec`) except these nine, all
 2. `GET /observe/{id}/build/...` (`build.go`): the requester's stored build, or an Admin's read through `ViewBuild`; never cached; refuses a bearer key.
 3. `POST /datasources/{uid}/query` (`explore.go`): one query, no variables, never cached; keys allowed from Viewer up.
    Its siblings `traces/{trace_id}` and `trace-stats` stay under `datasource.TraceSpanBudget` with one upstream slot.
-4. `GET /observe/{id}/answer/panels/{panel_id}/data` and the deprecated `GET /findings/{id}/panels/{panel_id}/data` (`answer.go`): only a query checked when the answer was saved, under the answer's access; refuses a bearer key.
+4. `GET /observe/{id}/answer/panels/{panel_id}/data` (`answer.go`): only a query checked when the answer was saved, under the answer's access; refuses a bearer key.
 5. `GET /public/{token}/...` (`public.go`): no session, latest version only, slots keyed `public:<link id>`; a free variable value is accepted only when `public.EffectiveSelections` finds it among the computed options, and a version reading `${__user.*}` answers 404.
    `GET /public/{token}` empties every `query` and drops `tags` and `links`.
    A datasource variable stays frozen on every link, so a viewer never points the queries at another datasource, and its values route lists only that frozen value (`Runner.Selected`); `public.CheckStored` checks a free link's stored datasource at create.
@@ -27,7 +27,7 @@ The proxy accepts no query text (403 `query_not_in_spec`) except these nine, all
 7. `GET /proposals/{id}/panels/{panel_id}/data` and `variables/{name}/values` (`proposal.go`): the proposal's stored head revision, under its dashboard's view access through `proposals.Service.PreviewDashboard`; never cached; refuses a bearer key.
 8. `show_panel`'s ad hoc chart (`proxyhttp.PanelData`, no route), capped at `MaxAppDataBytes`; a saved panel uses `ResolvePanelWindow` (`TestPanelWindowMatchesTheDashboardRoute`).
 9. `signals.Service.Series` (`internal/signals/series.go`, no route): the rule triggers' check each minute and the draft trigger backtest, made as the trigger's owner through `datasource.WithAccess`.
-   The server builds the PromQL from a checked signal and service name, so no caller text crosses it; it is time-bounded (`ruleLookback` in `internal/studio/engine.go` for a check, `studio.BacktestWindow` at 5-minute steps for a backtest), at most `MaxSeriesPoints` points and `topk(MaxReadServices, ...)` services, with one upstream slot.
+   The server builds the PromQL from a checked signal and service name, so no caller text crosses it; it is time-bounded (`ruleLookback` in `internal/studio/engine.go` for a check, the chosen window, 1 hour to 30 days, at 5-minute steps or coarser past 7 days (`backtestStepFor`) for a backtest), at most `MaxSeriesPoints` points and `topk(MaxReadServices, ...)` services, with one upstream slot.
    Rules reading the same owner, datasource and signal share one read in a tick; the backtest is a second use of the same read and never saves anything.
 
 ## Log reads

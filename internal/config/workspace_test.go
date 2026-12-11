@@ -107,12 +107,34 @@ func TestTheDailySpendLimitCapsTheSettingAndNothingElse(t *testing.T) {
 func TestEveryWorkspaceSettingNamesItsVariableAndDefault(t *testing.T) {
 	t.Parallel()
 	infos := config.WorkspaceSettingInfos()
-	if len(infos) != 5 {
+	if len(infos) != 6 {
 		t.Fatalf("%d settings", len(infos))
 	}
 	for _, info := range infos {
 		if !strings.HasPrefix(info.Environment, "SLASHOBSERVE_") || info.Default == "" {
 			t.Errorf("%+v", info)
+		}
+	}
+}
+
+func TestTheBuiltInAgentSettingTakesOnOrOffAndIsNotSeededFromTheInstallSwitch(t *testing.T) {
+	t.Parallel()
+	if !config.DefaultWorkspaceSettings().BuiltinAgent {
+		t.Error("the built-in agent is not on by default")
+	}
+	for raw, want := range map[string]bool{"on": true, "off": false} {
+		got, err := config.DefaultWorkspaceSettings().With(config.KeyBuiltinAgent, raw)
+		if err != nil || got.BuiltinAgent != want {
+			t.Errorf("%q: %+v, %v", raw, got.BuiltinAgent, err)
+		}
+	}
+	if _, err := config.DefaultWorkspaceSettings().With(config.KeyBuiltinAgent, "maybe"); err == nil {
+		t.Error("maybe was accepted")
+	}
+	for _, value := range []string{"on", "off"} {
+		cfg := mustLoad(t, map[string]string{"SLASHOBSERVE_BUILTIN_AGENT": value})
+		if _, seeded := cfg.WorkspaceFromEnv[config.KeyBuiltinAgent]; seeded {
+			t.Errorf("SLASHOBSERVE_BUILTIN_AGENT=%s is seeded as a workspace setting", value)
 		}
 	}
 }

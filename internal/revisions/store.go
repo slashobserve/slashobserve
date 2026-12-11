@@ -31,6 +31,7 @@ const (
 type newRun struct {
 	id         pgtype.UUID
 	chat       pgtype.UUID
+	thread     priorThread
 	kind       string
 	intent     Intent
 	by         auth.Principal
@@ -85,11 +86,12 @@ func insertRun(ctx context.Context, q *dbsqlc.Queries, p newRun) (Run, error) {
 	if err := input.Validate(); err != nil {
 		return Run{}, err
 	}
-	var message pgtype.UUID
+	origin := runOrigin(p.trigger, input)
+	at, err := placeRun(ctx, q, p, id, requesterID, origin)
+	if err != nil {
+		return Run{}, err
+	}
 	if p.chat.Valid {
-		if message, err = insertChatTurn(ctx, q, id, p, requesterID); err != nil {
-			return Run{}, err
-		}
 		input.Prompt = ""
 	}
 	encoded, err := json.Marshal(input)
@@ -102,15 +104,16 @@ func insertRun(ctx context.Context, q *dbsqlc.Queries, p newRun) (Run, error) {
 	}
 	if _, err := q.InsertRun(ctx, dbsqlc.InsertRunParams{
 		ID:              id,
-		ConversationID:  p.chat,
-		MessageID:       message,
+		ConversationID:  at.conversation,
+		MessageID:       at.message,
+		ThreadID:        at.thread,
 		Kind:            p.kind,
 		Intent:          string(p.intent),
 		AgentID:         agentID,
 		RequestedByKind: string(p.by.Kind),
 		RequestedByID:   requesterID,
 		RequestedByName: p.by.Name,
-		Origin:          runOrigin(p.trigger, input),
+		Origin:          origin,
 		DashboardID:     p.dashboard,
 		AppliesRunID:    p.appliesRun,
 		ContinuesID:     p.continues,

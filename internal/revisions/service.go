@@ -35,7 +35,7 @@ const (
 
 type Service struct {
 	db            *db.DB
-	builtInAgent  bool
+	builtIn       func(context.Context) bool
 	metrics       Metrics
 	logger        *slog.Logger
 	panels        PanelChecker
@@ -70,8 +70,8 @@ func NewService(database *db.DB, logger *slog.Logger, opts ...Option) *Service {
 	return s
 }
 
-func (s *Service) Available() bool {
-	return s != nil && s.builtInAgent
+func (s *Service) BuiltIn(ctx context.Context) bool {
+	return s != nil && s.builtIn != nil && s.builtIn(ctx)
 }
 
 type EnqueueParams struct {
@@ -95,6 +95,7 @@ type EnqueueParams struct {
 	AppliesFindingID pgtype.UUID
 
 	chat     chatChoice
+	thread   priorThread
 	clientID pgtype.UUID
 }
 
@@ -124,7 +125,7 @@ func (s *Service) submit(ctx context.Context, p EnqueueParams) (Run, error) {
 }
 
 func (s *Service) Enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParams) (Run, error) {
-	if p.Assignee.builtin() && !s.Available() {
+	if p.Assignee.builtin() && !s.BuiltIn(ctx) {
 		return Run{}, ErrUnavailable
 	}
 	return s.enqueue(ctx, q, p)
@@ -170,6 +171,7 @@ func (s *Service) enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParam
 	row, err := insertRun(ctx, q, newRun{
 		id:         slot.turn,
 		chat:       slot.chat,
+		thread:     p.thread,
 		kind:       runKindRevise,
 		intent:     IntentApply,
 		by:         p.By,
@@ -250,6 +252,7 @@ func (s *Service) SubmitObserve(ctx context.Context, by auth.Principal, prompt s
 
 type observeTurn struct {
 	chat      chatChoice
+	thread    priorThread
 	retries   pgtype.UUID
 	continues pgtype.UUID
 	note      string
@@ -258,7 +261,7 @@ type observeTurn struct {
 }
 
 func (s *Service) submitObserve(ctx context.Context, by auth.Principal, prompt string, turn observeTurn) (Run, error) {
-	if !s.Available() {
+	if !s.BuiltIn(ctx) {
 		return Run{}, ErrUnavailable
 	}
 	if err := s.checkRun(ctx, RunTarget{Intent: IntentAsk}, by); err != nil {
@@ -310,6 +313,7 @@ func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth
 	row, err := insertRun(ctx, q, newRun{
 		id:        slot.turn,
 		chat:      slot.chat,
+		thread:    turn.thread,
 		kind:      runKindBuild,
 		intent:    IntentAsk,
 		by:        by,
@@ -360,11 +364,12 @@ type InvestigateParams struct {
 	Investigate     bool
 
 	chat     chatChoice
+	thread   priorThread
 	clientID pgtype.UUID
 }
 
 func (s *Service) SubmitInvestigate(ctx context.Context, p InvestigateParams) (Run, error) {
-	if p.Assignee.builtin() && !s.Available() {
+	if p.Assignee.builtin() && !s.BuiltIn(ctx) {
 		return Run{}, ErrUnavailable
 	}
 	if err := s.checkInvestigate(ctx, p); err != nil {
@@ -428,6 +433,7 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 	row, err := insertRun(ctx, q, newRun{
 		id:        slot.turn,
 		chat:      slot.chat,
+		thread:    p.thread,
 		kind:      askKind(p.investigation()),
 		intent:    IntentAsk,
 		by:        p.By,

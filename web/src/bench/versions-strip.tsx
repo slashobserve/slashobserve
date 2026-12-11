@@ -311,7 +311,7 @@ export function VersionTabs({ versions }: { versions: VersionsView }) {
     >
       <TabsList
         aria-label="Versions"
-        className="max-w-full flex-wrap narrow:h-auto"
+        className="max-w-full flex-wrap narrow:h-auto narrow:rounded-card"
       >
         {newestWindowFirst(request.versions ?? []).map((version) => (
           <TabsTrigger

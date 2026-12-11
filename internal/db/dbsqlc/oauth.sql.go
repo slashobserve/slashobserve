@@ -519,7 +519,7 @@ SELECT g.id, g.client_id, c.name AS client_name, c.redirect_uris AS client_redir
 FROM oauth_grants g
 JOIN oauth_clients c ON c.id = g.client_id
 JOIN users u ON u.id = g.user_id
-LEFT JOIN agent_workers w ON w.id = 'grant:' || g.id::text
+LEFT JOIN presence w ON w.kind = 'worker' AND w.id = 'grant:' || g.id::text
 WHERE ($1::boolean OR oauth_grant_live(g))
   AND ($2::timestamptz IS NULL
        OR (g.created_at, g.id) < ($2::timestamptz, $3::uuid))
@@ -611,7 +611,7 @@ SELECT g.id, g.client_id, c.name AS client_name, c.redirect_uris AS client_redir
 FROM oauth_grants g
 JOIN oauth_clients c ON c.id = g.client_id
 JOIN users u ON u.id = g.user_id
-LEFT JOIN agent_workers w ON w.id = 'grant:' || g.id::text
+LEFT JOIN presence w ON w.kind = 'worker' AND w.id = 'grant:' || g.id::text
 WHERE g.user_id = $1
   AND ($2::boolean OR oauth_grant_live(g))
   AND ($3::timestamptz IS NULL
@@ -870,7 +870,7 @@ SELECT g.id, g.client_id, c.name AS client_name, c.redirect_uris AS client_redir
 FROM g
 JOIN oauth_clients c ON c.id = g.client_id
 JOIN users u ON u.id = g.user_id
-LEFT JOIN agent_workers w ON w.id = 'grant:' || g.id::text
+LEFT JOIN presence w ON w.kind = 'worker' AND w.id = 'grant:' || g.id::text
 `
 
 type SetMyOAuthGrantModeParams struct {

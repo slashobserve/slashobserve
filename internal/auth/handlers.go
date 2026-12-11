@@ -452,8 +452,10 @@ type meResponse struct {
 }
 
 func (s *Service) me(c *gin.Context) {
-	p, _ := FromContext(c.Request.Context())
-	c.JSON(http.StatusOK, meResponse{Principal: p, BuiltinAgent: s.cfg.BuiltinAgent, Studio: s.cfg.BuiltinAgent})
+	ctx := c.Request.Context()
+	p, _ := FromContext(ctx)
+	builtinAgent := s.cfg.BuiltinAgent != nil && s.cfg.BuiltinAgent(ctx)
+	c.JSON(http.StatusOK, meResponse{Principal: p, BuiltinAgent: builtinAgent, Studio: builtinAgent})
 }
 
 func (s *Service) setCookie(c *gin.Context, name, value string, maxAge int) {

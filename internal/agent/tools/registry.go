@@ -220,6 +220,7 @@ type Deps struct {
 	LedgerTool bool
 
 	BuiltinAgentOff bool
+	BuiltinAgent    func(context.Context) bool
 }
 
 type Mode string
@@ -510,6 +511,17 @@ func (r *Registry) baseEntries() []entry {
 	return all
 }
 
+func (r *Registry) callable(ctx context.Context, e entry, claimOnly bool) bool {
+	if claimOnly {
+		return e.tool.Claim
+	}
+	return !e.tool.Module() || !r.ModuleOff(ctx)
+}
+
+func (r *Registry) ModuleOff(ctx context.Context) bool {
+	return r.deps.BuiltinAgent != nil && !r.deps.BuiltinAgent(ctx)
+}
+
 func (r *Registry) List() []Tool {
 	out := make([]Tool, len(r.tools))
 	for i, t := range r.tools {
@@ -540,7 +552,7 @@ func (r *Registry) call(ctx context.Context, name string, input json.RawMessage,
 	asked := name
 	name = currentName(name)
 	e, ok := r.entries[name]
-	if !ok || (claimOnly && !e.tool.Claim) {
+	if !ok || !r.callable(ctx, e, claimOnly) {
 		res := toolError(codeUnknownTool, fmt.Sprintf("unknown tool %q", clip(name, maxStepNameBytes)))
 		res.Step = "Rejected an unknown tool"
 		return res, nil

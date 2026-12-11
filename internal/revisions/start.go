@@ -311,7 +311,7 @@ func (s *Service) startBuild(ctx context.Context, by auth.Principal, req StartRe
 			return Run{}, refused("%s", err.Error())
 		}
 	}
-	if !s.Available() {
+	if !s.BuiltIn(ctx) {
 		return Run{}, ErrUnavailable
 	}
 	if dashboardID.Valid {
@@ -390,6 +390,9 @@ func (s *Service) startInvestigation(ctx context.Context, by auth.Principal, req
 	if params.chat, err = investigationChat(req); err != nil {
 		return Run{}, err
 	}
+	if _, posted := postFrom(ctx); posted {
+		params.chat = chatChoice{}
+	}
 	if params.DashboardID, err = uuidField("dashboard_id", req.DashboardID); err != nil {
 		return Run{}, err
 	}
@@ -410,7 +413,7 @@ func (s *Service) startInvestigation(ctx context.Context, by auth.Principal, req
 	if params.From, params.To, err = investigateWindow(from, to, clockOf(ctx), pinned); err != nil {
 		return Run{}, refused("%s", err.Error())
 	}
-	if !s.Available() {
+	if !s.BuiltIn(ctx) {
 		return Run{}, ErrUnavailable
 	}
 	return s.SubmitInvestigate(ctx, params)

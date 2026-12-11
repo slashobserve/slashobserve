@@ -9,7 +9,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/annotations"
@@ -29,8 +28,6 @@ const (
 	maxLimit     = 100
 
 	maxTargetQueryRunes = 200
-
-	deprecationValue = "@1794355200"
 )
 
 type AnswerAuthorJSON struct {
@@ -292,11 +289,6 @@ func envelopeOf(f AnswerJSON, folder *folders.Folder, abilities folders.Abilitie
 	return body
 }
 
-type answerListJSON struct {
-	Findings   []AnswerJSON `json:"findings"`
-	NextCursor *string      `json:"next_cursor"`
-}
-
 func JSONOf(f Answer, url string) AnswerJSON {
 	evidence := f.Evidence
 	if evidence == nil {
@@ -343,25 +335,11 @@ type Handler struct {
 	logger    *slog.Logger
 }
 
-func MarkDeprecated(c *gin.Context) {
-	c.Header("Deprecation", deprecationValue)
-}
-
-func deprecated(next gin.HandlerFunc) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		MarkDeprecated(c)
-		next(c)
-	}
-}
-
 func NewHandler(service *Service, answerURL func(ctx context.Context, f Answer) string, logger *slog.Logger) *Handler {
 	return &Handler{service: service, answerURL: answerURL, logger: logger}
 }
 
 func (h *Handler) Register(api auth.Routes) {
-	api.GET("/findings", auth.RoleViewer, h.list)
-	api.GET("/findings/:id", auth.RoleViewer, deprecated(h.get))
-	api.POST("/findings/:id/dashboard", auth.RoleViewer, deprecated(h.saveDashboard))
 	api.GET("/observe/:id/answer", auth.RoleViewer, h.get)
 	api.POST("/observe/:id/answer/dashboard", auth.RoleViewer, h.saveDashboard)
 	api.GET("/observe/:id/share-targets", auth.RoleViewer, h.shareTargets)
@@ -404,43 +382,6 @@ func (h *Handler) shareTargets(c *gin.Context) {
 
 func (h *Handler) render(ctx context.Context, f Answer) AnswerJSON {
 	return JSONOf(f, h.answerURL(ctx, f))
-}
-
-func (h *Handler) list(c *gin.Context) {
-	MarkDeprecated(c)
-	limit, ok := httpapi.LimitParam(c, defaultLimit, maxLimit)
-	if !ok {
-		return
-	}
-	var filter ListFilter
-	for _, param := range []struct {
-		name   string
-		target *pgtype.UUID
-	}{{"dashboard_id", &filter.DashboardID}, {"folder_id", &filter.FolderID}} {
-		raw, present := c.GetQuery(param.name)
-		if !present {
-			continue
-		}
-		id, err := db.ParseUUID(raw)
-		if err != nil {
-			httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", param.name+" must be a UUID")
-			return
-		}
-		*param.target = id
-	}
-	rows, next, err := h.service.List(c.Request.Context(), httpapi.Caller(c), filter, limit, c.Query("cursor"))
-	if err != nil {
-		h.fail(c, "list findings", err)
-		return
-	}
-	body := answerListJSON{Findings: make([]AnswerJSON, len(rows))}
-	for i, f := range rows {
-		body.Findings[i] = h.render(c.Request.Context(), f)
-	}
-	if next != "" {
-		body.NextCursor = &next
-	}
-	c.JSON(http.StatusOK, body)
 }
 
 func (h *Handler) get(c *gin.Context) {
