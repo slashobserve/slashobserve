@@ -5612,8 +5612,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read Observer for the signed-in person.
-         * @description Reads Observer, the built-in agent; the person's connected agents and the service accounts that take runs are listed by `GET /agents/connected` and `GET /agents/service-accounts`. `observe_agent` names the configured provider and model (never an address or a key); `provider` and `model` are null while the agent is off. `runtime` is always `sidecar`, the `harness` process. Its `last_7_days` covers every built-in run of the workspace for an Admin (`scope` is `workspace`) and only the caller's own runs for anyone else (`scope` is `you`). `last_7_days` counts the runs created in the last seven days assigned to the agent: `failed` leaves out canceled runs, `cost_usd` is the sum of the recorded run costs and null when finished runs exist and none has one, `unpriced_runs` counts the finished runs without a recorded cost, which the sum leaves out because an unknown price is never counted as zero, and `median_queue_wait_seconds` is the median time from request to start over the runs that started, null when none did. Only signed-in people may call it: a service-account key gets 403 `user_session_required`.
+         * List every agent the signed-in person can see.
+         * @description `agents` is one list of every agent the caller can see, each with its `kind`, `owner`, `state`, `last_run` and this month's spend: Observer, saved agents, the caller's own connected agents, the service accounts that take runs and A2A agents. Observer is first, then agents by last change, newest first. Everyone sees Observer and the service accounts that take runs; a saved or A2A agent is seen by its owner, by an Admin and by anyone who can see its observation's folder; a connected agent is seen by the person who connected it. Filter with `kind`, `owner` (a person's or service account's id) and `state`; `limit` is 50 by default, `total_count` counts every agent that matches, regardless of the page, and `cursor` carries only the next offset. `GET /agents/connected` and `GET /agents/service-accounts` still list those two kinds with their seven day numbers, and `GET /saved-agents` still lists saved agents with their definitions. `observe_agent` names the configured provider and model (never an address or a key); `provider` and `model` are null while the agent is off. `runtime` is always `sidecar`, the `harness` process. Its `last_7_days` covers every run a person or a mention started with Observer in the workspace for an Admin (`scope` is `workspace`) and only the caller's own for anyone else (`scope` is `you`); runs of saved agents, other agents and the server itself are not Observer's. `last_7_days` counts the runs created in the last seven days assigned to the agent: `failed` leaves out canceled runs, `cost_usd` is the sum of the recorded run costs and null when finished runs exist and none has one, `unpriced_runs` counts the finished runs without a recorded cost, which the sum leaves out because an unknown price is never counted as zero, and `median_queue_wait_seconds` is the median time from request to start over the runs that started, null when none did. `observe_agent` is the signed-in person's view and is null for a service-account key, which reads `agents` alone: a key sees the agents it may see, and the saved agents it owns.
          */
         get: operations["listAgents"];
         put?: never;
@@ -6272,6 +6272,10 @@ export interface components {
             truncated: boolean;
         };
         AgentsOverview: {
+            agents: components["schemas"]["AgentListItem"][];
+            next_cursor: components["schemas"]["NextCursor"];
+            total_count: components["schemas"]["TotalCount"];
+            /** @description Null for a service-account key. */
             observe_agent: {
                 enabled: boolean;
                 provider: string | null;
@@ -6281,7 +6285,51 @@ export interface components {
                 /** @enum {string} */
                 scope: "workspace" | "you";
                 last_7_days: components["schemas"]["AgentRunStats"];
-            };
+            } | null;
+        };
+        AgentListItem: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description `builtin` is Observer, `saved` a saved agent, `mcp` an agent a person connected, `service_account` a service account that takes runs and `a2a` an A2A agent.
+             * @enum {string}
+             */
+            kind: "builtin" | "saved" | "mcp" | "service_account" | "a2a";
+            name: string;
+            /** @enum {string} */
+            state: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access";
+            /** @description Null for Observer and for a service account, which owns itself. A connected agent's owner is the person who connected it. */
+            owner: {
+                /** @enum {string} */
+                kind: "user" | "service_account";
+                /** Format: uuid */
+                id: string;
+                name: string;
+            } | null;
+            /** @description The newest run of the agent, left out when there is none. For Observer it is the newest run a person or a mention started, the caller's own unless they are an Admin, and for a service account it is shown to an Admin only. */
+            last_run: {
+                /** Format: uuid */
+                id: string;
+                state: components["schemas"]["RunState"];
+                /** Format: date-time */
+                created_at: string;
+            } | null;
+            /** @description The recorded cost of the agent's runs in the current calendar month (UTC), counted as for `last_run`. Null when finished runs exist and none has a recorded cost, because an unknown price is never counted as zero. */
+            month_cost_usd: number | null;
+            /** @description How many finished runs of the month have no recorded cost, not counted in `month_cost_usd`. */
+            month_unpriced_runs: number;
+            /**
+             * @description Only for kinds `mcp` and `service_account`; null for the rest. See `GET /agents/connected`.
+             * @enum {string|null}
+             */
+            presence: "working" | "listening" | "offline" | null;
+            /**
+             * Format: date-time
+             * @description When the agent last asked for work, for kinds `mcp` and `service_account`.
+             */
+            last_seen_at: string | null;
+            /** Format: date-time */
+            updated_at: string;
         };
         AgentConnectedList: {
             connected: {
@@ -26363,7 +26411,18 @@ export interface operations {
     };
     listAgents: {
         parameters: {
-            query?: never;
+            query?: {
+                kind?: "builtin" | "saved" | "mcp" | "service_account" | "a2a";
+                /** @description Only agents this person or service account owns. */
+                owner?: string;
+                state?: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access";
+                /** @description The page size, 1 to 250. The route says its default. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
+                offset?: components["parameters"]["PageOffset"];
+                /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
+                cursor?: components["parameters"]["PageCursor"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -26381,15 +26440,6 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            /** @description The caller is not a signed-in person (`user_session_required`). */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
             404: components["responses"]["WorkspaceNotFound"];
             500: components["responses"]["Internal"];
         };
