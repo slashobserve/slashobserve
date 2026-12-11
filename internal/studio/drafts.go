@@ -13,6 +13,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
 )
 
 const CodeDraftChanged = "draft_changed"
@@ -48,7 +49,7 @@ func (s *Service) RecordDraft(ctx context.Context, by auth.Principal, d NewDraft
 		Usage:           d.Usage,
 	}
 	if d.AgentID.Valid {
-		params.BaseVersion = pgtype.Int4{Int32: int32(d.BaseVersion), Valid: true}
+		params.BaseVersion = pgtype.Int4{Int32: httpapi.Int32(d.BaseVersion), Valid: true}
 	}
 	var runID pgtype.UUID
 	err = s.store.db.InTx(ctx, func(q *dbsqlc.Queries) error {
