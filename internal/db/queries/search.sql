@@ -36,7 +36,7 @@ observation_matches AS NOT MATERIALIZED (
   UNION ALL
   SELECT f.observation_id,
     ts_rank_cd(search_vector(f.root_cause_component, '', '', ''), search_query(@words::text, sqlc.narg('prefix')::text), 1) AS rank
-  FROM findings f
+  FROM run_answers f
   JOIN visible_observations vo ON vo.id = f.observation_id
   WHERE 'observation' = ANY(@kinds::text[])
     AND f.root_cause_component IS NOT NULL

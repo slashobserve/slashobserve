@@ -4,7 +4,8 @@ VALUES (@id, @conversation_id, 'message', 'sent', @author_kind::text, @author_id
   sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, @body::text, @refs::jsonb, sqlc.narg('client_id')::text)
 ON CONFLICT ON CONSTRAINT messages_client_key DO UPDATE
 SET state = 'sent', body = EXCLUDED.body, refs = EXCLUDED.refs, author_name = EXCLUDED.author_name, author_email = EXCLUDED.author_email,
-  origin = EXCLUDED.origin, origin_client = EXCLUDED.origin_client, due_at = NULL, starting_until = NULL, created_at = clock_timestamp()
+  origin = EXCLUDED.origin, origin_client = EXCLUDED.origin_client, due_at = NULL, starting_until = NULL, created_at = clock_timestamp(),
+  edited_at = NULL, start_attempts = 0, model = NULL, effort = NULL
 WHERE messages.state = 'queued' AND messages.conversation_id = EXCLUDED.conversation_id
 RETURNING id;
 
@@ -190,3 +191,7 @@ WHERE coalesce(wm.role, '') <> 'admin' AND u.deactivated_at IS NULL AND u.id IN 
   WHERE m.id IN (SELECT thread_message_ids(@thread_id::uuid)) AND m.kind IN ('message', 'run') AND m.state = 'sent' AND e.mention ->> 'kind' = 'user'
 );
 
+-- name: SetThreadConversationResponder :exec
+UPDATE conversations v SET responder_id = sqlc.narg('responder_id')::uuid
+FROM thread_id_map mp
+WHERE mp.thread_id = @thread_id::uuid AND mp.message_id IS NULL AND v.workspace_id = mp.workspace_id AND v.id = mp.conversation_id;

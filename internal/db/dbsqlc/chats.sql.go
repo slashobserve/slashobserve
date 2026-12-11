@@ -12,11 +12,7 @@ import (
 )
 
 const archiveChat = `-- name: ArchiveChat :one
-WITH unqueued AS (
-  DELETE FROM chat_queued_turns q
-  USING chats c
-  WHERE q.chat_id = c.id AND c.id = $1 AND c.owner_kind = $2 AND c.owner_id = $3
-), unqueued_messages AS (
+WITH unqueued_messages AS (
   DELETE FROM messages m
   USING chats c
   WHERE m.conversation_id = c.id AND m.state = 'queued' AND c.id = $1 AND c.owner_kind = $2 AND c.owner_id = $3

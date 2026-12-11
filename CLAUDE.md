@@ -31,7 +31,7 @@ Names without a path are `internal/<name>/CLAUDE.md`.
 - `internal/CLAUDE.md`: backend conventions for `internal/` and `cmd/`.
 - Runs: `agent` (tools, run offering, prompts), `revisions` (queue, leases, cancel, retry), `claims`, `runsession`, `studio` (saved agents, triggers), `signals`, `harness` (the supervisor).
 - Content: `dashboards` (versions, builds), `folders`, `observations`, `answers`, `conversations`, `activity`, `health`, `public` (public links).
-- Data: `db`, `queryproxy` (the nine query paths), `datasource`, `inboundmcp` (MCP sources), `modelproviders`, `secretkeys`.
+- Data: `db`, `objects` (cards and the restricted-title rule), `queryproxy` (the nine query paths), `datasource`, `inboundmcp` (MCP sources), `modelproviders`, `secretkeys`.
 - Server: `app`, `server`, `config`, `workspace`, `auth`, `mcpauth`, `cli`.
 - `web/CLAUDE.md` for the frontend, with `web/src/dashboards`, `web/src/panels` and `web/src/components/data-grid`; `harness/CLAUDE.md` for the built-in agent's process; `e2e/CLAUDE.md` for both e2e suites, to read before editing `scripts/e2e.sh`, demo data under `deploy/compose/` or a spec in `web/e2e`.
 

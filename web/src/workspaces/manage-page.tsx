@@ -271,11 +271,7 @@ export function ManageWorkspacesPage({ search }: { search: ManageListSearch }) {
 
   return (
     <>
-      <PageHeader
-        title="Workspaces"
-        about="Each workspace keeps its own dashboards, datasources, keys, people and audit log. Only install Admins see this page."
-        actions={<CreateWorkspaceButton />}
-      />
+      <PageHeader title="Workspaces" actions={<CreateWorkspaceButton />} />
       <DataGrid
         label="Workspaces"
         rows={query.data.workspaces}
