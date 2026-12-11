@@ -69,11 +69,19 @@ func (s *Service) HoldAnswer(ctx context.Context, q *dbsqlc.Queries, by auth.Pri
 	if !ok {
 		return folders.ErrForbidden
 	}
-	under, err := conclusionPosition(ctx, q, parent.ID, runID)
+	run, err := revisions.RunResult(q.GetRun(ctx, runID))
+	if err != nil {
+		return fmt.Errorf("read the run of the answer: %w", err)
+	}
+	under, err := positionUnder(ctx, q, parent.ID, run.Input.BlockID)
 	if err != nil {
 		return err
 	}
-	err = s.insertRunBlock(ctx, q, parent, runID, under, state, actor.In(ctx, by, runID.String()))
+	who := actor.In(ctx, by, runID.String())
+	if run.RunOrigin == "system" {
+		who = actor.In(ctx, by, "")
+	}
+	err = s.insertRunBlock(ctx, q, parent, runID, under, state, who)
 	if errors.Is(err, ErrTooManyBlocks) {
 		s.logger.WarnContext(ctx, "run block not added: the observation is full",
 			slog.String("agent_request_id", runID.String()), slog.String("observation_id", parent.ID.String()))
@@ -109,7 +117,11 @@ func (s *Service) ReleaseAnswer(ctx context.Context, q *dbsqlc.Queries, by auth.
 	if len(body.Cites) > 0 || own == parent.ID || !slices.Contains(shown, block.State) {
 		return s.reindexTerms(ctx, q, parent)
 	}
-	return s.dropBlock(ctx, q, parent, block, shown, actor.In(ctx, by, ""), activity.TypeObservationBlockRemoved)
+	event := activity.TypeObservationBlockRemoved
+	if block.State == string(BlockRequested) {
+		event = activity.TypeObservationBlockDiscarded
+	}
+	return s.dropBlock(ctx, q, parent, block, shown, actor.In(ctx, by, ""), event)
 }
 
 func lockForAnswer(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) (dbsqlc.Observation, error) {

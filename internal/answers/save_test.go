@@ -55,7 +55,7 @@ func TestASaveWithoutARunFilesTheAnswerAsItsOwnObservation(t *testing.T) {
 	if n := w.count(t, `SELECT count(*) FROM activity WHERE type = 'finding.created' AND target_id = $1 AND data->>'title' = 'Checkout errors'`, f.RowID); n != 1 {
 		t.Errorf("finding.created events = %d, want 1", n)
 	}
-	if got := w.text(t, `SELECT string_agg(kind || ':' || coalesce(run_id::text, '') || ':' || (body->'cites')::text, '|') FROM observation_blocks WHERE observation_id = $1`, f.ObservationID); got != "run:"+f.ID+":[]" {
+	if got := w.text(t, `SELECT string_agg(kind || ':' || coalesce(run_id::text, '') || ':' || (body->'cites')::text || ':' || created_by_name, '|') FROM observation_blocks WHERE observation_id = $1`, f.ObservationID); got != "run:"+f.ID+":[]:ed" {
 		t.Errorf("the observation's blocks = %q, want the run block of the answer's system run", got)
 	}
 	if f.SuggestedChange != "raise the limit" || !f.ObserveWorthy || len(f.Evidence) != 1 || f.CreatedBy.Name != "ed" {
@@ -437,6 +437,10 @@ func TestHidingAnUnkeptAnswerTakesItBackFromTheObservation(t *testing.T) {
 	}
 	if n := w.count(t, `SELECT count(*) FROM observation_blocks WHERE observation_id = $1 AND run_id = $2`, first, run); n != 0 {
 		t.Errorf("the first observation kept %d blocks of the run, want its run block removed", n)
+	}
+	inTx(func(q *dbsqlc.Queries) error { return w.svc.HideFrom(t.Context(), q, ed, run, second) })
+	if n := w.count(t, `SELECT count(*) FROM observation_blocks WHERE observation_id = $1 AND run_id = $2`, second, run); n != 0 {
+		t.Errorf("the second observation kept %d blocks of the run, want its run block removed", n)
 	}
 }
 

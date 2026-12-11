@@ -87,7 +87,7 @@ On a dashboard, your running investigations appear in the activity pane as runni
 Each finding about the dashboard appears there as "Agent found", with the same card and an **Open observation** link.
 
 The finding's page is the observation at `/o/OBSERVATION_ID`.
-It shows the conclusion and the evidence panels as blocks, the discussion, and who wrote what, as [Observations](observations.md#open-an-observation) describes.
+It shows the conclusion and the evidence panels in the run's block, the discussion, and who wrote what, as [Observations](observations.md#open-an-observation) describes.
 The evidence panels always show the finding's own window, not the dashboard's current range.
 
 Each evidence panel has an **Open in Explore** link.

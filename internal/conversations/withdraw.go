@@ -40,7 +40,7 @@ func (s *Service) Withdraw(ctx context.Context, by auth.Principal, threadID pgty
 		return ErrNothingShared
 	}
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		if _, err := lockTargetAndThread(ctx, q, sc, row.ID, false); err != nil {
+		if _, err := lockTargetAndThread(ctx, q, sc, row.ID, targetOf(row).Kind == KindObservation); err != nil {
 			return err
 		}
 		runs, err := q.LockSharedRunsInThread(ctx, dbsqlc.LockSharedRunsInThreadParams{ThreadID: row.ID, RequestedByKind: string(by.Kind), RequestedByID: requester})

@@ -268,7 +268,10 @@ func (s *Service) HideFrom(ctx context.Context, q *dbsqlc.Queries, by auth.Princ
 		return fmt.Errorf("take the answer back from the observation: %w", err)
 	}
 	if taken == 0 {
-		return nil
+		f, found, err := s.store.forRequestIn(ctx, q, requestID)
+		if err != nil || !found || f.ObservationID == observationID.String() {
+			return err
+		}
 	}
 	return s.observations.ReleaseAnswer(ctx, q, by, requestID, observationID)
 }

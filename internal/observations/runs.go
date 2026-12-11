@@ -86,7 +86,7 @@ func (s *Service) insertRunBlock(ctx context.Context, q *dbsqlc.Queries, parent 
 	if err != nil {
 		return fmt.Errorf("encode run block: %w", err)
 	}
-	_, err = s.insertBlock(ctx, q, parent, preparedBlock{kind: KindRun, body: body, width: WidthFull, position: under}, state, who)
+	_, err = s.insertBlock(ctx, q, parent, preparedBlock{kind: KindRun, body: body, width: WidthFull, position: under, run: runID}, state, who)
 	return err
 }
 
@@ -221,28 +221,4 @@ func positionUnder(ctx context.Context, q *dbsqlc.Queries, observationID, blockI
 		return nil, nil
 	}
 	return new(int(block.Position) + 1), nil
-}
-
-func conclusionPosition(ctx context.Context, q *dbsqlc.Queries, observationID, runID pgtype.UUID) (*int, error) {
-	if !runID.Valid {
-		return nil, nil
-	}
-	run, err := revisions.RunResult(q.GetRun(ctx, runID))
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return nil, nil
-	case err != nil:
-		return nil, fmt.Errorf("read run: %w", err)
-	}
-	if !run.Input.BlockID.Valid && len(run.Input.Anchor) == 0 {
-		return nil, nil
-	}
-	runBlock, err := q.RunBlockOfRun(ctx, dbsqlc.RunBlockOfRunParams{ObservationID: observationID, RunID: runID})
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return positionUnder(ctx, q, observationID, run.Input.BlockID)
-	case err != nil:
-		return nil, fmt.Errorf("read run block: %w", err)
-	}
-	return new(int(runBlock.Position) + 1), nil
 }
