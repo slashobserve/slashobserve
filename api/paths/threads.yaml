@@ -12,13 +12,20 @@ threads:
       `can_comment` says whether the caller may start threads and write messages on the target.
       Reading needs View on the target: a dashboard follows its folder, an annotation on a dashboard follows that dashboard, a global annotation follows the General folder, an observation follows the folder it is in, and a proposal follows its dashboard.
       A target the caller cannot see answers 404, never 403.
+      With `chat_id` the target is the subject of that shared chat, so the threads are the ones a chat's messages call its threads.
+      A private chat, or a chat with no dashboard, observation or proposal as its subject, has no threads to list here and answers 422 `invalid_target` to anyone who may read it, and 404 to anyone who may not; read a private chat with `GET /chats/{id}/messages`.
     parameters:
       - name: target
         in: query
-        required: true
-        description: "The object to read, as `<kind>:<id>` with kind `dashboard`, `annotation`, `observation` or `proposal`."
+        description: "The object to read, as `<kind>:<id>` with kind `dashboard`, `annotation`, `observation` or `proposal`. Give this or `chat_id`."
         schema:
           type: string
+      - name: chat_id
+        in: query
+        description: The shared chat of a dashboard, observation or proposal, in place of `target`; it lists the threads of that subject, read with the same rights as `target`. Giving both answers 422 `invalid_target`.
+        schema:
+          type: string
+          format: uuid
       - name: status
         in: query
         schema:
@@ -57,7 +64,7 @@ threads:
       "404":
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "422":
-        description: "`target` is not `<kind>:<id>` (`invalid_target`), `status` is not open, resolved or all (`invalid_status`), or `panel_id` is not a panel id (`invalid_panel_id`)."
+        description: "`target` is not `<kind>:<id>`, both `target` and `chat_id` are given, or `chat_id` names a chat with no shared subject (`invalid_target`), `status` is not open, resolved or all (`invalid_status`), or `panel_id` is not a panel id (`invalid_panel_id`)."
         content:
           application/json:
             schema:
@@ -457,49 +464,6 @@ threads-threadid-read:
         $ref: "../openapi.yaml#/components/responses/Forbidden"
       "404":
         $ref: "../openapi.yaml#/components/responses/NotFound"
-      "500":
-        $ref: "../openapi.yaml#/components/responses/Internal"
-threads-threadid-share:
-  parameters:
-    - name: thread_id
-      in: path
-      required: true
-      description: The thread's id, or the id of any of its messages.
-      schema:
-        type: string
-        format: uuid
-  delete:
-    operationId: withdrawSharedAnswer
-    x-audit: { action: run.withdraw, target: { kind: run } }
-    x-surfaces:
-      cli: [observe threads withdraw]
-    summary: Withdraw a shared answer back to only you.
-    description: >-
-      Undoes `POST /observe/{id}/share` for the caller's own private questions shared in this thread and makes each of those runs a private question again, read only by its requester and Admins.
-      When a share opened the thread, the whole thread is deleted; otherwise only the shared questions and the answers posted under them are, and the thread keeps its other messages.
-      It is allowed only to the person who asked, while every message in the thread is theirs or their run's reply; once someone else wrote in it, the answer stays shared (`others_wrote`).
-      On an observation the run's answer leaves the observation, so it is no longer read or listed through it, but the answer's text that the share wrote onto the page stays there as page content; the observation's editors remove those blocks like any other block.
-      The run can be shared again afterwards, which opens a new thread.
-      Each withdrawn run is recorded as `run.withdraw`, and each deletion, of the thread or of a message, as a `thread.deleted` activity event.
-      Needs View on the thread's target; someone who cannot view it, or who has no answer shared in it, gets 404.
-      It is a delete, so no MCP tool reaches it.
-    responses:
-      "204":
-        description: The shares are deleted and their answers are private again.
-      "400":
-        $ref: "../openapi.yaml#/components/responses/BadRequest"
-      "401":
-        $ref: "../openapi.yaml#/components/responses/Unauthorized"
-      "403":
-        $ref: "../openapi.yaml#/components/responses/Forbidden"
-      "404":
-        $ref: "../openapi.yaml#/components/responses/NotFound"
-      "409":
-        description: Someone other than the asker wrote in the thread, so the answer stays shared (`others_wrote`).
-        content:
-          application/json:
-            schema:
-              $ref: "../openapi.yaml#/components/schemas/Error"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
 threads-threadid-apply:

@@ -110,10 +110,12 @@ func TestACommentListingNamesExactlyOneTarget(t *testing.T) {
 		want  string
 	}{
 		{`[`, "invalid"},
-		{`{}`, "give exactly one of target and dashboard_id"},
-		{`{"target":"x","dashboard_id":"y"}`, "give exactly one of target and dashboard_id"},
+		{`{}`, "give exactly one of target, dashboard_id and chat_id"},
+		{`{"target":"x","dashboard_id":"y"}`, "give exactly one of target, dashboard_id and chat_id"},
 		{`{"target":"chart:` + sweepID + `"}`, "target kind must be dashboard, annotation, observation or proposal"},
 		{`{"dashboard_id":"d"}`, "dashboard_id must be"},
+		{`{"chat_id":"d"}`, "chat_id must be a UUID"},
+		{`{"chat_id":"` + sweepID + `","dashboard_id":"` + sweepID + `"}`, "give exactly one of target, dashboard_id and chat_id"},
 		{`{"dashboard_id":"` + sweepID + `","limit":0}`, "limit must be"},
 		{`{"dashboard_id":"` + sweepID + `","panel_id":""}`, "panel_id must be at least 1 character"},
 		{`{"dashboard_id":"` + sweepID + `","panel_id":"` + strings.Repeat("p", maxPanelFilterBytes+1) + `"}`, "panel_id"},

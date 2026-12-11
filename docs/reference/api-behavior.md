@@ -125,7 +125,7 @@ The rest of v0.1.7 is kept this way:
 | `observe comments add` | `observe threads open`, likewise. |
 | The id of a finding in `/observe/{id}/answer` and its sub-routes | The id of the run that gave the answer. |
 
-`claim_run` still returns `thread_context`, and `observe share-answer` keeps its name.
+`claim_run` still returns `thread_context`.
 The `/api/v1/findings` routes are gone in v0.1.8 with no alias; read an answer at `/observe/{id}/answer`, as in [Investigate](../use/investigate.md).
 
 ## Call a workspace's API

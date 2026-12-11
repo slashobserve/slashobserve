@@ -1,6 +1,6 @@
 ---
 title: Ask and comment on a dashboard
-description: Ask the agent in a comment thread, in a private chat or by pointing at a spot on a panel, and comment on a spot, with the Select, Comment and Ask tool bar, the A and C keys, pins, what a click can name, private asks and sharing an answer.
+description: Ask the agent in a comment thread, in a private chat or by pointing at a spot on a panel, and comment on a spot, with the Select, Comment and Ask tool bar, the A and C keys, pins, what a click can name and private asks.
 ---
 
 A dashboard offers three ways to put a question to the agent and one way to leave a note for the team on a precise spot.
@@ -25,7 +25,7 @@ The following table compares the three ways to ask and the one way to comment.
 | --- | --- | --- |
 | Ask the team, and the agent when you want it to answer in front of them | A comment thread, in the **Activity** tab of the side pane or on a spot with Comment mode. | Everyone who can read the thread. |
 | Ask about the dashboard in a conversation of your own | The **Chat** tab of the side pane. | You and Admins. |
-| Ask about one part of one panel | Ask mode, the **Ask** button of a panel or the `a` key. | You and Admins, until you share the answer into a thread. |
+| Ask about one part of one panel | Ask mode, the **Ask** button of a panel or the `a` key. | You and Admins. |
 
 A comment thread asks the agent when its message mentions `@observer` or its "To:" chip reads "To: Observer".
 A reply in a thread that already has an agent asks the agent again, unless the reply mentions a person or goes to everyone.
@@ -167,13 +167,10 @@ The page draws pins under these rules:
   Opening its pin scrolls or pages the panel to it.
 - A pin on a panel that shows no data is drawn faded.
 
-## Keep a question private or share it
+## Keep a question private
 
 The ask box says "Only you and Admins can see this.", because a question asked on the canvas is a turn of your own chat.
-Nobody else reads the question or the answer, and the menu of the answer card has no **Show to everyone**.
-
-To share an answer, open the **Answer actions** menu and select **Share to thread**.
-The action adds your question and the answer to an open thread on the dashboard, where everyone who can read the thread sees them, until you select **Withdraw**.
+Nobody else reads the question or the answer.
 [Follow-ups](chat.md#follow-ups) describes who reads a chat and what an Admin sees.
 
 Each spot that you asked about shows a teal pin that only you see, named "Your question on" and the spot.
@@ -185,7 +182,6 @@ Your question pins follow these rules:
 - The page draws pins for your newest 100 questions on the dashboard that name a spot.
 - A Viewer, who can't ask, loads none.
 - An Admin who reads your chat doesn't see your pins.
-- An answer that you share into a thread also shows that thread's pin for everyone.
 
 ## Reference
 

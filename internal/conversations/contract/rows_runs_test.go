@@ -1,7 +1,6 @@
 package contract
 
 import (
-	"encoding/json"
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
@@ -38,79 +37,6 @@ func TestAnInvestigationFromAChatWithoutAnObservationStaysPrivateUntilSaved(t *t
 	if n := num(s.want(ada, "GET", "/observations", nil, 200)["total_count"]); n != 1 {
 		t.Errorf("the requester lists %d observations after the save", n)
 	}
-}
-
-func TestSharingAnAnswerDoesWhatItsPreviewShowsAndAWithdrawKeepsASavedAnswer(t *testing.T) {
-	s := boot(t, dbtest.New(t))
-	ada, bea := s.member("Ada", "editor"), s.member("Bea", "editor")
-	_, dash := s.folderAndDashboard(ada, "Checkout")
-	run := runOf(s.want(ada, "POST", "/observe", map[string]any{"prompt": "Why is checkout slow?", "dashboard_id": dash}, 202))
-	runID := run["id"].(string)
-	s.answer(s.harness, s.claimBuiltIn(runID), checkoutAnswer)
-
-	if r := s.as(bea, "GET", "/observe/"+runID+"/share-preview", nil); r.status != 404 {
-		t.Errorf("another person previews the share: %s", statusText(r))
-	}
-	preview := s.want(ada, "GET", "/observe/"+runID+"/share-preview", nil, 200)
-	shared := s.want(ada, "POST", "/observe/"+runID+"/share", map[string]any{}, 201)
-	threadID, _ := shared["thread_id"].(string)
-	if threadID == "" {
-		t.Fatalf("the share answered %v", shared)
-	}
-	target, _ := preview["target"].(map[string]any)
-	if target["kind"] != "dashboard" || target["id"] != dash || target["new_thread"] != true {
-		t.Errorf("the preview names target %v, the share opened thread %s on dashboard %s", target, threadID, dash)
-	}
-	if opened := s.one(`SELECT dashboard_id::text FROM threads WHERE id = $1`, threadID); opened != dash {
-		t.Errorf("the share opened its thread on %v, the preview said %s", opened, dash)
-	}
-
-	again := s.as(ada, "POST", "/observe/"+runID+"/share", map[string]any{})
-	if again.status != 200 || again.json(t)["replayed"] != true {
-		t.Errorf("a repeated share = %s", statusText(again))
-	}
-	threads := s.want(bea, "GET", "/threads?target=dashboard:"+dash, nil, 200)
-	raw, _ := json.Marshal(threads)
-	if !json.Valid(raw) || !contains(string(raw), "Checkout waits on payments") {
-		t.Errorf("another person does not read the shared answer: %s", raw)
-	}
-	if r := s.as(ada, "DELETE", "/threads/"+threadID+"/share", nil); r.status != 204 {
-		t.Errorf("withdrawing the share = %s", statusText(r))
-	}
-
-	folder := s.want(ada, "POST", "/folders", map[string]any{"title": "Incidents"}, 201)["id"].(string)
-	obs := id(s.want(ada, "POST", "/observations", map[string]any{"title": "Checkout latency", "folder_id": folder}, 201), "observation", "id")
-	home := runOf(s.want(ada, "POST", "/observe", map[string]any{"prompt": "Is checkout slow for everyone?", "observation_id": obs}, 202))
-	homeID := home["id"].(string)
-	s.answer(s.harness, s.claimBuiltIn(homeID), checkoutAnswer)
-	pagePreview := s.want(ada, "GET", "/observe/"+homeID+"/share-preview", nil, 200)
-	if target, _ := pagePreview["target"].(map[string]any); target["on_the_page"] != true {
-		t.Errorf("the preview of an answer about an observation targets %v", target)
-	}
-	onPage := s.want(ada, "POST", "/observe/"+homeID+"/share", map[string]any{}, 201)
-	kept := s.as(ada, "POST", "/observe/"+homeID+"/observation", nil)
-	if kept.status != 200 || kept.json(t)["outcome"] != "kept" {
-		t.Fatalf("saving an answer shown on the page = %s", statusText(kept))
-	}
-	if r := s.as(ada, "DELETE", "/threads/"+onPage["thread_id"].(string)+"/share", nil); r.status != 204 && r.status != 409 {
-		t.Errorf("withdrawing the page share = %s", statusText(r))
-	}
-	page := s.want(bea, "GET", "/observations/"+obs, nil, 200)
-	raw, _ = json.Marshal(page)
-	if !contains(string(raw), homeID) && !contains(string(raw), "Checkout waits on payments") {
-		t.Errorf("the observation lost the kept answer: %s", raw)
-	}
-}
-
-func contains(s, sub string) bool { return len(sub) == 0 || indexOf(s, sub) >= 0 }
-
-func indexOf(s, sub string) int {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return i
-		}
-	}
-	return -1
 }
 
 func TestABuiltInRevisionEndsInAProposal(t *testing.T) {

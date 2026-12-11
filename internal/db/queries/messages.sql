@@ -192,16 +192,6 @@ JOIN messages m ON m.id = tm.id
 WHERE m.kind IN ('message', 'run') AND m.state = 'sent'
   AND NOT (m.author_kind = @author_kind::text AND m.author_id = @author_id::uuid);
 
--- name: CountThreadPeopleNotAdmins :one
-SELECT count(*)::int FROM users u
-LEFT JOIN workspace_members wm ON wm.user_id = u.id AND wm.state = 'active' AND wm.workspace_id = current_setting('slashobserve.workspace_id')::uuid
-WHERE coalesce(wm.role, '') <> 'admin' AND u.deactivated_at IS NULL AND u.id IN (
-  SELECT m.author_id FROM messages m WHERE m.id IN (SELECT thread_message_ids(@thread_id::uuid)) AND m.kind IN ('message', 'run') AND m.state = 'sent' AND m.author_kind = 'user'
-  UNION
-  SELECT (e.mention ->> 'id')::uuid FROM messages m
-  CROSS JOIN LATERAL jsonb_array_elements(COALESCE(m.refs -> 'mentions', '[]'::jsonb)) AS e(mention)
-  WHERE m.id IN (SELECT thread_message_ids(@thread_id::uuid)) AND m.kind IN ('message', 'run') AND m.state = 'sent' AND e.mention ->> 'kind' = 'user'
-);
 
 -- name: SetThreadConversationResponder :exec
 UPDATE conversations v SET responder_id = sqlc.narg('responder_id')::uuid

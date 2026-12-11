@@ -344,14 +344,6 @@ func deleteMessage(ctx context.Context, q *dbsqlc.Queries, message pgtype.UUID) 
 	return mirrorDeleteMessage(ctx, q, message)
 }
 
-func deleteSharedMessages(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.DeleteSharedMessagesParams) ([]pgtype.UUID, error) {
-	deleted, err := mirrorDeleteShared(ctx, q, params)
-	if err != nil {
-		return nil, err
-	}
-	return deleted, q.DeleteMessagesByID(ctx, deleted)
-}
-
 type threadMessage = dbsqlc.ReadThreadMessagesRow
 
 type listedMessage struct {

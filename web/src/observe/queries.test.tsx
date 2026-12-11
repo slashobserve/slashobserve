@@ -19,7 +19,6 @@ import { useSaveBuild } from "./build"
 import { BuildWaiting, NothingSaved } from "./build-waiting"
 import {
   agentInfoQuery,
-  sharePreviewQuery,
   useCreateObserveRequest,
   useDeleteChatTurns,
   useMyRequests,
@@ -29,8 +28,6 @@ import {
   useRenameChat,
   useRetryRequest,
   useSaveAnswer,
-  useShareAnswer,
-  useWithdrawShare,
   type ObserveRequest,
 } from "./queries"
 import type { RunPageMove } from "./run-page"
@@ -223,36 +220,6 @@ describe("observe requests", () => {
       "POST /observe/r1/retry",
       "POST /observe/r1/observation",
     ])
-  })
-
-  it("previews, shares and withdraws an answer in a thread", async () => {
-    const api = fakeApi({
-      "GET /observe/r1/share-preview": fixture(componentSchemas.SharePreview, {
-        run_id: "r1",
-      }),
-      "POST /observe/r1/share": created({
-        thread_id: "t1",
-        message_id: "m1",
-        replayed: false,
-      }),
-      "DELETE /threads/t1/share": undefined,
-    })
-    const { result, queryClient } = hook(() => ({
-      share: useShareAnswer("r1", "dashboard:d1"),
-      withdraw: useWithdrawShare("r1", "dashboard:d1"),
-    }))
-    await queryClient.query(sharePreviewQuery("r1", { observationId: "o1" }))
-    await act(async () => {
-      await result.current.share.mutateAsync({ threadId: "t1", note: "fyi" })
-      await result.current.share.mutateAsync({ observationId: "o1" })
-      await result.current.withdraw.mutateAsync("t1")
-    })
-    expect(api.requests[0]?.search.toString()).toBe("observation_id=o1")
-    expect(api.sent("POST", "/observe/r1/share").map((r) => r.body)).toEqual([
-      { thread_id: "t1", note: "fyi" },
-      { observation_id: "o1" },
-    ])
-    expect(api.sent("DELETE", "/threads/t1/share")).toHaveLength(1)
   })
 
   it("saves a build into its dashboard", async () => {
