@@ -78,7 +78,11 @@ func TestAnAdminManagesServiceAccountsAndTheirKeysWhichAreStoredOnlyAsHashes(t *
 	}
 
 	code, patched := admin.do(http.MethodPatch, "/api/v1/service-accounts/"+id, `{"role":"editor","takes_runs":true}`)
-	if code != http.StatusOK || patched["role"] != "editor" || patched["takes_runs"] != true {
+	if code != http.StatusOK || patched["role"] != "editor" || patched["takes_runs"] != true || patched["takes_a2a_tasks"] != false {
+		t.Errorf("patch = %d %v", code, patched)
+	}
+	code, patched = admin.do(http.MethodPatch, "/api/v1/service-accounts/"+id, `{"takes_a2a_tasks":true}`)
+	if code != http.StatusOK || patched["role"] != "editor" || patched["takes_runs"] != true || patched["takes_a2a_tasks"] != true {
 		t.Errorf("patch = %d %v", code, patched)
 	}
 	code, list := admin.do(http.MethodGet, "/api/v1/service-accounts", "")
@@ -182,13 +186,13 @@ func TestProvisioningCreatesAndUpdatesOnlyItsOwnAccountsAndTheAPIRefusesToChange
 	e := newEnv(t)
 	ctx := t.Context()
 	first, second := newFileKey(t), newFileKey(t)
-	account := FileAccount{Name: "deployer", Role: "editor", Description: "from file", TakesRuns: true, Key: first}
+	account := FileAccount{Name: "deployer", Role: "editor", Description: "from file", TakesRuns: true, TakesA2A: true, Key: first}
 	for range 2 {
 		if err := e.svc.EnsureProvisioned(ctx, []FileAccount{account}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got := e.one(`SELECT name || ':' || role || ':' || provisioned || ':' || takes_runs FROM service_accounts`); got != "deployer:editor:true:true" {
+	if got := e.one(`SELECT name || ':' || role || ':' || provisioned || ':' || takes_runs || ':' || takes_a2a_tasks FROM service_accounts`); got != "deployer:editor:true:true:true" {
 		t.Errorf("account = %s", got)
 	}
 	if w := e.do(req{path: "/api/v1/me", header: bearer(string(first))}); w.Code != http.StatusOK {
@@ -240,7 +244,7 @@ func TestProvisioningCreatesAndUpdatesOnlyItsOwnAccountsAndTheAPIRefusesToChange
 
 func TestProvisioningPlansFromWhatIsStored(t *testing.T) {
 	t.Parallel()
-	want := provisionTarget{Role: RoleEditor, Description: "d", TakesRuns: true, KeyHash: []byte("k")}
+	want := provisionTarget{Role: RoleEditor, Description: "d", TakesRuns: true, TakesA2A: true, KeyHash: []byte("k")}
 	cases := []struct {
 		current provisionedState
 		plan    provisionPlan
@@ -248,8 +252,9 @@ func TestProvisioningPlansFromWhatIsStored(t *testing.T) {
 	}{
 		{provisionedState{}, provisionPlan{accountCreate, keyAdd}, nil},
 		{provisionedState{Exists: true}, provisionPlan{}, errNotProvisioned},
-		{provisionedState{Exists: true, Provisioned: true, Role: RoleEditor, Description: "d", TakesRuns: true, KeyHash: []byte("k")}, provisionPlan{accountKeep, keyKeep}, nil},
-		{provisionedState{Exists: true, Provisioned: true, Role: RoleViewer, Description: "d", TakesRuns: true}, provisionPlan{accountUpdate, keyAdd}, nil},
+		{provisionedState{Exists: true, Provisioned: true, Role: RoleEditor, Description: "d", TakesRuns: true, TakesA2A: true, KeyHash: []byte("k")}, provisionPlan{accountKeep, keyKeep}, nil},
+		{provisionedState{Exists: true, Provisioned: true, Role: RoleEditor, Description: "d", TakesRuns: true, KeyHash: []byte("k")}, provisionPlan{accountUpdate, keyKeep}, nil},
+		{provisionedState{Exists: true, Provisioned: true, Role: RoleViewer, Description: "d", TakesRuns: true, TakesA2A: true}, provisionPlan{accountUpdate, keyAdd}, nil},
 		{provisionedState{Exists: true, Provisioned: true, Role: RoleEditor, Description: "d", KeyHash: []byte("old")}, provisionPlan{accountUpdate, keyReplace}, nil},
 	}
 	for _, c := range cases {

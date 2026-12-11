@@ -17,7 +17,7 @@ SELECT id, title, admins_only FROM folders WHERE id = @id FOR SHARE;
 SELECT run_answer_kept_with_admins(r.id, '{}')::boolean FROM runs r WHERE r.id = @id;
 
 -- name: FindingRun :one
-SELECT agent_request_id FROM findings WHERE id = @id;
+SELECT agent_request_id FROM run_answers WHERE id = @id;
 
 -- name: PlacementDashboardVersions :many
 SELECT v.dashboard_id AS id, v.version AS seq, d.title, d.folder_id, f.title AS folder_title, f.personal AS folder_personal, v.spec AS payload
@@ -109,7 +109,7 @@ SELECT r.id, r.prompt, r.requested_by_kind, r.requested_by_id FROM run_rows r
 WHERE r.id IN (
     SELECT v.run_id FROM dashboard_versions v WHERE v.dashboard_id = @id::uuid
     UNION SELECT d.created_run_id FROM dashboards d WHERE d.id = @id::uuid
-    UNION SELECT f.agent_request_id FROM findings f WHERE f.dashboard_id = @id::uuid AND f.annotation_id IS NOT NULL
+    UNION SELECT f.agent_request_id FROM run_answers f WHERE f.dashboard_id = @id::uuid AND f.annotation_id IS NOT NULL
     UNION SELECT p.run_id FROM proposals p WHERE p.dashboard_id = @id::uuid
     UNION SELECT m.run_id FROM threads t JOIN thread_messages m ON m.thread_id = t.id WHERE t.dashboard_id = @id::uuid
     UNION SELECT m.run_id FROM annotations n JOIN threads t ON t.annotation_id = n.id JOIN thread_messages m ON m.thread_id = t.id WHERE n.dashboard_id = @id::uuid
@@ -122,7 +122,7 @@ ORDER BY r.created_at, r.id LIMIT 1;
 SELECT r.id, r.prompt, r.requested_by_kind, r.requested_by_id FROM run_rows r
 WHERE r.id IN (
     SELECT b.run_id FROM observation_blocks b WHERE b.observation_id = @id::uuid
-    UNION SELECT f.agent_request_id FROM findings f WHERE f.observation_id = @id::uuid
+    UNION SELECT f.agent_request_id FROM run_answers f WHERE f.observation_id = @id::uuid
     UNION SELECT m.run_id FROM threads t JOIN thread_messages m ON m.thread_id = t.id WHERE t.observation_id = @id::uuid
     UNION SELECT a.id FROM run_rows a WHERE a.observation_id = @id::uuid OR a.subject_observation_id = @id::uuid)
   AND run_answer_kept_with_admins(r.id, ARRAY[@id::uuid])

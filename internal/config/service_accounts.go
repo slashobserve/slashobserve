@@ -26,6 +26,7 @@ type ServiceAccount struct {
 	Role        string
 	Description string
 	TakesRuns   bool
+	TakesA2A    bool
 	Key         datasource.Secret
 }
 
@@ -38,6 +39,7 @@ type fileServiceAccount struct {
 	Role        string `yaml:"role"`
 	Description string `yaml:"description"`
 	TakesRuns   bool   `yaml:"takesRuns"`
+	TakesA2A    bool   `yaml:"takesA2ATasks"`
 	KeyFile     string `yaml:"keyFile"`
 }
 
@@ -87,7 +89,7 @@ func convertServiceAccount(path string, raw fileServiceAccount) (ServiceAccount,
 	fail := func(field, format string, args ...any) {
 		errs = append(errs, fmt.Errorf("%s.%s: %s", path, field, fmt.Sprintf(format, args...)))
 	}
-	account := ServiceAccount{Name: raw.Name, Role: raw.Role, Description: raw.Description, TakesRuns: raw.TakesRuns}
+	account := ServiceAccount{Name: raw.Name, Role: raw.Role, Description: raw.Description, TakesRuns: raw.TakesRuns, TakesA2A: raw.TakesA2A}
 	if !auth.ValidServiceAccountName(raw.Name) {
 		fail("name", "%s", strings.TrimPrefix(auth.ServiceAccountNameMessage, "name "))
 	}

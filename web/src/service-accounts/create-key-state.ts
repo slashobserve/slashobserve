@@ -16,6 +16,7 @@ export type KeyPanelState = {
   newAccountName: string
   roleChoice: Role | null
   takesRunsChoice: boolean | null
+  takesA2AChoice: boolean | null
   expiry: ExpiryValue
   submitted: boolean
   createdAccount: ServiceAccount | null
@@ -27,6 +28,7 @@ export type KeyPanelEvent =
   | { type: "account_named"; name: string }
   | { type: "role_chosen"; role: Role }
   | { type: "takes_runs_chosen"; takesRuns: boolean }
+  | { type: "takes_a2a_chosen"; takesA2ATasks: boolean }
   | { type: "expiry_chosen"; expiry: ExpiryValue }
   | { type: "submit_refused" }
   | { type: "submit_started" }
@@ -42,6 +44,7 @@ export const emptyKeyPanel: KeyPanelState = {
   newAccountName: "",
   roleChoice: null,
   takesRunsChoice: null,
+  takesA2AChoice: null,
   expiry: defaultExpiry,
   submitted: false,
   createdAccount: null,
@@ -58,6 +61,7 @@ function chooseAccount(state: KeyPanelState, choice: string): KeyPanelState {
     accountChoice: choice,
     roleChoice: null,
     takesRunsChoice: null,
+    takesA2AChoice: null,
     step:
       step.phase === "partly_done" && choice !== state.createdAccount?.id
         ? { phase: "form", problem: step.problem }
@@ -122,6 +126,8 @@ export function reduceKeyPanel(
       return { ...state, roleChoice: event.role }
     case "takes_runs_chosen":
       return { ...state, takesRunsChoice: event.takesRuns }
+    case "takes_a2a_chosen":
+      return { ...state, takesA2AChoice: event.takesA2ATasks }
     case "expiry_chosen":
       return { ...state, expiry: event.expiry }
     case "submit_refused":

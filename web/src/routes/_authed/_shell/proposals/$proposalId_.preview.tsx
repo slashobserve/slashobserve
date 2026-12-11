@@ -8,9 +8,9 @@ export const Route = createFileRoute(
   staticData: {
     crumbs: [
       { label: "Dashboards", to: "/dashboards" },
-      { label: "Proposal" },
-      { label: "Preview" },
+      { label: "Proposal preview" },
     ],
+    pageTitle: true,
   },
   component: ProposalPreviewRoute,
 })

@@ -82,6 +82,120 @@ func (q *Queries) LinkFiringToItsMessage(ctx context.Context, arg LinkFiringToIt
 	return err
 }
 
+const listSavedAgentRunThreads = `-- name: ListSavedAgentRunThreads :many
+WITH chat AS (
+  SELECT c.id, a.observation_id FROM conversations c JOIN agents a ON a.id = c.agent_id
+  WHERE c.subject_kind = 'agent' AND c.agent_id = $5::uuid AND c.visibility = 'shared'
+), items AS (
+  SELECT m.id, m.created_at AS at, 'thread'::text AS item_kind, m.kind AS root_kind, m.body AS text, m.author_name,
+         coalesce(m.refs #>> '{wake,trigger_id}', '')::text AS trigger_id, coalesce(m.refs #>> '{wake,trigger_kind}', '')::text AS trigger_kind,
+         ''::text AS reason, r.id AS run_id, coalesce(r.state, '')::text AS run_state,
+         coalesce(f.title, '')::text AS finding_title, (f.title IS NOT NULL)::boolean AS has_finding, coalesce(f.no_incident, false)::boolean AS no_incident,
+         (SELECT count(*) FROM messages x WHERE x.thread_id = m.id AND x.state = 'sent')::int AS replies
+  FROM messages m
+  JOIN chat ON m.conversation_id = chat.id
+  LEFT JOIN LATERAL (
+    SELECT r.id, r.state FROM runs r
+    WHERE r.message_id = m.id
+      AND ((r.requested_by_kind = $6 AND r.requested_by_id = $7) OR $8::boolean
+        OR NOT run_answer_kept_with_admins(r.id, '{}'))
+    ORDER BY r.created_at DESC, r.id DESC LIMIT 1
+  ) r ON true
+  LEFT JOIN findings f ON f.agent_request_id = r.id AND f.observation_id = chat.observation_id
+  WHERE $1::text IS DISTINCT FROM 'not_woken'
+    AND m.thread_id IS NULL AND m.kind IN ('wake', 'system') AND m.state = 'sent'
+  UNION ALL
+  SELECT f.id, f.fired_at, 'not_woken', 'wake', coalesce(nullif(f.summary, ''), f.reason, '')::text, '', f.trigger_id::text, f.trigger_kind, coalesce(f.reason, '')::text,
+         NULL::uuid, '', '', false, false, 0
+  FROM agent_trigger_firings f
+  WHERE ($1::text IS NULL OR $1::text = 'not_woken')
+    AND f.agent_id = $5::uuid AND f.outcome <> 'woke'
+)
+SELECT i.id, i.at, i.item_kind, i.root_kind, i.text, i.author_name, i.trigger_id, i.trigger_kind, i.reason,
+       i.run_id, i.run_state, i.finding_title, i.has_finding, i.no_incident, i.replies
+FROM items i
+WHERE ($1::text IS NULL OR $1::text = 'not_woken'
+    OR ($1::text = 'findings' AND i.has_finding AND NOT i.no_incident)
+    OR ($1::text = 'quiet' AND i.run_state = 'succeeded' AND (NOT i.has_finding OR i.no_incident)))
+  AND ($2::timestamptz IS NULL OR (i.at, i.id) < ($2::timestamptz, $3::uuid))
+ORDER BY i.at DESC, i.id DESC
+LIMIT $4::int
+`
+
+type ListSavedAgentRunThreadsParams struct {
+	Show        pgtype.Text
+	CursorAt    pgtype.Timestamptz
+	CursorID    pgtype.UUID
+	RowLimit    int32
+	AgentID     pgtype.UUID
+	CallerKind  string
+	CallerID    pgtype.UUID
+	CallerAdmin bool
+}
+
+type ListSavedAgentRunThreadsRow struct {
+	ID           pgtype.UUID
+	At           pgtype.Timestamptz
+	ItemKind     string
+	RootKind     string
+	Text         string
+	AuthorName   string
+	TriggerID    string
+	TriggerKind  string
+	Reason       string
+	RunID        pgtype.UUID
+	RunState     string
+	FindingTitle string
+	HasFinding   bool
+	NoIncident   bool
+	Replies      int32
+}
+
+func (q *Queries) ListSavedAgentRunThreads(ctx context.Context, arg ListSavedAgentRunThreadsParams) ([]ListSavedAgentRunThreadsRow, error) {
+	rows, err := q.db.Query(ctx, listSavedAgentRunThreads,
+		arg.Show,
+		arg.CursorAt,
+		arg.CursorID,
+		arg.RowLimit,
+		arg.AgentID,
+		arg.CallerKind,
+		arg.CallerID,
+		arg.CallerAdmin,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSavedAgentRunThreadsRow
+	for rows.Next() {
+		var i ListSavedAgentRunThreadsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.At,
+			&i.ItemKind,
+			&i.RootKind,
+			&i.Text,
+			&i.AuthorName,
+			&i.TriggerID,
+			&i.TriggerKind,
+			&i.Reason,
+			&i.RunID,
+			&i.RunState,
+			&i.FindingTitle,
+			&i.HasFinding,
+			&i.NoIncident,
+			&i.Replies,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const touchConversation = `-- name: TouchConversation :exec
 UPDATE conversations SET last_message_at = greatest(last_message_at, clock_timestamp()) WHERE id = $1::uuid
 `

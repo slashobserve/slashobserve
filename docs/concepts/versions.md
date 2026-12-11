@@ -187,6 +187,9 @@ The label depends on who saved the version:
 | An agent run | `Observer`; the web app's tooltip on the name adds whoever asked, such as `Asked by Ishan`. |
 
 The version menu, the History page, and the activity feed show that label.
+In the web app a mark sits before it: a person's initials in their colour, and Observer's filled mark.
+An MCP client shows its own mark (Claude's burst for a Claude client, else its initials in an outline) with a small dot in the colour of the person it acted for.
+Agent Studio gives a saved agent a soft bot mark, a service account a key and an A2A agent a network icon.
 Versions and dashboards in the API carry the label as `actor.label`.
 The Dashboards page's **Made by** column shows the label of version 1, then the channel (Web, CLI, or API) for a direct save, and its tooltip adds the email or "service account".
 The **Made by** filter lists each person with their email, and the dashboard header names the client of a dashboard made through MCP.

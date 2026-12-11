@@ -316,7 +316,7 @@ func (q *Queries) LockModelProviders(ctx context.Context, key string) error {
 const modelProviderInUse = `-- name: ModelProviderInUse :one
 SELECT (
   EXISTS (SELECT 1 FROM runs WHERE starts_with(model, $1::text) AND state IN ('queued', 'running', 'canceling'))
-  OR EXISTS (SELECT 1 FROM chat_queued_turns WHERE starts_with(model, $1::text))
+  OR EXISTS (SELECT 1 FROM messages WHERE state = 'queued' AND starts_with(model, $1::text))
   OR EXISTS (SELECT 1 FROM agents WHERE starts_with(model, $1::text))
 )::boolean AS in_use
 `
@@ -415,7 +415,7 @@ func (q *Queries) SaveModelListFailure(ctx context.Context, arg SaveModelListFai
 const storedModelInUse = `-- name: StoredModelInUse :one
 SELECT (
   EXISTS (SELECT 1 FROM runs WHERE model = $1::text AND state IN ('queued', 'running', 'canceling'))
-  OR EXISTS (SELECT 1 FROM chat_queued_turns WHERE model = $1::text)
+  OR EXISTS (SELECT 1 FROM messages WHERE state = 'queued' AND model = $1::text)
   OR EXISTS (SELECT 1 FROM agents WHERE model = $1::text)
 )::boolean AS in_use
 `

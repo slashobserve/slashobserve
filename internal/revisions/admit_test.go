@@ -101,7 +101,7 @@ func TestAQueuedTurnOverTheCapOrFailingThreeTimesBecomesAFailedTurn(t *testing.T
 	}
 	flaky.err = errors.New("identity store down")
 	for attempt := 1; attempt <= MaxQueuedTurnAttempts; attempt++ {
-		w.d.Exec(t, `UPDATE chat_queued_turns SET starting_until = now() - interval '1 second' WHERE chat_id = $1`, mustUUID(t, other))
+		w.d.Exec(t, `UPDATE messages SET starting_until = now() - interval '1 second' WHERE conversation_id = $1 AND state = 'queued'`, mustUUID(t, other))
 		if n, err := w.svc.StartDueQueuedTurns(t.Context()); err != nil || n != 1 {
 			t.Fatalf("attempt %d started %d, %v", attempt, n, err)
 		}

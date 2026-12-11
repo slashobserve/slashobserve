@@ -166,10 +166,11 @@ func TestAnAnswerKeepsItsRunIdAsItsPublicIdAfterItsDashboardIsDeleted(t *testing
 	dash := w.dashboard("Checkout", pgtype.UUID{})
 	run := mustUUID(t, w.start(ada, map[string]any{"prompt": "Why is checkout slow?", "dashboard_id": dash.String()})["id"].(string))
 	q := w.d.Queries()
-	answer := func(run pgtype.UUID) dbsqlc.Finding {
+	held, elsewhere := w.observation(pgtype.UUID{}, ada), w.observation(pgtype.UUID{}, ada)
+	answer := func(run, observation pgtype.UUID) dbsqlc.InsertFindingRow {
 		t.Helper()
 		row, err := q.InsertFinding(t.Context(), dbsqlc.InsertFindingParams{
-			AgentRequestID: run, ObservationID: w.observation(pgtype.UUID{}, ada), Title: "Slow checkout", Markdown: "The cache is cold.", Evidence: []byte(`[]`),
+			AgentRequestID: run, ObservationID: observation, Title: "Slow checkout", Markdown: "The cache is cold.", Evidence: []byte(`[]`),
 			TimeFrom: pgtype.Timestamptz{Time: time.Now().Add(-time.Hour), Valid: true}, TimeTo: pgtype.Timestamptz{Time: time.Now(), Valid: true},
 			CreatedByKind: "user", CreatedByID: mustUUID(t, ada.ID), CreatedByName: "Ada",
 		})
@@ -178,7 +179,11 @@ func TestAnAnswerKeepsItsRunIdAsItsPublicIdAfterItsDashboardIsDeleted(t *testing
 		}
 		return row
 	}
-	saved, runless := answer(run), answer(pgtype.UUID{})
+	saved, runless := answer(run, held), answer(pgtype.UUID{}, w.observation(pgtype.UUID{}, ada))
+	for _, o := range []pgtype.UUID{held, elsewhere} {
+		w.d.Exec(t, `INSERT INTO observation_blocks (workspace_id, observation_id, kind, state, position, width, body, created_by_kind, created_by_id, created_by_name, run_id)
+			VALUES ('00000000-0000-0000-0000-000000000001', $1, 'run', 'live', 0, 'full', jsonb_build_object('run_id', $2::text, 'cites', '[]'::jsonb), 'user', $3, 'Ada', $2::uuid)`, o, run, ada.ID)
+	}
 	if saved.AnswerID != run || saved.ID == run || runless.AnswerID != runless.ID {
 		t.Fatalf("answer ids: saved %v (run %v, row %v), runless %v (row %v)", saved.AnswerID, run, saved.ID, runless.AnswerID, runless.ID)
 	}
@@ -186,11 +191,19 @@ func TestAnAnswerKeepsItsRunIdAsItsPublicIdAfterItsDashboardIsDeleted(t *testing
 	w.d.Exec(t, `DELETE FROM dashboards WHERE id = $1`, dash)
 	var kept pgtype.UUID
 	var runGone bool
-	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT answer_id, agent_request_id IS NULL FROM findings WHERE id = $1`, saved.ID).Scan(&kept, &runGone); err != nil {
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT answer_id, agent_request_id IS NULL FROM run_answers WHERE id = $1`, saved.ID).Scan(&kept, &runGone); err != nil {
 		t.Fatal(err)
 	}
 	if !runGone || kept != run {
 		t.Errorf("after the dashboard went: run gone %v, answer id %v, want %v", runGone, kept, run)
+	}
+	var blocks string
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT string_agg(coalesce(run_id::text, 'none') || '/' || (body ->> 'run_id'), ',' ORDER BY observation_id = $1 DESC)
+		FROM observation_blocks WHERE observation_id IN ($1, $2)`, held, elsewhere).Scan(&blocks); err != nil {
+		t.Fatal(err)
+	}
+	if want := saved.ID.String() + "/" + saved.ID.String() + ",none/" + run.String(); blocks != want {
+		t.Errorf("run blocks after the run went = %s, want %s", blocks, want)
 	}
 	if problems := w.schemaProblems(); problems != "" {
 		t.Errorf("schema problems: %s", problems)

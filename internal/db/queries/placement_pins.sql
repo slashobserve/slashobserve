@@ -9,7 +9,7 @@ SELECT EXISTS (
 SELECT EXISTS (
   SELECT 1 FROM run_rows r
   JOIN chats c ON c.id = r.chat_id
-  JOIN findings f ON f.agent_request_id = r.id
+  JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL
   WHERE r.id = @agent_request_id AND c.id = @chat_id AND c.archived_at IS NULL
     AND c.owner_kind = 'user' AND c.owner_id = @user_id
     AND r.requested_by_kind = 'user' AND r.requested_by_id = @user_id
