@@ -900,3 +900,99 @@ func TestAnUnavailableErrorReadsAsItsReason(t *testing.T) {
 		t.Errorf("Error = %q", got)
 	}
 }
+
+func (w *world) a2aAgent(owner auth.Principal, state string) pgtype.UUID {
+	w.t.Helper()
+	var id pgtype.UUID
+	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd, protocol, card_url, endpoint_url, state)
+		VALUES ('00000000-0000-0000-0000-000000000001', 'Pager bot '||$2, 'user', $1, '', 1, 'a2a', 'https://bot.example/card', 'https://bot.example/a2a', $2) RETURNING id`, owner.ID, state).Scan(&id); err != nil {
+		w.t.Fatal(err)
+	}
+	return id
+}
+
+func TestOnlyTheDispatcherTakesARunOfAnA2AAgentThatTakesRuns(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, func(c *Config) { c.InternalURL = &url.URL{Scheme: "http", Host: "server-1:8080"} })
+	ada := w.user("Ada")
+	pager, down := w.a2aAgent(ada, "active"), w.a2aAgent(ada, "unreachable")
+	row := w.ask(ada, prompt("Why is checkout slow?"))
+	w.d.Exec(t, `UPDATE runs SET agent_id = $1 WHERE id = $2`, pager, row.ID)
+
+	c := Claimer{Kind: revisions.AssignA2A, ID: pager.String()}
+	if _, err := w.svc.Claim(t.Context(), c, 0); !errors.Is(err, ErrNotAWorker) {
+		t.Errorf("polling as an A2A agent = %v, want refused", err)
+	}
+	for name, refused := range map[string]Claimer{
+		"a service account":        {Kind: revisions.AssignServiceAccount, ID: w.account("runner", true).String()},
+		"an unreachable A2A agent": {Kind: revisions.AssignA2A, ID: down.String()},
+		"an A2A agent bad id":      {Kind: revisions.AssignA2A, ID: "x"},
+		"an unknown A2A agent":     {Kind: revisions.AssignA2A, ID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}.String()},
+	} {
+		if _, found, err := w.svc.Take(t.Context(), refused); found || !errors.Is(err, ErrNotAWorker) {
+			t.Errorf("%s took a run: %v, %v", name, found, err)
+		}
+	}
+
+	taken, found, err := w.svc.Take(t.Context(), c)
+	if err != nil || !found || taken.Claimed.Row.ID != row.ID {
+		t.Fatalf("take = %+v, %v, %v", taken, found, err)
+	}
+	if taken.Session.URL != "https://so.example/mcp" || !strings.HasPrefix(taken.Session.Token, "sot_") {
+		t.Errorf("session = %+v", taken.Session)
+	}
+	access, found, err := w.svc.Authenticate(t.Context(), "bearer "+taken.Session.Token)
+	if err != nil || !found || access.Request.ID != row.ID.String() || access.Request.RequestedBy.Name != "Ada" {
+		t.Errorf("the run token authenticates as %+v, %v, %v", access.Request, found, err)
+	}
+	if _, found, err := w.svc.Take(t.Context(), c); found || err != nil {
+		t.Errorf("a second take = %v, %v", found, err)
+	}
+
+	answer, err := w.svc.Report(t.Context(), c, ReportInput{RunID: row.ID.String(), Attempt: int(taken.Claimed.Row.Attempts), ClaimEpoch: int(taken.Claimed.Row.ClaimEpoch)})
+	if err != nil || answer.Stop || answer.LeaseUntil == nil {
+		t.Errorf("renewing the lease = %+v, %v", answer, err)
+	}
+	if strings.Contains(w.logs.String(), "agent_worker_touch_failed") {
+		t.Errorf("renewing an A2A run's lease recorded a worker: %s", w.logs.String())
+	}
+	var workers int
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM agent_workers`).Scan(&workers); err != nil || workers != 0 {
+		t.Errorf("%d agent workers after an A2A run's report, %v", workers, err)
+	}
+}
+
+func TestARunTokenOfAnA2AAgentActsWithTheLowerOfItsRoleAndTheRequesters(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	for _, c := range []struct {
+		name      string
+		requester auth.Role
+		agent     any
+		want      auth.Role
+	}{
+		{"a viewer agent run by an Admin", auth.RoleAdmin, "viewer", auth.RoleViewer},
+		{"an agent with no role run by an Admin", auth.RoleAdmin, nil, auth.RoleViewer},
+		{"an editor agent run by an Admin", auth.RoleAdmin, "editor", auth.RoleEditor},
+		{"an editor agent run by a viewer", auth.RoleViewer, "editor", auth.RoleViewer},
+		{"an admin agent run by an editor", auth.RoleEditor, "admin", auth.RoleEditor},
+	} {
+		person := w.user(c.name)
+		w.d.Exec(t, `UPDATE workspace_members SET role = $1 WHERE user_id = $2`, string(c.requester), person.ID)
+		agent := w.a2aAgent(person, "active")
+		w.d.Exec(t, `UPDATE agents SET role = $1, name = $2 WHERE id = $3`, c.agent, c.name, agent)
+		row := w.ask(person, prompt("Why is checkout slow?"))
+		w.d.Exec(t, `UPDATE runs SET agent_id = $1 WHERE id = $2`, agent, row.ID)
+		taken, found, err := w.svc.Take(t.Context(), Claimer{Kind: revisions.AssignA2A, ID: agent.String()})
+		if err != nil || !found {
+			t.Fatalf("%s: take = %v, %v", c.name, found, err)
+		}
+		access, found, err := w.svc.Authenticate(t.Context(), "Bearer "+taken.Session.Token)
+		if err != nil || !found {
+			t.Fatalf("%s: authenticate = %v, %v", c.name, found, err)
+		}
+		if got := access.Request.RequestedBy; got.Role != c.want || got.ID != person.ID {
+			t.Errorf("%s acts as %s %s, want %s", c.name, got.ID, got.Role, c.want)
+		}
+	}
+}

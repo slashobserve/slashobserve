@@ -106,7 +106,14 @@ The root package is the outbound client, `serve` is the protocol server over a p
 
 ## Outbound: the client and the registry
 
-The server can fetch an agent's card and call it, but it does not hand runs to outside agents yet: `prepareRun` and `Admit` refuse a run of an A2A agent with `a2a_runs_not_dispatched` (`internal/studio/run.go`), nothing calls `Handoff`, `ReadPush` or `VerifyPush` outside tests, and nothing calls `SetReachable`.
+The server hands the runs of an A2A agent to it over A2A, and `internal/a2adispatch` is the only caller of `Handoff` and `SetReachable`.
+Nothing calls `ReadPush` or `VerifyPush` outside tests yet.
+- The `a2a_dispatch` job (`a2adispatch.Job`, every `Every`, registered by `module.registerA2ADispatch` in `internal/app`) runs `Dispatcher.Pass` in every served workspace (`TestEveryServedWorkspaceGetsAPass`).
+  A pass lists the workspace's A2A agents; for each it follows the runs the agent holds, then takes queued runs one by one and hands each over with `Send` (`dispatch`, `handOff`).
+- A run is handed over at most once per claim: `handOff` marks the run as being sent before it calls the agent, and a send that gets no answer in time ends the run with `agent_failed` instead of sending it again, because the agent may have taken it (`TestAHandoffThatGetsNoAnswerInTimeIsNeverSentAgain`).
+- The task the agent answers with is kept in the run's `a2a` session record with its claim epoch, and `follow` polls it with `GetTask` and moves the run by the task's state (`a2a.Outcome`).
+  A follower acts only on a run whose claim epoch it owns, so a run another pass has just claimed, or one with the task of an earlier claim, is left alone and only its lease expiring hands it back (`TestAFollowerLeavesARunWhoseClaimItDoesNotOwn`).
+- `SetReachable` moves an agent between `active` and `unreachable`: a send that fails in transport or times out, a poll that times out, and a dial that fails mark it unreachable, and an unreachable agent takes no run until its card answers again (`TestAnAgentThatCannotBeReachedIsMarkedAndItsRunHandedBack`, `TestAnAgentThatCannotBeDialedIsLoggedOnceAndADeletedAgentIsForgotten`).
 
 ### The registry (`internal/studio/a2a.go`)
 

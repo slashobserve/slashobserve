@@ -163,7 +163,7 @@ func (s *Service) render(ctx context.Context, by auth.Principal, rows []dbsqlc.A
 	off := s.builtInOff(ctx)
 	out := make([]Agent, len(rows))
 	for i, row := range rows {
-		state, reason, actions := State(row.State), "", offeredActions(row, Machine.Allowed(State(row.State), capabilities(by, row)))
+		state, reason, actions := State(row.State), "", offeredActions(Machine.Allowed(State(row.State), capabilities(by, row)))
 		if off && (state == StateActive || state == StatePausedBudget || state == StatePausedAdmin) {
 			state, reason = StatePausedAdmin, ReasonBuiltinAgentOff
 			actions = slices.DeleteFunc(actions, func(a Action) bool { return a == ActionRun })
@@ -197,9 +197,9 @@ func (s *Service) render(ctx context.Context, by auth.Principal, rows []dbsqlc.A
 	return out, nil
 }
 
-func offeredActions(row dbsqlc.Agent, all []Action) []Action {
+func offeredActions(all []Action) []Action {
 	return slices.DeleteFunc(all, func(a Action) bool {
-		return a == ActionPauseAll || a == ActionResumeAll || (a == ActionRun && isA2A(row))
+		return a == ActionPauseAll || a == ActionResumeAll
 	})
 }
 

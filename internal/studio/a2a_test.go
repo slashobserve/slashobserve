@@ -81,7 +81,7 @@ func TestAnAdminAddsAnA2AAgentFromItsCardWithItsSecretSealed(t *testing.T) {
 	if len(got.A2A.Skills) != 1 || got.A2A.Skills[0].ID != "investigate" || got.A2A.CardFetchedAt.IsZero() {
 		t.Errorf("skills %+v fetched %v", got.A2A.Skills, got.A2A.CardFetchedAt)
 	}
-	if want := []Action{ActionUpdate, ActionPause, ActionDelete}; fmt.Sprint(got.AllowedActions) != fmt.Sprint(want) {
+	if want := []Action{ActionUpdate, ActionPause, ActionRun, ActionDelete}; fmt.Sprint(got.AllowedActions) != fmt.Sprint(want) {
 		t.Errorf("an Admin may %v, want %v", got.AllowedActions, want)
 	}
 
@@ -313,21 +313,31 @@ func TestAnA2AAgentMovesToAndFromUnreachable(t *testing.T) {
 	}
 }
 
-func TestAnA2AAgentsRunIsRefusedUntilRunsAreHandedToIt(t *testing.T) {
+func TestAnA2AAgentRunsWithoutAPriceOrABudget(t *testing.T) {
 	e := newEnv(t)
 	fake := e.withA2A(a2atest.Script{})
 	agent := e.create("Ada", a2aInput(fake, "", ""))
 	id := e.id(agent)
-	if contains(agent.AllowedActions, ActionRun) {
-		t.Errorf("an Admin is offered Run now on an A2A agent: %v", agent.AllowedActions)
+	if !contains(agent.AllowedActions, ActionRun) {
+		t.Errorf("an Admin is not offered Run now on an A2A agent: %v", agent.AllowedActions)
 	}
-	_, err := e.service.RunNow(t.Context(), e.people["Ada"], id)
-	wantInvalid(t, err, CodeA2ANotDispatched)
-	if reason, ok := preparationRefusal(err); !ok || reason != ReasonNotDispatched || ReasonText(reason) == "" {
-		t.Errorf("a wake would record %q, %v", reason, ok)
+	e.unpriced = true
+	e.d.Exec(t, `UPDATE agents SET monthly_cap_usd = 0.01 WHERE id = $1`, id)
+	if _, err := e.service.RunNow(t.Context(), e.people["Ada"], id); err != nil {
+		t.Fatalf("run now: %v", err)
 	}
-	if len(e.runs.started) != 0 {
-		t.Errorf("runs started: %v", e.runs.started)
+	if len(e.runs.started) != 1 || !e.runs.scopes[0].A2A || e.runs.started[0].Model != nil || *e.runs.started[0].Prompt != "Run now" {
+		t.Errorf("started %v with scope %+v", e.runs.started, e.runs.scopes)
+	}
+	if err := e.service.Admit(t.Context(), agent.ID); err != nil {
+		t.Errorf("admit: %v", err)
+	}
+	if err := e.service.SetReachable(t.Context(), id, false); err != nil {
+		t.Fatal(err)
+	}
+	var refused *revisions.SavedAgentRefusal
+	if err := e.service.Admit(t.Context(), agent.ID); !errors.As(err, &refused) {
+		t.Errorf("admit of an unreachable agent: %v, want a refusal", err)
 	}
 }
 
@@ -534,16 +544,6 @@ func TestRotatingOnlyTheOAuthSecretKeepsTheClientID(t *testing.T) {
 	}
 }
 
-func TestAdmitRefusesARunOfAnA2AAgent(t *testing.T) {
-	e := newEnv(t)
-	fake := e.withA2A(a2atest.Script{})
-	got := e.create("Ada", a2aInput(fake, "", ""))
-	var refusal *revisions.SavedAgentRefusal
-	if err := e.service.Admit(t.Context(), got.ID); !errors.As(err, &refusal) || !strings.Contains(refusal.Message, "A2A") {
-		t.Errorf("Admit = %v, want a refusal naming A2A", err)
-	}
-}
-
 func (e *env) a2aVersion(id pgtype.UUID) int {
 	e.t.Helper()
 	got, err := e.service.Get(e.t.Context(), e.people["Ada"], id)
@@ -617,5 +617,91 @@ func TestTwoA2AChangesAtOnceBothApplyAsTwoVersions(t *testing.T) {
 	}
 	if got.Name != "Renamed" || got.A2A.Role != "editor" || got.Version != 3 {
 		t.Errorf("name %q, role %q, version %d", got.Name, got.A2A.Role, got.Version)
+	}
+}
+
+type cancelledTasks struct {
+	mu    sync.Mutex
+	agent dbsqlc.Agent
+	runs  []revisions.Run
+}
+
+func (c *cancelledTasks) CancelTasks(_ context.Context, agent dbsqlc.Agent, runs []revisions.Run) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.agent, c.runs = agent, append(c.runs, runs...)
+}
+
+func TestDeletingAnA2AAgentEndsItsUnfinishedRunsInsteadOfHandingThemToTheBuiltInAgent(t *testing.T) {
+	e := newEnv(t)
+	fake := e.withA2A(a2atest.Script{})
+	tasks := &cancelledTasks{}
+	e.service.A2ATasks = tasks
+	id := e.id(e.create("Ada", a2aInput(fake, "", "")))
+	run := func(state string) string {
+		runID := e.scalar(`INSERT INTO runs (workspace_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin, agent_id, input)
+			VALUES ('00000000-0000-0000-0000-000000000001', 'ask', 'ask', 'user', $1, 'Ada', 'agent', $2::uuid, '{"prompt": "Why is checkout slow?"}')
+			RETURNING id::text`, e.people["Ada"].ID, id)
+		switch state {
+		case "running":
+			e.d.Exec(t, `UPDATE runs SET state = 'running', attempt = 1, claim_epoch = 1, started_at = clock_timestamp(), lease_until = clock_timestamp() + interval '1 minute' WHERE id = $1::uuid`, runID)
+		case "canceling":
+			e.d.Exec(t, `UPDATE runs SET state = 'canceling', attempt = 1, claim_epoch = 1, started_at = clock_timestamp(), lease_until = clock_timestamp() + interval '1 minute', cancel_requested_at = clock_timestamp() WHERE id = $1::uuid`, runID)
+		}
+		return runID
+	}
+	queued, running, canceling := run("queued"), run("running"), run("canceling")
+	e.d.Exec(t, `UPDATE runs SET state = 'succeeded', finished_at = clock_timestamp() WHERE id = $1::uuid`, run("queued"))
+
+	if err := e.service.Delete(t.Context(), e.people["Ada"], id); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		id      string
+		state   string
+		failure string
+	}{{queued, "failed", "agent_unavailable"}, {running, "failed", "agent_unavailable"}, {canceling, "canceled", "canceled"}} {
+		var state, failure string
+		if err := e.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT state, coalesce(failure_code, '') FROM runs WHERE id = $1::uuid`, c.id).Scan(&state, &failure); err != nil {
+			t.Fatal(err)
+		}
+		if state != c.state || failure != c.failure {
+			t.Errorf("run %v is %s %q after its agent was deleted, want %s %q", c.id, state, failure, c.state, c.failure)
+		}
+	}
+	if tasks.agent.ID != id || len(tasks.runs) != 3 {
+		t.Errorf("asked to cancel the tasks of %v for %d runs", tasks.agent.ID, len(tasks.runs))
+	}
+	if left := e.scalar(`SELECT count(*)::text FROM runs WHERE agent_id IS NULL AND state IN ('queued', 'running', 'canceling')`); left != "0" {
+		t.Errorf("%s unfinished runs became the built-in agent's", left)
+	}
+}
+
+func TestOnlyWhoMayRunAnA2AAgentNowMayRetryItsRuns(t *testing.T) {
+	e := newEnv(t)
+	fake := e.withA2A(a2atest.Script{})
+	id := e.id(e.create("Ada", a2aInput(fake, "", "")))
+	builtIn := e.id(e.create("Ed", basic("Checkout watcher")))
+	demoted := e.people["Ada"]
+	demoted.Role = auth.RoleEditor
+	for _, c := range []struct {
+		who   string
+		by    auth.Principal
+		agent pgtype.UUID
+		want  bool
+	}{
+		{"an Admin", e.people["Ada"], id, true},
+		{"its owner, no longer an Admin", demoted, id, false},
+		{"an Editor", e.people["Ed"], id, false},
+		{"the owner of a built-in agent", e.people["Ed"], builtIn, false},
+		{"an Admin, for an agent that is gone", e.people["Ada"], pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, false},
+	} {
+		if got, err := e.service.MayRunA2A(t.Context(), c.by, c.agent); err != nil || got != c.want {
+			t.Errorf("%s may run it: %v, %v; want %v", c.who, got, err, c.want)
+		}
+	}
+	e.d.Exec(t, `UPDATE agents SET state = 'paused' WHERE id = $1`, id)
+	if got, err := e.service.MayRunA2A(t.Context(), e.people["Ada"], id); err != nil || !got {
+		t.Errorf("an Admin may not retry a paused agent's run: %v, %v; its admission refuses it instead", got, err)
 	}
 }

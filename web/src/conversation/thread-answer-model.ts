@@ -71,6 +71,7 @@ const workedBy: Record<RunSummary["assigned_kind"], string> = {
   builtin: "Observer",
   grant: "connected agent",
   service_account: "service account",
+  a2a: "A2A agent",
 }
 
 export function runSummaryText(

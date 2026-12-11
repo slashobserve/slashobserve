@@ -34,6 +34,7 @@ var failureMessages = map[FailureCode]string{
 	FailureDailyRunLimit:    "the workspace reached its limit of agent runs for the day, so the run did not start; ask again after midnight UTC",
 	FailureRestrictedAnswer: "the run read data only Admins can read, so what it saved cannot go where people who are not Admins read",
 	FailureCallCeiling:      "the investigation used every model call of its budget without saving an answer",
+	FailureA2AAuthRequired:  "the A2A agent asked for credentials this server cannot give it",
 }
 
 func noResultMessage(source Source) string {
