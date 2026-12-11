@@ -1542,7 +1542,7 @@ components:
           type: string
         state:
           type: string
-          enum: [active, paused, paused_budget, paused_admin, stopped_lost_access]
+          enum: [active, paused, paused_budget, paused_admin, stopped_lost_access, unreachable]
         owner:
           type: object
           additionalProperties: false

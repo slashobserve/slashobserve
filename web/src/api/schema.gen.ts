@@ -6297,7 +6297,7 @@ export interface components {
             kind: "builtin" | "saved" | "mcp" | "service_account" | "a2a";
             name: string;
             /** @enum {string} */
-            state: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access";
+            state: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access" | "unreachable";
             /** @description Null for Observer and for a service account, which owns itself. A connected agent's owner is the person who connected it. */
             owner: {
                 /** @enum {string} */
@@ -26525,7 +26525,7 @@ export interface operations {
                 kind?: "builtin" | "saved" | "mcp" | "service_account" | "a2a";
                 /** @description Only agents this person or service account owns. */
                 owner?: string;
-                state?: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access";
+                state?: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access" | "unreachable";
                 /** @description The page size, 1 to 250. The route says its default. */
                 limit?: components["parameters"]["PageLimit"];
                 /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
