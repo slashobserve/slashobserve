@@ -4,11 +4,16 @@ WITH made AS (
   VALUES (@dashboard_id, @title, @author_kind, @author_id, @author_name,
     sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, sqlc.narg('run_id')::uuid, @awaits)
   RETURNING *
+), next AS (
+  UPDATE runs r SET last_output_seq = r.last_output_seq + 1
+  FROM made p
+  WHERE r.id = p.run_id
+  RETURNING r.id, r.last_output_seq
 ), output AS (
   INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, body)
-  SELECT p.run_id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = p.run_id), 'proposal', 'proposal', p.id, '{}'::jsonb
-  FROM made p
-  JOIN runs r ON r.id = p.run_id
+  SELECT n.id, n.last_output_seq, 'proposal', 'proposal', p.id, '{}'::jsonb
+  FROM next n
+  JOIN made p ON p.run_id = n.id
 )
 SELECT * FROM made;
 

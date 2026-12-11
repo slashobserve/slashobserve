@@ -10,7 +10,7 @@ GO_LDFLAGS := -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT)
 SQLC := go tool -modfile=tools/sqlc/go.mod sqlc
 GOLANGCI_LINT := go tool -modfile=tools/golangci-lint/go.mod golangci-lint
 GO_TEST_RACE ?= -race
-GO_TEST_FLAGS := $(GO_TEST_RACE) -timeout 20m $(if $(COVER),-coverprofile=coverage.out -covermode=atomic)
+GO_TEST_FLAGS := $(GO_TEST_RACE) -timeout 12m $(if $(COVER),-coverprofile=coverage.out -covermode=atomic)
 GO_TEST_PKGS ?= ./...
 WEB_TEST_FLAGS := $(if $(COVER),--coverage)
 # cross-spawn's fixes (7.1.1, 2026-11-28) are younger than the 14 day pin rule; both bugs need Windows and every build and image runs on Linux; remove after 2026-12-12

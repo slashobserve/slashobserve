@@ -120,7 +120,7 @@ func TestDashboardsOfTwoWorkspacesStayApart(t *testing.T) {
 	}
 }
 
-func TestEachWorkspaceKeepsItsOwnImportsProvisioningAndStarterContent(t *testing.T) {
+func TestEachWorkspaceKeepsItsOwnImportsProvisioningAndStarterImport(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.New(t)
 	w := seedTwoWorkspaces(t, raw, raw.DB)
@@ -145,8 +145,8 @@ func TestEachWorkspaceKeepsItsOwnImportsProvisioningAndStarterContent(t *testing
 		if err := q.UpsertProvisionError(in.ctx, dbsqlc.UpsertProvisionErrorParams{Path: "bad.json", Message: "one"}); err != nil {
 			t.Fatalf("the same failing path in a second workspace: %v", err)
 		}
-		if err := q.RecordStarterContent(in.ctx, dbsqlc.RecordStarterContentParams{Key: "starter", Ref: in.board}); err != nil {
-			t.Fatalf("the same starter key in a second workspace: %v", err)
+		if err := q.AddStarterImportKey(in.ctx, dbsqlc.AddStarterImportKeyParams{Key: "starter_import", Value: `{"folder_id": "` + in.board.String() + `", "keys": []}`}); err != nil {
+			t.Fatalf("the same starter import key in a second workspace: %v", err)
 		}
 	}
 	if err := importOf(w.a, q, boardA.ID, w.user, "other-uid"); !errors.Is(err, pgx.ErrNoRows) {
@@ -162,9 +162,6 @@ func TestEachWorkspaceKeepsItsOwnImportsProvisioningAndStarterContent(t *testing
 	if err := q.UpsertAppliedDashboard(w.b, dbsqlc.UpsertAppliedDashboardParams{Path: "a.json", DashboardID: boardB.ID, ContentSha256: pgtype.Text{String: "two", Valid: true}, AppliedByID: w.user}); err != nil {
 		t.Fatal(err)
 	}
-	if err := q.ReplaceStarterContent(w.b, dbsqlc.ReplaceStarterContentParams{Key: "starter", Ref: opsB.ID}); err != nil {
-		t.Fatal(err)
-	}
 	for _, kind := range []string{"provisioned", "applied"} {
 		if got := rawScalar[string](t, raw, `SELECT content_sha256 FROM provisioned_files WHERE kind = $1 AND workspace_id = $2`, kind, w.aID); got != "one" {
 			t.Errorf("an upsert in workspace B changed workspace A's %s row to %s", kind, got)
@@ -176,11 +173,13 @@ func TestEachWorkspaceKeepsItsOwnImportsProvisioningAndStarterContent(t *testing
 	if got := rawScalar[string](t, raw, `SELECT last_error FROM provisioned_files WHERE kind = 'error' AND workspace_id = $1`, w.aID); got != "one" {
 		t.Errorf("an upsert in workspace B changed workspace A's provision error to %s", got)
 	}
-	if ref, err := q.StarterContent(w.a, "starter"); err != nil || ref != boardA.ID {
-		t.Errorf("workspace A's starter content = %v, %v, want its own", ref, err)
-	}
-	if ref, err := q.StarterContent(w.b, "starter"); err != nil || ref != opsB.ID {
-		t.Errorf("workspace B's starter content = %v, %v, want its own replacement", ref, err)
+	for _, in := range []struct {
+		id    string
+		board pgtype.UUID
+	}{{w.aID, boardA.ID}, {w.bID, boardB.ID}} {
+		if got := rawScalar[string](t, raw, `SELECT value FROM workspace_settings WHERE key = 'starter_import' AND workspace_id = $1`, in.id); got != `{"folder_id": "`+in.board.String()+`", "keys": []}` {
+			t.Errorf("workspace %s's starter import = %s, want its own", in.id, got)
+		}
 	}
 	if got, err := q.DashboardByGrafanaUID(w.b, "same-uid"); err != nil || got.DashboardID != boardB.ID {
 		t.Errorf("workspace B finds uid same-uid on %v, %v, want its own dashboard", got.DashboardID, err)

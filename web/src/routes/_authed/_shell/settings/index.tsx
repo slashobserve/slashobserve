@@ -5,6 +5,7 @@ import {
   useRouteContext,
 } from "@tanstack/react-router"
 
+import { useServerOffers } from "@/api/me"
 import { PageHeader } from "@/components/page-header"
 import { useDocumentTitle } from "@/lib/document-title"
 import { roleAtLeast } from "@/lib/roles"
@@ -71,7 +72,8 @@ function SettingsPage() {
   const hash = useLocation({ select: (location) => location.hash })
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
-  const groups = settingsGroups(principal.role)
+  const builtinAgent = useServerOffers().builtin_agent
+  const groups = settingsGroups(principal.role, builtinAgent)
   const section = selectedSection(groups, hash)
   const selected = section.id
   const panel = settingsPanel(selected, search)

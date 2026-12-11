@@ -54,6 +54,7 @@ func uuidOf(id uuid.UUID) pgtype.UUID {
 
 type secret struct {
 	table   string
+	kind    string
 	column  string
 	purpose string
 	id      uuid.UUID
@@ -63,9 +64,9 @@ type secret struct {
 func insertSecrets(t *testing.T, d *dbtest.Database, workspaceID uuid.UUID, tag string, seal func(purpose string, id uuid.UUID, plain string) []byte) []secret {
 	t.Helper()
 	all := []secret{
-		{table: "datasources", column: "secrets", purpose: sealed.PurposeDatasourceSecrets, plain: `{"password":"` + tag + `-ds"}`},
-		{table: "mcp_sources", column: "secret", purpose: sealed.PurposeMCPSourceSecret, plain: tag + "-mcp"},
-		{table: "grafana_connections", column: "token_ciphertext", purpose: sealed.PurposeGrafanaToken, plain: tag + "-grafana"},
+		{table: "datasources", kind: "query", column: "secrets", purpose: sealed.PurposeDatasourceSecrets, plain: `{"password":"` + tag + `-ds"}`},
+		{table: "datasources", kind: "tools", column: "secrets", purpose: sealed.PurposeMCPSourceSecret, plain: tag + "-mcp"},
+		{table: "datasources", kind: "import", column: "secrets", purpose: sealed.PurposeGrafanaToken, plain: tag + "-grafana"},
 		{table: "webhooks", column: "secret_ciphertext", purpose: sealed.PurposeWebhookSecret, plain: "whsec_" + tag},
 		{table: "model_providers", column: "key_ciphertext", purpose: sealed.PurposeModelProviderKey, plain: "sk-" + tag},
 	}
@@ -75,11 +76,7 @@ func insertSecrets(t *testing.T, d *dbtest.Database, workspaceID uuid.UUID, tag 
 		sealedValue := seal(s.purpose, s.id, s.plain)
 		switch s.table {
 		case "datasources":
-			d.Exec(t, `INSERT INTO datasources (id, workspace_id, uid, type, name, config, secrets, secret_names) VALUES ($1, $2, $3, 'prometheus', 'ds', '{}'::jsonb, $4, ARRAY['password'])`, s.id, workspaceID, "ds-"+tag, sealedValue)
-		case "mcp_sources":
-			d.Exec(t, `INSERT INTO mcp_sources (id, workspace_id, uid, name, url, secret_header, secret) VALUES ($1, $2, $3, 'src', 'https://mcp.example.com', 'X-Key', $4)`, s.id, workspaceID, "mcp-"+tag, sealedValue)
-		case "grafana_connections":
-			d.Exec(t, `INSERT INTO grafana_connections (id, workspace_id, name, url, token_ciphertext) VALUES ($1, $2, $3, 'https://grafana.example.com', $4)`, s.id, workspaceID, "g-"+tag, sealedValue)
+			d.Exec(t, `INSERT INTO datasources (id, workspace_id, uid, kind, type, name, config, secrets, secret_names) VALUES ($1, $2, $3, $4, $5, 'ds', '{}'::jsonb, $6, ARRAY['password'])`, s.id, workspaceID, s.kind+"-"+tag, s.kind, map[string]string{"query": "prometheus", "tools": "mcp", "import": "grafana"}[s.kind], sealedValue)
 		case "model_providers":
 			d.Exec(t, `INSERT INTO model_providers (id, workspace_id, uid, kind, label, models, key_ciphertext) VALUES ($1, $2, $3, 'openai', $4, ARRAY['gpt-5'], $5)`, s.id, workspaceID, "prov-"+strings.ToLower(base32.StdEncoding.EncodeToString(s.id[:5])), "p-"+tag, sealedValue)
 		case "webhooks":
@@ -223,7 +220,7 @@ func TestMergedDatasourcesAreResealedUnderTheirKindsPurpose(t *testing.T) {
 		{"import", "grafana", sealed.PurposeGrafanaToken},
 		{"tools", "mcp", sealed.PurposeMCPSourceSecret},
 	} {
-		s := secret{table: "datasources", column: "secrets", purpose: c.purpose, id: uuid.New(), plain: "merged-" + c.kind}
+		s := secret{table: "datasources", kind: c.kind, column: "secrets", purpose: c.purpose, id: uuid.New(), plain: "merged-" + c.kind}
 		d.Exec(t, `INSERT INTO datasources (id, workspace_id, uid, kind, type, name, config, secrets, secret_names) VALUES ($1, $2, $3, $4, $5, 'merged', '{}'::jsonb, $6, ARRAY['token'])`,
 			s.id, wsID, "merged-"+c.kind, c.kind, c.typ, seal(c.purpose, s.id, s.plain))
 		all = append(all, s)
@@ -234,7 +231,7 @@ func TestMergedDatasourcesAreResealedUnderTheirKindsPurpose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if done != (Resealed{Datasources: 3, MCPSources: 1, GrafanaConnections: 1, Webhooks: 1, ModelProviders: 1}) {
+	if done != (Resealed{Datasources: 1, MCPSources: 2, GrafanaConnections: 2, Webhooks: 1, ModelProviders: 1}) {
 		t.Errorf("resealed = %+v, want every merged row counted and none unreadable", done)
 	}
 	assertOpens(defaultCtx(t), t, newRing(d.DB, installKey), d, all)

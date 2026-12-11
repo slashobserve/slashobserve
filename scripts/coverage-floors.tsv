@@ -1,6 +1,9 @@
 # package	floor (percent of statements, generated *.gen.go left out)
 api	90.4
 api/apitest	87.0
+internal/a2a	97.8
+internal/a2a/a2atest	95.6
+internal/a2a/serve	97.5
 internal/accessrequests	83.1
 internal/actions	100
 internal/activity	96.5
@@ -28,6 +31,7 @@ internal/clientgone	100
 internal/config	99.7
 internal/conversations	86.4
 internal/conversations/digest	100
+internal/conversations/place	100
 internal/dashboards	86.3
 internal/datasource	99.3
 internal/datasource/auditsource	94.3
@@ -117,7 +121,7 @@ internal/taste	100
 internal/tctest	100
 internal/termsindex	90.0
 internal/tracecompare	100
-internal/transcript	90.9
+internal/transcript	98.0
 internal/ttlcache	100
 internal/users	83.8
 internal/usertext	98.1

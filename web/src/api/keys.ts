@@ -226,6 +226,10 @@ export const instanceKeys = {
   info: () => ["instance"] as const,
 }
 
+export const meKeys = {
+  current: () => ["me", "current"] as const,
+}
+
 export const myWorkspaceKeys = {
   list: () => ["me", "workspaces"] as const,
 }

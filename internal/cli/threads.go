@@ -140,17 +140,20 @@ func (r commentRow) cells() []string {
 	return []string{text(r.id), r.thread, r.panel, text(r.status), text(r.author), when(r.created), commentPreview(r.body)}
 }
 
-func (a *app) commentsCommand() *cobra.Command {
+func (a *app) threadsCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "comments",
-		Short: "Comment on dashboards, observations, annotations and proposals",
-		Long:  "comments works the comment threads on a dashboard, an observation, an annotation or a proposal.\nA target is written <kind>:<id> with kind dashboard, annotation, observation or proposal, for example observation:0a1b2c3d-0000-4000-8000-000000000001.\nMention a person in a comment as @[Name](user:<id>), Observer as @observer (@observe still works), one of your connected agents as @[Name](grant:<id>) and a service account that takes runs as @[Name](service_account:<id>).\nA mention is recorded in the activity log, and add and reply ask no agent unless given --to agent.",
-		Args:  groupArgs,
-		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+		Use:              "threads",
+		Aliases:          []string{"comments"},
+		Annotations:      map[string]string{oldNameKey: "comments"},
+		PersistentPreRun: a.noteOldNames,
+		Short:            "Comment on dashboards, observations, annotations and proposals",
+		Long:             "threads works the comment threads on a dashboard, an observation, an annotation or a proposal.\nA target is written <kind>:<id> with kind dashboard, annotation, observation or proposal, for example observation:0a1b2c3d-0000-4000-8000-000000000001.\nMention a person in a comment as @[Name](user:<id>), Observer as @observer (@observe still works), one of your connected agents as @[Name](grant:<id>) and a service account that takes runs as @[Name](service_account:<id>).\nA mention is recorded in the activity log, and open and reply ask no agent unless given --to agent.",
+		Args:             groupArgs,
+		RunE:             func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	cmd.AddCommand(
 		a.commentsListCommand(),
-		a.commentsAddCommand(),
+		a.threadsOpenCommand(),
 		a.commentsReplyCommand(),
 		a.commentsEditCommand(),
 		a.commentsDeleteCommand(),
@@ -196,7 +199,7 @@ func (a *app) commentListRequest(args []string) (string, url.Values, error) {
 		a.commentList.on, args = args[0], nil
 	}
 	if (len(args) == 1) == (a.commentList.on != "") {
-		return "", nil, usagef("comments list takes a dashboard id or --on <kind>:<id>, one of them")
+		return "", nil, usagef("threads list takes a dashboard id or --on <kind>:<id>, one of them")
 	}
 	switch a.commentList.status {
 	case "open", "resolved", "all":
@@ -307,13 +310,15 @@ func commentPreview(body string) string {
 	return string(runes)
 }
 
-func (a *app) commentsAddCommand() *cobra.Command {
+func (a *app) threadsOpenCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "add [flags] --on <kind>:<id> <text...>",
-		Short: "Start a comment thread on a dashboard, observation, annotation or proposal",
-		Long:  "Everything after the flags is the comment text, flag-like words included, so --on, --panel, --block, --at, --version, --to, --json and -q must come before it.\n--panel and --version anchor a dashboard comment to a panel and to a version, and the server refuses them on an observation, an annotation or a proposal.\n--block anchors an observation comment to one of its blocks, from observe o show, and the server refuses it on any other target; without it the comment is about the whole observation.\n--at points the thread at one spot, as the anchor JSON object, for example {\"kind\":\"position\",\"pos\":{\"x\":0.4,\"y\":0.3}}, or as a short form: row:service=payments,span=authorize_card, time:2026-11-20T23:56Z, range:23:50Z..23:58Z, series:service=checkout or pos:0.4,0.3; with --block it points into that block, and an observation then gets a thread of its own beside its discussion.\nThe comment is for everyone and asks no agent; --to agent asks the agent the text mentions, else the thread's agent, else @observer: a dashboard thread starts a comment run, an observation thread starts a read-only ask that writes nothing on the page, and an annotation or a proposal thread starts none.\nThe comment is stored even when no run starts, and a refused run prints its code.\nAn observation has one discussion, so a second add on it without --at adds the comment to that discussion.",
-		Args:  cobra.ArbitraryArgs,
-		RunE:  a.runCommentsAdd,
+		Use:         "open [flags] --on <kind>:<id> <text...>",
+		Aliases:     []string{"add"},
+		Annotations: map[string]string{oldNameKey: "add"},
+		Short:       "Start a comment thread on a dashboard, observation, annotation or proposal",
+		Long:        "Everything after the flags is the comment text, flag-like words included, so --on, --panel, --block, --at, --version, --to, --json and -q must come before it.\n--panel and --version anchor a dashboard comment to a panel and to a version, and the server refuses them on an observation, an annotation or a proposal.\n--block anchors an observation comment to one of its blocks, from observe o show, and the server refuses it on any other target; without it the comment is about the whole observation.\n--at points the thread at one spot, as the anchor JSON object, for example {\"kind\":\"position\",\"pos\":{\"x\":0.4,\"y\":0.3}}, or as a short form: row:service=payments,span=authorize_card, time:2026-11-20T23:56Z, range:23:50Z..23:58Z, series:service=checkout or pos:0.4,0.3; with --block it points into that block, and an observation then gets a thread of its own beside its discussion.\nThe comment is for everyone and asks no agent; --to agent asks the agent the text mentions, else the thread's agent, else @observer: a dashboard thread starts a comment run, an observation thread starts a read-only ask that writes nothing on the page, and an annotation or a proposal thread starts none.\nThe comment is stored even when no run starts, and a refused run prints its code.\nAn observation has one discussion, so a second open on it without --at adds the comment to that discussion.",
+		Args:        cobra.ArbitraryArgs,
+		RunE:        a.runThreadsOpen,
 	}
 	cmd.Flags().SetInterspersed(false)
 	cmd.Flags().StringVar(&a.commentAdd.on, "on", "", "what to comment on, as <kind>:<id>")
@@ -325,14 +330,14 @@ func (a *app) commentsAddCommand() *cobra.Command {
 	return cmd
 }
 
-func (a *app) runCommentsAdd(cmd *cobra.Command, args []string) error {
+func (a *app) runThreadsOpen(cmd *cobra.Command, args []string) error {
 	target, err := parseOn(a.commentAdd.on)
 	if err != nil {
 		return err
 	}
 	payload := map[string]any{"target": target, "body": strings.TrimSpace(strings.Join(args, " "))}
 	if payload["body"] == "" {
-		return usagef("add needs text")
+		return usagef("open needs text")
 	}
 	if a.commentAdd.panel != "" {
 		payload["panel_id"] = a.commentAdd.panel

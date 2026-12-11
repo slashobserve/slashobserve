@@ -232,8 +232,8 @@ func (q *Queries) GetGrafanaSync(ctx context.Context, arg GetGrafanaSyncParams) 
 }
 
 const insertGrafanaSync = `-- name: InsertGrafanaSync :one
-INSERT INTO grafana_syncs (connection_id, state, request, started_by_kind, started_by_id, lease_id, leased_by, lease_until)
-VALUES ($1, $2::text, $3, $4::text, $5::uuid, gen_random_uuid(), $6::text,
+INSERT INTO grafana_syncs (connection_id, datasource_id, state, request, started_by_kind, started_by_id, lease_id, leased_by, lease_until)
+VALUES ($1::uuid, $1::uuid, $2::text, $3, $4::text, $5::uuid, gen_random_uuid(), $6::text,
   clock_timestamp() + make_interval(secs => $7::double precision))
 RETURNING id, connection_id, state, request, started_by_kind, started_by_id, total, done, failed, skipped, error, started_at, finished_at, lease_id, leased_by, lease_until, lease_losses, workspace_id, items, datasource_id, datasource_kind
 `
