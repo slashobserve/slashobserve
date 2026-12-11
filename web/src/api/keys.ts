@@ -602,6 +602,8 @@ export const agentKeys = {
   serviceAccountsPage: (page: number, pageSize: number) =>
     ["agents", "service-accounts", "page", page, pageSize] as const,
   serviceAccountsEvery: () => ["agents", "service-accounts", "every"] as const,
+  a2aPage: (page: number, pageSize: number) =>
+    ["agents", "a2a", "page", page, pageSize] as const,
 }
 
 export const savedAgentKeys = {

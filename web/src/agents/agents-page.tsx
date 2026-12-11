@@ -1,5 +1,6 @@
 import { useRef } from "react"
 import { useQuery, type UseQueryResult } from "@tanstack/react-query"
+import { useRouteContext } from "@tanstack/react-router"
 import { PlusIcon } from "lucide-react"
 
 import { ApiError, loadProblemText } from "@/api/errors"
@@ -10,20 +11,23 @@ import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useButtonPaging } from "@/components/use-button-paging"
+import { roleAtLeast } from "@/lib/roles"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { NewAgentLink, SavedAgentsTab } from "@/studio/saved-agents-tab"
 
+import { A2ATable } from "./a2a-table"
 import { ConnectPanel } from "./connect-panel"
 import { ConnectedTable } from "./connected-table"
 import { ObserveAgentCard } from "./observe-agent-card"
 import {
+  a2aAgentsPageQuery,
   agentsQuery,
   connectedPageQuery,
   serviceAccountsPageQuery,
 } from "./queries"
 import { ServiceAccountsTable } from "./service-accounts-table"
 
-export type StudioTab = "saved" | "observe" | "connected" | "accounts"
+export type StudioTab = "saved" | "observe" | "connected" | "a2a" | "accounts"
 
 const builtinTabs: readonly { value: StudioTab; label: string }[] = [
   { value: "saved", label: "Saved agents" },
@@ -32,11 +36,14 @@ const builtinTabs: readonly { value: StudioTab; label: string }[] = [
 
 const externalTabs: readonly { value: StudioTab; label: string }[] = [
   { value: "connected", label: "Connected agents" },
+  { value: "a2a", label: "A2A agents" },
   { value: "accounts", label: "Service accounts" },
 ]
 
 function studioTabsFor(studio: boolean) {
-  return studio ? [...builtinTabs, ...externalTabs] : externalTabs
+  return studio
+    ? [...builtinTabs, ...externalTabs]
+    : externalTabs.filter((tab) => tab.value !== "a2a")
 }
 
 export function shownTab(
@@ -123,6 +130,29 @@ function ConnectedTab({ onConnect }: { onConnect: () => void }) {
   )
 }
 
+function A2ATab({ onAdd }: { onAdd: () => void }) {
+  const { principal } = useRouteContext({ from: "/_authed" })
+  const paging = useButtonPaging()
+  const query = useQuery(a2aAgentsPageQuery(paging.page, paging.pageSize))
+  return query.data === undefined ? (
+    <Unloaded query={query} />
+  ) : (
+    <A2ATable
+      rows={query.data.agents}
+      empty={query.data.total_count === 0}
+      onAdd={roleAtLeast(principal.role, "admin") ? onAdd : null}
+      pager={
+        <ButtonPager
+          paging={paging}
+          total={query.data.total_count}
+          noun="A2A agents"
+          busy={query.isFetching}
+        />
+      }
+    />
+  )
+}
+
 function AccountsTab() {
   const paging = useButtonPaging()
   const query = useQuery(serviceAccountsPageQuery(paging.page, paging.pageSize))
@@ -201,6 +231,11 @@ export function AgentsPage({
         <TabsContent value="connected" className="flex flex-col gap-6">
           <ConnectedTab onConnect={() => onConnectingChange(true)} />
         </TabsContent>
+        {studio ? (
+          <TabsContent value="a2a" className="flex flex-col gap-6">
+            <A2ATab onAdd={() => onConnectingChange(true)} />
+          </TabsContent>
+        ) : null}
         <TabsContent value="accounts" className="flex flex-col gap-6">
           <AccountsTab />
         </TabsContent>
@@ -209,6 +244,7 @@ export function AgentsPage({
         <ConnectPanel
           onClose={() => onConnectingChange(false)}
           trigger={connectButton}
+          start={tab === "a2a" ? "a2a" : "mcp"}
         />
       ) : null}
     </>

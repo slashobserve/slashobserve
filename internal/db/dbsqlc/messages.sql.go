@@ -30,12 +30,37 @@ func (q *Queries) CountThreadPeopleNotAdmins(ctx context.Context, threadID pgtyp
 	return column_1, err
 }
 
+const deleteMapOfDeletedThreads = `-- name: DeleteMapOfDeletedThreads :exec
+DELETE FROM thread_id_map mp
+WHERE mp.conversation_id = $1::uuid AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = mp.thread_id)
+`
+
+func (q *Queries) DeleteMapOfDeletedThreads(ctx context.Context, conversationID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMapOfDeletedThreads, conversationID)
+	return err
+}
+
 const deleteMessagesByID = `-- name: DeleteMessagesByID :exec
 DELETE FROM messages WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) DeleteMessagesByID(ctx context.Context, ids []pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, deleteMessagesByID, ids)
+	return err
+}
+
+const deleteMessagesOfDeletedThreads = `-- name: DeleteMessagesOfDeletedThreads :exec
+WITH gone AS (
+  DELETE FROM thread_id_map mp
+  WHERE mp.conversation_id = $1::uuid AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = mp.thread_id)
+)
+DELETE FROM messages m
+WHERE m.conversation_id = $1::uuid AND m.kind IN ('message', 'run') AND m.state = 'sent'
+  AND NOT EXISTS (SELECT 1 FROM thread_messages tm WHERE tm.id = m.id)
+`
+
+func (q *Queries) DeleteMessagesOfDeletedThreads(ctx context.Context, conversationID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMessagesOfDeletedThreads, conversationID)
 	return err
 }
 
@@ -147,8 +172,14 @@ const insertRunReplyMessage = `-- name: InsertRunReplyMessage :one
 INSERT INTO messages (id, conversation_id, thread_id, kind, state, run_id, author_kind, author_id, author_name, origin, origin_client, body, created_at)
 SELECT $1::uuid, $2::uuid, $3::uuid, 'run', 'sent', $4::uuid, $5::text, $6::uuid, $7::text,
   $8::text, $9::text, $10::text, clock_timestamp()
-WHERE NOT EXISTS (SELECT 1 FROM messages WHERE run_id = $4::uuid AND kind = 'run')
-  AND NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = $4::uuid)
+WHERE NOT EXISTS (
+    SELECT 1 FROM messages WHERE run_id = $4::uuid AND kind = 'run'
+      AND conversation_id = $2::uuid AND thread_id IS NOT DISTINCT FROM $3::uuid
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM thread_messages tm JOIN thread_id_map mp ON mp.thread_id = tm.thread_id
+    WHERE tm.run_id = $4::uuid AND mp.conversation_id = $2::uuid AND mp.message_id IS NOT DISTINCT FROM $3::uuid
+  )
   AND EXISTS (SELECT 1 FROM runs WHERE id = $4::uuid)
 RETURNING created_at
 `

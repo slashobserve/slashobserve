@@ -81,6 +81,7 @@ describe("Saved agents tab", () => {
       "Saved agents",
       "Observer",
       "Connected agents",
+      "A2A agents",
       "Service accounts",
     ])
     const grid = await screen.findByRole("grid", { name: "Saved agents" })

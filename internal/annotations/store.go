@@ -11,6 +11,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/actor"
+	"github.com/slashobserve/slashobserve/internal/conversations/subject"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
@@ -183,6 +184,10 @@ func (s *store) remove(ctx context.Context, id pgtype.UUID, by actor.Actor) erro
 		}, nil); err != nil {
 			return err
 		}
+		deletion, err := subject.DeletingAnnotation(ctx, q, row.DashboardID)
+		if err != nil {
+			return err
+		}
 		n, err := q.DeleteAnnotation(ctx, id)
 		if err != nil {
 			return err
@@ -190,7 +195,7 @@ func (s *store) remove(ctx context.Context, id pgtype.UUID, by actor.Actor) erro
 		if n == 0 {
 			return ErrNotFound
 		}
-		return nil
+		return deletion.Done(ctx, q)
 	})
 }
 
