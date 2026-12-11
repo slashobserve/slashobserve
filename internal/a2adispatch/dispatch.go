@@ -66,8 +66,10 @@ type Config struct {
 	Egress   *egress.Client
 	// PublicURL is where agents push task updates (POST /a2a/push/{workspace_id}/{run_id}); without it no run is followed by pushes.
 	PublicURL *url.URL
-	Logger    *slog.Logger
-	Now       func() time.Time
+	// Share divides the total push limit among the live servers.
+	Share  func(total int) int
+	Logger *slog.Logger
+	Now    func() time.Time
 }
 
 type Dispatcher struct {
@@ -82,16 +84,17 @@ type Dispatcher struct {
 	sendFor  time.Duration
 	pushTo   *url.URL
 
-	known     *workspace.Keyed[*known]
-	streams   *streams
-	leaderFor time.Duration
-	holdEvery time.Duration
-	lastPass  atomic.Int64
-	pushLimit ratelimit.Gate
-	seenMu    sync.Mutex
-	seen      *ttlcache.Cache[string, struct{}]
-	applying  sync.WaitGroup
-	applies   runLocks
+	known      *workspace.Keyed[*known]
+	streams    *streams
+	leaderFor  time.Duration
+	holdEvery  time.Duration
+	lastPass   atomic.Int64
+	pushLimit  ratelimit.Gate
+	pushMisses *ratelimit.Window
+	seenMu     sync.Mutex
+	seen       *ttlcache.Cache[string, struct{}]
+	applying   sync.WaitGroup
+	applies    runLocks
 }
 
 type dialed struct {
@@ -142,8 +145,9 @@ func New(c Config) *Dispatcher {
 	d := &Dispatcher{
 		db: c.DB, claims: c.Claims, runs: c.Runs, agents: c.Agents, finisher: c.Finisher, egress: c.Egress, logger: c.Logger, now: c.Now, sendFor: sendFor, pushTo: c.PublicURL,
 		known: workspace.NewKeyed(newKnown), streams: newStreams(), leaderFor: leaderFor, holdEvery: CheckEvery,
-		pushLimit: ratelimit.Gate{PerClient: ratelimit.New(pushesPerClient, time.Minute, nil), Total: ratelimit.NewShared(pushesInTotal, time.Minute, nil)},
-		seen:      ttlcache.New[string, struct{}](seenFor, seenBytes),
+		pushLimit:  ratelimit.Gate{PerClient: ratelimit.New(pushesPerClient, time.Minute, nil), Total: ratelimit.NewShared(pushesInTotal, time.Minute, c.Share)},
+		pushMisses: ratelimit.NewShared(pushMissesPerClient, time.Minute, nil),
+		seen:       ttlcache.New[string, struct{}](seenFor, seenBytes),
 	}
 	d.passed()
 	return d

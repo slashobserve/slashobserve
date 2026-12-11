@@ -35,9 +35,11 @@ const (
 	pushBytes       = 1 << 20
 	pushesPerClient = 600
 	pushesInTotal   = 6000
-	applyFor        = 30 * time.Second
-	seenFor         = 10 * time.Minute
-	seenBytes       = 1 << 20
+	// A client whose pushes keep failing verification is refused before it spends the total that real pushes share.
+	pushMissesPerClient = 30
+	applyFor            = 30 * time.Second
+	seenFor             = 10 * time.Minute
+	seenBytes           = 1 << 20
 )
 
 type target struct {
@@ -54,7 +56,12 @@ func (d *Dispatcher) Pushes(served workspace.Set) http.Handler {
 
 func (d *Dispatcher) push(served workspace.Set, w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if refused := d.pushLimit.Allow(ctx, clientAddress(r)); refused != nil {
+	client := clientAddress(r)
+	refused := d.pushMisses
+	if !refused.Spent(ctx, client) {
+		refused = d.pushLimit.Allow(ctx, client)
+	}
+	if refused != nil {
 		w.Header().Set("Retry-After", strconv.Itoa(refused.RetryAfterSeconds(ctx)))
 		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many push deliveries")
 		return
@@ -65,6 +72,7 @@ func (d *Dispatcher) push(served workspace.Set, w http.ResponseWriter, r *http.R
 		return
 	}
 	if !found || got.rec.Epoch != got.run.ClaimEpoch || !a2a.VerifyPush(r.Header.Get("Authorization"), got.rec.PushHash) {
+		d.pushMisses.Allow(ctx, client)
 		w.Header().Set("WWW-Authenticate", "Bearer")
 		writeError(w, http.StatusUnauthorized, "unauthorized", "the push is not for a run this server follows")
 		return

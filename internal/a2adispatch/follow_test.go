@@ -902,3 +902,37 @@ func TestPushesAreRateLimitedPerClient(t *testing.T) {
 		t.Errorf("a push past the limit was answered %d, Retry-After %q", resp.StatusCode, resp.Header.Get("Retry-After"))
 	}
 }
+
+func TestAClientWhosePushesFailVerificationIsRefusedBeforeItSpendsTheTotal(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{Push: true, States: []a2a.State{a2a.StateWorking}})
+	pushes := w.withPushes()
+	run := w.ask(w.owner, "Why is checkout slow?")
+	w.pass()
+	bearer := pushes.bearerOf(run.ID)
+	eventually(t, "the agent's pushes", func() bool { return len(pushes.deliveries()) >= 2 })
+	w.dispatcher().applying.Wait()
+	total := ratelimit.NewShared(4, time.Minute, nil)
+	w.dispatcher().pushLimit = ratelimit.Gate{PerClient: ratelimit.New(100, time.Minute, nil), Total: total}
+	w.dispatcher().pushMisses = ratelimit.NewShared(2, time.Minute, nil)
+	working := statusBody(w.taskOf(run), "TASK_STATE_WORKING")
+	stranger, _ := a2a.NewPushToken()
+	for i, c := range []struct {
+		authorization string
+		want          int
+	}{
+		{bearer, http.StatusNoContent},
+		{"Bearer " + stranger, http.StatusUnauthorized},
+		{"", http.StatusUnauthorized},
+		{"Bearer " + stranger, http.StatusTooManyRequests},
+		{bearer, http.StatusTooManyRequests},
+	} {
+		if resp := pushes.post(run.ID, c.authorization, working); resp.StatusCode != c.want {
+			t.Errorf("push %d was answered %d, want %d", i, resp.StatusCode, c.want)
+		}
+	}
+	w.dispatcher().applying.Wait()
+	if total.Spent(t.Context(), "") {
+		t.Error("the pushes refused for their misses spent the total")
+	}
+}

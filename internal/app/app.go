@@ -738,7 +738,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	jobs.Register("saved_agent_budgets", time.Minute, scheduler.PerWorkspace(served, savedAgentsService.EnforceBudgets))
 	dispatcher := a2adispatch.New(a2adispatch.Config{
 		DB: database, Claims: claimsService, Runs: revisionsService, Agents: savedAgentsService, Finisher: runSessions, Egress: egressClient, Logger: logger,
-		PublicURL: cfg.PublicURL,
+		PublicURL: cfg.PublicURL, Share: membership.Share,
 	})
 	defer dispatcher.Close()
 	savedAgentsService.A2ATasks = dispatcher
