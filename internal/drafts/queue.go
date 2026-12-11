@@ -216,9 +216,6 @@ func (q *Queue) Finish(ctx context.Context, report tools.DraftReport) (tools.Dra
 }
 
 func (q *Queue) cost(u tools.DraftUsage) *float64 {
-	if q.cfg.Model == nil {
-		return nil
-	}
 	settings := q.cfg.Model()
 	if settings == nil {
 		return nil

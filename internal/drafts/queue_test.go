@@ -314,17 +314,19 @@ func TestAReportedTurnCarriesItsCostOnlyWhenItsModelHasAPrice(t *testing.T) {
 	four := 4.0
 	cases := []struct {
 		name   string
+		model  func() *claims.ModelSettings
 		prices pricing.Table
 		want   *float64
 	}{
-		{"a priced model", priced, &four},
-		{"a model the table lacks", other, nil},
-		{"no table", pricing.Table{}, nil},
+		{"a priced model", model, priced, &four},
+		{"a model the table lacks", model, other, nil},
+		{"no table", model, pricing.Table{}, nil},
+		{"no model settings", func() *claims.ModelSettings { return nil }, priced, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			q := listening(t, drafts.Config{Model: model, Prices: c.prices})
+			q := listening(t, drafts.Config{Model: c.model, Prices: c.prices})
 			s, err := q.Start(t.Context(), tools.DraftRequest{})
 			if err != nil {
 				t.Fatal(err)
