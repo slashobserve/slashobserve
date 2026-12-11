@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -165,6 +166,13 @@ func TestTheListFiltersByKindOwnerAndStateAndPagesByOffset(t *testing.T) {
 		t.Errorf("kind, owner and state together = %v", got)
 	}
 
+	if got := names(agentList(t, h, "?q=%20rAv%20")); !slices.Equal(got, []string{"Bravo"}) {
+		t.Errorf("q=rAv = %v", got)
+	}
+	if got := agentList(t, h, "?q=observ&limit=1"); !slices.Equal(names(got), []string{"Observer"}) || got.TotalCount != 1 {
+		t.Errorf("q=observ = %v, total %d", names(got), got.TotalCount)
+	}
+
 	first := agentList(t, h, "?limit=2")
 	if len(first.Agents) != 2 || first.Agents[0].Name != "Observer" || first.TotalCount != 4 || first.NextCursor == nil {
 		t.Fatalf("first page = %+v", first.Page)
@@ -182,7 +190,7 @@ func TestTheListRefusesAFilterItDoesNotKnow(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	h := router(f.d, f.user("ada", auth.RoleAdmin), Observe{})
-	for _, q := range []string{"?kind=robot", "?state=asleep", "?owner=ada"} {
+	for _, q := range []string{"?kind=robot", "?state=asleep", "?owner=ada", "?q=%20%20", "?q=" + strings.Repeat("a", 201)} {
 		var body map[string]any
 		if code := get(t, h, "/api/v1/agents"+q, &body); code != http.StatusBadRequest || body["code"] != "invalid_request" {
 			t.Errorf("GET /agents%s = %d %v, want 400 invalid_request", q, code, body)

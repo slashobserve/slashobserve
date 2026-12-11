@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 )
@@ -28,6 +29,7 @@ type savedAgentListOptions struct {
 	kind  string
 	owner string
 	state string
+	q     string
 }
 
 type savedAgentFlags struct {
@@ -122,7 +124,7 @@ func (a *app) agentsCommand() *cobra.Command {
 
 func (a *app) agentsListCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "list [--kind " + agentKindList + "] [--owner <id>] [--state active|paused|paused_budget|paused_admin|stopped_lost_access|unreachable]",
+		Use:   "list [--q <text>] [--kind " + agentKindList + "] [--owner <id>] [--state active|paused|paused_budget|paused_admin|stopped_lost_access|unreachable]",
 		Short: "List every agent you can see: Observer, saved, connected and A2A agents and service accounts",
 		Long:  "list shows one row per agent with its kind, owner, state, last run and this month's cost.\nA cost of `unknown` means finished runs exist and none has a recorded cost; the count of runs without one follows it.",
 		Args:  noArgs,
@@ -132,6 +134,7 @@ func (a *app) agentsListCommand() *cobra.Command {
 	cmd.Flags().StringVar(&a.agentList.kind, "kind", "", "only agents of this kind: "+agentKindList)
 	cmd.Flags().StringVar(&a.agentList.owner, "owner", "", "only agents this person or service account owns, by id")
 	cmd.Flags().StringVar(&a.agentList.state, "state", "", "only agents in this state: "+savedAgentStateList)
+	cmd.Flags().StringVar(&a.agentList.q, "q", "", "only agents whose name contains this text, ignoring case")
 	return cmd
 }
 
@@ -140,6 +143,12 @@ func (a *app) runAgentsList(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	query := a.agentList.query()
+	if q := a.agentList.q; q != "" {
+		if strings.TrimSpace(q) == "" || utf8.RuneCountInString(q) > 200 {
+			return usagef("--q must be 1 to 200 characters")
+		}
+		query.Set("q", q)
+	}
 	if kind := a.agentList.kind; kind != "" {
 		if !containsString(agentKinds, kind) {
 			return usagef("--kind must be %s, not %q", agentKindList, text(kind))

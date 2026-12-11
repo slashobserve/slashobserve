@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -35,14 +37,25 @@ var (
 
 var ErrInvalidFilter = errors.New("invalid agent filter")
 
+const (
+	MaxQueryRunes = 200
+	QueryProblem  = "q must be 1 to 200 characters of text"
+)
+
 type Filter struct {
 	Kind  string
 	State string
 	Owner pgtype.UUID
+	Query string
 }
 
 func (f Filter) valid() bool {
-	return (f.Kind == "" || slices.Contains(Kinds, f.Kind)) && (f.State == "" || slices.Contains(States, f.State))
+	return (f.Kind == "" || slices.Contains(Kinds, f.Kind)) && (f.State == "" || slices.Contains(States, f.State)) && f.queryValid()
+}
+
+func (f Filter) queryValid() bool {
+	return f.Query == "" || (utf8.ValidString(f.Query) && !strings.ContainsRune(f.Query, 0) &&
+		utf8.RuneCountInString(f.Query) <= MaxQueryRunes && strings.TrimSpace(f.Query) != "")
 }
 
 type OwnerJSON struct {
@@ -114,6 +127,7 @@ func (h *Handler) List(ctx context.Context, caller auth.Principal, f Filter, win
 		Kind:       optionalFilter(f.Kind),
 		State:      optionalFilter(f.State),
 		Owner:      f.Owner,
+		Q:          optionalFilter(strings.TrimSpace(f.Query)),
 		ModuleOff:  h.observe.ModuleOn != nil && !h.observe.ModuleOn(ctx),
 	}
 	total, err := q.CountAgents(ctx, count)
@@ -122,7 +136,7 @@ func (h *Handler) List(ctx context.Context, caller auth.Principal, f Filter, win
 	}
 	rows, err := q.ListAgents(ctx, dbsqlc.ListAgentsParams{
 		CallerID: count.CallerID, CallerKind: count.CallerKind, SeesAll: count.SeesAll, Folders: count.Folders,
-		Kind: count.Kind, State: count.State, Owner: count.Owner, ModuleOff: count.ModuleOff,
+		Kind: count.Kind, State: count.State, Owner: count.Owner, Q: count.Q, ModuleOff: count.ModuleOff,
 		MonthStart: pgtype.Timestamptz{Time: monthStart(time.Now()), Valid: true},
 		RowLimit:   limit.Int32,
 		RowOffset:  offset,

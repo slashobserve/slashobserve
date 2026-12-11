@@ -141,7 +141,11 @@ func (h *Handler) list(c *gin.Context) {
 }
 
 func parseListQuery(c *gin.Context) (Filter, httpapi.OffsetPage, bool) {
-	f := Filter{Kind: c.Query("kind"), State: c.Query("state")}
+	f := Filter{Kind: c.Query("kind"), State: c.Query("state"), Query: c.Query("q")}
+	if !f.queryValid() {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", QueryProblem)
+		return f, httpapi.OffsetPage{}, false
+	}
 	if !f.valid() {
 		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "kind must be one of "+strings.Join(Kinds, ", ")+" and state one of "+strings.Join(States, ", "))
 		return f, httpapi.OffsetPage{}, false

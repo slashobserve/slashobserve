@@ -18,12 +18,13 @@ const (
 	defaultListAgents = 20
 	maxListAgents     = 50
 
-	descListAgents = "List every agent this key can see: Observer, saved agents, the person's connected agents, service accounts that take runs and A2A agents. Each has its kind, owner, state, last run and this month's spend in US dollars (null when its finished runs have no recorded cost; month_unpriced_runs counts them). Filter by kind, owner (a person's id) and state. Page with next_cursor; total_count is how many match, whatever the page."
+	descListAgents = "List every agent this key can see: Observer, saved agents, the person's connected agents, service accounts that take runs and A2A agents. Each has its kind, owner, state, last run and this month's spend in US dollars (null when its finished runs have no recorded cost; month_unpriced_runs counts them). Filter by kind, owner (a person's id), state and q, text in the name. Page with next_cursor; total_count is how many match, whatever the page."
 
 	schemaListAgents = `{"type":"object","properties":{` +
 		`"kind":{"type":"string","enum":["builtin","saved","mcp","service_account","a2a"],"description":"Only agents of this kind."},` +
 		`"owner":{"type":"string","format":"uuid","description":"Only agents this person or service account owns."},` +
 		`"state":{"type":"string","enum":["active","paused","paused_budget","paused_admin","stopped_lost_access"],"description":"Only agents in this state."},` +
+		`"q":{"type":"string","minLength":1,"maxLength":200,"description":"Only agents whose name contains this text, ignoring case."},` +
 		`"limit":{"type":"integer","minimum":1,"maximum":50,"description":"Agents per page. Default 20."},` +
 		`"cursor":{"type":"string","description":"next_cursor from the previous page."}},"additionalProperties":false}`
 )
@@ -46,6 +47,7 @@ type listAgentsInput struct {
 	Kind   string `json:"kind"`
 	Owner  string `json:"owner"`
 	State  string `json:"state"`
+	Q      string `json:"q"`
 	Limit  *int   `json:"limit"`
 	Cursor string `json:"cursor"`
 }
@@ -71,7 +73,7 @@ func (r *Registry) listAgents(ctx context.Context, input json.RawMessage) (Resul
 	if res, ok = checkLength("cursor", in.Cursor, maxNameBytes); !ok {
 		return res, nil
 	}
-	filter := agentsview.Filter{Kind: in.Kind, State: in.State}
+	filter := agentsview.Filter{Kind: in.Kind, State: in.State, Query: in.Q}
 	if in.Owner != "" {
 		owner, err := db.ParseUUID(in.Owner)
 		if err != nil {
@@ -87,7 +89,7 @@ func (r *Registry) listAgents(ctx context.Context, input json.RawMessage) (Resul
 		}
 		listing, err := r.deps.AgentList.List(ctx, principal, filter, window)
 		if errors.Is(err, agentsview.ErrInvalidFilter) {
-			return invalid("kind or state is not valid"), nil
+			return invalid("kind or state is not valid, or " + agentsview.QueryProblem), nil
 		}
 		if err != nil {
 			return Result{}, err
