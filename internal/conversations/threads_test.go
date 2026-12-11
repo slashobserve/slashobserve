@@ -164,6 +164,8 @@ func TestBadInputIsRefusedBeforeAnythingIsWritten(t *testing.T) {
 			wantError(t, rec, tc.status, tc.code, tc.error)
 		})
 	}
+	wantError(t, w.api.do(t, "ed", "GET", "/api/v1/threads?target="+dash+"&panel_id=", ""), http.StatusBadRequest, "invalid_request", "panel_id must not be empty")
+	wantError(t, w.api.do(t, "ed", "GET", "/api/v1/threads/mentionable?target="+dash+"&limit=abc", ""), http.StatusBadRequest, "invalid_request", "")
 	if n := w.count(t, `SELECT count(*) FROM threads`); n != 0 {
 		t.Errorf("threads = %d, want none", n)
 	}

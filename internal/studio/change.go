@@ -26,7 +26,7 @@ type Change struct {
 	RemoveTriggers []pgtype.UUID
 }
 
-func (c Change) empty() bool {
+func (c Change) Empty() bool {
 	return c.Patch.empty() && len(c.AddTriggers) == 0 && len(c.RemoveTriggers) == 0
 }
 
@@ -55,7 +55,7 @@ type applied struct {
 }
 
 func (s *Service) Apply(ctx context.Context, by auth.Principal, id pgtype.UUID, c Change) (Agent, error) {
-	if c.empty() {
+	if c.Empty() {
 		return Agent{}, ErrNothingChanged
 	}
 	if c.removesTwice() {

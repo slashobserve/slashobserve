@@ -156,12 +156,25 @@ describe("names", () => {
 
 describe("accountChanges", () => {
   it.each([
-    [{ role: "editor", takesRuns: false }, null],
-    [{ role: "viewer", takesRuns: false }, { role: "viewer" }],
-    [{ role: "editor", takesRuns: true }, { takes_runs: true }],
+    [{ role: "editor", takesRuns: false, takesA2ATasks: false }, null],
+    [
+      { role: "viewer", takesRuns: false, takesA2ATasks: false },
+      { role: "viewer" },
+    ],
+    [
+      { role: "editor", takesRuns: true, takesA2ATasks: false },
+      { takes_runs: true },
+    ],
+    [
+      { role: "editor", takesRuns: false, takesA2ATasks: true },
+      { takes_a2a_tasks: true },
+    ],
   ] as const)("changes an editor account to %j with %j", (wanted, changes) => {
     expect(
-      accountChanges({ role: "editor", takes_runs: false }, wanted)
+      accountChanges(
+        { role: "editor", takes_runs: false, takes_a2a_tasks: false },
+        wanted
+      )
     ).toEqual(changes)
   })
 })
@@ -224,6 +237,7 @@ describe("reduceKeyPanel", () => {
       { type: "account_named", name: "ci" },
       { type: "role_chosen", role: "viewer" },
       { type: "takes_runs_chosen", takesRuns: true },
+      { type: "takes_a2a_chosen", takesA2ATasks: true },
       { type: "expiry_chosen", expiry: "never" },
       { type: "submit_refused" },
     ])
@@ -232,6 +246,7 @@ describe("reduceKeyPanel", () => {
       newAccountName: "ci",
       roleChoice: "viewer",
       takesRunsChoice: true,
+      takesA2AChoice: true,
       expiry: "never",
       submitted: true,
       step: { phase: "form", problem: null },

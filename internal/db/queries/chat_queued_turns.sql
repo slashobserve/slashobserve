@@ -5,61 +5,66 @@ FROM chat_rows c
 WHERE c.id = @id AND c.owner_kind = @owner_kind AND c.owner_id = @owner_id AND c.archived_at IS NULL;
 
 -- name: UpsertChatQueuedTurn :one
-INSERT INTO chat_queued_turns (chat_id, prompt, kind, requested_by_name, origin, model, effort, context)
-VALUES (@chat_id, @prompt, @kind, @requested_by_name, sqlc.narg('origin')::text, sqlc.narg('model')::text, sqlc.narg('effort')::text, sqlc.narg('context')::jsonb)
-ON CONFLICT (chat_id) DO UPDATE
-SET prompt = EXCLUDED.prompt, kind = EXCLUDED.kind, requested_by_name = EXCLUDED.requested_by_name, origin = EXCLUDED.origin, model = EXCLUDED.model, effort = EXCLUDED.effort, context = EXCLUDED.context, updated_at = clock_timestamp()
-WHERE chat_queued_turns.due_at IS NULL AND chat_queued_turns.starting_until IS NULL
-RETURNING *;
+INSERT INTO messages (conversation_id, kind, state, author_kind, author_id, author_name, origin, body, refs, model, effort, client_id)
+SELECT c.id, 'message', 'queued', c.owner_kind, c.owner_id, @requested_by_name::text, sqlc.narg('origin')::text, @prompt::text,
+  jsonb_build_object('run_kind', @kind::text) || CASE WHEN sqlc.narg('context')::jsonb IS NOT NULL THEN jsonb_build_object('objects', sqlc.narg('context')::jsonb) ELSE '{}'::jsonb END,
+  sqlc.narg('model')::text, sqlc.narg('effort')::text, gen_random_uuid()::text
+FROM chats c WHERE c.id = @chat_id
+ON CONFLICT (conversation_id, (COALESCE(thread_id, conversation_id))) WHERE state = 'queued' DO UPDATE
+SET body = EXCLUDED.body, refs = EXCLUDED.refs, author_name = EXCLUDED.author_name, origin = EXCLUDED.origin, model = EXCLUDED.model, effort = EXCLUDED.effort, edited_at = clock_timestamp()
+WHERE messages.due_at IS NULL AND messages.starting_until IS NULL
+RETURNING id;
 
 -- name: RemoveChatQueuedTurn :one
-DELETE FROM chat_queued_turns
-WHERE chat_id = @chat_id AND due_at IS NULL AND starting_until IS NULL
-RETURNING chat_id;
+DELETE FROM messages
+WHERE conversation_id = @chat_id AND state = 'queued' AND thread_id IS NULL AND due_at IS NULL AND starting_until IS NULL
+RETURNING conversation_id;
 
--- name: GetChatQueuedTurn :one
-SELECT * FROM chat_queued_turns WHERE chat_id = @chat_id;
+-- name: ReadChatQueuedTurns :many
+SELECT m.conversation_id AS chat_id, m.body AS prompt, COALESCE(m.refs ->> 'run_kind', '')::text AS kind, m.author_name AS requested_by_name, m.origin,
+  m.model, m.effort, (m.refs -> 'objects')::jsonb AS context, m.due_at, m.start_attempts, m.starting_until, m.client_id::uuid AS client_id,
+  m.created_at, COALESCE(m.edited_at, m.created_at)::timestamptz AS updated_at
+FROM messages m
+WHERE m.conversation_id = ANY(@chat_ids::uuid[]) AND m.state = 'queued' AND m.thread_id IS NULL;
 
--- name: ListChatQueuedTurns :many
-SELECT * FROM chat_queued_turns WHERE chat_id = ANY(@chat_ids::uuid[]);
+-- name: HasQueuedChatTurn :one
+SELECT EXISTS (SELECT 1 FROM messages WHERE conversation_id = @chat_id AND state = 'queued' AND thread_id IS NULL AND client_id = @client_id::text FOR UPDATE)::boolean AS queued;
 
 -- name: MarkChatQueuedTurnDue :execrows
-UPDATE chat_queued_turns q SET due_at = clock_timestamp()
-WHERE q.chat_id = @chat_id AND q.due_at IS NULL
-  AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = q.chat_id AND r.state IN ('queued', 'running', 'canceling'));
+UPDATE messages m SET due_at = clock_timestamp()
+WHERE m.conversation_id = @chat_id AND m.state = 'queued' AND m.thread_id IS NULL AND m.due_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = m.conversation_id AND r.state IN ('queued', 'running', 'canceling'));
 
 -- name: ClaimChatQueuedTurn :one
-UPDATE chat_queued_turns q
-SET due_at = coalesce(q.due_at, clock_timestamp()),
+UPDATE messages m
+SET due_at = coalesce(m.due_at, clock_timestamp()),
   starting_until = clock_timestamp() + make_interval(secs => @lease_seconds::float8),
-  start_attempts = q.start_attempts + 1
-WHERE q.chat_id = @chat_id
-  AND (q.due_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = q.chat_id AND r.state IN ('queued', 'running', 'canceling')))
-  AND (q.starting_until IS NULL OR q.starting_until < clock_timestamp())
-RETURNING q.*;
+  start_attempts = m.start_attempts + 1
+WHERE m.conversation_id = @chat_id AND m.state = 'queued' AND m.thread_id IS NULL
+  AND (m.due_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = m.conversation_id AND r.state IN ('queued', 'running', 'canceling')))
+  AND (m.starting_until IS NULL OR m.starting_until < clock_timestamp())
+RETURNING m.conversation_id;
 
 -- name: ClaimDueChatQueuedTurns :many
 WITH due AS (
-  SELECT d.chat_id FROM chat_queued_turns d
-  WHERE (d.due_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = d.chat_id AND r.state IN ('queued', 'running', 'canceling')))
+  SELECT d.id FROM messages d
+  WHERE d.state = 'queued' AND d.thread_id IS NULL
+    AND (d.due_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = d.conversation_id AND r.state IN ('queued', 'running', 'canceling')))
     AND (d.starting_until IS NULL OR d.starting_until < clock_timestamp())
-  ORDER BY d.created_at, d.chat_id
+  ORDER BY d.created_at, d.conversation_id
   LIMIT @row_limit
   FOR UPDATE OF d SKIP LOCKED
 )
-UPDATE chat_queued_turns q
-SET due_at = coalesce(q.due_at, clock_timestamp()),
+UPDATE messages m
+SET due_at = coalesce(m.due_at, clock_timestamp()),
   starting_until = clock_timestamp() + make_interval(secs => @lease_seconds::float8),
-  start_attempts = q.start_attempts + 1
+  start_attempts = m.start_attempts + 1
 FROM due
-WHERE q.chat_id = due.chat_id
-RETURNING q.*;
+WHERE m.id = due.id
+RETURNING m.conversation_id;
 
 -- name: DeleteStartedChatQueuedTurn :execrows
-DELETE FROM chat_queued_turns WHERE chat_id = @chat_id AND client_id = @client_id;
-
--- name: DeleteChatQueuedTurn :exec
-DELETE FROM chat_queued_turns WHERE chat_id = @chat_id;
+DELETE FROM messages WHERE conversation_id = @chat_id AND state = 'queued' AND thread_id IS NULL AND client_id = @client_id::text;
 
 -- name: GetChatOfQueuedTurn :one
 SELECT id, owner_kind, owner_id, dashboard_id, observation_id, archived_at FROM chat_rows WHERE id = @id;
@@ -68,7 +73,8 @@ SELECT id, owner_kind, owner_id, dashboard_id, observation_id, archived_at FROM 
 WITH turn AS (
   INSERT INTO messages (conversation_id, kind, state, author_kind, author_id, author_name, origin, body, client_id)
   VALUES (@chat_id, 'message', 'sent', @requested_by_kind::text, @requested_by_id::uuid, @requested_by_name::text, sqlc.narg('origin')::text, @prompt::text, @client_id::text)
-  ON CONFLICT ON CONSTRAINT messages_client_key DO UPDATE SET state = 'sent', body = EXCLUDED.body, origin = EXCLUDED.origin, created_at = clock_timestamp()
+  ON CONFLICT ON CONSTRAINT messages_client_key DO UPDATE SET state = 'sent', body = EXCLUDED.body, origin = EXCLUDED.origin, created_at = clock_timestamp(),
+    refs = messages.refs - 'run_kind' - 'objects', edited_at = NULL, due_at = NULL, starting_until = NULL, start_attempts = 0, model = NULL, effort = NULL
   WHERE messages.state = 'queued'
   RETURNING id
 )

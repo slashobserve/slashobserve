@@ -114,6 +114,7 @@
   --color-on-primary-container: var(--on-primary-container);
   --color-selection-strong: var(--selection-strong);
   --color-mark-slash: var(--mark-slash);
+  --color-claude-mark: var(--claude-mark);
   --color-nav-active: var(--nav-active);
   --color-workspace-mark: var(--workspace-mark);
   --color-person-1: var(--person-1);
@@ -220,6 +221,7 @@
   --on-primary-container: #086a70;
   --selection-strong: #0a7f86;
   --mark-slash: #0a7f86;
+  --claude-mark: #d97757;
   --nav-active: #ffffff;
   --workspace-mark: #e9e9ee;
   --status-ok-container: #eaf5dc;
@@ -309,6 +311,7 @@
   --on-primary-container: #5fd6d0;
   --selection-strong: #5fd6d0;
   --mark-slash: #0a7f86;
+  --claude-mark: #d97757;
   --nav-active: #212327;
   --workspace-mark: #25272c;
   --status-ok-container: #1c2e10;
