@@ -81,10 +81,7 @@ export function ChatsPage({ search, onSearch }: Props) {
 
   return (
     <>
-      <PageHeader
-        title="Chats"
-        actions={newChat}
-      />
+      <PageHeader title="Chats" actions={newChat} />
       <FilterToolbar
         label="Chat filters"
         onClear={filtered ? clearFilters : undefined}

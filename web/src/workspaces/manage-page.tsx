@@ -271,10 +271,7 @@ export function ManageWorkspacesPage({ search }: { search: ManageListSearch }) {
 
   return (
     <>
-      <PageHeader
-        title="Workspaces"
-        actions={<CreateWorkspaceButton />}
-      />
+      <PageHeader title="Workspaces" actions={<CreateWorkspaceButton />} />
       <DataGrid
         label="Workspaces"
         rows={query.data.workspaces}

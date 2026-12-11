@@ -15,9 +15,7 @@ function PreferencesPage() {
   useDocumentTitle("Preferences - SlashObserve")
   return (
     <>
-      <PageHeader
-        title="Preferences"
-      />
+      <PageHeader title="Preferences" />
       <div className="flex max-w-[860px] flex-col gap-10">
         <div id="appearance" className="scroll-mt-4">
           <AppearanceSection />
