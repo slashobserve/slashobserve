@@ -84,15 +84,10 @@ function McpConnect({ added }: { added: ConnectedRow | undefined }) {
           onRetry={() => void instance.refetch()}
         />
       ) : (
-        <>
-          <CodeSnippet
-            code={client.snippet(instance.data.mcp_url)}
-            label={`${client.label} connect command`}
-          />
-          <p className="text-xs text-muted-foreground">
-            Approve the connection in the browser window it opens.
-          </p>
-        </>
+        <CodeSnippet
+          code={client.snippet(instance.data.mcp_url)}
+          label={`${client.label} connect command`}
+        />
       )}
       <p
         role="status"
