@@ -115,7 +115,7 @@ The following table shows which parts of each kind Search reads.
 | --- | --- | --- | --- |
 | `dashboard` | Title and tags. | Description, and the titles and descriptions of panels, rows included. | The query of every panel, rows included. |
 | `annotation` | The first line of its text, and its tags. | The text. | None. |
-| `observation` | Title, and the root cause component of an investigation's answer. | The summary, and the Markdown of its live text blocks, which hold an investigation's answer. | None. |
+| `observation` | Title, and the root cause component of an investigation's answer. | The summary, the Markdown of its live text blocks, and the title and text of an answer that a run block holds. | None. |
 | `comment` | None. | One message, with each mention read as `@Name`. | None. |
 | `saved_search` | Title. | The service and span filters of a trace search. | The query of a logs, trace or metrics search. |
 

@@ -2,6 +2,7 @@ package observations
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
@@ -24,7 +25,7 @@ func (s *Service) createObservation(ctx context.Context, q *dbsqlc.Queries, para
 }
 
 func (s *Service) reindex(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observation, changed dbsqlc.ObservationBlock) error {
-	if Kind(changed.Kind) != KindPanel {
+	if k := Kind(changed.Kind); k != KindPanel && k != KindRun {
 		return nil
 	}
 	return s.reindexTerms(ctx, q, parent)
@@ -49,6 +50,18 @@ func (s *Service) reindexTerms(ctx context.Context, q *dbsqlc.Queries, parent db
 		}
 		panels = append(panels, wrapped.Panels...)
 		variables = append(variables, wrapped.Variables...)
+	}
+	held, err := q.HeldAnswerEvidence(ctx, parent.ID)
+	if err != nil {
+		return fmt.Errorf("list answers held in run blocks: %w", err)
+	}
+	for _, raw := range held {
+		var evidence []spec.Panel
+		if err := json.Unmarshal(raw, &evidence); err != nil {
+			unparsed++
+			continue
+		}
+		panels = append(panels, evidence...)
 	}
 	terms := queryterms.OfPanels(panels, variables, s.guard.DatasourceTypes(ctx))
 	terms.Unparsed += unparsed

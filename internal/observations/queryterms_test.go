@@ -7,6 +7,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/observations"
 )
 
 func (w *world) termsOf(t *testing.T, observation string) string {
@@ -94,5 +96,30 @@ func TestTheBackfillIndexesObservationsWithNoRowOrAnOlderExtractor(t *testing.T)
 		if got := w.termsOf(t, id); got != want {
 			t.Errorf("%s = %q, want %q", id, got, want)
 		}
+	}
+}
+
+func TestAnObservationsQueryTermsIncludeAnAnswerHeldInARunBlock(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	o := w.create(t, ed, w.general, "Held", panelBlock(uptimePanel("node_load1")))
+	run := w.run(t, ed, nil, "why")
+	w.db.Exec(t, `INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, evidence, time_from, time_to, created_by_kind, created_by_id, created_by_name, observation_id)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, $1, 'f', 'm', jsonb_build_array($4::jsonb), now() - interval '1 hour', now(), 'user', $2, 'ed', $3)`, run, ed.ID, o.ID, uptimePanel("node_load5"))
+	w.db.Exec(t, dbtest.AnswersOfFindings)
+	if _, err := w.open(t, observations.RunOpen{Run: w.request(t, run), By: ed, ObservationID: id(t, o.ID), Strict: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.termsOf(t, o.ID); got != "node_load1,node_load5|2" {
+		t.Errorf("with the answer held = %q", got)
+	}
+	w.db.Exec(t, `UPDATE observation_blocks SET body = jsonb_set(body, '{cites}', '["x"]') WHERE observation_id = $1 AND kind = 'run'`, o.ID)
+	w.db.Exec(t, `UPDATE query_terms SET extractor = 0 WHERE observation_id = $1`, o.ID)
+	if err := w.svc.BackfillTerms(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.termsOf(t, o.ID); got != "node_load1|1" {
+		t.Errorf("with the run block citing blocks = %q", got)
 	}
 }
