@@ -71,6 +71,17 @@ func placeChatTurn(ctx context.Context, q *dbsqlc.Queries, p newRun, origin stri
 	return rooted, nil
 }
 
+type ThreadPlace struct {
+	Conversation, Message, Thread pgtype.UUID
+}
+
+func (p InvestigateParams) threadOf() priorThread {
+	if p.Place.Conversation.Valid {
+		return priorThread{id: p.Place.Thread, conversation: p.Place.Conversation, message: p.Place.Message}
+	}
+	return p.thread
+}
+
 type priorThread struct {
 	id, chat              pgtype.UUID
 	conversation, message pgtype.UUID

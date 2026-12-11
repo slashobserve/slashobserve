@@ -369,6 +369,10 @@ func (r *ask) enqueue(q *dbsqlc.Queries, thread Thread, message Message, agent r
 	if err != nil {
 		return revisions.Run{}, err
 	}
+	place, err := placeOfAsk(r.ctx, q, asked)
+	if err != nil {
+		return revisions.Run{}, err
+	}
 	prompt := message.Body
 	if mentioned := agentMentions(message.Body); len(mentioned) == 1 {
 		if cut := withoutMention(message.Body, mentioned[0]); cut != "" {
@@ -384,6 +388,7 @@ func (r *ask) enqueue(q *dbsqlc.Queries, thread Thread, message Message, agent r
 		ThreadContext:   asked.transcript,
 		Point:           asked.point,
 		Ask:             true,
+		Place:           place,
 	}
 	switch thread.Target.Kind {
 	case KindDashboard:
@@ -394,6 +399,18 @@ func (r *ask) enqueue(q *dbsqlc.Queries, thread Thread, message Message, agent r
 		return revisions.Run{}, fmt.Errorf("start a run on a %s thread", thread.Target.Kind)
 	}
 	return r.asks.queue.EnqueueAssignedInvestigate(r.ctx, q, params)
+}
+
+func placeOfAsk(ctx context.Context, q *dbsqlc.Queries, asked askContext) (revisions.ThreadPlace, error) {
+	home, err := homeOf(ctx, q, asked.thread)
+	if err != nil {
+		return revisions.ThreadPlace{}, err
+	}
+	place := revisions.ThreadPlace{Conversation: home.conversation, Message: asked.message, Thread: home.root}
+	if !place.Thread.Valid {
+		place.Thread = asked.message
+	}
+	return place, nil
 }
 
 type askContext struct {
