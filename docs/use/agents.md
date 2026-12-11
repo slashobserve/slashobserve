@@ -181,7 +181,7 @@ A saved or A2A agent also carries its first three switched-on `triggers`, its `t
 `last_run` names the run's `result_kind` and whether it is an `investigation`.
 
 Everyone sees Observer and the service accounts; you see a saved or A2A agent when you own it, when you are an Admin or when you can see its observation's folder; and you see only the connected agents you connected.
-The list takes `kind`, `owner` and `state` filters, and `limit` (50 by default), `offset` or `cursor`, and answers a `next_cursor` and a `total_count`.
+The list takes `kind`, `owner` and `state` filters, `q` for text in the name, and `limit` (50 by default), `offset` or `cursor`, and answers a `next_cursor` and a `total_count`.
 The same list is the MCP tool `list_agents` and the command `observe agents list`.
 Observer's `last_run` and `month_cost_usd` count only the runs a person or a mention started, yours unless you are an Admin, and a service account's are shown to Admins only.
 

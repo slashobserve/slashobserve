@@ -38,6 +38,7 @@ WITH listed AS (
     AND (sqlc.narg('kind')::text IS NULL OR a.kind = sqlc.narg('kind')::text)
     AND (sqlc.narg('state')::text IS NULL OR (CASE WHEN @module_off::boolean AND a.kind = 'saved' AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = sqlc.narg('state')::text)
     AND (sqlc.narg('owner')::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = sqlc.narg('owner')::uuid)
+    AND (sqlc.narg('q')::text IS NULL OR strpos(lower(a.name), lower(sqlc.narg('q')::text)) > 0)
   ORDER BY (a.kind = 'builtin') DESC, a.updated_at DESC, a.id DESC
   LIMIT @row_limit OFFSET @row_offset
 )
@@ -117,7 +118,8 @@ FROM (SELECT x.*, CASE
         OR o.folder_id = ANY(@folders::uuid[]))))
     AND (sqlc.narg('kind')::text IS NULL OR a.kind = sqlc.narg('kind')::text)
     AND (sqlc.narg('state')::text IS NULL OR (CASE WHEN @module_off::boolean AND a.kind = 'saved' AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = sqlc.narg('state')::text)
-    AND (sqlc.narg('owner')::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = sqlc.narg('owner')::uuid);
+    AND (sqlc.narg('owner')::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = sqlc.narg('owner')::uuid)
+    AND (sqlc.narg('q')::text IS NULL OR strpos(lower(a.name), lower(sqlc.narg('q')::text)) > 0);
 
 -- name: ConnectedGrantsOf :many
 SELECT g.id, c.name AS client_name, g.mode, g.created_at,

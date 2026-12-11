@@ -8,7 +8,7 @@ agents:
       Observer is first, then agents by last change, newest first.
       Everyone sees Observer and the service accounts that take runs; a saved or A2A agent is seen by its owner, by an Admin and by anyone who can see its observation's folder; a connected agent is seen by the person who connected it.
       Each row also carries what Agent Studio's list shows for its kind: a saved or A2A agent's first three switched-on `triggers`, its `trigger_count` and `monthly_cap_usd`, a service account's or A2A agent's `role`, an A2A agent's `endpoint_host` and `write_mode`, a connected agent's `connected_at`, and the last run's `result_kind`.
-      Filter with `kind`, `owner` (a person's or service account's id) and `state`; while the built-in agent is off for the workspace, saved agents read and filter as `paused_admin`, as in `GET /saved-agents`; `limit` is 50 by default, `total_count` counts every agent that matches, regardless of the page, and `cursor` carries only the next offset.
+      Filter with `kind`, `owner` (a person's or service account's id), `state` and `q`, text in the name; while the built-in agent is off for the workspace, saved agents read and filter as `paused_admin`, as in `GET /saved-agents`; `limit` is 50 by default, `total_count` counts every agent that matches, regardless of the page, and `cursor` carries only the next offset.
       `GET /agents/connected` and `GET /agents/service-accounts` still list those two kinds with their seven day numbers, and `GET /saved-agents` still lists saved agents with their definitions.
       `observe_agent` names the configured provider and model (never an address or a key); `provider` and `model` are null while the agent is off.
       `runtime` is always `sidecar`, the `harness` process.
@@ -32,6 +32,13 @@ agents:
         schema:
           type: string
           enum: [active, paused, paused_budget, paused_admin, stopped_lost_access, unreachable]
+      - name: q
+        in: query
+        description: Case-insensitive text found in the agent's name; leading and trailing whitespace is ignored, and the rest must be 1 to 200 characters.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
       - $ref: "../openapi.yaml#/components/parameters/PageLimit"
       - $ref: "../openapi.yaml#/components/parameters/PageOffset"
       - $ref: "../openapi.yaml#/components/parameters/PageCursor"
