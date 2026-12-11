@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
@@ -47,5 +48,37 @@ func TestAMessageNamesTheOldThreadItsRootOrRepliesOrPageBelongTo(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%s: thread = %q, want %q", name, got, c.want)
 		}
+	}
+	for _, thread := range []uuid.UUID{root, pageFirst, stray} {
+		named := rawScalar[string](t, raw, `SELECT coalesce(string_agg(id::text, ',' ORDER BY id), '') FROM messages WHERE message_thread_id(id, conversation_id, thread_id) = $1`, thread)
+		listed := rawScalar[string](t, raw, `SELECT coalesce(string_agg(id::text, ',' ORDER BY id), '') FROM thread_message_ids($1) AS t(id)`, thread)
+		if named != listed {
+			t.Errorf("thread %s: thread_message_ids = %q, message_thread_id names %q", thread, listed, named)
+		}
+	}
+}
+
+func TestTheMigrationGivesEveryMentionedAgentARowAndTheMessageItsID(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.NewUnmigrated(t)
+	d := open(t, db.Config{URL: raw.URL()})
+	if err := db.MigrateTo(t.Context(), d, mustVersion(t, "read_thread_messages_from_messages")-1); err != nil {
+		t.Fatal(err)
+	}
+	ws, conv, message := workspace.DefaultID, uuid.New(), uuid.New()
+	pager := rawScalar[string](t, raw, `INSERT INTO service_accounts (workspace_id, name) VALUES ($1, 'pager') RETURNING id::text`, ws)
+	execWithoutKeys(t, raw, map[string][]any{
+		`INSERT INTO conversations (id, workspace_id, subject_kind, visibility) VALUES ($1, $2, 'home', 'shared')`: {conv, ws},
+		`INSERT INTO messages (id, workspace_id, conversation_id, author_kind, author_id, author_name, body, refs)
+		 VALUES ($1, $2, $3, 'user', $1, 'Ada', 'hi', '{"mentions":[{"kind":"agent","name":"pager"}]}')`: {message, ws, conv},
+		`INSERT INTO thread_mentions (workspace_id, message_id, name, agent_service_account_id) VALUES ($1, $2, 'pager', $3)`: {ws, message, pager},
+	})
+
+	if _, err := d.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	agent := rawScalar[string](t, raw, `SELECT id::text FROM agents WHERE service_account_id = $1`, pager)
+	if got := rawScalar[string](t, raw, `SELECT refs -> 'mentions' -> 0 ->> 'id' FROM messages WHERE id = $1`, message); got != agent {
+		t.Errorf("the mention's agent id = %q, want the pager's agent %s", got, agent)
 	}
 }
