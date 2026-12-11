@@ -1,5 +1,5 @@
 import { isRecord } from "../narrow"
-import { queryTools, readsData, saveTools } from "../phase"
+import { isReaction, queryTools, readsData, saveTools } from "../phase"
 import type { AgentSettings, TurnMeta } from "../protocol"
 import * as answer from "./answer"
 import { type Churn, noteChurn } from "./churn"
@@ -502,6 +502,9 @@ export class Guard {
       phase: this.phase(call.name),
       key: callKey(call.name, call.input),
       position: s.turn.position++,
+    }
+    if (isReaction(call.name)) {
+      return adm
     }
     switch (this.phaseOf(call.name)) {
       case "save":

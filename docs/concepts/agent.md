@@ -566,10 +566,10 @@ A proposal follows these rules:
 
 ### Tools in a run
 
-The server has 152 tools: MCP clients get 145, every one except `save_answer`, `list_more_tools`, and `read_series`, which only a run offers, and `claim_draft`, `finish_draft`, `claim_model_list`, and `finish_model_list`, which only the server's own agent calls to take query drafts and model list requests.
-A run offers 96 of them in a new-dashboard or revision request, 97 in an investigation and 65 in a suggestion.
+The server has 155 tools: MCP clients get 148, every one except `save_answer`, `list_more_tools`, and `read_series`, which only a run offers, and `claim_draft`, `finish_draft`, `claim_model_list`, and `finish_model_list`, which only the server's own agent calls to take query drafts and model list requests.
+A run offers 98 of them in a new-dashboard or revision request, 99 in an investigation and 65 in a suggestion.
 `read_series` is offered in an investigation only: it gives every point of a range query, up to 50 series, for the built-in agent's sweep before its first model call, where `query_range` gives only each series' minimum, maximum and last value.
-With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, `note_hypotheses` is a fourth tool that only a run offers, in an investigation only: the server has 153 tools, MCP clients outside a run still get 145 and an investigation offers 98.
+With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, `note_hypotheses` is a fourth tool that only a run offers, in an investigation only: the server has 156 tools, MCP clients outside a run still get 148 and an investigation offers 100.
 Those are an Admin's counts: inside a run, each tool needs the same role as in MCP, except `save_answer`, and a run session doesn't list a tool above the requester's role.
 The run offers tools by these rules:
 
@@ -578,7 +578,7 @@ The run offers tools by these rules:
 - An investigation never gets the Spec writers `create_dashboard`, `update_dashboard`, `update_panels`, and `import_grafana_dashboard`.
 - `list_mcp_sources`, `find_mcp_tools`, and `call_mcp_tool` are offered in an investigation and in a question asked in a chat, never when a dashboard is built or revised or a panel is suggested.
 - With `SLASHOBSERVE_AGENT_CODE_MODE` on, the built-in agent adds its own `run_code` in the same runs; it isn't a server tool, so these counts don't change (see [Code Mode](investigate.md#code-mode)).
-  A question asked from the home page starts as a new-dashboard run, so it offers 99 tools: the 96 and these three.
+  A question asked from the home page starts as a new-dashboard run, so it offers 101 tools: the 98 and these three.
 - An investigation, and a question asked about a dashboard or an observation, offers only the tools of its [task type](investigate.md#task-types) when the agent has decided one, and the full list otherwise.
   `list_more_tools` is offered only then, and calling it offers every investigation tool for the rest of the run.
 
@@ -598,12 +598,12 @@ The server refuses anything else with `out_of_scope` and a message that names wh
 Reads of private or Admin-only content, such as another chat or the audit trail, keep what the run writes afterwards visible only to the requester and Admins.
 Such a run can't create, rename, or move a folder, an observation, a dashboard, or a saved search into a place that others read, and the server refuses it with `restricted_answer`.
 
-The other 51 tools are left out of every run, each for a reason:
+The other 52 tools are left out of every run, each for a reason:
 
 - `claim_run`, `report_run`, `finish_run`, `release_run`, and `get_run_brief`: a run token works a run and never claims one.
 - `claim_draft` and `finish_draft`: only the server's own agent takes query drafts, over its claim connection.
 - `claim_model_list` and `finish_model_list`: only the server's own agent lists a provider's models, over its claim connection.
-- `open_thread`, `reply_to_comment`, `edit_comment`, `resolve_thread`, and `reopen_thread`: the server answers and resolves threads after a run.
+- `open_thread`, `post_message`, `reply_to_comment`, `edit_comment`, `resolve_thread`, and `reopen_thread`: the server answers and resolves threads after a run.
 - `start_run`, `retry_run`, `rerun_run`, `continue_run`, and `cancel_run`: a new run would escape the cost and call limits of this one.
 - `conclude_run`: concluding is the requester's control over a running investigation, and a run ends itself by saving its finding.
 - `set_chat_scope`: a chat's scope is its owner's choice for the turns to come, and a run that set it would widen what later runs read.

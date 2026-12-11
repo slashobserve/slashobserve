@@ -94,7 +94,7 @@ The finding from a chat is private to you until you save it.
 
 1. On the answer, select **Create observation**.
    The app saves the finding as an observation in your default folder, a page that you can open at `/o/<id>`.
-2. Open the observation to see the conclusion and the evidence panels as blocks, and the discussion pane beside them.
+2. Open the observation to see the conclusion and the evidence panels in the run's block, and the discussion pane beside them.
 
 From the observation you can add text and panels, ask the agent more in its discussion, and move it to a shared folder; see [Observations](../use/observations.md).
 
