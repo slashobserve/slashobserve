@@ -334,6 +334,9 @@ func writeRefusal(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, refusa
 }
 
 func deleteThread(ctx context.Context, q *dbsqlc.Queries, thread pgtype.UUID) error {
+	if err := q.SetThreadConversationResponder(ctx, dbsqlc.SetThreadConversationResponderParams{ThreadID: thread}); err != nil {
+		return fmt.Errorf("clear the conversation's responder: %w", err)
+	}
 	if err := q.DeleteThreadMessages(ctx, thread); err != nil {
 		return err
 	}

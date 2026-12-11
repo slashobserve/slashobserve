@@ -43,6 +43,9 @@ func TestTheMigrationMakesAPageDiscussionsFollowingAgentItsResponderAndDropsItsR
 			t.Errorf("responder of %s = %s, want %s", conv, got, want)
 		}
 	}
+	if got := rawScalar[int64](t, raw, `SELECT count(*) FROM conversation_mirror_problems() AS p(what) WHERE what LIKE '%page threads%'`); got != 0 {
+		t.Errorf("page thread mirror problems after the migration = %d", got)
+	}
 	for thread, want := range map[uuid.UUID]string{
 		pageThread:  "open|false|service_account|false",
 		offThread:   "open|false||false",

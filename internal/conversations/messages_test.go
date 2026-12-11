@@ -178,8 +178,7 @@ func TestAThreadOnALaterVersionCannotBeResolvedByAnEarlierOne(t *testing.T) {
 
 	wantError(t, rec, http.StatusUnprocessableEntity, "invalid_version", "resolved_by_version must be at least the version the thread is on (2)")
 
-	obs := w.observation(t, ed, w.general, "Outage")
-	on := w.open(t, "ed", `{"target":"observation:`+obs.String()+`","body":"Page"}`)
+	on := w.open(t, "ed", `{"target":"annotation:`+w.annotation(t, ed, board).String()+`","body":"On the note"}`)
 	rec = w.api.do(t, "ed", "POST", "/api/v1/threads/"+on.Thread.ID+"/resolve", `{"version":1}`)
 	wantError(t, rec, http.StatusUnprocessableEntity, "invalid_version", "resolved_by_version applies only to a dashboard thread")
 }

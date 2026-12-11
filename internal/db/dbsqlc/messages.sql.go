@@ -638,7 +638,7 @@ func (q *Queries) SetMessageRefusalRef(ctx context.Context, arg SetMessageRefusa
 const setThreadConversationResponder = `-- name: SetThreadConversationResponder :exec
 UPDATE conversations v SET responder_id = $1::uuid
 FROM thread_id_map mp
-WHERE mp.thread_id = $2::uuid AND v.workspace_id = mp.workspace_id AND v.id = mp.conversation_id
+WHERE mp.thread_id = $2::uuid AND mp.message_id IS NULL AND v.workspace_id = mp.workspace_id AND v.id = mp.conversation_id
 `
 
 type SetThreadConversationResponderParams struct {

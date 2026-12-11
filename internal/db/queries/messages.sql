@@ -206,4 +206,4 @@ WHERE m.conversation_id = @conversation_id::uuid AND m.kind IN ('message', 'run'
 -- name: SetThreadConversationResponder :exec
 UPDATE conversations v SET responder_id = sqlc.narg('responder_id')::uuid
 FROM thread_id_map mp
-WHERE mp.thread_id = @thread_id::uuid AND v.workspace_id = mp.workspace_id AND v.id = mp.conversation_id;
+WHERE mp.thread_id = @thread_id::uuid AND mp.message_id IS NULL AND v.workspace_id = mp.workspace_id AND v.id = mp.conversation_id;

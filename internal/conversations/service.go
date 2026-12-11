@@ -480,6 +480,9 @@ func (s *Service) SetStatus(ctx context.Context, by auth.Principal, id pgtype.UU
 	if err != nil {
 		return Thread{}, false, err
 	}
+	if isTopLevel(row) && status == StatusResolved {
+		return Thread{}, false, ErrTopLevel
+	}
 	if status == StatusResolved {
 		started, err := s.startedBy(ctx, s.db.Queries(), by, row.ID)
 		if err != nil {
@@ -505,9 +508,6 @@ func (s *Service) SetStatus(ctx context.Context, by auth.Principal, id pgtype.UU
 			return Thread{}, false, err
 		}
 		params.ResolvedByVersion = pgtype.Int4{Int32: httpapi.Int32(*resolvedByVersion), Valid: true}
-	}
-	if isTopLevel(row) && status == StatusResolved {
-		return Thread{}, false, ErrTopLevel
 	}
 	var updated dbsqlc.Thread
 	changed := false

@@ -58,10 +58,10 @@ CREATE OR REPLACE FUNCTION conversation_mirror_problems() RETURNS SETOF text
         JOIN thread_id_map mp ON mp.workspace_id = t.workspace_id AND mp.thread_id = t.id AND mp.message_id IS NULL
         JOIN conversations v ON v.workspace_id = mp.workspace_id AND v.id = mp.conversation_id
         WHERE t.observation_id IS NOT NULL AND t.anchor IS NULL AND t.block_id IS NULL
-          AND v.responder_id IS DISTINCT FROM (SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND (
+          AND ((v.responder_id IS NULL) <> (t.agent_kind IS NULL) OR v.responder_id <> (SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND (
               (t.agent_kind = 'builtin' AND a.builtin AND a.owner_id IS NULL)
               OR (t.agent_kind = 'grant' AND a.grant_id = t.agent_id)
-              OR (t.agent_kind = 'service_account' AND a.service_account_id = t.agent_id)))
+              OR (t.agent_kind = 'service_account' AND a.service_account_id = t.agent_id))))
         UNION ALL
         SELECT t.workspace_id, 'threads without a thread_id_map row'
         FROM threads t

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
@@ -309,6 +310,7 @@ func TestAnObservationsPageDiscussionAnswersThroughItsResponderAndIsNeverResolve
 	t.Parallel()
 	w := newWorld(t, true)
 	ed := w.user(t, "ed", auth.RoleEditor)
+	w.user(t, "co", auth.RoleCommenter)
 	o, err := w.obs.Create(ctxAs(t, ed), ed, observations.CreateInput{FolderID: w.general, Title: "Outage", Blocks: []observations.BlockInput{
 		{Kind: observations.KindText, Body: json.RawMessage(`{"markdown":"checkout failed"}`)},
 	}})
@@ -340,6 +342,7 @@ func TestAnObservationsPageDiscussionAnswersThroughItsResponderAndIsNeverResolve
 		t.Errorf("runs = %d, want one for each top-level message", n)
 	}
 	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+page.Thread.ID+"/resolve", ""), http.StatusConflict, "top_level", "")
+	wantError(t, w.api.do(t, "co", "POST", "/api/v1/threads/"+page.Thread.ID+"/resolve", `{"version":99}`), http.StatusConflict, "top_level", "")
 	if got := w.text(t, `SELECT status FROM threads WHERE id = $1`, page.Thread.ID); got != "open" {
 		t.Errorf("status = %s", got)
 	}
@@ -357,4 +360,14 @@ func TestAnObservationsPageDiscussionAnswersThroughItsResponderAndIsNeverResolve
 		t.Errorf("block thread actions = %v", anchored.Thread.AllowedActions)
 	}
 	wantStatus(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+anchored.Thread.ID+"/resolve", ""), http.StatusOK)
+
+	again := w.reply(t, "ed", page.Thread.ID, `{"body":"@observe one more look"}`)
+	if got := responder(); got != observer || again.Message.Run == nil {
+		t.Fatalf("responder after a new mention = %s, message %+v", got, again.Message)
+	}
+	wantStatus(t, w.api.do(t, "ed", "DELETE", "/api/v1/messages/"+page.Message.ID, ""), http.StatusNoContent)
+	if got := responder(); got != "-" {
+		t.Errorf("responder after the page discussion was deleted = %s", got)
+	}
+	dbtest.RequireMirrorAgrees(t, w.db)
 }
