@@ -116,6 +116,16 @@ describe("event text", () => {
     expect(targetPath(value)).toBe(path)
   })
 
+  it.each([
+    ["finding.create", "run"],
+    ["finding.apply", "run"],
+    ["finding.apply", "finding"],
+  ])("links a %s on a %s to the answer", (action, kind) => {
+    expect(
+      targetPath(event({ action, target_kind: kind, target_id: "r1" }))
+    ).toBe("/findings/r1")
+  })
+
   it("links nothing once the target is gone or unnamed", () => {
     expect(
       targetPath(

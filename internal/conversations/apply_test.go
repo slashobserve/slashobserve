@@ -45,8 +45,8 @@ func TestApplyingASuggestedChangeStartsOneRevisionRunInTheThreadItWasGivenIn(t *
 	if stored := w.text(t, `SELECT concat_ws('|', intent, applies_finding_id::text, base_version, comment_id::text) FROM run_rows WHERE id = $1`, got.Message.Run.ID); stored != "apply|"+row+"|1|"+thread {
 		t.Errorf("run = %q", stored)
 	}
-	if n := w.count(t, `SELECT count(*) FROM audit_events WHERE action = 'finding.apply'`); n != 1 {
-		t.Errorf("finding.apply = %d", n)
+	if n := w.count(t, `SELECT count(*) FROM audit_events WHERE action = 'finding.apply' AND target_kind = 'run' AND target_id = $1 AND data->>'run_id' = $2`, run.String(), got.Message.Run.ID); n != 1 {
+		t.Errorf("finding.apply naming the answered run = %d, want 1", n)
 	}
 
 	rec = w.api.do(t, "ed", "POST", apply, `{"finding_id":"`+finding+`"}`)

@@ -53,6 +53,7 @@ function agentPath(ref: AgentRef): string {
 export function targetPath(event: AuditEvent): string | null {
   const id = event.target_id
   if (!present(id) || targetGone(event)) return null
+  if (event.action.startsWith("finding.")) return findingPath(id)
   switch (event.target_kind) {
     case "dashboard":
       return dashboardPath(id, event.target_name ?? undefined)

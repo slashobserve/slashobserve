@@ -353,6 +353,7 @@ export function itemLink(item: InboxItem): ItemLink | null {
     return repairedLink(item)
   }
   const { kind, id } = item.target
+  if (item.type.startsWith("finding.")) return page(findingPath(id))
   switch (kind) {
     case "proposal":
       return page(proposalPath(id))

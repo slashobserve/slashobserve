@@ -315,7 +315,7 @@ The following table lists the event types and when the server writes each one.
 | Public link | `public_link.created`, `public_link.revoked` | A [public link](public-links.md) is created or revoked. |
 | Access request | `access_request.opened`, `access_request.granted` | A Viewer asks to comment, or a change lets them. |
 | Datasource access | `datasource_access.requested`, `datasource_access.granted`, `datasource_access.declined` | A person asks Admins to read a datasource, or an Admin decides. |
-| Finding | `finding.created`, `finding.pinned` | A finding is saved, or pinned to its dashboard. |
+| Run, finding | `finding.created`, `finding.pinned` | An answer is saved, or pinned to its dashboard. |
 | Finding | `finding.moved` | Only old events; the API that moved findings is removed. |
 | Saved search | `saved_search.created`, `saved_search.updated`, `saved_search.moved`, `saved_search.deleted` | A [saved search](logs-and-traces.md) is saved, changed, moved or deleted. |
 | Observation | `observation.created`, `observation.updated` | An observation starts, or its title or time range changes. |
@@ -481,7 +481,9 @@ The following list describes the `data` of each kind of event.
   They have the `object` (`kind` and `id`) and its `title`, and the note is never recorded.
   A grant adds `requested_by` (`kind`, `id` and `name`).
 - **Findings.**
-  `finding.created` has `title`, and `agent_request_id` when the agent saved it.
+  `finding.created` names the answer's run as its target, with `kind` `run`, and has `title`, and `agent_request_id` when the agent saved it.
+  An answer saved without a run names the run the server made for it.
+  Events written before v0.1.8 name the finding instead, and the web app opens either as the run's answer.
   `finding.pinned` has `annotation_id`.
   `finding.moved` has `title`, `from_folder_id`, which is null when the finding was in no folder, and `to_folder_id`.
 - **Saved searches.**

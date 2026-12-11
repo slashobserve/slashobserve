@@ -232,8 +232,8 @@ var catalog = map[Action]Spec{
 	"chat.scope":                  change(CategoryConversation),
 	"chat.queue_turn":             change(CategoryConversation, messageKeys),
 	"chat.unqueue_turn":           change(CategoryConversation),
-	"run.share":                   change(CategoryConversation, []string{"finding_id", "on_the_page"}),
-	"run.withdraw":                change(CategoryConversation, []string{"finding_id"}),
+	"run.share":                   change(CategoryConversation, []string{"on_the_page"}),
+	"run.withdraw":                change(CategoryConversation),
 	"finding.apply":               change(CategoryConversation, []string{"run_id"}),
 	"finding.save_as_observation": change(CategoryConversation),
 
