@@ -478,3 +478,26 @@ func TestNewNeedsAnObservationService(t *testing.T) {
 		t.Errorf("err = %v, want ErrNoObservations", err)
 	}
 }
+
+func TestAnAnswerIsReadByTheRunItsRunBlockNames(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	runless := w.save(t, ed, answers.SaveInput{FolderID: w.general})
+	run := w.run(t, ed, nil)
+	w.exec(t, `UPDATE runs SET kind = 'investigate' WHERE id = $1`, run)
+	ran := w.save(t, ed, answers.SaveInput{AgentRequestID: run})
+
+	for _, want := range []answers.Answer{runless, ran} {
+		got, found, err := w.svc.OfRun(ctxAs(t, ed), ed, id(t, want.ID))
+		if err != nil || !found || got.RowID != want.RowID {
+			t.Errorf("answer of run %s = %+v %v %v, want row %s", want.ID, got, found, err, want.RowID)
+		}
+	}
+	if _, found, err := w.svc.OfRun(ctxAs(t, ed), ed, id(t, ran.RowID)); err != nil || found {
+		t.Errorf("an answer's row id read as a run = %v %v, want not found", found, err)
+	}
+	if _, found, err := w.svc.OfRun(ctxAs(t, ed), ed, id(t, unknownID)); err != nil || found {
+		t.Errorf("an unknown run = %v %v, want not found", found, err)
+	}
+}

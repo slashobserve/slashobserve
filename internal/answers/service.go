@@ -364,6 +364,27 @@ func (s *Service) ForRequest(ctx context.Context, by auth.Principal, requestID p
 	return f, err == nil, err
 }
 
+func (s *Service) OfRun(ctx context.Context, by auth.Principal, runID pgtype.UUID) (Answer, bool, error) {
+	f, err := s.store.get(ctx, runID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return Answer{}, false, nil
+	case err != nil:
+		return Answer{}, false, err
+	case f.ID != runID.String():
+		return Answer{}, false, nil
+	}
+	f, _, _, err = s.readPlace(ctx, by, f)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return Answer{}, false, nil
+	case err != nil:
+		return Answer{}, false, err
+	}
+	f, err = s.resolved(ctx, by, f)
+	return f, err == nil, err
+}
+
 func (s *Service) resolved(ctx context.Context, by auth.Principal, f Answer) (Answer, error) {
 	f, err := s.askOnIfViewable(ctx, by, s.named(ctx, by, f))
 	if err != nil {

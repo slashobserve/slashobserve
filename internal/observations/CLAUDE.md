@@ -15,3 +15,5 @@
 - An answer is never copied into blocks: `WriteConclusion` only finds or creates the observation and checks the saver may add to it, and `HoldAnswer` adds the run block that shows it.
   `ReleaseAnswer` deletes a run block only when it cites nothing and the observation is not the run's own, so publishing an RCA, which compares blocks, sees a withdraw.
   `BackfillTerms` takes the same `LockObservation` before it recomputes, so it never replaces what a block write just stored.
+- Publishing expands a live run block that cites no blocks into the answer it holds, read as the publisher through `ReadAnswersWith` (the answers service's `ForRequest`), only when that answer was saved into this observation and the run left no text block of its own.
+  Its evidence is frozen through the same `Freezer` as panel blocks, so a revision still stores only text and snapshot items and a public RCA link runs no query.

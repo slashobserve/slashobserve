@@ -23,6 +23,20 @@ import (
 
 var _ answers.Observations = (*Service)(nil)
 
+func conclusionOf(c answers.Conclusion) (conclusion, error) {
+	evidence := make([]json.RawMessage, len(c.Evidence))
+	windows := make([]answers.Window, len(c.Evidence))
+	for i, panel := range c.Evidence {
+		raw, err := json.Marshal(panel)
+		if err != nil {
+			return conclusion{}, fmt.Errorf("encode evidence panel: %w", err)
+		}
+		evidence[i] = raw
+		windows[i] = c.WindowOf(panel.ID)
+	}
+	return conclusion{runID: c.RunID, title: c.Title, markdown: answers.WithCauses(c.Markdown, c.Causes), evidence: evidence, windows: windows, from: c.From, to: c.To}, nil
+}
+
 func (s *Service) WriteConclusion(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, c answers.Conclusion) (pgtype.UUID, bool, error) {
 	who := actor.In(ctx, by, c.RunID.String())
 	if c.Into.Valid {

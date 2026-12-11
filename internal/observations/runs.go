@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -13,9 +14,11 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/actor"
+	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/placement"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/usertext"
@@ -28,6 +31,15 @@ type RunOpen struct {
 	By            auth.Principal
 	ObservationID pgtype.UUID
 	Strict        bool
+}
+
+type conclusion struct {
+	runID    pgtype.UUID
+	title    string
+	markdown string
+	evidence []json.RawMessage
+	windows  []answers.Window
+	from, to time.Time
 }
 
 type runBody struct {
@@ -184,6 +196,10 @@ func runTitle(prompt string) string {
 	return defaultRunTitle
 }
 
+func conclusionText(in conclusion) string {
+	return cutRunes("## "+in.title+"\n\n"+in.markdown, MaxTextRunes)
+}
+
 func cutRunes(s string, n int) string {
 	if utf8.RuneCountInString(s) <= n {
 		return s
@@ -221,4 +237,25 @@ func positionUnder(ctx context.Context, q *dbsqlc.Queries, observationID, blockI
 		return nil, nil
 	}
 	return new(int(block.Position) + 1), nil
+}
+
+func (s *Service) conclusionPanels(ctx context.Context, in conclusion) []preparedBlock {
+	var out []preparedBlock
+	for i, panel := range in.evidence {
+		from, to := in.from, in.to
+		if i < len(in.windows) {
+			from, to = in.windows[i].From, in.windows[i].To
+		}
+		raw, err := json.Marshal(PanelBody{Panel: panel, From: &from, To: &to})
+		if err == nil {
+			raw, err = normalBody(KindPanel, raw)
+		}
+		if err != nil {
+			s.logger.WarnContext(ctx, "run evidence panel skipped",
+				logattrs.Failure("invalid_panel", err, slog.String("agent_request_id", in.runID.String()), slog.Int("evidence", i))...)
+			continue
+		}
+		out = append(out, preparedBlock{kind: KindPanel, body: raw, width: WidthFull})
+	}
+	return out
 }
