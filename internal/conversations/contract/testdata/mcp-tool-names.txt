@@ -98,7 +98,6 @@ pause_saved_agent
 pin_dashboard
 pin_observation
 pin_run
-preview_share_answer
 publish_rca
 query_instant
 query_range
@@ -129,7 +128,6 @@ search_workspace
 set_chat_scope
 set_home_dashboard
 set_inbox_item_done
-share_answer
 show_panel
 start_run
 trace_error_origins

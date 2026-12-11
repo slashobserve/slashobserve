@@ -28,18 +28,6 @@ func TestAnAnswerMovedIntoAnObservationKeepsItsFindingsRowAndItsThreadsWhenItsDa
 	}
 	observation := rawScalar[string](t, raw, `SELECT $1::uuid::text`, obs.ID)
 
-	if n, err := q.SetFindingObservation(w.a, dbsqlc.SetFindingObservationParams{ID: finding, ObservationID: obs.ID}); err != nil || n != 1 {
-		t.Fatalf("attaching the answer = %d, %v", n, err)
-	}
-	if got, want := state("findings"), state("run_answers"); got != want || got != observation+"/false" {
-		t.Errorf("findings row after attaching = %s, answer = %s", got, want)
-	}
-	if n, err := q.UnsetFindingObservation(w.a, dbsqlc.UnsetFindingObservationParams{AgentRequestID: run.ID, ObservationID: obs.ID}); err != nil || n != 1 {
-		t.Fatalf("detaching the answer = %d, %v", n, err)
-	}
-	if got, want := state("findings"), state("run_answers"); got != want || got != "-/false" {
-		t.Errorf("findings row after detaching = %s, answer = %s", got, want)
-	}
 	if err := q.KeepFindingInObservation(w.a, dbsqlc.KeepFindingInObservationParams{ID: finding, ObservationID: obs.ID}); err != nil {
 		t.Fatal(err)
 	}

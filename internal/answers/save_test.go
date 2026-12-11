@@ -9,7 +9,6 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
-	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 )
@@ -372,88 +371,26 @@ func TestAnotherReaderOfASavedAnswerGetsItUnchanged(t *testing.T) {
 	}
 }
 
-func TestAnAnswerShownInAnObservationIsKeptThereWhenSaved(t *testing.T) {
+func TestAnAnswerAnEarlierShareShowedInAnObservationIsKeptThereWhenSaved(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ed := w.user(t, "ed", auth.RoleEditor)
 	run := w.chatRun(t, ed)
 	f := w.save(t, ed, answers.SaveInput{AgentRequestID: run, Evidence: evidence(t, 1)})
 	obs := w.observation(t, ed, w.general, "Incident")
-
-	show := func() error {
-		return w.db.InTx(t.Context(), func(q *dbsqlc.Queries) error { return w.svc.ShowIn(ctxAs(t, ed), q, ed, run, obs) })
-	}
-	if err := show(); err != nil {
-		t.Fatal(err)
-	}
-	if err := show(); err != nil {
-		t.Fatal(err)
-	}
-	if got := w.text(t, `SELECT coalesce(observation_id::text, '') || '/' || (kept_at IS NULL)::text FROM run_answers WHERE id = $1`, f.RowID); got != obs.String()+"/true" {
-		t.Fatalf("finding observation/unkept = %q", got)
-	}
-	if got := w.text(t, `SELECT string_agg(kind, '|') FROM observation_blocks WHERE observation_id = $1 AND run_id = $2`, obs, run); got != "run" {
-		t.Errorf("the run's blocks = %q, want one run block", got)
-	}
+	w.exec(t, `WITH mirror AS (UPDATE findings SET observation_id = $1 WHERE id = $2)
+		UPDATE run_outputs SET ref_kind = 'observation', ref_id = $1 WHERE kind = 'answer' AND (body ->> 'finding_id')::uuid = $2::uuid`, obs, f.RowID)
 
 	saved, outcome, err := w.svc.SaveAsObservation(ctxAs(t, ed), ed, run)
+
 	if err != nil || outcome != answers.SaveKept || saved.ObservationID != obs.String() {
 		t.Fatalf("save = %+v %q %v, want kept", saved, outcome, err)
 	}
-	if err := w.db.InTx(t.Context(), func(q *dbsqlc.Queries) error { return w.svc.HideFrom(t.Context(), q, ed, run, obs) }); err != nil {
-		t.Fatal(err)
+	if n := w.count(t, `SELECT count(*) FROM run_answers WHERE id = $1 AND kept_at IS NOT NULL`, f.RowID); n != 1 {
+		t.Error("the answer was not kept")
 	}
-	if got := w.text(t, `SELECT coalesce(observation_id::text, '') FROM run_answers WHERE id = $1`, f.RowID); got != obs.String() {
-		t.Errorf("a kept answer was hidden: observation = %q", got)
-	}
-}
-
-func TestHidingAnUnkeptAnswerTakesItBackFromTheObservation(t *testing.T) {
-	t.Parallel()
-	w := newWorld(t)
-	ed := w.user(t, "ed", auth.RoleEditor)
-	run := w.chatRun(t, ed)
-	f := w.save(t, ed, answers.SaveInput{AgentRequestID: run})
-	first := w.observation(t, ed, w.general, "First")
-	second := w.observation(t, ed, w.general, "Second")
-	inTx := func(fn func(q *dbsqlc.Queries) error) {
-		t.Helper()
-		if err := w.db.InTx(t.Context(), fn); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	inTx(func(q *dbsqlc.Queries) error { return w.svc.ShowIn(ctxAs(t, ed), q, ed, run, first) })
-	inTx(func(q *dbsqlc.Queries) error { return w.svc.ShowIn(ctxAs(t, ed), q, ed, run, second) })
-	if got := w.text(t, `SELECT observation_id::text FROM run_answers WHERE id = $1`, f.RowID); got != first.String() {
-		t.Fatalf("observation = %q, want the first it was shown in", got)
-	}
-	if n := w.count(t, `SELECT count(*) FROM observation_blocks WHERE observation_id = $1 AND run_id = $2`, second, run); n == 0 {
-		t.Error("the second observation got no conclusion")
-	}
-	inTx(func(q *dbsqlc.Queries) error { return w.svc.HideFrom(t.Context(), q, ed, run, first) })
-	if n := w.count(t, `SELECT count(*) FROM run_answers WHERE id = $1 AND observation_id IS NULL`, f.RowID); n != 1 {
-		t.Error("the answer was not taken back")
-	}
-	if n := w.count(t, `SELECT count(*) FROM observation_blocks WHERE observation_id = $1 AND run_id = $2`, first, run); n != 0 {
-		t.Errorf("the first observation kept %d blocks of the run, want its run block removed", n)
-	}
-	inTx(func(q *dbsqlc.Queries) error { return w.svc.HideFrom(t.Context(), q, ed, run, second) })
-	if n := w.count(t, `SELECT count(*) FROM observation_blocks WHERE observation_id = $1 AND run_id = $2`, second, run); n != 0 {
-		t.Errorf("the second observation kept %d blocks of the run, want its run block removed", n)
-	}
-}
-
-func TestShowingAnUnknownAnswerIsNotFound(t *testing.T) {
-	t.Parallel()
-	w := newWorld(t)
-	ed := w.user(t, "ed", auth.RoleEditor)
-	obs := w.observation(t, ed, w.general, "Incident")
-
-	err := w.db.InTx(t.Context(), func(q *dbsqlc.Queries) error { return w.svc.ShowIn(ctxAs(t, ed), q, ed, w.run(t, ed, nil), obs) })
-
-	if !errors.Is(err, answers.ErrNotFound) {
-		t.Errorf("err = %v, want ErrNotFound", err)
+	if n := w.count(t, `SELECT count(*) FROM observation_blocks WHERE observation_id = $1 AND run_id = $2`, obs, run); n != 0 {
+		t.Errorf("conclusion blocks = %d, want none written again", n)
 	}
 }
 

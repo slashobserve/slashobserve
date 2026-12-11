@@ -84,7 +84,7 @@ func TestRequestControls(t *testing.T) {
 		{name: "resume of a request that cannot resume says why", args: []string{"resume", id1}, calls: []call{{req: "POST observe/" + id1 + "/resume", status: 409, reply: conflict("not_continuable", "")}}, code: 1, err: "request " + id1 + " cannot be resumed: only an investigation that failed on a model provider error, and that nothing continued or retried yet, can (it is Queued)\n"},
 		{name: "save-answer saves", args: []string{"save-answer", id1}, calls: []call{{req: "POST observe/" + id1 + "/observation", status: 201, reply: `{"observation_id":"` + id2 + `","url":"{server}/o/` + id2 + `","replayed":false,"outcome":"created"}`}}, out: "Saved as an observation: {server}/o/" + id2 + "\n"},
 		{name: "save-answer says when it was saved before", args: []string{"save-answer", id1}, calls: []call{{req: "POST observe/" + id1 + "/observation", reply: `{"observation_id":"` + id2 + `","url":"u","replayed":true}`}}, out: "Already an observation: u\n"},
-		{name: "save-answer says when it was kept", args: []string{"save-answer", id1}, calls: []call{{req: "POST observe/" + id1 + "/observation", reply: `{"observation_id":"` + id2 + `","url":"u","outcome":"kept"}`}}, out: "Kept in the observation its thread share showed it in, so a withdraw leaves it there: u\n"},
+		{name: "save-answer says when it was kept", args: []string{"save-answer", id1}, calls: []call{{req: "POST observe/" + id1 + "/observation", reply: `{"observation_id":"` + id2 + `","url":"u","outcome":"kept"}`}}, out: "Kept in the observation an earlier share showed it in: u\n"},
 		{name: "save-answer --json prints the body", args: []string{"save-answer", id1, "--json"}, calls: []call{{req: "POST observe/" + id1 + "/observation", reply: `{"observation_id":"` + id2 + `","url":"u"}`}}, out: "{reply:0}\n"},
 		{name: "save-answer without an answer says so", args: []string{"save-answer", id1}, calls: []call{{req: "POST observe/" + id1 + "/observation", status: 409, reply: conflict("no_answer", "")}}, code: 1, err: "request " + id1 + " has no answer to save\n"},
 		{name: "save-answer of another's request says so", args: []string{"save-answer", id1}, calls: []call{{req: "POST observe/" + id1 + "/observation", status: 404, reply: notFound}}, code: 1, err: "request " + id1 + " was not found, or it is not yours: only the person who made it can save its answer\n"},
@@ -109,38 +109,6 @@ func TestRequestControls(t *testing.T) {
 		},
 		{name: "answer dashboard reports an unreadable reply", args: []string{"answer", "dashboard", id1}, calls: []call{{req: "POST observe/" + id1 + "/answer/dashboard", reply: `1`, loose: true}}, code: 1, err: unreadableJSON},
 		{name: "answer dashboard refuses a bad id", args: []string{"answer", "dashboard", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
-		{name: "share-answer shares into a thread", args: []string{"share-answer", id1, "--thread", id2, "--note", "fyi"}, calls: []call{{req: "POST observe/" + id1 + "/share", body: `{"thread_id":"` + id2 + `","note":"fyi"}`, status: 201, reply: `{"thread_id":"` + id2 + `","message_id":"` + id3 + `","replayed":false}`}}, out: "Shared in thread " + id2 + "\n"},
-		{name: "share-answer says when it was shared before", args: []string{"share-answer", id1}, calls: []call{{req: "POST observe/" + id1 + "/share", reply: `{"thread_id":"` + id2 + `","message_id":"` + id3 + `","replayed":true}`}}, out: "Already shared in thread " + id2 + "\n"},
-		{name: "share-answer --json prints the body", args: []string{"share-answer", id1, "--observation", id3, "--json"}, calls: []call{{req: "POST observe/" + id1 + "/share", body: `{"observation_id":"` + id3 + `"}`, status: 201, reply: `{"thread_id":"` + id2 + `"}`}}, out: "{reply:0}\n"},
-		{name: "share-answer refuses --thread with --observation", args: []string{"share-answer", id1, "--thread", id2, "--observation", id3}, code: 2, err: "--thread excludes --observation\n"},
-		{name: "share-answer refuses a bad thread", args: []string{"share-answer", id1, "--thread", "t"}, code: 2, err: "\"t\" is not a valid id\n"},
-		{name: "share-answer refuses a bad id", args: []string{"share-answer", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
-		{name: "share-answer without an answer says so", args: []string{"share-answer", id1}, calls: []call{{req: "POST observe/" + id1 + "/share", status: 409, reply: conflict("no_answer", "")}}, code: 1, err: "request " + id1 + " has not finished with an answer to share\n"},
-		{name: "share-answer of a request that is not private says so", args: []string{"share-answer", id1}, calls: []call{{req: "POST observe/" + id1 + "/share", status: 409, reply: conflict("not_shareable", "")}}, code: 1, err: "request " + id1 + " is not a private question about a dashboard or an observation, so there is nothing to share\n"},
-		{name: "share-answer of a shared request says so", args: []string{"share-answer", id1}, calls: []call{{req: "POST observe/" + id1 + "/share", status: 409, reply: conflict("already_shared", "")}}, code: 1, err: "request " + id1 + " is already shared; observe status " + id1 + " names its thread\n"},
-		{name: "share-answer of another's request says so", args: []string{"share-answer", id1}, calls: []call{{req: "POST observe/" + id1 + "/share", status: 404, reply: notFound}}, code: 1, err: "request " + id1 + " was not found, or it is not yours: only the person who asked can share its answer\n"},
-		{name: "share-answer passes on another error", args: []string{"share-answer", id1}, calls: []call{{req: "POST observe/" + id1 + "/share", status: 403, reply: conflict("forbidden_role", "")}}, code: 1, err: "no (forbidden_role)\n"},
-		{name: "share-answer reports an unreadable reply", args: []string{"share-answer", id1}, calls: []call{{req: "POST observe/" + id1 + "/share", reply: `1`, loose: true}}, code: 1, err: unreadableJSON},
-		{
-			name: "share-answer --preview prints what becomes readable",
-			args: []string{"share-answer", id1, "--preview", "--thread", id2, "--note", "ignored"},
-			calls: []call{{req: "GET observe/" + id1 + "/share-preview?thread_id=" + id2, reply: `{"question":"why?\nmore","from":"` + at1 + `","to":"` + at1 + `","target":{"kind":"dashboard","id":"` + id3 + `","thread_id":"` + id2 + `","new_thread":false,"on_the_page":false},` +
-				`"shared":{"title":"Disk","claims":[{"text":"a"}],"evidence":[{"id":"evidence-1","title":"CPU","datasources":["prom"]}],"checked":["prom","loki"]},"not_shared":["ledger"],"restricted":{"code":"restricted_answer","datasources":["audit"],"refused":true,"readers_without_access":0}}`}},
-			out: tab("Question\twhy?", "Window\t"+at1+" to "+at1, "Shared on\tdashboard "+id3+", in thread "+id2, "On the page\tno", "Answer\tDisk", "Claims\t1", "Checked\tprom, loki", "Stays private\tledger") +
-				"\n" + tab("EVIDENCE\tDATASOURCES\tTITLE", "evidence-1\tprom\tCPU") +
-				"\nThe evidence reads audit, which only Admins can query, so the share would be refused with restricted_answer; keep the answer in the chat, or share it where only Admins read.\n",
-		},
-		{
-			name: "share-answer --preview counts readers who are not Admins",
-			args: []string{"share-answer", id1, "--preview"},
-			calls: []call{{req: "GET observe/" + id1 + "/share-preview", reply: `{"question":"q","target":{"kind":"observation","id":"` + id3 + `","thread_id":null,"new_thread":true,"on_the_page":true},` +
-				`"shared":{"title":"A","claims":[],"evidence":[],"checked":[]},"not_shared":[],"restricted":{"code":"restricted_answer","datasources":[],"refused":false,"readers_without_access":4}}`}},
-			out: tab("Question\tq", "Window\t"+at1+" to "+at1, "Shared on\tobservation "+id3+", in a new thread", "On the page\tyes", "Answer\tA", "Claims\t0", "Checked\t-", "Stays private\t-") +
-				"\nThe run read data only Admins can query; 4 people in the thread are not Admins.\n",
-		},
-		{name: "share-answer --preview refuses a bad id", args: []string{"share-answer", "x", "--preview"}, code: 2, err: "\"x\" is not a valid id\n"},
-		{name: "share-answer --preview refuses both targets", args: []string{"share-answer", id1, "--preview", "--thread", id2, "--observation", id3}, code: 2, err: "--thread excludes --observation\n"},
-		{name: "share-answer --preview maps errors", args: []string{"share-answer", id1, "--preview"}, calls: []call{{req: "GET observe/" + id1 + "/share-preview", status: 409, reply: conflict("not_shareable", "")}}, code: 1, err: "request " + id1 + " is not a private question about a dashboard or an observation, so there is nothing to share\n"},
 	})
 }
 

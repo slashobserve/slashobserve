@@ -1,7 +1,9 @@
 package tools_test
 
 import (
+	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
@@ -304,5 +306,26 @@ func TestAVeryLongVersionIsClippedInsteadOfRefused(t *testing.T) {
 	}
 	if len(long.raw) > 16<<10 {
 		t.Errorf("the answer is %d bytes", len(long.raw))
+	}
+}
+
+func TestWithTheBuiltInAgentOffRunSavedAgentRefusesABuiltInAgentAndNotAnA2AAgent(t *testing.T) {
+	t.Parallel()
+	var off atomic.Bool
+	w := newWorld(t, nil, func(d *tools.Deps, _ *datasource.Registry) {
+		d.SavedAgents.BuiltIn = func(context.Context) bool { return !off.Load() }
+	})
+	local := w.ok(w.editor, "create_saved_agent", map[string]any{"name": "Checkout watcher", "instructions": "x"}).str("id")
+	remote := w.ok(w.admin, "create_saved_agent", map[string]any{"name": "Triage", "instructions": "x"}).str("id")
+	w.exec(`UPDATE agents SET builtin = false, protocol = 'a2a', card_url = 'https://triage.example.com', endpoint_url = 'https://triage.example.com/a2a' WHERE id = $1`, remote)
+	off.Store(true)
+
+	wantCode(t, w.call(w.editor, "run_saved_agent", map[string]any{"id": local}), "builtin_agent_off")
+	if got := w.call(w.admin, "run_saved_agent", map[string]any{"id": remote}); got.IsError && got.code() == "builtin_agent_off" {
+		t.Errorf("run_saved_agent refused an A2A agent as if it were the built-in one: %s", got.raw)
+	}
+	wantIn(t, w.ok(w.editor, "get_saved_agent", map[string]any{"id": local}), "paused_admin", "builtin_agent_off")
+	if got := w.ok(w.admin, "get_saved_agent", map[string]any{"id": remote}); got.str("state") != "active" {
+		t.Errorf("an A2A agent reads %s, want active", got.raw)
 	}
 }
