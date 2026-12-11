@@ -1,0 +1,21 @@
+-- name: GetDefinitionAgent :one
+SELECT a.name, coalesce(a.instructions, '')::text AS instructions, a.folder_ids, a.datasource_uids,
+       (CASE
+        WHEN a.protocol = 'a2a' THEN 'a2a'
+        WHEN a.grant_id IS NOT NULL THEN 'mcp'
+        WHEN a.service_account_id IS NOT NULL THEN 'service_account'
+        WHEN a.builtin AND a.owner_id IS NULL THEN 'builtin'
+        WHEN a.owner_id IS NOT NULL THEN 'saved'
+        ELSE 'mcp' END)::text AS kind
+FROM agents a WHERE a.id = @id;
+
+-- name: ListFolderNamesByID :many
+SELECT f.id, f.title, f.admins_only FROM folders f WHERE f.id = ANY(@ids::uuid[]) ORDER BY f.title, f.id;
+
+-- name: GetCauseMessage :one
+SELECT m.id, m.kind, m.author_name, m.created_at, m.body, m.refs
+FROM messages m WHERE m.id = @id;
+
+-- name: GetWakeFiring :one
+SELECT f.trigger_kind, f.fired_at, f.summary, f.hop
+FROM agent_trigger_firings f WHERE f.id = @id;

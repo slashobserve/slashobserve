@@ -84,6 +84,7 @@ type Config struct {
 	Activity           ActivitySource
 	Rules              RuleReader
 	Now                func() time.Time
+	BuiltIn            func(ctx context.Context) bool
 	Logger             *slog.Logger
 	Key                sealed.Sealer
 	Egress             *egress.Client
@@ -95,6 +96,8 @@ type Service struct {
 	store *store
 	Config
 }
+
+func (s *Service) builtInOff(ctx context.Context) bool { return s.BuiltIn != nil && !s.BuiltIn(ctx) }
 
 func New(cfg Config) *Service {
 	return &Service{store: &store{db: cfg.DB}, Config: cfg}
@@ -427,7 +430,7 @@ func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter
 	if err != nil && !errors.Is(err, folders.ErrForbidden) {
 		return Listing{}, err
 	}
-	rows, total, err := s.store.list(ctx, by, by.Role == auth.RoleAdmin, levels.Visible(), filter.State, after, page.Limit+1, page.Offset)
+	rows, total, err := s.store.list(ctx, by, by.Role == auth.RoleAdmin, levels.Visible(), filter.State, s.builtInOff(ctx), after, page.Limit+1, page.Offset)
 	if err != nil {
 		return Listing{}, err
 	}

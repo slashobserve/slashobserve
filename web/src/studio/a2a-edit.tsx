@@ -55,6 +55,7 @@ function EditPanel({
   return (
     <SidePanel
       title={`Edit ${agent.name}`}
+      kind="edit-agent"
       description="Change how this server reaches the agent and what it may do here."
       onClose={onClose}
       closeDisabled={pending}

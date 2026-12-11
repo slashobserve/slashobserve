@@ -10,6 +10,7 @@ import {
 import { withoutKeys } from "@/lib/without-keys"
 import type { Selections } from "@/api/keys"
 import { DashboardChat, type OpenChat } from "@/chat/dashboard-chat"
+import { editWidth } from "@/components/dock/card-width"
 import { DockHeader } from "@/components/dock/dock-header"
 import { DockPanel } from "@/components/dock/dock-panel"
 import { useDockFocus } from "@/components/dock/dock-focus"
@@ -26,7 +27,8 @@ import type { SidePanelCard } from "@/dashboards/dock"
 
 import { ActivityFeed } from "./activity-feed"
 import {
-  useActivityLayout,
+  dashboardPanelKind,
+  useActivityStacked,
   useActivityStore,
   useCurrentChat,
 } from "./activity-store"
@@ -80,8 +82,6 @@ export function ActivityCard({
   const setSearch = useSetDashboardSearch()
   const setOpen = useActivityStore((state) => state.setOpen)
   const chatId = useCurrentChat(dashboardId, search.chat)
-  const setWidth = useActivityStore((state) => state.setWidth)
-  const setEditWidth = useActivityStore((state) => state.setEditWidth)
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const card = useRef<HTMLElement>(null)
@@ -92,7 +92,7 @@ export function ActivityCard({
   const sharing = cardView === "share"
   const tab: SidePanelTab = cardView === "chat" ? "chat" : "activity"
   const view: EditorView = search.edit === "json" ? "json" : "editor"
-  const layout = useActivityLayout(editing)
+  const stacked = useActivityStacked(editing)
 
   const openerOfPane = useCallback(
     () => paneOpener(sharing ? "share" : "activity"),
@@ -176,10 +176,16 @@ export function ActivityCard({
       id={activityCardId}
       ref={card}
       labelledBy={headingId}
-      width={layout.width}
-      bounds={layout.bounds}
-      onWidthChange={editing ? setEditWidth : setWidth}
-      stacked={editing && layout.stacked ? "sheet" : layout.stacked}
+      size={
+        editing
+          ? {
+              kind: "panel-editor",
+              name: "the panel editor",
+              bounds: editWidth,
+            }
+          : { kind: dashboardPanelKind, name: "the side panel" }
+      }
+      stacked={editing && stacked ? "sheet" : stacked}
       hidden={hidden}
     >
       {editingId !== undefined ? (

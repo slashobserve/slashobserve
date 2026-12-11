@@ -20,6 +20,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/signals"
 )
@@ -33,6 +34,7 @@ type fakeRules struct {
 	readErr  error
 	deadline []time.Duration
 	capped   bool
+	keeps    time.Duration
 }
 
 func (f *fakeRules) CheckSeries(context.Context, string, string) error { return f.checkErr }
@@ -47,12 +49,19 @@ func (f *fakeRules) Series(ctx context.Context, req signals.SeriesRequest) (sign
 	if f.readErr != nil {
 		return signals.SeriesAnswer{}, f.readErr
 	}
+	if int(req.To.Sub(req.From)/req.Step) > signals.MaxSeriesPoints {
+		return signals.SeriesAnswer{}, signals.ErrInvalid
+	}
 	answer := signals.SeriesAnswer{ByService: map[string][]signals.Point{}}
 	for _, name := range f.services {
 		if req.Service != "" && req.Service != name {
 			continue
 		}
-		for at := req.From; !at.After(req.To); at = at.Add(req.Step) {
+		from := req.From
+		if f.keeps > 0 && req.To.Add(-f.keeps).After(from) {
+			from = req.To.Add(-f.keeps)
+		}
+		for at := from; !at.After(req.To); at = at.Add(req.Step) {
 			answer.ByService[name] = append(answer.ByService[name], signals.Point{At: at, Value: f.value(name, at)})
 		}
 	}
@@ -81,6 +90,10 @@ func newTriggerEnv(t *testing.T) *triggerEnv {
 	te := &triggerEnv{env: e, rules: rules, base: time.Now().UTC().Truncate(time.Second)}
 	te.at(te.base)
 	return te
+}
+
+func (e *triggerEnv) builtIn(on bool) {
+	e.service.BuiltIn = func(context.Context) bool { return on }
 }
 
 func (e *triggerEnv) after(d time.Duration) { e.at(e.base.Add(d)) }
@@ -487,6 +500,13 @@ func TestAWakeFollowsTheBrakesInOrder(t *testing.T) {
 				e.t.Fatal(err)
 			}
 		}}}},
+		"the built-in agent off for the workspace": {0, []step{{key: "a", reason: ReasonBuiltinAgentOff, before: func(e *triggerEnv, _ Agent) { e.builtIn(false) }}}},
+		"the built-in agent off before every other brake": {0, []step{{key: "a", hop: 3, reason: ReasonBuiltinAgentOff, before: func(e *triggerEnv, a Agent) {
+			e.builtIn(false)
+			if _, err := e.service.Pause(e.t.Context(), e.people["Ed"], e.id(a)); err != nil {
+				e.t.Fatal(err)
+			}
+		}}}},
 		"an agent that spent its budget": {0, []step{{key: "a", reason: string(StatePausedBudget), before: func(e *triggerEnv, a Agent) {
 			e.d.Exec(e.t, `UPDATE agents SET state = 'paused_budget' WHERE id = $1::uuid`, a.ID)
 		}}}},
@@ -685,7 +705,7 @@ func TestARealProviderRefusesATriggerCreatedActiveAndSaysWhoTurnsItOn(t *testing
 	if got, err := e.service.CreateTrigger(t.Context(), e.people["Ed"], e.id(agent), in); err != nil || got.State != TriggerPaused {
 		t.Errorf("an explicit paused create: %+v %v", got, err)
 	}
-	if _, err := e.service.Backtest(t.Context(), e.people["Ed"], e.id(agent), TriggerInput{Kind: KindSchedule, Schedule: &ScheduleFilter{IntervalSeconds: 60}, State: &active}); err != nil {
+	if _, err := e.service.Backtest(t.Context(), e.people["Ed"], e.id(agent), TriggerInput{Kind: KindSchedule, Schedule: &ScheduleFilter{IntervalSeconds: 60}, State: &active}, 0); err != nil {
 		t.Errorf("a backtest creates nothing and is not refused for its state: %v", err)
 	}
 
@@ -915,8 +935,8 @@ func TestBacktestsAreReadOnlyAndCountWhatWouldHaveWoken(t *testing.T) {
 
 	every := schedule(3600)
 	every.CooldownSeconds = &hour
-	got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, every)
-	if err != nil || got.Kind != KindSchedule || got.WouldWake != 168 || got.To.Sub(got.From) != BacktestWindow {
+	got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, every, 0)
+	if err != nil || got.Kind != KindSchedule || got.WouldWake != 168 || got.To.Sub(got.From) != DefaultBacktestWindow {
 		t.Fatalf("schedule backtest %+v %v, want 168 wakes over 7 days", got, err)
 	}
 	if got.EstimatedUSD == nil || *got.EstimatedUSD < 0.4*168-1e-6 || got.UpperBoundUSD != DefaultCostCapUSD*168 {
@@ -932,31 +952,31 @@ func TestBacktestsAreReadOnlyAndCountWhatWouldHaveWoken(t *testing.T) {
 	zero := 0
 	events := eventInput(activity.TypeObservationCreated)
 	events.CooldownSeconds = &zero
-	if got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, events); err != nil || got.Matching < 3 || got.WouldWake != got.Matching {
+	if got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, events, 0); err != nil || got.Matching < 3 || got.WouldWake != got.Matching {
 		t.Errorf("event backtest %+v %v, want every recent event", got, err)
 	}
 	events.CooldownSeconds = &hour
-	if got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, events); err != nil || got.WouldWake != 1 {
+	if got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, events, 0); err != nil || got.WouldWake != 1 {
 		t.Errorf("event backtest with a cooldown %+v %v, want one wake", got, err)
 	}
 
 	e.rules.value = func(_ string, at time.Time) float64 {
-		if m := at.Sub(e.base.Add(-BacktestWindow)) / time.Hour; m%48 < 2 {
+		if m := at.Sub(e.base.Add(-DefaultBacktestWindow)) / time.Hour; m%48 < 2 {
 			return 9
 		}
 		return 1
 	}
 	rule := ruleInput("checkout", 5)
-	got, err = e.service.Backtest(t.Context(), e.people["Ed"], id, rule)
+	got, err = e.service.Backtest(t.Context(), e.people["Ed"], id, rule, 0)
 	if err != nil || got.Threshold == nil || *got.Threshold != 5 || len(got.Series) == 0 || got.WouldWake < 3 || got.WouldWake > 4 {
 		t.Errorf("rule backtest %+v %v, want the series and a few episodes", got, err)
 	}
 	e.rules.readErr = signals.ErrNoData
-	if got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, rule); err != nil || !got.NoData || got.WouldWake != 0 {
+	if got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, rule, 0); err != nil || !got.NoData || got.WouldWake != 0 {
 		t.Errorf("rule backtest with no data %+v %v", got, err)
 	}
 	e.rules.readErr = errors.New("down")
-	if _, err := e.service.Backtest(t.Context(), e.people["Ed"], id, rule); err == nil {
+	if _, err := e.service.Backtest(t.Context(), e.people["Ed"], id, rule, 0); err == nil {
 		t.Error("a failing read gave a backtest")
 	}
 
@@ -966,11 +986,42 @@ func TestBacktestsAreReadOnlyAndCountWhatWouldHaveWoken(t *testing.T) {
 	if n := len(e.mustList(agent)); n != 0 {
 		t.Errorf("%d triggers stored by backtests", n)
 	}
-	if _, err := e.service.Backtest(t.Context(), e.people["Eve"], id, every); err == nil {
+	if _, err := e.service.Backtest(t.Context(), e.people["Eve"], id, every, 0); err == nil {
 		t.Error("another editor ran a backtest")
 	}
-	_, err = e.service.Backtest(t.Context(), e.people["Ed"], id, schedule(5))
+	_, err = e.service.Backtest(t.Context(), e.people["Ed"], id, schedule(5), 0)
 	wantInvalid(t, err, CodeInvalidTrigger)
+}
+
+func TestABacktestReplaysTheWindowItIsGivenUpToWhatTheDatasourceKeeps(t *testing.T) {
+	e := newTriggerEnv(t)
+	id := e.id(e.create("Ed", basic("Checkout watcher")))
+	every := schedule(3600)
+	got, err := e.service.Backtest(t.Context(), e.people["Ed"], id, every, 24*time.Hour)
+	if err != nil || got.WouldWake != 24 || got.To.Sub(got.From) != 24*time.Hour {
+		t.Fatalf("a day's backtest %+v %v, want 24 hourly wakes", got, err)
+	}
+	if got, err := e.service.BacktestDraft(t.Context(), e.people["Ed"], DraftBacktestInput{Trigger: every, Window: MaxBacktestWindow}); err != nil || got.WouldWake != 720 {
+		t.Errorf("a draft's 30 day backtest %+v %v, want 720 wakes", got, err)
+	}
+	for _, window := range []time.Duration{time.Minute, MaxBacktestWindow + time.Hour} {
+		_, err := e.service.Backtest(t.Context(), e.people["Ed"], id, every, window)
+		wantInvalid(t, err, CodeInvalidTrigger)
+		_, err = e.service.BacktestDraft(t.Context(), e.people["Ed"], DraftBacktestInput{Trigger: every, Window: window})
+		wantInvalid(t, err, CodeInvalidTrigger)
+	}
+	e.rules.value = func(string, time.Time) float64 { return 1 }
+	e.rules.keeps = 10 * 24 * time.Hour
+	got, err = e.service.Backtest(t.Context(), e.people["Ed"], id, ruleInput("checkout", 5), MaxBacktestWindow)
+	if err != nil || got.To.Sub(got.From) != e.rules.keeps {
+		t.Errorf("a rule over 30 days of a datasource that keeps 10 %+v %v, want it to start where the data does", got.To.Sub(got.From), err)
+	}
+	if last := e.rules.reads[len(e.rules.reads)-1]; last.To.Sub(last.From) != MaxBacktestWindow || last.Step <= backtestStep {
+		t.Errorf("the rule read %v at %v steps, want the whole window at longer steps", last.To.Sub(last.From), last.Step)
+	}
+	if got := backtestStepFor(DefaultBacktestWindow); got != backtestStep {
+		t.Errorf("a week's step = %v, want %v", got, backtestStep)
+	}
 }
 
 func TestADraftBacktestReplaysATriggerOfAnAgentThatIsNotSaved(t *testing.T) {
@@ -978,7 +1029,7 @@ func TestADraftBacktestReplaysATriggerOfAnAgentThatIsNotSaved(t *testing.T) {
 	runsBefore := e.scalar(`SELECT count(*)::text FROM runs`)
 	agentsBefore := e.scalar(`SELECT count(*)::text FROM agents`)
 	e.rules.value = func(_ string, at time.Time) float64 {
-		if m := at.Sub(e.base.Add(-BacktestWindow)) / time.Hour; m%48 < 2 {
+		if m := at.Sub(e.base.Add(-DefaultBacktestWindow)) / time.Hour; m%48 < 2 {
 			return 9
 		}
 		return 1
@@ -1075,7 +1126,7 @@ func TestTheTriggerAPISavesListsBacktestsAndDeletes(t *testing.T) {
 func TestReasonTextNamesEveryRefusalReason(t *testing.T) {
 	for _, reason := range []string{
 		string(StatePaused), string(StatePausedBudget), string(StatePausedAdmin), string(StateStoppedLostAccess),
-		ReasonHopLimit, ReasonCooldown, ReasonDuplicate, ReasonBudgetSpent, ReasonModelUnpriced, ReasonStartFailed,
+		ReasonHopLimit, ReasonCooldown, ReasonDuplicate, ReasonBudgetSpent, ReasonModelUnpriced, ReasonStartFailed, ReasonBuiltinAgentOff,
 	} {
 		if ReasonText(reason) == "" {
 			t.Errorf("reason %q has no text", reason)
@@ -1513,4 +1564,102 @@ func TestACreateOnARealProviderStartsItsTriggersPausedAndRefusesActive(t *testin
 	in.Name, in.Triggers = "Another watcher", []TriggerInput{loud}
 	_, err = e.service.Create(t.Context(), e.people["Ed"], in)
 	wantInvalid(t, err, CodeInvalidTrigger)
+}
+
+func TestTheTriggerJobSkipsAWorkspaceWithTheBuiltInAgentOffAndReplaysNothingWhenItIsBackOn(t *testing.T) {
+	e := newTriggerEnv(t)
+	agent := e.agentWithTell("Ed", basic("Checkout watcher"), "Eve")
+	scheduled := e.trigger("Ed", agent, schedule(60))
+	listening := e.trigger("Ed", agent, eventInput(activity.TypeObservationCreated))
+	e.evaluate()
+
+	e.builtIn(false)
+	if _, err := e.notes.Create(t.Context(), e.people["Ed"], observations.CreateInput{Title: "While off"}); err != nil {
+		t.Fatal(err)
+	}
+	e.after(2 * time.Minute)
+	e.evaluate()
+	e.after(10 * time.Minute)
+	e.evaluate()
+	if len(e.runs.started) != 0 || len(e.wakes(agent)) != 0 {
+		t.Fatalf("%d runs and %d wakes while the built-in agent was off, want none and none recorded", len(e.runs.started), len(e.wakes(agent)))
+	}
+	if due := e.row(scheduled).NextDueAt.Time; !due.After(e.service.now()) {
+		t.Errorf("the schedule is due at %v, want it moved past now so it does not fire the moment the agent is back", due)
+	}
+
+	e.builtIn(true)
+	e.evaluate()
+	if len(e.runs.started) != 0 {
+		t.Fatalf("%d runs on the first tick back, want the missed schedule and event not replayed", len(e.runs.started))
+	}
+	if _, err := e.notes.Create(t.Context(), e.people["Ed"], observations.CreateInput{Title: "After"}); err != nil {
+		t.Fatal(err)
+	}
+	e.evaluate()
+	if len(e.runs.started) != 1 || !e.row(listening).LastWokeAt.Valid {
+		t.Errorf("%d runs after an event with the agent back on, want 1", len(e.runs.started))
+	}
+}
+
+func TestSavedAgentsReadAsAdminPausedWithTheirReasonWhileTheBuiltInAgentIsOffAndRunNowIsRefused(t *testing.T) {
+	e := newEnv(t)
+	active := e.create("Ed", basic("Active one"))
+	paused := e.create("Ed", basic("Paused one"))
+	if _, err := e.service.Pause(t.Context(), e.people["Ed"], e.id(paused)); err != nil {
+		t.Fatal(err)
+	}
+	e.service.BuiltIn = func(context.Context) bool { return false }
+
+	got, err := e.service.Get(t.Context(), e.people["Ed"], e.id(active))
+	if err != nil || got.State != StatePausedAdmin || got.StateReason != ReasonBuiltinAgentOff || contains(got.AllowedActions, ActionRun) {
+		t.Fatalf("an active agent reads %v / %q with %v (%v), want paused_admin, builtin_agent_off and no Run now", got.State, got.StateReason, got.AllowedActions, err)
+	}
+	if got, err := e.service.Get(t.Context(), e.people["Ed"], e.id(paused)); err != nil || got.State != StatePaused || got.StateReason != "" {
+		t.Errorf("an agent its owner paused reads %v / %q (%v), want it unchanged", got.State, got.StateReason, err)
+	}
+	if stored := e.scalar(`SELECT state FROM agents WHERE id = $1::uuid`, active.ID); stored != string(StateActive) {
+		t.Errorf("stored state %q, want active: nothing is written", stored)
+	}
+	_, err = e.service.RunNow(t.Context(), e.people["Ed"], e.id(active))
+	wantInvalid(t, err, ReasonBuiltinAgentOff)
+	if len(e.runs.started) != 0 {
+		t.Error("Run now started a run with the built-in agent off")
+	}
+	if err := e.service.Admit(t.Context(), active.ID); err == nil {
+		t.Error("Admit let a run through with the built-in agent off")
+	}
+
+	listed := func(state State) []Agent {
+		t.Helper()
+		got, err := e.service.List(t.Context(), e.people["Ed"], ListFilter{State: state}, httpapi.PageRequest{Limit: 20})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Total != len(got.Agents) {
+			t.Errorf("state %q: total %d for %d agents", state, got.Total, len(got.Agents))
+		}
+		return got.Agents
+	}
+	if got := listed(StateActive); len(got) != 0 {
+		t.Errorf("state=active lists %d agents with the built-in agent off, want none", len(got))
+	}
+	if got := listed(StatePausedAdmin); len(got) != 1 || got[0].ID != active.ID || got[0].StateReason != ReasonBuiltinAgentOff {
+		t.Errorf("state=paused_admin lists %+v, want the active agent with its reason", got)
+	}
+	if got := listed(StatePaused); len(got) != 1 || got[0].ID != paused.ID {
+		t.Errorf("state=paused lists %+v, want the agent its owner paused", got)
+	}
+
+	e.service.BuiltIn = func(context.Context) bool { return true }
+	if got := listed(StateActive); len(got) != 1 || got[0].ID != active.ID {
+		t.Errorf("state=active lists %+v after turning it on, want the agent back", got)
+	}
+	back, err := e.service.Get(t.Context(), e.people["Ed"], e.id(active))
+	if err != nil || back.State != StateActive || back.StateReason != "" || !contains(back.AllowedActions, ActionRun) {
+		t.Errorf("after turning it on the agent reads %v / %q with %v (%v), want active and runnable", back.State, back.StateReason, back.AllowedActions, err)
+	}
+	if _, err := e.service.RunNow(t.Context(), e.people["Ed"], e.id(active)); err != nil {
+		t.Errorf("Run now with the built-in agent on: %v", err)
+	}
 }

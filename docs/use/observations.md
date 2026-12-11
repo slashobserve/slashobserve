@@ -288,7 +288,7 @@ When the observation came from your own chat and that chat is about nothing else
 
 The discussion is the observation's one comment thread.
 It sits in a pane on the right of the page at full height on a wide window, and below the blocks on a narrow one.
-Drag the pane's left edge to make it wider or narrower; it shares its width with a dashboard's activity pane.
+Drag the pane's left edge to make it wider or narrower, as [Resize a right panel](web.md#resize-a-right-panel) describes; it keeps its own width.
 The **Discussion** button in the top row, which shows the number of messages, hides and shows the pane, and **Close panel** in the pane hides it.
 The pane's heading shows the marks of everyone who wrote in it, people and agents, each once.
 

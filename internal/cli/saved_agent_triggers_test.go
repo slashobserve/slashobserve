@@ -80,14 +80,29 @@ func TestSavedAgentTriggers(t *testing.T) {
 			name:  "backtest prints the count and the spend",
 			args:  []string{"agents", "triggers", "backtest", id1, "--kind", "rule", "--datasource", "prom", "--signal", "error_rate", "--service", "checkout", "--comparison", "above", "--threshold", "5"},
 			calls: []call{{req: "POST saved-agents/" + id1 + "/triggers/backtest", body: `{"kind":"rule","rule":{"comparison":"above","datasource_uid":"prom","hold_seconds":0,"service":"checkout","signal":"error_rate","threshold":5}}`, reply: backtest("")}},
-			out:   "matched 4, would have woken the agent 3 times in 7 days\nestimated model spend: $0.60  upper bound: $4.50\n",
+			out:   "matched 4, would have woken the agent 3 times since 2026-01-02T03:04Z\nestimated model spend: $0.60  upper bound: $4.50\n",
 		},
 		{
 			name:  "backtest without an id tests a draft for an agent that is not saved",
 			args:  []string{"agents", "triggers", "backtest", "--kind", "rule", "--agent-datasource", "prom", "--budget", "2", "--datasource", "prom", "--signal", "error_rate", "--service", "checkout", "--comparison", "above", "--threshold", "5"},
 			calls: []call{{req: "POST saved-agents/backtest", body: `{"cost_cap_usd":2,"datasource_uids":["prom"],"trigger":{"kind":"rule","rule":{"comparison":"above","datasource_uid":"prom","hold_seconds":0,"service":"checkout","signal":"error_rate","threshold":5}}}`, reply: backtest("")}},
-			out:   "matched 4, would have woken the agent 3 times in 7 days\nestimated model spend: $0.60  upper bound: $4.50\n",
+			out:   "matched 4, would have woken the agent 3 times since 2026-01-02T03:04Z\nestimated model spend: $0.60  upper bound: $4.50\n",
 		},
+		{
+			name:  "backtest replays the window it is given",
+			args:  []string{"agents", "triggers", "backtest", id1, "--kind", "schedule", "--interval", "60", "--window", "30d"},
+			calls: []call{{req: "POST saved-agents/" + id1 + "/triggers/backtest?window_seconds=2592000", body: `{"kind":"schedule","schedule":{"interval_seconds":60}}`, reply: backtest("")}},
+			out:   "matched 4, would have woken the agent 3 times since 2026-01-02T03:04Z\nestimated model spend: $0.60  upper bound: $4.50\n",
+		},
+		{
+			name:  "backtest without an id sends the window too",
+			args:  []string{"agents", "triggers", "backtest", "--kind", "schedule", "--interval", "60", "--window", "24h"},
+			calls: []call{{req: "POST saved-agents/backtest?window_seconds=86400", body: `{"trigger":{"kind":"schedule","schedule":{"interval_seconds":60}}}`, reply: backtest("")}},
+			out:   "matched 4, would have woken the agent 3 times since 2026-01-02T03:04Z\nestimated model spend: $0.60  upper bound: $4.50\n",
+		},
+		{name: "backtest refuses a window it cannot read", args: []string{"agents", "triggers", "backtest", id1, "--kind", "schedule", "--interval", "60", "--window", "a week"}, code: 2, err: "--window must be a duration from 1h to 30d, such as 24h, 7d or 30d\n"},
+		{name: "backtest refuses a window past 30 days", args: []string{"agents", "triggers", "backtest", id1, "--kind", "schedule", "--interval", "60", "--window", "100000000d"}, code: 2, err: "--window must be a duration from 1h to 30d, such as 24h, 7d or 30d\n"},
+		{name: "backtest refuses a window under an hour", args: []string{"agents", "triggers", "backtest", id1, "--kind", "schedule", "--interval", "60", "--window", "30m"}, code: 2, err: "--window must be a duration from 1h to 30d, such as 24h, 7d or 30d\n"},
 		{name: "backtest without an id reports a refusal", args: []string{"agents", "triggers", "backtest", "--kind", "schedule", "--interval", "60"}, calls: []call{{req: "POST saved-agents/backtest", body: `{"trigger":{"kind":"schedule","schedule":{"interval_seconds":60}}}`, status: 403, reply: `{"error":"no","code":"forbidden"}`}}, code: 1, err: "no (forbidden)\n"},
 		{name: "backtest without an id needs a kind", args: []string{"agents", "triggers", "backtest", "--interval", "60"}, code: 2, err: "--kind event, rule or schedule is required\n"},
 		{
@@ -142,7 +157,7 @@ func TestSavedAgentTriggers(t *testing.T) {
 			name:  "backtest notes a truncated count and an unknown estimate",
 			args:  []string{"agents", "triggers", "backtest", id1, "--kind", "schedule", "--interval", "60"},
 			calls: []call{{req: "POST saved-agents/" + id1 + "/triggers/backtest", body: `{"kind":"schedule","schedule":{"interval_seconds":60}}`, reply: `{"kind":"event","from":"` + at1 + `","to":"` + at1 + `","matching":1000,"would_wake":9,"truncated":true,"no_data":false,"series":[],"threshold":null,"estimated_spend_usd":null,"upper_bound_spend_usd":2}`}},
-			out:   "matched 1000, would have woken the agent 9 times in 7 days (counted up to the first 1000 events)\nestimated model spend: unknown, the agent has no priced run yet  upper bound: $2.00\n",
+			out:   "matched 1000, would have woken the agent 9 times since 2026-01-02T03:04Z (counted up to the first 1000 events)\nestimated model spend: unknown, the agent has no priced run yet  upper bound: $2.00\n",
 		},
 	})
 }

@@ -22,11 +22,11 @@ import { testQueryClient } from "@/test/render"
 
 import { ActivityCard } from "./activity-card"
 import {
-  useActivityLayout,
+  useActivityStacked,
   useActivityStore,
-  useChatPaneLayout,
+  useChatPaneStacked,
   useCurrentChat,
-  usePanelLayout,
+  useDashboardPanelWidth,
 } from "./activity-store"
 import type { EditGuard } from "./edit-pane"
 import { EditorBoundary } from "./editor-boundary"
@@ -380,22 +380,27 @@ describe("EditorBoundary", () => {
 describe("activity hooks", () => {
   it("fits the panes to the window as it resizes", () => {
     const { result } = renderHook(() => ({
-      activity: useActivityLayout(false),
-      edit: useActivityLayout(true),
-      chat: useChatPaneLayout(),
-      panel: usePanelLayout(),
+      activity: useActivityStacked(false),
+      edit: useActivityStacked(true),
+      chat: useChatPaneStacked(),
+      width: useDashboardPanelWidth(),
     }))
-    expect(result.current.edit).toMatchObject({ width: 560, stacked: true })
-    expect(result.current.chat.stacked).toBe(true)
-    expect(result.current.panel.stacked).toBe("container")
+    expect(result.current).toMatchObject({
+      activity: false,
+      edit: true,
+      chat: true,
+      width: 412,
+    })
     const width = window.innerWidth
     act(() => {
       window.innerWidth = 2000
       window.dispatchEvent(new Event("resize"))
     })
-    expect(result.current.edit).toMatchObject({ width: 760, stacked: false })
-    expect(result.current.activity.viewport).toBe(2000)
-    expect(result.current.chat).toMatchObject({ width: 400, stacked: false })
+    expect(result.current).toMatchObject({
+      edit: false,
+      chat: false,
+      width: 520,
+    })
     act(() => {
       window.innerWidth = width
       window.dispatchEvent(new Event("resize"))

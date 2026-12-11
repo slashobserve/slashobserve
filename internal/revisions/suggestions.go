@@ -20,7 +20,7 @@ import (
 const codeInvalidDraft spec.IssueCode = "invalid_request"
 
 func (s *Service) SubmitSuggestion(ctx context.Context, dashboardID pgtype.UUID, version int, panelID, prompt string, draft json.RawMessage, by auth.Principal) (Run, error) {
-	if !s.Available() {
+	if !s.BuiltIn(ctx) {
 		return Run{}, ErrUnavailable
 	}
 	requesterID, err := db.ParseUUID(by.ID)

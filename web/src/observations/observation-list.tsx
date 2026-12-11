@@ -286,7 +286,7 @@ export function ObservationList({ view, creating, onChange }: Props) {
             if (isStateFilter(next)) change({ state: next })
           }}
         >
-          <TabsList variant="line" aria-label="State">
+          <TabsList aria-label="State">
             {stateItems.map((item) => (
               <TabsTrigger key={item.value} value={item.value}>
                 {item.label}

@@ -164,99 +164,103 @@ func TestAMentionRunRepliesOnceAndNeverResolvesItsThread(t *testing.T) {
 }
 
 func TestADeleteNeverDeadlocksWithThreadWrites(t *testing.T) {
-	w := bootScene(t)
-	const rounds, writers = 6, 4
-	for round := range rounds {
-		dash := w.dashboard(w.ada, "Checkout "+itoa(round))
-		seed := id(w.openThread(w.ada, "dashboard:"+dash, "first", "everyone").json(t), "thread", "id")
-		var mu sync.Mutex
-		var statuses []string
-		record := func(what string, r reply) {
-			mu.Lock()
-			defer mu.Unlock()
-			statuses = append(statuses, what+" "+itoa(r.status))
-			if r.status != http.StatusCreated && r.status != http.StatusNotFound && r.status != http.StatusNoContent {
-				t.Errorf("round %d: %s = %s", round, what, statusText(r))
+	inBothModes(t, func(t *testing.T, mode agentMode) {
+		w := bootSceneIn(t, mode)
+		const rounds, writers = 6, 4
+		for round := range rounds {
+			dash := w.dashboard(w.ada, "Checkout "+itoa(round))
+			seed := id(w.openThread(w.ada, "dashboard:"+dash, "first", "everyone").json(t), "thread", "id")
+			var mu sync.Mutex
+			var statuses []string
+			record := func(what string, r reply) {
+				mu.Lock()
+				defer mu.Unlock()
+				statuses = append(statuses, what+" "+itoa(r.status))
+				if r.status != http.StatusCreated && r.status != http.StatusNotFound && r.status != http.StatusNoContent {
+					t.Errorf("round %d: %s = %s", round, what, statusText(r))
+				}
+			}
+			var wg sync.WaitGroup
+			for range writers {
+				wg.Add(2)
+				go func() {
+					defer wg.Done()
+					record("open", w.openThread(w.bea, "dashboard:"+dash, "racing", "everyone"))
+				}()
+				go func() {
+					defer wg.Done()
+					record("reply", w.replyTo(w.bea, seed, "racing", "everyone"))
+				}()
+			}
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				time.Sleep(time.Duration(round) * 3 * time.Millisecond)
+				record("delete", w.as(w.ada, "DELETE", "/dashboards/"+dash, nil))
+			}()
+			wg.Wait()
+			if got := w.as(w.ada, "GET", "/dashboards/"+dash, nil).status; got != http.StatusNotFound {
+				t.Errorf("round %d: the deleted dashboard answers %d, want 404 (%v)", round, got, statuses)
 			}
 		}
-		var wg sync.WaitGroup
-		for range writers {
-			wg.Add(2)
-			go func() {
-				defer wg.Done()
-				record("open", w.openThread(w.bea, "dashboard:"+dash, "racing", "everyone"))
-			}()
-			go func() {
-				defer wg.Done()
-				record("reply", w.replyTo(w.bea, seed, "racing", "everyone"))
-			}()
-		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			time.Sleep(time.Duration(round) * 3 * time.Millisecond)
-			record("delete", w.as(w.ada, "DELETE", "/dashboards/"+dash, nil))
-		}()
-		wg.Wait()
-		if got := w.as(w.ada, "GET", "/dashboards/"+dash, nil).status; got != http.StatusNotFound {
-			t.Errorf("round %d: the deleted dashboard answers %d, want 404 (%v)", round, got, statuses)
-		}
-	}
+	})
 }
 
 func TestAnObservationKeepsOnePageDiscussion(t *testing.T) {
-	w := bootScene(t)
-	observation := w.observation(w.ada, "Checkout latency in eu-west")
-	target := "observation:" + observation
-	pageThreads := func(obs string) int {
-		n := 0
-		for _, th := range itemsOf(w.want(w.bea, "GET", "/threads?target=observation:"+obs, nil, 200), "threads") {
-			if th["block_id"] == nil {
-				n++
+	inBothModes(t, func(t *testing.T, mode agentMode) {
+		w := bootSceneIn(t, mode)
+		observation := w.observation(w.ada, "Checkout latency in eu-west")
+		target := "observation:" + observation
+		pageThreads := func(obs string) int {
+			n := 0
+			for _, th := range itemsOf(w.want(w.bea, "GET", "/threads?target=observation:"+obs, nil, 200), "threads") {
+				if th["block_id"] == nil {
+					n++
+				}
 			}
+			return n
 		}
-		return n
-	}
 
-	first := w.openThread(w.bea, target, "Who is looking at this?", "everyone")
-	second := w.openThread(w.ada, target, "I am.", "everyone")
-	if first.status != 201 || second.status != 201 {
-		t.Fatalf("page threads answered %d and %d, want 201 and 201", first.status, second.status)
-	}
-	firstThread, secondThread := id(first.json(t), "thread", "id"), id(second.json(t), "thread", "id")
-	if firstThread != secondThread || id(second.json(t), "message", "thread_id") != firstThread {
-		t.Errorf("the second page thread opened %s, want a reply in %s", secondThread, firstThread)
-	}
-	if n := pageThreads(observation); n != 1 {
-		t.Errorf("page threads after two opens = %d, want 1", n)
-	}
+		first := w.openThread(w.bea, target, "Who is looking at this?", "everyone")
+		second := w.openThread(w.ada, target, "I am.", "everyone")
+		if first.status != 201 || second.status != 201 {
+			t.Fatalf("page threads answered %d and %d, want 201 and 201", first.status, second.status)
+		}
+		firstThread, secondThread := id(first.json(t), "thread", "id"), id(second.json(t), "thread", "id")
+		if firstThread != secondThread || id(second.json(t), "message", "thread_id") != firstThread {
+			t.Errorf("the second page thread opened %s, want a reply in %s", secondThread, firstThread)
+		}
+		if n := pageThreads(observation); n != 1 {
+			t.Errorf("page threads after two opens = %d, want 1", n)
+		}
 
-	racing := w.observation(w.ada, "Checkout errors in us-east")
-	answers := make([]reply, 4)
-	var wg sync.WaitGroup
-	for i := range answers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			p := w.bea
-			if i%2 == 1 {
-				p = w.ada
+		racing := w.observation(w.ada, "Checkout errors in us-east")
+		answers := make([]reply, 4)
+		var wg sync.WaitGroup
+		for i := range answers {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				p := w.bea
+				if i%2 == 1 {
+					p = w.ada
+				}
+				answers[i] = w.openThread(p, "observation:"+racing, "racing "+itoa(i), "everyone")
+			}()
+		}
+		wg.Wait()
+		threadIDs := map[string]bool{}
+		for i, r := range answers {
+			if r.status != 201 {
+				t.Fatalf("racing open %d = %s", i, statusText(r))
 			}
-			answers[i] = w.openThread(p, "observation:"+racing, "racing "+itoa(i), "everyone")
-		}()
-	}
-	wg.Wait()
-	threadIDs := map[string]bool{}
-	for i, r := range answers {
-		if r.status != 201 {
-			t.Fatalf("racing open %d = %s", i, statusText(r))
+			threadIDs[id(r.json(t), "thread", "id")] = true
 		}
-		threadIDs[id(r.json(t), "thread", "id")] = true
-	}
-	if len(threadIDs) != 1 || pageThreads(racing) != 1 {
-		t.Errorf("racing opens made %d threads and %d page threads, want 1 and 1", len(threadIDs), pageThreads(racing))
-	}
-	if n := len(itemsOf(w.want(w.bea, "GET", "/threads?target=observation:"+racing, nil, 200), "messages")); n != len(answers) {
-		t.Errorf("messages in the page thread = %d, want %d", n, len(answers))
-	}
+		if len(threadIDs) != 1 || pageThreads(racing) != 1 {
+			t.Errorf("racing opens made %d threads and %d page threads, want 1 and 1", len(threadIDs), pageThreads(racing))
+		}
+		if n := len(itemsOf(w.want(w.bea, "GET", "/threads?target=observation:"+racing, nil, 200), "messages")); n != len(answers) {
+			t.Errorf("messages in the page thread = %d, want %d", n, len(answers))
+		}
+	})
 }

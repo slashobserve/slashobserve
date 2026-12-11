@@ -42,7 +42,7 @@ type Config struct {
 	Version             string
 	Multi               bool
 	Served              *workspace.Served
-	BuiltinAgent        bool
+	BuiltinAgent        func(context.Context) bool
 }
 
 type Service struct {

@@ -90,6 +90,11 @@ const texts: Record<string, FailureText> = {
     meaning: "No outside agent took this run within 10 minutes.",
     next: "Check that the agent is connected and asking for work, then try again.",
   },
+  agent_off: {
+    meaning:
+      "An Admin turned the built-in agent off for this workspace while the run was queued, so it did not start.",
+    next: "Ask an Admin to turn it back on in Settings, or ask an outside agent.",
+  },
   agent_failed: {
     meaning: "The outside agent said it could not finish the run.",
     next: "Read its message, then try again.",

@@ -82,6 +82,9 @@ func (s *Service) evaluate(ctx context.Context, t *tick, listed dbsqlc.AgentTrig
 	case trigger.State != TriggerActive:
 		return nil
 	}
+	if s.builtInOff(ctx) {
+		return s.skipWhileOff(ctx, t, trigger)
+	}
 	row, owner, err := s.agentAndOwner(ctx, t, trigger.AgentID)
 	if err != nil || owner == nil {
 		return err
@@ -93,6 +96,26 @@ func (s *Service) evaluate(ctx context.Context, t *tick, listed dbsqlc.AgentTrig
 		return s.fireSchedule(ctx, t, trigger)
 	case KindRule:
 		return s.checkRule(ctx, t, trigger, *row, *owner)
+	}
+	return nil
+}
+
+func (s *Service) skipWhileOff(ctx context.Context, t *tick, trigger dbsqlc.AgentTrigger) error {
+	switch trigger.Kind {
+	case KindEvent:
+		head, _, err := s.Activity.Start(ctx, "")
+		if err != nil {
+			return err
+		}
+		return s.advanceCursor(ctx, trigger, head)
+	case KindSchedule:
+		f := decodeFilter[ScheduleFilter](trigger.Filter)
+		if f == nil {
+			return nil
+		}
+		return s.store.db.Queries().SetAgentTriggerDue(ctx, dbsqlc.SetAgentTriggerDueParams{
+			ID: trigger.ID, NextDueAt: pgtype.Timestamptz{Time: t.now.Add(time.Duration(f.IntervalSeconds) * time.Second), Valid: true},
+		})
 	}
 	return nil
 }

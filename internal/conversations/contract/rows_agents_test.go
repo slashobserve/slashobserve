@@ -8,22 +8,27 @@ import (
 )
 
 func TestTheClaimProtocolFencesRunsAndKeepsTheBuiltInAgentOffExternalRuns(t *testing.T) {
-	w := bootScene(t)
+	inBothModes(t, theClaimProtocolFencesRuns)
+}
+
+func theClaimProtocolFencesRuns(t *testing.T, mode agentMode) {
+	w := bootSceneIn(t, mode)
 	dash := w.dashboard(w.ada, "Checkout")
 	grantID, grant := w.oauthToken(w.ada, "Cursor")
 	_, otherGrant := w.oauthToken(w.bea, "Other")
 
 	external := id(w.openThread(w.ada, "dashboard:"+dash, "@[Cursor](grant:"+grantID+") check the payment errors", "").json(t), "message", "run", "id")
-	own := id(w.openThread(w.ada, "dashboard:"+dash, "@observe what is slow?", "").json(t), "message", "run", "id")
-
-	c := w.claimBuiltIn(own)
-	if leftover := w.mustTool(w.harness, "claim_run", map[string]any{"wait_seconds": 0}); leftover["run"] != nil {
-		t.Errorf("the built-in agent took a second run: %v", leftover)
+	if mode == agentOn {
+		own := id(w.openThread(w.ada, "dashboard:"+dash, "@observe what is slow?", "").json(t), "message", "run", "id")
+		c := w.claimBuiltIn(own)
+		if leftover := w.mustTool(w.harness, "claim_run", map[string]any{"wait_seconds": 0}); leftover["run"] != nil {
+			t.Errorf("the built-in agent took a second run: %v", leftover)
+		}
+		if got := w.one(`SELECT state FROM runs WHERE id = $1`, external); got != "queued" {
+			t.Errorf("the run assigned to a grant is %v after the built-in agent claimed, want queued", got)
+		}
+		w.answer(w.harness, c, map[string]any{"title": "Slow", "markdown": "Slow."})
 	}
-	if got := w.one(`SELECT state FROM runs WHERE id = $1`, external); got != "queued" {
-		t.Errorf("the run assigned to a grant is %v after the built-in agent claimed, want queued", got)
-	}
-	w.answer(w.harness, c, map[string]any{"title": "Slow", "markdown": "Slow."})
 
 	held := w.claimAs(grant, external)
 	if lease := num(held.offer["lease_seconds"]); lease != 60 {
@@ -39,7 +44,9 @@ func TestTheClaimProtocolFencesRunsAndKeepsTheBuiltInAgentOffExternalRuns(t *tes
 		"a stale attempt":        report(grant, held.attempt+1, held.epoch),
 		"a stale claim_epoch":    report(grant, held.attempt, held.epoch+1),
 		"another person's grant": report(otherGrant, held.attempt, held.epoch),
-		"the built-in agent":     report(w.harness, held.attempt, held.epoch),
+	}
+	if mode == agentOn {
+		notYours["the built-in agent"] = report(w.harness, held.attempt, held.epoch)
 	}
 	for name, r := range notYours {
 		if !r.isError || r.value["code"] != "not_your_run" {
@@ -171,4 +178,40 @@ func TestASavedAgentRefusesAWakeItsBrakesForbidAndListsEveryWake(t *testing.T) {
 	if told["saved_agent.woke"] || !told["saved_agent.wake_refused"] {
 		t.Errorf("the Tell list's inbox holds %v, want a wake_refused item and no item for the wake that woke the agent", told)
 	}
+}
+
+func TestAWorkspaceThatTurnsTheBuiltInAgentOffRefusesItsQueuedRunsAndTheClaimSkipsIt(t *testing.T) {
+	w := bootScene(t)
+	dash := w.dashboard(w.ada, "Checkout")
+	queued := id(w.openThread(w.ada, "dashboard:"+dash, "@observe what is slow?", "").json(t), "message", "run", "id")
+	if got := w.one(`SELECT state FROM runs WHERE id = $1`, queued); got != "queued" {
+		t.Fatalf("the run is %v before the switch, want queued", got)
+	}
+
+	cancelled := id(w.openThread(w.ada, "dashboard:"+dash, "@observe and this one?", "").json(t), "message", "run", "id")
+	w.exec(`UPDATE runs SET cancel_requested_at = clock_timestamp() WHERE id = $1`, cancelled)
+
+	w.want(w.cy, "PATCH", "/workspace/settings", map[string]any{"settings": map[string]any{"builtin_agent": "off"}}, 200)
+	if state, code := w.one(`SELECT state FROM runs WHERE id = $1`, cancelled), w.one(`SELECT failure_code FROM runs WHERE id = $1`, cancelled); state != "canceled" || code != "canceled" {
+		t.Errorf("the queued run whose cancel was requested is %v with failure %v, want canceled like the sweep ends it", state, code)
+	}
+	if leftover := w.mustTool(w.harness, "claim_run", map[string]any{"wait_seconds": 0}); leftover["run"] != nil {
+		t.Errorf("the built-in agent claimed a run of a workspace that turned it off: %v", leftover)
+	}
+	if state, code := w.one(`SELECT state FROM runs WHERE id = $1`, queued), w.one(`SELECT failure_code FROM runs WHERE id = $1`, queued); state != "failed" || code != "agent_off" {
+		t.Errorf("the queued run is %v with failure %v, want failed with agent_off", state, code)
+	}
+
+	w.exec(`UPDATE runs SET state = 'queued', error = NULL, failure_code = NULL WHERE id = $1`, queued)
+	if leftover := w.mustTool(w.harness, "claim_run", map[string]any{"wait_seconds": 0}); leftover["run"] != nil {
+		t.Errorf("the built-in agent claimed a queued run of a workspace that has it off: %v", leftover)
+	}
+	w.exec(`UPDATE runs SET state = 'failed', error = 'x', failure_code = 'agent_off' WHERE id = $1`, queued)
+
+	w.want(w.cy, "PATCH", "/workspace/settings", map[string]any{"settings": map[string]any{"builtin_agent": "on"}}, 200)
+	if leftover := w.mustTool(w.harness, "claim_run", map[string]any{"wait_seconds": 0}); leftover["run"] != nil {
+		t.Errorf("a refused run came back when the agent was turned on again: %v", leftover)
+	}
+	again := id(w.openThread(w.ada, "dashboard:"+dash, "@observe and now?", "").json(t), "message", "run", "id")
+	w.answer(w.harness, w.claimBuiltIn(again), map[string]any{"title": "Slow", "markdown": "Slow."})
 }
