@@ -7,7 +7,7 @@ import {
 
 import { api } from "@/api/client"
 import { unwrap, type ProblemTexts } from "@/api/errors"
-import { savedAgentKeys } from "@/api/keys"
+import { agentKeys, savedAgentKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 import { noCursor } from "@/lib/paging"
 
@@ -60,7 +60,11 @@ export function savedAgentWakesQuery(id: string) {
 
 function useRefresh() {
   const queryClient = useQueryClient()
-  return () => queryClient.invalidateQueries({ queryKey: savedAgentKeys.all })
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: savedAgentKeys.all }),
+      queryClient.invalidateQueries({ queryKey: agentKeys.all }),
+    ])
 }
 
 export function useCreateTrigger(id: string) {

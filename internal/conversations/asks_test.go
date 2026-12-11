@@ -192,6 +192,31 @@ func TestAServiceAccountIsAskedOnlyWhileItTakesRuns(t *testing.T) {
 	}
 }
 
+func TestAMentionedServiceAccountReadsBackAsItselfUntilItIsDeleted(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+	pager := w.runner(t, "pager")
+	w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"@[Pager](service_account:`+pager.String()+`) look"}`)
+	read := func() string {
+		listed := w.list(t, "ed", "target=dashboard:"+board.String())
+		var got []string
+		for _, m := range listed.Messages[0].Mentions {
+			got = append(got, m.Kind+":"+m.Name)
+		}
+		return strings.Join(got, ",")
+	}
+
+	if got := read(); got != "service_account:pager" {
+		t.Errorf("mentions = %s, want the service account", got)
+	}
+	w.exec(t, `DELETE FROM service_accounts WHERE id = $1`, pager)
+	if got := read(); got != "" {
+		t.Errorf("after the delete mentions = %s, want none", got)
+	}
+}
+
 func TestAnAskCarriesTheSendersTimeZoneAndIgnoresAnUnknownOne(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, true)

@@ -221,7 +221,11 @@ func named(name string) func(sseEvent) bool {
 }
 
 func TestOpenPagesReceiveLiveUpdatesOfThreadsAndChats(t *testing.T) {
-	w := bootScene(t)
+	inBothModes(t, openPagesReceiveLiveUpdates)
+}
+
+func openPagesReceiveLiveUpdates(t *testing.T, mode agentMode) {
+	w := bootSceneIn(t, mode)
 	dash := w.dashboard(w.ada, "Checkout")
 	page := w.stream(w.ada, "/dashboards/"+dash+"/events")
 	feed := w.stream(w.ada, "/activity/stream")
@@ -246,6 +250,9 @@ func TestOpenPagesReceiveLiveUpdatesOfThreadsAndChats(t *testing.T) {
 		return e.name == "activity" && strings.Contains(e.data, "thread.opened") && !strings.Contains(e.data, secret)
 	})
 
+	if mode == agentOff {
+		return
+	}
 	ask := w.want(w.ada, "POST", "/observe", map[string]any{"prompt": "Why is checkout slow?", "dashboard_id": dash}, 202)
 	run := id(ask, "request", "id")
 	feed.next(t, 15*time.Second, func(e sseEvent) bool {
@@ -258,22 +265,30 @@ func TestOpenPagesReceiveLiveUpdatesOfThreadsAndChats(t *testing.T) {
 }
 
 func TestAuditActionsOfConversationsStillRecordAndFilter(t *testing.T) {
-	w := bootScene(t)
+	inBothModes(t, auditActionsOfConversationsRecordAndFilter)
+}
+
+func auditActionsOfConversationsRecordAndFilter(t *testing.T, mode agentMode) {
+	w := bootSceneIn(t, mode)
 	dash := w.dashboard(w.ada, "Checkout")
-	ask := w.want(w.ada, "POST", "/observe", map[string]any{"prompt": "Why is checkout slow?", "dashboard_id": dash}, 202)
-	w.answer(w.harness, w.claimBuiltIn(id(ask, "request", "id")), map[string]any{"title": "Slow", "markdown": "Slow."})
 	thread := id(w.openThread(w.bea, "dashboard:"+dash, "Are these notes current?", "everyone").json(t), "thread", "id")
 	w.want(w.ada, "POST", "/threads/"+thread+"/messages", map[string]any{"body": "Yes.", "to": "everyone"}, 201)
 	w.want(w.ada, "POST", "/threads/"+thread+"/resolve", nil, 200)
-	agent := id(w.want(w.ada, "POST", "/saved-agents", map[string]any{"name": "Checkout watcher", "instructions": "Watch checkout latency."}, 201), "id")
-	w.want(w.ada, "POST", "/saved-agents/"+agent+"/pause", nil, 200)
-
+	grantID, _ := w.oauthToken(w.ada, "Cursor")
+	w.openThread(w.ada, "dashboard:"+dash, "@[Cursor](grant:"+grantID+") check the payment errors", "")
 	wantActions := map[string][]string{
-		"chat":        {"chat.create", "chat.turn"},
-		"comment":     nil,
-		"thread":      {"thread.open", "thread.message", "thread.resolve"},
-		"run":         {"run.queue", "run.start", "run.finish"},
-		"saved_agent": {"saved_agent.create", "saved_agent.pause"},
+		"comment": nil,
+		"thread":  {"thread.open", "thread.message", "thread.resolve"},
+		"run":     {"run.queue"},
+	}
+	if mode == agentOn {
+		ask := w.want(w.ada, "POST", "/observe", map[string]any{"prompt": "Why is checkout slow?", "dashboard_id": dash}, 202)
+		w.answer(w.harness, w.claimBuiltIn(id(ask, "request", "id")), map[string]any{"title": "Slow", "markdown": "Slow."})
+		agent := id(w.want(w.ada, "POST", "/saved-agents", map[string]any{"name": "Checkout watcher", "instructions": "Watch checkout latency."}, 201), "id")
+		w.want(w.ada, "POST", "/saved-agents/"+agent+"/pause", nil, 200)
+		wantActions["chat"] = []string{"chat.create", "chat.turn"}
+		wantActions["run"] = []string{"run.queue", "run.start", "run.finish"}
+		wantActions["saved_agent"] = []string{"saved_agent.create", "saved_agent.pause"}
 	}
 	for family, want := range wantActions {
 		var got []string

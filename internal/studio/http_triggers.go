@@ -52,6 +52,7 @@ type FiringJSON struct {
 	ReasonText  *string `json:"reason_text"`
 	Summary     string  `json:"summary"`
 	RunID       *string `json:"run_id"`
+	ThreadID    *string `json:"thread_id"`
 	Hop         int     `json:"hop"`
 }
 
@@ -159,7 +160,7 @@ func FiringJSONOf(f Firing) FiringJSON {
 	out := FiringJSON{
 		ID: f.ID, TriggerID: f.TriggerID, TriggerKind: f.TriggerKind, FiredAt: httpapi.FormatTime(f.FiredAt),
 		ResolvedAt: httpapi.FormatOptionalTime(f.ResolvedAt), Outcome: f.Outcome, Summary: f.Summary,
-		RunID: httpapi.OptionalString(f.RunID), Hop: f.Hop,
+		RunID: httpapi.OptionalString(f.RunID), ThreadID: httpapi.OptionalString(f.ThreadID), Hop: f.Hop,
 	}
 	if f.Reason != "" {
 		text := ReasonText(f.Reason)

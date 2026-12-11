@@ -13,3 +13,5 @@
   `createObservation` writes the empty row, and `reindex` runs after a panel block, a run block or a run's text block is inserted, updated, kept or deleted.
   Terms can keep an answer's evidence after the answer stops being held without a block change (taken back, deleted, or its run deleted), until the next reindex.
   `BackfillTerms` takes the same `LockObservation` before it recomputes, so it never replaces what a block write just stored.
+- Publishing expands a live run block that cites no blocks into the answer it holds, read as the publisher through `ReadAnswersWith` (the answers service's `ForRequest`), only when that answer was saved into this observation and the run left no text block of its own.
+  Its evidence is frozen through the same `Freezer` as panel blocks, so a revision still stores only text and snapshot items and a public RCA link runs no query.

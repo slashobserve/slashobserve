@@ -1,9 +1,12 @@
 package agentsview
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"time"
 
@@ -14,6 +17,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
 const (
@@ -35,6 +39,7 @@ type Filter struct {
 	Kind  string
 	State string
 	Owner pgtype.UUID
+	Query string
 }
 
 func (f Filter) valid() bool {
@@ -48,23 +53,41 @@ type OwnerJSON struct {
 }
 
 type LastRunJSON struct {
-	ID        string `json:"id"`
-	State     string `json:"state"`
-	CreatedAt string `json:"created_at"`
+	ID            string `json:"id"`
+	State         string `json:"state"`
+	ResultKind    string `json:"result_kind"`
+	Investigation bool   `json:"investigation"`
+	CreatedAt     string `json:"created_at"`
+}
+
+type TriggerJSON struct {
+	Kind     string          `json:"kind"`
+	Event    json.RawMessage `json:"event"`
+	Rule     json.RawMessage `json:"rule"`
+	Schedule json.RawMessage `json:"schedule"`
 }
 
 type AgentJSON struct {
-	ID                string       `json:"id"`
-	Kind              string       `json:"kind"`
-	Name              string       `json:"name"`
-	State             string       `json:"state"`
-	Owner             *OwnerJSON   `json:"owner"`
-	LastRun           *LastRunJSON `json:"last_run"`
-	MonthCostUSD      *float64     `json:"month_cost_usd"`
-	MonthUnpricedRuns int          `json:"month_unpriced_runs"`
-	Presence          *string      `json:"presence"`
-	LastSeenAt        *string      `json:"last_seen_at"`
-	UpdatedAt         string       `json:"updated_at"`
+	ID                string        `json:"id"`
+	Kind              string        `json:"kind"`
+	Name              string        `json:"name"`
+	State             string        `json:"state"`
+	Owner             *OwnerJSON    `json:"owner"`
+	LastRun           *LastRunJSON  `json:"last_run"`
+	MonthCostUSD      *float64      `json:"month_cost_usd"`
+	MonthUnpricedRuns int           `json:"month_unpriced_runs"`
+	Presence          *string       `json:"presence"`
+	LastSeenAt        *string       `json:"last_seen_at"`
+	MonthlyCapUSD     *float64      `json:"monthly_cap_usd"`
+	Triggers          []TriggerJSON `json:"triggers"`
+	TriggerCount      int           `json:"trigger_count"`
+	Role              *string       `json:"role"`
+	EndpointHost      *string       `json:"endpoint_host"`
+	WriteMode         *string       `json:"write_mode"`
+	ConnectedAt       *string       `json:"connected_at"`
+	GrantID           *string       `json:"grant_id"`
+	ServiceAccountID  *string       `json:"service_account_id"`
+	UpdatedAt         string        `json:"updated_at"`
 }
 
 type Listing struct {
@@ -94,6 +117,7 @@ func (h *Handler) List(ctx context.Context, caller auth.Principal, f Filter, win
 		Kind:       optionalFilter(f.Kind),
 		State:      optionalFilter(f.State),
 		Owner:      f.Owner,
+		Q:          optionalFilter(f.Query),
 		ModuleOff:  h.observe.ModuleOn != nil && !h.observe.ModuleOn(ctx),
 	}
 	total, err := q.CountAgents(ctx, count)
@@ -102,7 +126,7 @@ func (h *Handler) List(ctx context.Context, caller auth.Principal, f Filter, win
 	}
 	rows, err := q.ListAgents(ctx, dbsqlc.ListAgentsParams{
 		CallerID: count.CallerID, CallerKind: count.CallerKind, SeesAll: count.SeesAll, Folders: count.Folders,
-		Kind: count.Kind, State: count.State, Owner: count.Owner, ModuleOff: count.ModuleOff,
+		Kind: count.Kind, State: count.State, Owner: count.Owner, Q: count.Q, ModuleOff: count.ModuleOff,
 		MonthStart: pgtype.Timestamptz{Time: monthStart(time.Now()), Valid: true},
 		RowLimit:   limit.Int32,
 		RowOffset:  offset,
@@ -112,9 +136,61 @@ func (h *Handler) List(ctx context.Context, caller auth.Principal, f Filter, win
 	}
 	out := Listing{Agents: make([]AgentJSON, 0, len(rows)), Page: window.Page(int(total))}
 	for _, row := range rows {
-		out.Agents = append(out.Agents, newAgentJSON(row))
+		agent, err := newAgentJSON(row, count.SeesAll)
+		if err != nil {
+			return Listing{}, err
+		}
+		out.Agents = append(out.Agents, agent)
 	}
 	return out, nil
+}
+
+func describeKind(out *AgentJSON, row dbsqlc.ListAgentsRow, seesAll bool) error {
+	if row.Kind == KindSaved || row.Kind == KindA2A {
+		out.MonthlyCapUSD = &row.MonthlyCapUsd
+		triggers, err := triggersOf(row.Triggers)
+		if err != nil {
+			return fmt.Errorf("triggers of agent %s: %w", out.ID, err)
+		}
+		out.Triggers = triggers
+	}
+	if row.Role != "" && (row.Kind == KindA2A || row.Kind == KindServiceAccount && seesAll) {
+		out.Role = &row.Role
+	}
+	if row.Kind == KindA2A {
+		if host := hostOf(row.EndpointUrl.String); host != "" {
+			out.EndpointHost = &host
+		}
+		if row.WriteMode.Valid {
+			out.WriteMode = &row.WriteMode.String
+		}
+	}
+	if row.Kind == KindMCP && row.ConnectedAt.Valid {
+		at := httpapi.FormatTime(row.ConnectedAt.Time)
+		out.ConnectedAt = &at
+	}
+	out.GrantID, out.ServiceAccountID = pageIDs(row)
+	return nil
+}
+
+func pageIDs(row dbsqlc.ListAgentsRow) (grant, account *string) {
+	if row.Kind == KindMCP && row.GrantID.Valid {
+		id := row.GrantID.String()
+		grant = &id
+	}
+	if row.Kind == KindServiceAccount && row.ServiceAccountID.Valid {
+		id := row.ServiceAccountID.String()
+		account = &id
+	}
+	return grant, account
+}
+
+func lastResultKind(row dbsqlc.ListAgentsRow) string {
+	marker := revisions.CommitMarker{State: revisions.State(row.LastRunState), Kind: row.LastRunCommittedKind, Version: row.LastRunCommittedVersion, DashboardID: row.LastRunCommittedDashboardID}
+	if pending, ok := revisions.PendingResultOf(marker); ok {
+		return string(pending.ResultKind(row.LastRunObservationID))
+	}
+	return cmp.Or(string(revisions.ReportedResultKind(row.LastRunResultKind, row.LastRunObservationID)), "none")
 }
 
 func optionalFilter(v string) pgtype.Text {
@@ -126,20 +202,28 @@ func monthStart(now time.Time) time.Time {
 	return time.Date(utc.Year(), utc.Month(), 1, 0, 0, 0, 0, time.UTC)
 }
 
-func newAgentJSON(row dbsqlc.ListAgentsRow) AgentJSON {
+func newAgentJSON(row dbsqlc.ListAgentsRow, seesAll bool) (AgentJSON, error) {
 	out := AgentJSON{
 		ID:                row.ID.String(),
 		Kind:              row.Kind,
 		Name:              row.Name,
 		State:             row.State,
 		MonthUnpricedRuns: int(row.MonthUnpriced),
+		Triggers:          []TriggerJSON{},
+		TriggerCount:      int(row.TriggerCount),
 		UpdatedAt:         httpapi.FormatTime(row.UpdatedAt.Time),
+	}
+	if err := describeKind(&out, row, seesAll); err != nil {
+		return AgentJSON{}, err
 	}
 	if row.OwnerID.Valid {
 		out.Owner = &OwnerJSON{Kind: row.OwnerKind, ID: row.OwnerID.String(), Name: row.OwnerName}
 	}
 	if row.LastRunID.Valid {
-		out.LastRun = &LastRunJSON{ID: row.LastRunID.String(), State: row.LastRunState, CreatedAt: httpapi.FormatTime(row.LastRunCreatedAt.Time)}
+		out.LastRun = &LastRunJSON{
+			ID: row.LastRunID.String(), State: row.LastRunState, ResultKind: lastResultKind(row),
+			Investigation: row.LastRunInvestigation, CreatedAt: httpapi.FormatTime(row.LastRunCreatedAt.Time),
+		}
 	}
 	if row.MonthPriced > 0 || row.MonthUnpriced == 0 {
 		out.MonthCostUSD = &row.MonthCostUsd
@@ -149,5 +233,41 @@ func newAgentJSON(row dbsqlc.ListAgentsRow) AgentJSON {
 		name := string(state)
 		out.Presence, out.LastSeenAt = &name, seen
 	}
-	return out
+	return out, nil
+}
+
+type storedTrigger struct {
+	Kind   string          `json:"kind"`
+	Filter json.RawMessage `json:"filter"`
+}
+
+func triggersOf(raw []byte) ([]TriggerJSON, error) {
+	var stored []storedTrigger
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		return nil, err
+	}
+	out := make([]TriggerJSON, 0, len(stored))
+	for _, t := range stored {
+		item := TriggerJSON{Kind: t.Kind, Event: json.RawMessage("null"), Rule: json.RawMessage("null"), Schedule: json.RawMessage("null")}
+		switch t.Kind {
+		case "event":
+			item.Event = t.Filter
+		case "rule":
+			item.Rule = t.Filter
+		case "schedule":
+			item.Schedule = t.Filter
+		default:
+			continue
+		}
+		out = append(out, item)
+	}
+	return out, nil
+}
+
+func hostOf(endpoint string) string {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
 }

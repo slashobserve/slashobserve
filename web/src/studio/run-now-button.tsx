@@ -12,15 +12,16 @@ import {
 
 type Props = {
   agent: Pick<SavedAgent, "id" | "name">
-  size?: "sm" | "default"
+  iconOnly?: boolean
 }
 
-export function RunNowButton({ agent, size = "sm" }: Props) {
+export function RunNowButton({ agent, iconOnly = false }: Props) {
   const run = useRunSavedAgent()
   return (
     <Button
-      variant="outline"
-      size={size}
+      variant={iconOnly ? "ghost" : "outline"}
+      size={iconOnly ? "icon-sm" : "default"}
+      title={iconOnly ? "Run now" : undefined}
       disabled={run.isPending}
       aria-label={`Run ${agent.name} now`}
       onClick={() =>
@@ -32,7 +33,7 @@ export function RunNowButton({ agent, size = "sm" }: Props) {
       }
     >
       <PlayIcon aria-hidden="true" />
-      Run now
+      {iconOnly ? null : "Run now"}
     </Button>
   )
 }

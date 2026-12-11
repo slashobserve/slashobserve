@@ -45,8 +45,8 @@ func TestSavedAgents(t *testing.T) {
 	runCases(t, []cliCase{
 		{
 			name: "list prints every agent with its kind, owner, last run and month cost",
-			args: []string{"agents", "list", "--kind", "saved", "--owner", id2, "--state", "active", "--limit", "2"},
-			calls: []call{{req: "GET agents?kind=saved&limit=2&owner=" + id2 + "&state=active", reply: `{"observe_agent":{},"agents":[` +
+			args: []string{"agents", "list", "--q", "check", "--kind", "saved", "--owner", id2, "--state", "active", "--limit", "2"},
+			calls: []call{{req: "GET agents?kind=saved&limit=2&owner=" + id2 + "&q=check&state=active", reply: `{"observe_agent":{},"agents":[` +
 				`{"id":"` + id1 + `","kind":"saved","name":"Checkout","state":"active","owner":{"kind":"user","id":"` + id2 + `","name":"bot"},"last_run":{"id":"` + id2 + `","state":"succeeded","created_at":"` + at1 + `"},"month_cost_usd":1.5,"month_unpriced_runs":0},` +
 				`{"id":"` + id2 + `","kind":"mcp","name":"Claude","state":"active","owner":null,"last_run":null,"month_cost_usd":null,"month_unpriced_runs":2}` +
 				`],"next_cursor":"n","total_count":3}`}},

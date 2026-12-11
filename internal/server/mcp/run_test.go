@@ -99,6 +99,9 @@ func TestARunTokenServesItsRunsToolsAndHintsCountOnlyForTheBuiltInAgent(t *testi
 		if _, ok := listed["list_threads"]; !ok {
 			t.Errorf("a run does not list list_threads")
 		}
+		if _, ok := listed["list_mcp_sources"]; !ok {
+			t.Errorf("a new dashboard run in its chat does not list list_mcp_sources")
+		}
 		if _, ok := listed["list_comments"]; ok {
 			t.Errorf("a run lists the old name list_comments")
 		}

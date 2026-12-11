@@ -87,14 +87,11 @@ func insertRun(ctx context.Context, q *dbsqlc.Queries, p newRun) (Run, error) {
 		return Run{}, err
 	}
 	origin := runOrigin(p.trigger, input)
-	var message, thread pgtype.UUID
+	at, err := placeRun(ctx, q, p, id, requesterID, origin)
+	if err != nil {
+		return Run{}, err
+	}
 	if p.chat.Valid {
-		if message, err = insertChatTurn(ctx, q, id, p, requesterID); err != nil {
-			return Run{}, err
-		}
-		if thread, err = placeChatTurn(ctx, q, p, origin, message); err != nil {
-			return Run{}, err
-		}
 		input.Prompt = ""
 	}
 	encoded, err := json.Marshal(input)
@@ -107,9 +104,9 @@ func insertRun(ctx context.Context, q *dbsqlc.Queries, p newRun) (Run, error) {
 	}
 	if _, err := q.InsertRun(ctx, dbsqlc.InsertRunParams{
 		ID:              id,
-		ConversationID:  p.chat,
-		MessageID:       message,
-		ThreadID:        thread,
+		ConversationID:  at.conversation,
+		MessageID:       at.message,
+		ThreadID:        at.thread,
 		Kind:            p.kind,
 		Intent:          string(p.intent),
 		AgentID:         agentID,
@@ -174,6 +171,10 @@ func agentOfRun(ctx context.Context, q *dbsqlc.Queries, assignee Assignee, input
 	if assignee.builtin() {
 		return pgtype.UUID{}, nil
 	}
+	return AgentOf(ctx, q, assignee)
+}
+
+func AgentOf(ctx context.Context, q *dbsqlc.Queries, assignee Assignee) (pgtype.UUID, error) {
 	params := dbsqlc.AgentOfAssigneeParams{Kind: string(assignee.Kind), ID: assignee.ID}
 	id, err := q.AgentOfAssignee(ctx, params)
 	if err == nil {

@@ -94,6 +94,7 @@ The folder box names that default before you pick one.
 
 Home has a **New observation** button in its top bar, which opens the same panel with an optional first note added.
 The command palette's **New observation** opens it.
+While the built-in agent is off, Home has no such button, and the palette's **New observation** opens the panel on the observations list instead.
 The note becomes the first text block, and links in it to a logs search, a trace or a dashboard panel of this app become panel blocks; see [Home](home.md#new-observation).
 
 An observation that an [investigation](investigate.md) opens is described under [Investigations write into an observation](#investigations-write-into-an-observation).
@@ -288,7 +289,7 @@ When the observation came from your own chat and that chat is about nothing else
 
 The discussion is the observation's one comment thread.
 It sits in a pane on the right of the page at full height on a wide window, and below the blocks on a narrow one.
-Drag the pane's left edge to make it wider or narrower; it shares its width with a dashboard's activity pane.
+Drag the pane's left edge to make it wider or narrower, as [Resize a right panel](web.md#resize-a-right-panel) describes; it keeps its own width.
 The **Discussion** button in the top row, which shows the number of messages, hides and shows the pane, and **Close panel** in the pane hides it.
 The pane's heading shows the marks of everyone who wrote in it, people and agents, each once.
 
@@ -500,6 +501,9 @@ A revision freezes the following:
   A revision published before heights were kept has none, so its panels show at the default height for their width.
 
 A revision leaves out requested blocks, run blocks, and the query text of every panel.
+A run block that cites no blocks and holds an answer saved into this observation is published as that answer: its text as agent text, then each evidence panel frozen into a snapshot, all at full width.
+Publishing reads the answer as you, so a run whose answer you cannot read is left out.
+Its evidence is frozen like any panel, so publishing fails while one of those panels cannot be frozen, and names the run block.
 A published copy shows what the data was and never how to query your datasources.
 
 A published page lays its blocks out in rows of thirds like the observation page does, from 640 pixels of width up and in one column below that.
@@ -667,6 +671,8 @@ The same rule holds when the agent writes its answer over MCP, when you save an 
 
 A run block that finished normally shows the outcome and **View the run** on one line, and **Run details** unfolds the steps and the blocks it cites.
 A run that failed or was stopped stays unfolded, so its error and the retry control show without unfolding it.
+A run block that cites no blocks shows the run's answer as its card, read through the run.
+When you can read the observation but not the run, the block shows only that answer card.
 A text block written by a run that is longer than 600 characters shows its heading and first paragraph, and **The rest of the answer** shows or hides the remainder.
 Folding is only how the page is drawn, so the stored block, a published revision and a snapshot always hold the whole text.
 

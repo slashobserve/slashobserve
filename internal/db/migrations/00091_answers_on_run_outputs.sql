@@ -298,6 +298,10 @@ BEGIN
       o.created_at, o.created_at, o.created_at, 1
   FROM run_outputs o
   WHERE o.run_id = OLD.id AND o.kind = 'answer' AND o.ref_id IS NOT NULL AND o.run_id <> (o.body ->> 'finding_id')::uuid;
+  UPDATE observation_blocks b SET run_id = (o.body ->> 'finding_id')::uuid, body = b.body || jsonb_build_object('run_id', o.body ->> 'finding_id')
+  FROM run_outputs o
+  WHERE o.run_id = OLD.id AND o.kind = 'answer' AND o.ref_id IS NOT NULL AND o.run_id <> (o.body ->> 'finding_id')::uuid
+    AND b.observation_id = o.ref_id AND b.run_id = OLD.id AND b.kind = 'run';
   UPDATE run_outputs o SET run_id = (o.body ->> 'finding_id')::uuid, seq = 1
   WHERE o.run_id = OLD.id AND o.kind = 'answer' AND o.ref_id IS NOT NULL AND o.run_id <> (o.body ->> 'finding_id')::uuid;
   RETURN OLD;
