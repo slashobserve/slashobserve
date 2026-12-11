@@ -873,7 +873,7 @@ func TestAdministrativeChangesAreLoggedWithWhatChanged(t *testing.T) {
 	ada := e.person(t, "Ada", auth.RoleAdmin)
 	account := dbsqlc.ServiceAccount{ID: uid(t, "0190a0b0-0000-7000-8000-0000000000cc"), Name: "ci", Role: string(auth.RoleViewer)}
 	promoted := account
-	promoted.Role, promoted.TakesRuns = string(auth.RoleEditor), true
+	promoted.Role, promoted.TakesRuns, promoted.TakesA2aTasks = string(auth.RoleEditor), true, true
 	keyID := uid(t, "0190a0b0-0000-7000-8000-0000000000dd")
 	expires := time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)
 	ctx := actor.WithRun(t.Context(), "0190a0b0-0000-7000-8000-0000000000ee")
@@ -897,8 +897,8 @@ func TestAdministrativeChangesAreLoggedWithWhatChanged(t *testing.T) {
 	key := keyID.String()
 	want := []storedRow{
 		{TypeUserRoleChanged, "", map[string]any{"name": "Ada", "from_role": "editor", "to_role": "admin", "manual": false, "source": "oidc"}},
-		{TypeServiceAccountCreated, "", map[string]any{"name": "ci", "role": "viewer", "takes_runs": false}},
-		{TypeServiceAccountUpdated, "", map[string]any{"name": "ci", "role": map[string]any{"from": "viewer", "to": "editor"}, "takes_runs": map[string]any{"from": false, "to": true}}},
+		{TypeServiceAccountCreated, "", map[string]any{"name": "ci", "role": "viewer", "takes_runs": false, "takes_a2a_tasks": false}},
+		{TypeServiceAccountUpdated, "", map[string]any{"name": "ci", "role": map[string]any{"from": "viewer", "to": "editor"}, "takes_runs": map[string]any{"from": false, "to": true}, "takes_a2a_tasks": map[string]any{"from": false, "to": true}}},
 		{TypeServiceAccountKeyCreated, "", map[string]any{"name": "ci", "key_id": key, "key_name": "deploy", "expires_at": "2027-01-02T03:04:05Z"}},
 		{TypeServiceAccountKeyCreated, "", map[string]any{"name": "ci", "key_id": key, "key_name": "forever"}},
 		{TypeServiceAccountKeyRevoked, "", map[string]any{"name": "ci", "key_id": key, "key_name": "deploy"}},

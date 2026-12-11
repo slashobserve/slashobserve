@@ -38,6 +38,7 @@ type adminData struct {
 	CredentialsChanged bool                       `json:"credentials_changed"`
 	Role               json.RawMessage            `json:"role"`
 	TakesRuns          json.RawMessage            `json:"takes_runs"`
+	TakesA2ATasks      json.RawMessage            `json:"takes_a2a_tasks"`
 	Changes            map[string]json.RawMessage `json:"changes"`
 }
 
@@ -118,7 +119,7 @@ func describeAccess(typ string, d adminData) (string, bool) {
 	case "service_account.created":
 		return fmt.Sprintf("created %s (%s)", quotedName("service account", d.Name), changeText(d.Role)), true
 	case "service_account.updated":
-		return "changed " + quotedName("service account", d.Name) + ": " + changes(map[string]json.RawMessage{"role": d.Role, "takes_runs": d.TakesRuns}, "role", "takes_runs"), true
+		return "changed " + quotedName("service account", d.Name) + ": " + changes(map[string]json.RawMessage{"role": d.Role, "takes_runs": d.TakesRuns, "takes_a2a_tasks": d.TakesA2ATasks}, "role", "takes_runs", "takes_a2a_tasks"), true
 	case "service_account.deleted":
 		return "deleted " + quotedName("service account", d.Name), true
 	case "service_account.key_created":

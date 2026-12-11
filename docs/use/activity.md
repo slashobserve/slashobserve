@@ -428,8 +428,8 @@ The following list describes the data of each admin event.
   `data` has the person's `name`, and a deactivation also has `sessions` and `grants`.
   Deactivating someone already deactivated, or reactivating someone active, records nothing.
 - **Service accounts.**
-  A create has `name`, `role` and `takes_runs`.
-  An update has `name` and lists each changed field, `role` or `takes_runs`, as `{from, to}`.
+  A create has `name`, `role`, `takes_runs` and `takes_a2a_tasks`.
+  An update has `name` and lists each changed field, `role`, `takes_runs` or `takes_a2a_tasks`, as `{from, to}`.
   A delete has `name` and removes the account's keys.
 - **Service account keys.**
   `data` has the key's `key_id` and `key_name`, and a create adds `expires_at`.

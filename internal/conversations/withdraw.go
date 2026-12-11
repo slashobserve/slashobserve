@@ -19,11 +19,13 @@ const (
 	actionRunWithdraw audit.Action = "run.withdraw"
 
 	CodeOthersWroteHere = "others_wrote"
+	CodeTopLevel        = "top_level"
 )
 
 var (
 	ErrNothingShared   = errors.New("no answer of yours is shared in this thread")
 	ErrOthersWroteHere = errors.New("someone else wrote in this thread, so the answer stays shared there")
+	ErrTopLevel        = errors.New("an observation's page discussion is the top level of its conversation and is never resolved")
 )
 
 func (s *Service) Withdraw(ctx context.Context, by auth.Principal, threadID pgtype.UUID) error {
