@@ -4,6 +4,7 @@ export type Step = ObserveRequest["steps"][number]
 
 const legacySavedFinding = "Saved finding "
 const savedAnswer = "Saved the answer"
+const saveTools = new Set(["save_answer", "save_finding"])
 
 export function stepText(step: Step): string {
   return step.message.startsWith(legacySavedFinding)
@@ -13,7 +14,7 @@ export function stepText(step: Step): string {
 
 export function isSavedAnswerStep(step: Step): boolean {
   return (
-    step.tool === "save_finding" &&
+    saveTools.has(step.tool) &&
     step.status === "ok" &&
     stepText(step) === savedAnswer
   )

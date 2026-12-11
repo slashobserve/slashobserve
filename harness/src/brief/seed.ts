@@ -17,9 +17,9 @@ const seedSentences: Record<BriefReason, string> = {
   conflict:
     "Someone saved a new version while you worked; your build was discarded. Make the change again on the dashboard above.",
   no_finding:
-    "You answered without a tool call. Call save_finding now with your answer and the evidence you checked; your text alone is not saved. If you made something the person asked for, the finding names it and links it.",
+    "You answered without a tool call. Call save_answer now with your answer and the evidence you checked; your text alone is not saved. If you made something the person asked for, the finding names it and links it.",
   no_answer:
-    "Your answer is not kept once the run ends. Call save_finding with it, or save a panel. If you made something the person asked for, the finding names it and links it.",
+    "Your answer is not kept once the run ends. Call save_answer with it, or save a panel. If you made something the person asked for, the finding names it and links it.",
 }
 
 const continueWithoutBuild =

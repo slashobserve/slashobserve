@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	mcplib "github.com/mark3labs/mcp-go/mcp"
@@ -35,7 +36,7 @@ func TestAKeyListsItsToolsWithoutPersonOnlyOnesWhileAPersonSeesThem(t *testing.T
 			t.Errorf("a person does not list %s", name)
 		}
 	}
-	for _, name := range []string{"save_finding", "claim_draft", "claim_model_list", "note_hypotheses", "list_more_tools"} {
+	for _, name := range []string{"save_answer", "claim_draft", "claim_model_list", "note_hypotheses", "list_more_tools"} {
 		if _, listed := byPerson[name]; listed {
 			t.Errorf("/mcp serves the agent-only tool %s", name)
 		}
@@ -46,7 +47,11 @@ func TestAKeyListsItsToolsWithoutPersonOnlyOnesWhileAPersonSeesThem(t *testing.T
 			served++
 		}
 	}
-	served += len(w.registry.Renamed())
+	for _, alias := range w.registry.Renamed() {
+		if !alias.AgentOnly {
+			served++
+		}
+	}
 	if len(byPerson) != served || len(byKey) != served-5 {
 		t.Errorf("a person lists %d tools and a key %d, of %d served", len(byPerson), len(byKey), served)
 	}
@@ -356,5 +361,54 @@ func TestARenamedToolIsListedAsDeprecatedAndAnswersAndIsAuditedUnderTheNameTheCl
 	}
 	if want := []string{"list_comments", "list_threads"}; !slices.Equal(targets, want) {
 		t.Errorf("audited tool calls = %v, want %v", targets, want)
+	}
+}
+
+func TestAPersonListsNoModuleToolsWhileTheBuiltInAgentIsOffAndListsThemAgainWhenItIsOn(t *testing.T) {
+	t.Parallel()
+	var on atomic.Bool
+	on.Store(true)
+	w := newWorld(t, options{builtin: func(context.Context) bool { return on.Load() }})
+	ed := w.user("ed", auth.RoleEditor)
+	_, oauth := w.oauthGrant(ed, "Cursor", "direct")
+	module := map[string]bool{}
+	for _, tool := range w.registry.List() {
+		if tool.Module() && !tool.AgentOnly {
+			module[tool.Name] = true
+		}
+	}
+	if len(module) == 0 {
+		t.Fatal("no module tool is served on /mcp")
+	}
+	for _, listing := range []struct {
+		builtin bool
+		want    int
+	}{{true, len(module)}, {false, 0}} {
+		on.Store(listing.builtin)
+		got := 0
+		for name := range w.connect(oauth, nil).names() {
+			if module[name] {
+				got++
+			}
+		}
+		if got != listing.want {
+			t.Errorf("built-in agent %v: %d module tools listed, want %d", listing.builtin, got, listing.want)
+		}
+	}
+}
+
+func TestAModuleToolCalledWhileTheBuiltInAgentIsOffAnswersUnknownToolAndIsAudited(t *testing.T) {
+	w := newWorld(t, options{builtin: func(context.Context) bool { return false }, audit: true})
+	ed := w.user("ed", auth.RoleEditor)
+	_, oauth := w.oauthGrant(ed, "Cursor", "direct")
+
+	res := w.connect(oauth, nil).call("list_models", map[string]any{}, nil)
+	if got := body(t, res); !res.IsError || got["code"] != "unknown_tool" {
+		t.Errorf("list_models with the agent off = %v %v, want an unknown_tool answer", res.IsError, got)
+	}
+	w.flush()
+	var rows int
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'agent.tool_call' AND target_id = 'list_models'`).Scan(&rows); err != nil || rows != 1 {
+		t.Errorf("%d audit rows for the call, want 1 (%v)", rows, err)
 	}
 }

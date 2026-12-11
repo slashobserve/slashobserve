@@ -10,6 +10,7 @@ const everyPageSize = 250
 const everyPageLimit = 100
 
 type AgentsOverview = components["schemas"]["AgentsOverview"]
+export type AgentListItem = components["schemas"]["AgentListItem"]
 export type ObserveAgent = NonNullable<AgentsOverview["observe_agent"]>
 export type ConnectedRow =
   components["schemas"]["AgentConnectedList"]["connected"][number]
@@ -20,6 +21,27 @@ export function agentsQuery() {
   return queryOptions({
     queryKey: agentKeys.list(),
     queryFn: ({ signal }) => api.GET("/agents", { signal }).then(unwrap),
+    staleTime: 30_000,
+  })
+}
+
+export function a2aAgentsPageQuery(page: number, pageSize: number) {
+  return queryOptions({
+    queryKey: agentKeys.a2aPage(page, pageSize),
+    queryFn: ({ signal }) =>
+      api
+        .GET("/agents", {
+          params: {
+            query: {
+              kind: "a2a",
+              limit: pageSize,
+              offset: (page - 1) * pageSize,
+            },
+          },
+          signal,
+        })
+        .then(unwrap),
+    placeholderData: (previous) => previous,
     staleTime: 30_000,
   })
 }

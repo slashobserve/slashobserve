@@ -25,7 +25,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/config"
-	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/datasource/provision"
@@ -258,7 +257,6 @@ func TestTheBootCheckRefusesAnAdminsOnlyFileDatasourceInASharedFolder(t *testing
 
 func TestTheRunAdaptersMapServiceErrorsOntoTheRunErrors(t *testing.T) {
 	t.Parallel()
-	wrongThread := &conversations.InvalidInputError{Code: conversations.CodeWrongThread, Message: "pick a thread on this dashboard"}
 	for _, tc := range []struct {
 		name string
 		got  error
@@ -266,15 +264,6 @@ func TestTheRunAdaptersMapServiceErrorsOntoTheRunErrors(t *testing.T) {
 	}{
 		{"no finding", saveAnswerError(answers.ErrNotFound), revisions.ErrNoAnswer},
 		{"not the requester", saveAnswerError(answers.ErrRequesterOnly), revisions.ErrNotRequester},
-		{"already shared", shareAnswerError(conversations.ErrAlreadyShared), revisions.ErrAlreadyShared},
-		{"wrong thread", shareAnswerError(wrongThread), revisions.ErrShareThread},
-		{"wrong thread that is gone", shareAnswerError(&conversations.InvalidInputError{Code: conversations.CodeWrongThread, Cause: conversations.ErrNotFound}), revisions.ErrShareThread},
-		{"thread gone", shareAnswerError(conversations.ErrNotFound), revisions.ErrShareThread},
-		{"run gone", shareAnswerError(conversations.ErrRunNotFound), revisions.ErrRequestNotFound},
-		{"target gone", shareAnswerError(conversations.ErrTargetNotFound), revisions.ErrRequestNotFound},
-		{"note too long", shareAnswerError(conversations.ErrNoteTooLong), revisions.ErrShareNoteLong},
-		{"no answer", shareAnswerError(conversations.ErrNoAnswer), revisions.ErrNoAnswerToShare},
-		{"not shareable", shareAnswerError(conversations.ErrNotShareable), revisions.ErrNotShareable},
 		{"no build", revisionsBuildError(dashboards.ErrNoBuild), revisions.ErrNoBuild},
 		{"build gone", revisionsBuildError(dashboards.ErrBuildNotFound), revisions.ErrBuildNotFound},
 		{"build empty", revisionsBuildError(dashboards.ErrBuildEmpty), revisions.ErrBuildEmpty},
@@ -286,16 +275,12 @@ func TestTheRunAdaptersMapServiceErrorsOntoTheRunErrors(t *testing.T) {
 			t.Errorf("%s: %v, want %v", tc.name, tc.got, tc.want)
 		}
 	}
-	var target *revisions.ShareTargetError
-	if !errors.As(shareAnswerError(wrongThread), &target) || target.Message != wrongThread.Message {
-		t.Errorf("a wrong thread lost its message: %v", target)
-	}
 	var conflict *revisions.BuildConflictError
 	if !errors.As(revisionsBuildError(&dashboards.ConflictError{Latest: 4}), &conflict) || conflict.Latest != 4 {
 		t.Errorf("conflict = %v", conflict)
 	}
 	other := errors.New("disk full")
-	for _, mapped := range []error{saveAnswerError(other), shareAnswerError(other), revisionsBuildError(other), openObservationError(other)} {
+	for _, mapped := range []error{saveAnswerError(other), revisionsBuildError(other), openObservationError(other)} {
 		if !errors.Is(mapped, other) {
 			t.Errorf("an unknown error became %v", mapped)
 		}
@@ -350,12 +335,12 @@ func TestTheBuiltInAgentListensOnlyOnLoopbackAndGetsItsSettingsFromConfig(t *tes
 		{config.LLM{Provider: config.LLMProviderAnthropic, Effort: "max"}, "max"},
 		{config.LLM{Provider: config.LLMProviderOpenAI, Effort: "high"}, ""},
 	} {
-		observe, opts := withBuiltInAgent(tc.llm, builtCatalogue(tc.llm), revisions.ObserveOptions{}, nil)
+		observe, opts := withBuiltInAgent(tc.llm, builtCatalogue(tc.llm), revisions.ObserveOptions{}, nil, nil)
 		if observe.Effort != tc.effort || observe.Provider != tc.llm.Provider || len(opts) != 2 {
 			t.Errorf("%+v reports %+v with %d options", tc.llm, observe, len(opts))
 		}
 	}
-	if observe, opts := withBuiltInAgent(config.LLM{}, builtCatalogue(config.LLM{}), revisions.ObserveOptions{}, nil); observe.Provider != "" || opts != nil {
+	if observe, opts := withBuiltInAgent(config.LLM{}, builtCatalogue(config.LLM{}), revisions.ObserveOptions{}, nil, nil); observe.Provider != "" || opts != nil {
 		t.Errorf("no provider = %+v %v", observe, opts)
 	}
 }
@@ -611,7 +596,7 @@ func TestSavedAgentToolsListTheRegistrysAllowableToolsAndCheckNames(t *testing.T
 		t.Fatal("an editor may allow no tool at all")
 	}
 	for _, tool := range offered {
-		if tool.Name == "save_finding" || tool.Description == "" {
+		if tool.Name == "save_answer" || tool.Description == "" {
 			t.Errorf("offered %+v: want a described tool other than the always-allowed ones", tool)
 		}
 	}

@@ -27,6 +27,9 @@ func (s *Service) RunNow(ctx context.Context, by auth.Principal, id pgtype.UUID)
 	if err != nil {
 		return Started{}, err
 	}
+	if s.builtInOff(ctx) {
+		return Started{}, &InvalidInputError{Code: ReasonBuiltinAgentOff, Message: row.Name + " cannot run: " + ReasonText(ReasonBuiltinAgentOff)}
+	}
 	if err := permit(by, row, ActionRun); err != nil {
 		return Started{}, err
 	}
@@ -54,6 +57,9 @@ type runVia struct {
 }
 
 func (s *Service) prepareRun(ctx context.Context, by auth.Principal, row dbsqlc.Agent) (auth.Principal, error) {
+	if isA2A(row) {
+		return auth.Principal{}, &InvalidInputError{Code: CodeA2ANotDispatched, Message: a2aNotDispatchedMessage(row)}
+	}
 	owner, err := s.ownerOf(ctx, by, row)
 	switch {
 	case errors.Is(err, auth.ErrPrincipalGone):
@@ -201,6 +207,12 @@ func (s *Service) Admit(ctx context.Context, agentID string) error {
 	case err != nil:
 		return err
 	}
+	if s.builtInOff(ctx) {
+		return &revisions.SavedAgentRefusal{Message: row.Name + " cannot run: " + ReasonText(ReasonBuiltinAgentOff)}
+	}
+	if isA2A(row) {
+		return &revisions.SavedAgentRefusal{Message: a2aNotDispatchedMessage(row)}
+	}
 	if why, blocked := noRunReasons[State(row.State)]; blocked {
 		return &revisions.SavedAgentRefusal{Message: row.Name + " " + why}
 	}
@@ -252,4 +264,8 @@ func (s *Service) runsOf(ctx context.Context, row dbsqlc.Agent) ([]Run, error) {
 		out[i] = Run{ID: r.ID, State: r.State, CreatedAt: r.CreatedAt, FinishedAt: r.FinishedAt, FailureCode: r.FailureCode}
 	}
 	return out, nil
+}
+
+func a2aNotDispatchedMessage(row dbsqlc.Agent) string {
+	return row.Name + " is an A2A agent, and this server does not hand runs to A2A agents yet"
 }

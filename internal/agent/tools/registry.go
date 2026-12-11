@@ -198,7 +198,7 @@ type Deps struct {
 	Audit          *trail.Reader
 	Runs           RunDesk
 	RunControls    RunControls
-	SharePreview   revisions.SharePreviewer
+	SharePreview   conversations.SharePreviewer
 	Claims         ClaimService
 	RunSessions    RunSessions
 	LiveText       LiveText
@@ -220,6 +220,7 @@ type Deps struct {
 	LedgerTool bool
 
 	BuiltinAgentOff bool
+	BuiltinAgent    func(context.Context) bool
 }
 
 type Mode string
@@ -510,6 +511,17 @@ func (r *Registry) baseEntries() []entry {
 	return all
 }
 
+func (r *Registry) callable(ctx context.Context, e entry, claimOnly bool) bool {
+	if claimOnly {
+		return e.tool.Claim
+	}
+	return !e.tool.Module() || !r.ModuleOff(ctx)
+}
+
+func (r *Registry) ModuleOff(ctx context.Context) bool {
+	return r.deps.BuiltinAgent != nil && !r.deps.BuiltinAgent(ctx)
+}
+
 func (r *Registry) List() []Tool {
 	out := make([]Tool, len(r.tools))
 	for i, t := range r.tools {
@@ -537,9 +549,10 @@ func (r *Registry) CallClaim(ctx context.Context, name string, input json.RawMes
 }
 
 func (r *Registry) call(ctx context.Context, name string, input json.RawMessage, claimOnly bool) (Result, error) {
+	asked := name
 	name = currentName(name)
 	e, ok := r.entries[name]
-	if !ok || (claimOnly && !e.tool.Claim) {
+	if !ok || !r.callable(ctx, e, claimOnly) {
 		res := toolError(codeUnknownTool, fmt.Sprintf("unknown tool %q", clip(name, maxStepNameBytes)))
 		res.Step = "Rejected an unknown tool"
 		return res, nil
@@ -568,6 +581,7 @@ func (r *Registry) call(ctx context.Context, name string, input json.RawMessage,
 		return Result{}, err
 	}
 	res = r.namingFields(name, inRun, res)
+	res = asOldName(asked, res)
 	if res, err = r.capped(ctx, name, res); err != nil {
 		return Result{}, err
 	}
@@ -741,7 +755,7 @@ func offered(t Tool, run Run, inRun bool) (Result, bool) {
 	case t.MCPOnly:
 		return Result{}, true
 	case inRun && run.Mode == ModeInvestigate && !t.OfferedInRun(run):
-		message = "an investigate run never edits a dashboard's panels, variables or settings and ends with " + nameSaveFinding + "; it cannot use " + t.Name + ", so if the request asks for such a change, say in the finding that it has to be asked for as a change on the dashboard, not as an investigation"
+		message = "an investigate run never edits a dashboard's panels, variables or settings and ends with " + nameSaveAnswer + "; it cannot use " + t.Name + ", so if the request asks for such a change, say in the finding that it has to be asked for as a change on the dashboard, not as an investigation"
 	case inRun && t.Answers && !t.OfferedInRun(run):
 		message = t.Name + " cannot end a suggest run; propose the panel instead"
 	case inRun && !t.OfferedInRun(run) && t.OnlyIn != "":
@@ -758,7 +772,7 @@ func offered(t Tool, run Run, inRun bool) (Result, bool) {
 
 func agentOnlyHint(name string) string {
 	switch name {
-	case nameSaveFinding:
+	case nameSaveAnswer:
 		return "MCP clients use " + nameCreateObservation
 	case nameNoteHypotheses:
 		return "outside an investigate run, keep the hypotheses in your own notes"

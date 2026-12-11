@@ -31,6 +31,9 @@ const (
 	ReasonBudgetSpent   = "budget_spent"
 	ReasonModelUnpriced = "model_unpriced"
 	ReasonStartFailed   = "start_failed"
+	ReasonNotDispatched = "a2a_runs_not_dispatched"
+
+	ReasonBuiltinAgentOff = "builtin_agent_off"
 
 	maxSummaryRunes   = 300
 	minRefusalSpacing = 10 * time.Minute
@@ -41,12 +44,15 @@ var refusalTexts = map[string]string{
 	string(StatePausedBudget):      "the agent has used its monthly budget",
 	string(StatePausedAdmin):       "an Admin paused every saved agent",
 	string(StateStoppedLostAccess): "the agent's owner lost access to part of its scope",
+	string(StateUnreachable):       "the agent did not answer at its endpoint",
+	ReasonNotDispatched:            "this server does not hand runs to A2A agents yet",
 	ReasonHopLimit:                 "the chain of agents waking agents reached its limit of 3",
 	ReasonCooldown:                 "the trigger is cooling down after its last wake",
 	ReasonDuplicate:                "the same cause already woke the agent a moment ago",
 	ReasonBudgetSpent:              "the agent has used its monthly budget",
 	ReasonModelUnpriced:            "the agent's model has no price, so its budget cannot be enforced",
 	ReasonStartFailed:              "the run could not be queued",
+	ReasonBuiltinAgentOff:          "the built-in agent is off for this workspace",
 }
 
 func ReasonText(code string) string { return refusalTexts[code] }
@@ -125,6 +131,8 @@ func (s *Service) Wake(ctx context.Context, c Cause) (dbsqlc.AgentTriggerFiring,
 
 func (s *Service) admit(ctx context.Context, row dbsqlc.Agent, c Cause, hop int) (string, auth.Principal, error) {
 	switch {
+	case s.builtInOff(ctx):
+		return ReasonBuiltinAgentOff, auth.Principal{}, nil
 	case hop > MaxHops:
 		return ReasonHopLimit, auth.Principal{}, nil
 	case noWakeReason(State(row.State)) != "":
@@ -197,6 +205,8 @@ func preparationRefusal(err error) (string, bool) {
 		return ReasonBudgetSpent, true
 	case CodeModelUnpriced:
 		return ReasonModelUnpriced, true
+	case CodeA2ANotDispatched:
+		return ReasonNotDispatched, true
 	}
 	return "", false
 }

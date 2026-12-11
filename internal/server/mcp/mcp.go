@@ -113,6 +113,7 @@ func NewHandler(reg *tools.Registry, authn Authenticator, opts Options) http.Han
 		mcpserver.WithPromptCapabilities(false),
 		mcpserver.WithRecovery(),
 		mcpserver.WithToolFilter(listablePersonTools(slices.Concat(reg.List(), reg.Renamed()))),
+		mcpserver.WithToolFilter(withoutModuleTools(reg)),
 		mcpserver.WithToolFilter(withPanelUI(panel)),
 		mcpserver.WithInstructions(reg.ServerInstructions()),
 	}
@@ -147,7 +148,8 @@ func NewHandler(reg *tools.Registry, authn Authenticator, opts Options) http.Han
 			run := mcpserver.NewMCPServer(serverName, opts.Version,
 				mcpserver.WithToolCapabilities(false),
 				mcpserver.WithRecovery(),
-				mcpserver.WithToolFilter(listableRunTools(reg.List(), reg.Renamed())))
+				mcpserver.WithToolFilter(listableRunTools(reg.List(), reg.Renamed())),
+				mcpserver.WithToolFilter(withoutModuleTools(reg)))
 			for _, t := range reg.List() {
 				if t.OfferedInMode(shape.run()) {
 					run.AddTool(toolFor(t.ForRun(mode, shape.investigation)), h.callRunTool(t.Name))
@@ -203,6 +205,22 @@ func listablePersonTools(all []tools.Tool) mcpserver.ToolFilterFunc {
 			return listed
 		}
 		return slices.DeleteFunc(slices.Clone(listed), func(t mcplib.Tool) bool { return personOnly[t.Name] })
+	}
+}
+
+// The library also runs the filter on a one-tool list before each call; that call must still reach the registry, which answers unknown_tool.
+func withoutModuleTools(reg *tools.Registry) mcpserver.ToolFilterFunc {
+	module := map[string]bool{}
+	for _, t := range reg.List() {
+		if t.Module() {
+			module[t.Name] = true
+		}
+	}
+	return func(ctx context.Context, listed []mcplib.Tool) []mcplib.Tool {
+		if len(listed) == 1 || !reg.ModuleOff(ctx) {
+			return listed
+		}
+		return slices.DeleteFunc(slices.Clone(listed), func(t mcplib.Tool) bool { return module[t.Name] })
 	}
 }
 

@@ -3,7 +3,6 @@ package conversations
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -11,6 +10,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/annotations"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/conversations/subject"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/observations"
@@ -87,33 +87,21 @@ func targetOf(row dbsqlc.Thread) Target {
 }
 
 func lockTarget(ctx context.Context, q *dbsqlc.Queries, sc scope, forRun bool) error {
-	if sc.dashboard.Valid {
-		if _, err := q.LockDashboardKeyShare(ctx, sc.dashboard); err != nil {
-			return lockFailure(err)
-		}
-	}
-	var err error
-	switch sc.target.Kind {
-	case KindAnnotation:
-		_, err = q.LockAnnotationKeyShare(ctx, sc.target.ID)
-	case KindObservation:
-		if forRun {
-			_, err = q.LockObservation(ctx, sc.target.ID)
-		} else {
-			_, err = q.LockObservationKeyShare(ctx, sc.target.ID)
-		}
-	case KindProposal:
-		_, err = q.LockProposalKeyShare(ctx, sc.target.ID)
-	}
-	return lockFailure(err)
+	_, err := lockTargetAndThread(ctx, q, sc, pgtype.UUID{}, forRun)
+	return err
 }
 
-func lockFailure(err error) error {
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, pgx.ErrNoRows):
-		return ErrTargetNotFound
+func lockTargetAndThread(ctx context.Context, q *dbsqlc.Queries, sc scope, thread pgtype.UUID, forRun bool) (dbsqlc.Thread, error) {
+	mode := subject.Shared
+	if forRun {
+		mode = subject.Run
 	}
-	return fmt.Errorf("lock thread target: %w", err)
+	locked, err := subject.Lock(ctx, q, subject.Place{Kind: subject.Kind(sc.target.Kind), ID: sc.target.ID, Dashboard: sc.dashboard, Thread: thread}, mode)
+	switch {
+	case errors.Is(err, subject.ErrNotFound):
+		return dbsqlc.Thread{}, ErrTargetNotFound
+	case errors.Is(err, pgx.ErrNoRows):
+		return dbsqlc.Thread{}, ErrNotFound
+	}
+	return locked.Thread, err
 }

@@ -36,6 +36,7 @@ const (
 	FailureBudgetExhausted     FailureCode = "budget_exhausted"
 	FailureModelCallLimit      FailureCode = "model_call_limit"
 	FailureAgentUnavailable    FailureCode = "agent_unavailable"
+	FailureAgentOff            FailureCode = "agent_off"
 	FailureAgentFailed         FailureCode = "agent_failed"
 	FailureRestrictedAnswer    FailureCode = "restricted_answer"
 	FailureCallCeiling         FailureCode = "call_ceiling"

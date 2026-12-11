@@ -261,55 +261,6 @@ func withAskOn(f Answer, id pgtype.UUID, title pgtype.Text) Answer {
 	return f
 }
 
-func (s *store) listByDashboard(ctx context.Context, dashboardID pgtype.UUID, visible []pgtype.UUID, after *httpapi.TimeCursor, rows int) ([]Answer, error) {
-	params := dbsqlc.ListFindingsByDashboardParams{DashboardID: dashboardID, Folders: visible, RowLimit: httpapi.Int32(rows)}
-	if after != nil {
-		params.CursorCreatedAt = pgtype.Timestamptz{Time: after.Time, Valid: true}
-		params.CursorID = after.ID
-	}
-	found, err := s.db.Queries().ListFindingsByDashboard(ctx, params)
-	if err != nil {
-		return nil, fmt.Errorf("list findings of dashboard: %w", err)
-	}
-	return answersOf(found, func(r dbsqlc.ListFindingsByDashboardRow) (dbsqlc.Finding, pgtype.UUID, bool) {
-		return r.Finding, r.ObservationFolderID, r.KeptWithAdmins
-	})
-}
-
-func (s *store) listInFolder(ctx context.Context, folderID pgtype.UUID, visible []pgtype.UUID, after *httpapi.TimeCursor, rows int) ([]Answer, error) {
-	params := dbsqlc.ListFindingsInFolderParams{FolderID: folderID, Folders: visible, RowLimit: httpapi.Int32(rows)}
-	if after != nil {
-		params.CursorCreatedAt = pgtype.Timestamptz{Time: after.Time, Valid: true}
-		params.CursorID = after.ID
-	}
-	found, err := s.db.Queries().ListFindingsInFolder(ctx, params)
-	if err != nil {
-		return nil, fmt.Errorf("list findings of folder: %w", err)
-	}
-	return answersOf(found, func(r dbsqlc.ListFindingsInFolderRow) (dbsqlc.Finding, pgtype.UUID, bool) {
-		return r.Finding, r.ObservationFolderID, r.KeptWithAdmins
-	})
-}
-
-func (s *store) listBy(ctx context.Context, by auth.Principal, visible []pgtype.UUID, after *httpapi.TimeCursor, rows int) ([]Answer, error) {
-	creator, err := db.ParseUUID(by.ID)
-	if err != nil {
-		return nil, fmt.Errorf("creator id: %w", err)
-	}
-	params := dbsqlc.ListFindingsByParams{CreatedByKind: string(by.Kind), CreatedByID: creator, Folders: visible, RowLimit: httpapi.Int32(rows)}
-	if after != nil {
-		params.CursorCreatedAt = pgtype.Timestamptz{Time: after.Time, Valid: true}
-		params.CursorID = after.ID
-	}
-	found, err := s.db.Queries().ListFindingsBy(ctx, params)
-	if err != nil {
-		return nil, fmt.Errorf("list findings of creator: %w", err)
-	}
-	return answersOf(found, func(r dbsqlc.ListFindingsByRow) (dbsqlc.Finding, pgtype.UUID, bool) {
-		return r.Finding, r.ObservationFolderID, r.KeptWithAdmins
-	})
-}
-
 func createdOwner(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.Finding) (activity.Owner, error) {
 	kept, err := folders.RunAnswerKeptWithAdmins(ctx, q, row.AgentRequestID)
 	if err != nil || !kept {
@@ -325,20 +276,6 @@ func activityOwner(dashboardID, observationID pgtype.UUID) activity.Owner {
 	return activity.OnObservation(observationID)
 }
 
-func answersOf[R any](rows []R, split func(R) (dbsqlc.Finding, pgtype.UUID, bool)) ([]Answer, error) {
-	out := make([]Answer, len(rows))
-	for i, r := range rows {
-		row, folder, restricted := split(r)
-		f, err := answerOf(row, folder, pgtype.Timestamptz{}, Author{})
-		if err != nil {
-			return nil, err
-		}
-		f.Restricted = restricted
-		out[i] = f
-	}
-	return out, nil
-}
-
 func requester(kind string, id pgtype.UUID) Author {
 	if !id.Valid {
 		return Author{}
@@ -348,7 +285,8 @@ func requester(kind string, id pgtype.UUID) Author {
 
 func answerOf(r dbsqlc.Finding, observationFolder pgtype.UUID, requestTo pgtype.Timestamptz, requestedBy Author) (Answer, error) {
 	f := Answer{
-		ID:          r.ID.String(),
+		ID:          r.AnswerID.String(),
+		RowID:       r.ID.String(),
 		Title:       r.Title,
 		Markdown:    r.Markdown,
 		From:        r.TimeFrom.Time.UTC(),
@@ -372,7 +310,7 @@ func answerOf(r dbsqlc.Finding, observationFolder pgtype.UUID, requestTo pgtype.
 		}),
 	}
 	if err := json.Unmarshal(r.Evidence, &f.Evidence); err != nil {
-		return Answer{}, fmt.Errorf("decode evidence of finding %s: %w", f.ID, err)
+		return Answer{}, fmt.Errorf("decode evidence of finding %s: %w", f.RowID, err)
 	}
 	if r.ObservationID.Valid {
 		f.ObservationID = r.ObservationID.String()

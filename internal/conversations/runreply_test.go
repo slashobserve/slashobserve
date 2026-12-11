@@ -171,3 +171,38 @@ func TestAnAnsweredRunShowsItsAnswerToTheReadersTheRunReadShowsItTo(t *testing.T
 		}
 	}
 }
+
+func TestARunWhoseReplyIsOwedIsRetriedAndAbandonedAfterItsWindow(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+	_, owed := w.asked(t, "ed", board, "@observe owed")
+	_, replied := w.asked(t, "ed", board, "@observe replied")
+	_, late := w.asked(t, "ed", board, "@observe late")
+	w.exec(t, `UPDATE runs SET state = 'failed', failure_code = 'internal', finished_at = now() WHERE id = ANY($1)`, []pgtype.UUID{owed, replied})
+	w.exec(t, `UPDATE runs SET state = 'failed', failure_code = 'internal', finished_at = now() - interval '25 hours' WHERE id = $1`, late)
+	w.ended(t, replied)
+
+	runs := conversations.NewRuns()
+	err := w.db.InTx(t.Context(), func(q *dbsqlc.Queries) error {
+		due, err := runs.RetryReplies(t.Context(), q)
+		if err != nil || len(due) != 1 || due[0].ID != owed {
+			t.Errorf("due = %v, %v", due, err)
+		}
+		abandoned, err := runs.AbandonReplies(t.Context(), q)
+		if err != nil || abandoned != 1 {
+			t.Errorf("abandoned = %d, %v", abandoned, err)
+		}
+		if abandoned, err = runs.AbandonReplies(t.Context(), q); err != nil || abandoned != 0 {
+			t.Errorf("abandoned again = %d, %v", abandoned, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := w.count(t, `SELECT count(*) FROM run_rows WHERE id = $1 AND thread_reply_abandoned_at IS NOT NULL`, late); n != 1 {
+		t.Errorf("the late run is not marked abandoned")
+	}
+}

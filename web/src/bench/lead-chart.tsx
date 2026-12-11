@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { maxDataPointsFor } from "@/dashboards/use-panel-data"
-import { useFindingPanelData, type Finding } from "@/findings/queries"
+import { useAnswerPanelData, type Answer } from "@/answers/queries"
 import { createFieldResolver } from "@/panels/field-config"
 import { PanelBody } from "@/panels/panel-body"
 import { panelHasData } from "@/panels/panel-has-data"
@@ -177,7 +177,7 @@ function ChartBody({
   panel,
   moment,
 }: {
-  finding: Finding
+  finding: Answer
   item: EvidenceItem
   panel: DataPanel
   moment: LeadMoment | null
@@ -193,8 +193,8 @@ function ChartBody({
   const ask = chat?.ask ?? null
   const chartWidth = Math.floor(width)
   const chartHeight = useNarrow() ? phoneChartHeight : wideChartHeight
-  const query = useFindingPanelData({
-    findingId: finding.id,
+  const query = useAnswerPanelData({
+    answerId: finding.id,
     panel,
     from: item.from,
     to: item.to,
@@ -307,7 +307,7 @@ export function LeadChart({
   moment,
   selected,
 }: {
-  finding: Finding
+  finding: Answer
   requestId: string
   item: EvidenceItem
   panel: DataPanel

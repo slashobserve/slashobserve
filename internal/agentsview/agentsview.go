@@ -35,7 +35,8 @@ const (
 )
 
 type Observe struct {
-	Enabled  bool
+	Enabled  func(context.Context) bool
+	ModuleOn func(context.Context) bool
 	Provider string
 	Model    string
 }
@@ -178,7 +179,7 @@ func (h *Handler) observeAgent(ctx context.Context, caller auth.Principal) (*obs
 	}
 	observeScope := dbsqlc.AgentRunStatsParams{AssignedKind: "builtin", RequestedBy: userID}
 	out := &observeJSON{
-		Enabled:  h.observe.Enabled,
+		Enabled:  h.observe.Enabled != nil && h.observe.Enabled(ctx),
 		Provider: httpapi.OptionalString(h.observe.Provider),
 		Model:    httpapi.OptionalString(h.observe.Model),
 		Runtime:  runtimeSidecar,

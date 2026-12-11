@@ -1,12 +1,10 @@
 package revisions
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 
@@ -253,15 +251,6 @@ func (r continueRequest) extraCalls() (int, error) {
 	return *r.ExtraCalls, nil
 }
 
-func decodeOptionalBody(c *gin.Context, dst any, limit int64) bool {
-	body := bufio.NewReader(c.Request.Body)
-	if _, err := body.Peek(1); errors.Is(err, io.EOF) {
-		return true
-	}
-	c.Request.Body = io.NopCloser(body)
-	return httpapi.DecodeBody(c, dst, limit)
-}
-
 func (h *ObserveHandler) replyRequest(c *gin.Context, status int, row Run, readOnly bool) {
 	view, err := h.runs.render(c.Request.Context(), row, httpapi.Caller(c), readOnly)
 	if err != nil {
@@ -322,7 +311,7 @@ func (h *ObserveHandler) continueObserve(c *gin.Context) {
 		return
 	}
 	var req continueRequest
-	if !decodeOptionalBody(c, &req, maxRequestBytes) {
+	if !httpapi.DecodeOptionalBody(c, &req, maxRequestBytes) {
 		return
 	}
 	note, err := CheckContinueNote(req.Note)
@@ -354,7 +343,7 @@ func (h *ObserveHandler) resumeObserve(c *gin.Context) {
 		return
 	}
 	var req resumeRequest
-	if !decodeOptionalBody(c, &req, maxRequestBytes) {
+	if !httpapi.DecodeOptionalBody(c, &req, maxRequestBytes) {
 		return
 	}
 	note, err := CheckContinueNote(req.Note)

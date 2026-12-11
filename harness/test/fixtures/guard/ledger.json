@@ -112,10 +112,10 @@
         {"call":{"name":"note_hypotheses","input":{"hypotheses":[{"id":"h0","text":"text of h0","status":"open","next_check":"read something"},{"id":"h1","text":"text of h1","status":"open","next_check":"read something"}]}},"result":{}},
         {"end_turn":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Pool exhausted.","root_cause":{"component":"checkout","kind":"resource","summary":"The pool is full."}}},"expect":{"verdict":"refuse","message_has":["the finding names a cause or ruled-out items","note_hypotheses"],"step":"The answer was sent back for a fix: it named a cause while every hypothesis was still open"}},
+        {"call":{"name":"save_answer","input":{"markdown":"Pool exhausted.","root_cause":{"component":"checkout","kind":"resource","summary":"The pool is full."}}},"expect":{"verdict":"refuse","message_has":["the finding names a cause or ruled-out items","note_hypotheses"],"step":"The answer was sent back for a fix: it named a cause while every hypothesis was still open"}},
         {"check":{"usage":{"nudges":1}}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Pool exhausted.","root_cause":{"component":"checkout","kind":"resource","summary":"The pool is full."}}},"expect":{"verdict":"dispatch"}},
+        {"call":{"name":"save_answer","input":{"markdown":"Pool exhausted.","root_cause":{"component":"checkout","kind":"resource","summary":"The pool is full."}}},"expect":{"verdict":"dispatch"}},
         {"check":{"usage":{"nudges":1}}}
       ]
     },
@@ -128,10 +128,10 @@
         {"call":{"name":"note_hypotheses","input":{"hypotheses":[{"id":"h0","text":"text of h0","status":"open","next_check":"read something"},{"id":"h1","text":"text of h1","status":"open","next_check":"read something"}]}},"result":{}},
         {"end_turn":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Not the deploy.","ruled_out":["deploy"]}},"expect":{"verdict":"refuse","message_has":["the finding names a cause or ruled-out items","note_hypotheses"],"step":"The answer was sent back for a fix: it named a cause while every hypothesis was still open"}},
+        {"call":{"name":"save_answer","input":{"markdown":"Not the deploy.","ruled_out":["deploy"]}},"expect":{"verdict":"refuse","message_has":["the finding names a cause or ruled-out items","note_hypotheses"],"step":"The answer was sent back for a fix: it named a cause while every hypothesis was still open"}},
         {"check":{"usage":{"nudges":1}}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Not the deploy.","ruled_out":["deploy"]}},"expect":{"verdict":"dispatch"}},
+        {"call":{"name":"save_answer","input":{"markdown":"Not the deploy.","ruled_out":["deploy"]}},"expect":{"verdict":"dispatch"}},
         {"check":{"usage":{"nudges":1}}}
       ]
     },
@@ -141,9 +141,9 @@
       "start": {"mode":"investigate","agent":{"loop":true}},
       "steps": [
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Pool exhausted.","root_cause":{"component":"checkout","kind":"resource","summary":"The pool is full."}}},"expect":{"verdict":"refuse"}},
+        {"call":{"name":"save_answer","input":{"markdown":"Pool exhausted.","root_cause":{"component":"checkout","kind":"resource","summary":"The pool is full."}}},"expect":{"verdict":"refuse"}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Pool exhausted.","root_cause":{"component":"checkout","kind":"resource","summary":"The pool is full."}}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"Pool exhausted.","root_cause":{"component":"checkout","kind":"resource","summary":"The pool is full."}}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -158,7 +158,7 @@
         {"call":{"name":"note_hypotheses","input":{"hypotheses":[{"id":"h0","text":"text of h0","status":"supported","evidence":["read it"]}]}},"result":{}},
         {"end_turn":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Pool exhausted.","root_cause":{"component":"checkout","kind":"resource","summary":"The pool is full."}}},"expect":{"verdict":"dispatch"}},
+        {"call":{"name":"save_answer","input":{"markdown":"Pool exhausted.","root_cause":{"component":"checkout","kind":"resource","summary":"The pool is full."}}},"expect":{"verdict":"dispatch"}},
         {"check":{"usage":{"nudges":0}}}
       ]
     },
@@ -171,7 +171,7 @@
         {"call":{"name":"note_hypotheses","input":{"hypotheses":[{"id":"h0","text":"text of h0","status":"open","next_check":"read something"}]}},"result":{}},
         {"end_turn":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Nothing found."}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"Nothing found."}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -183,7 +183,7 @@
         {"call":{"name":"note_hypotheses","input":{"hypotheses":[{"id":"h0","text":"text of h0","status":"open","next_check":"read something"}]}},"result":{}},
         {"end_turn":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"x","root_cause":null,"ruled_out":[]}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"x","root_cause":null,"ruled_out":[]}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -195,7 +195,7 @@
         {"call":{"name":"note_hypotheses","input":{"hypotheses":[{"id":"h0","text":"text of h0","status":"supported","evidence":["read it"]}]}},"result":{"is_error":true,"content":{"code":"invalid_request"}}},
         {"end_turn":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Pool exhausted.","root_cause":{"component":"checkout","kind":"resource","summary":"The pool is full."}}},"expect":{"verdict":"refuse"}}
+        {"call":{"name":"save_answer","input":{"markdown":"Pool exhausted.","root_cause":{"component":"checkout","kind":"resource","summary":"The pool is full."}}},"expect":{"verdict":"refuse"}}
       ]
     },
     {
@@ -204,7 +204,7 @@
       "start": {"mode":"investigate"},
       "steps": [
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Pool exhausted.","root_cause":{"component":"checkout","kind":"resource","summary":"The pool is full."}}},"expect":{"verdict":"dispatch"}},
+        {"call":{"name":"save_answer","input":{"markdown":"Pool exhausted.","root_cause":{"component":"checkout","kind":"resource","summary":"The pool is full."}}},"expect":{"verdict":"dispatch"}},
         {"check":{"usage":{"nudges":0}}}
       ]
     },
@@ -214,7 +214,7 @@
       "start": {"mode":"create","agent":{"loop":true}},
       "steps": [
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Pool exhausted.","root_cause":{"component":"checkout","kind":"resource","summary":"The pool is full."}}},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"Pool exhausted.","root_cause":{"component":"checkout","kind":"resource","summary":"The pool is full."}}},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -223,7 +223,7 @@
       "start": {"mode":"investigate","agent":{"loop":true},"investigation":false},
       "steps": [
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"Pool exhausted.","root_cause":{"component":"checkout","kind":"resource","summary":"The pool is full."}}},"expect":{"verdict":"dispatch"}},
+        {"call":{"name":"save_answer","input":{"markdown":"Pool exhausted.","root_cause":{"component":"checkout","kind":"resource","summary":"The pool is full."}}},"expect":{"verdict":"dispatch"}},
         {"check":{"usage":{"call_limit":null}}}
       ]
     },
@@ -233,14 +233,14 @@
       "start": {"mode":"investigate","agent":{"investigation_calls":6,"loop":true},"window_calls":4},
       "steps": [
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"markdown":"x"},"unclosed":"close c1 first"},"expect":{"verdict":"refuse","message":"close c1 first","step":"The answer was sent back for a fix: it concluded while a triage candidate was not accounted for"}},
+        {"call":{"name":"save_answer","input":{"markdown":"x"},"unclosed":"close c1 first"},"expect":{"verdict":"refuse","message":"close c1 first","step":"The answer was sent back for a fix: it concluded while a triage candidate was not accounted for"}},
         {"check":{"usage":{"nudges":1}}},
-        {"end_turn":{"stop":null,"nudge":"One more read at most, then call save_finding."}},
+        {"end_turn":{"stop":null,"nudge":"One more read at most, then call save_answer."}},
         {"turn":{"saves":0}},
         {"call":{"name":"list_metrics","input":{"q":1}},"expect":{"verdict":"dispatch"}},
         {"end_turn":{}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"markdown":"x"},"unclosed":"close c1 first"},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"x"},"unclosed":"close c1 first"},"expect":{"verdict":"dispatch"}}
       ]
     },
     {
@@ -249,7 +249,7 @@
       "start": {"mode":"investigate","agent":{"investigation_calls":6,"loop":true},"window_calls":5},
       "steps": [
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"markdown":"x"},"unclosed":"close c1 first"},"expect":{"verdict":"dispatch"}}
+        {"call":{"name":"save_answer","input":{"markdown":"x"},"unclosed":"close c1 first"},"expect":{"verdict":"dispatch"}}
       ]
     }
   ]

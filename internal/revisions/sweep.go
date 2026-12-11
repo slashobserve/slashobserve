@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/workspace"
@@ -51,44 +53,64 @@ func (s *Service) sweep(ctx context.Context, q *dbsqlc.Queries, savepoint db.Sav
 	return nil
 }
 
+const AgentOffMessage = "the built-in agent was turned off for this workspace before the run started"
+
+func (s *Service) RefuseQueuedBuiltIn(ctx context.Context, q *dbsqlc.Queries, savepoint db.Savepoint) error {
+	if err := q.LockRunQueue(ctx, workspace.LockKey(ctx, "agent_requests:claim")); err != nil {
+		return fmt.Errorf("lock agent request claims: %w", err)
+	}
+	rows, err := q.LockQueuedBuiltInRuns(ctx)
+	if err != nil {
+		return fmt.Errorf("lock queued built-in runs: %w", err)
+	}
+	var canceling, refusing []pgtype.UUID
+	for _, row := range rows {
+		if row.CancelRequested {
+			canceling = append(canceling, row.ID)
+		} else {
+			refusing = append(refusing, row.ID)
+		}
+	}
+	settled, err := endRuns(ctx, q, canceling, StateCanceled, CanceledMessage, FailureCanceled, nil)
+	if err != nil {
+		return fmt.Errorf("settle canceled queued built-in runs: %w", err)
+	}
+	refused, err := endRuns(ctx, q, refusing, StateFailed, AgentOffMessage, FailureAgentOff, nil)
+	if err != nil {
+		return fmt.Errorf("refuse queued built-in runs: %w", err)
+	}
+	for _, group := range []struct {
+		rows   []Run
+		action Action
+	}{{settled, ActionSettle}, {refused, ActionExpire}} {
+		for _, row := range group.rows {
+			if err := s.recordEnded(ctx, q, savepoint, row, group.action); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (s *Service) retryThreadReplies(ctx context.Context, q *dbsqlc.Queries, savepoint db.Savepoint) error {
-	if s.threads == nil {
+	if s.conversations == nil {
 		return nil
 	}
-	after := s.replies.start()
-	rows, err := RunsResult(q.ListRunsAwaitingReply(ctx, dbsqlc.ListRunsAwaitingReplyParams{
-		Terminal: stateNames(RunMachine.Terminal), WithinSeconds: ReplyRetryFor.Seconds(), MaxRows: ReplyRetryBatch,
-		AfterFinishedAt: after.finishedAt, AfterID: after.id,
-	}))
+	due, err := s.conversations.RetryReplies(ctx, q)
 	if err != nil {
-		return fmt.Errorf("list runs awaiting a thread reply: %w", err)
+		return err
 	}
-	for _, row := range rows {
+	for _, row := range due {
 		s.runEnded(ctx, savepoint, row)
 	}
-	s.replies.visited(rows, ReplyRetryBatch)
 	return nil
 }
 
 func (s *Service) abandonThreadReplies(ctx context.Context, q *dbsqlc.Queries) (int64, error) {
-	if s.threads == nil {
+	if s.conversations == nil {
 		return 0, nil
 	}
-	abandoned, err := q.AbandonThreadReplies(ctx, dbsqlc.AbandonThreadRepliesParams{
-		Terminal: stateNames(RunMachine.Terminal), WithinSeconds: ReplyRetryFor.Seconds(),
-	})
-	if err != nil {
-		return 0, fmt.Errorf("abandon thread replies past their window: %w", err)
-	}
-	return abandoned, nil
-}
-
-func stateNames(states []State) []string {
-	names := make([]string, len(states))
-	for i, state := range states {
-		names[i] = string(state)
-	}
-	return names
+	return s.conversations.AbandonReplies(ctx, q)
 }
 
 func (s *Service) Sweep(ctx context.Context) error {

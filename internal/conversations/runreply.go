@@ -11,6 +11,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/actor"
+	"github.com/slashobserve/slashobserve/internal/conversations/subject"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	guard "github.com/slashobserve/slashobserve/internal/placement"
@@ -49,22 +50,9 @@ func replyForRun(ctx context.Context, q *dbsqlc.Queries, run revisions.Run, aske
 	if err != nil {
 		return err
 	}
-	columns, err := author.Columns()
-	if err != nil {
-		return err
-	}
-	message, err := q.InsertRunReply(ctx, dbsqlc.InsertRunReplyParams{
-		ThreadID:     thread.ID,
-		Body:         body,
-		AuthorKind:   columns.Kind,
-		AuthorID:     columns.ID,
-		AuthorName:   columns.Name,
-		Origin:       columns.Origin,
-		OriginClient: columns.Client,
-		RunID:        run.ID,
-
-		RunAssignedKind: run.AssignedKind,
-		RunFailed:       revisions.State(run.State) == revisions.StateFailed,
+	message, err := writeRunReply(ctx, q, runReply{
+		thread: thread, author: author, run: run.ID, body: body,
+		assignedKind: run.AssignedKind, failed: revisions.State(run.State) == revisions.StateFailed,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
@@ -87,24 +75,25 @@ func replyAuthor(ctx context.Context, q *dbsqlc.Queries, run revisions.Run) (act
 }
 
 func lockForReply(ctx context.Context, q *dbsqlc.Queries, thread dbsqlc.Thread) (sc scope, folder pgtype.UUID, held bool, err error) {
-	var lock error
+	var place subject.Place
 	switch {
 	case thread.DashboardID.Valid:
-		folder, lock = q.LockDashboardKeyShareSkipLocked(ctx, thread.DashboardID)
+		place = subject.Place{Kind: subject.Dashboard, ID: thread.DashboardID}
 		sc = scope{target: Target{Kind: KindDashboard, ID: thread.DashboardID}, dashboard: thread.DashboardID, activity: activity.OnDashboard(thread.DashboardID)}
 	case thread.ObservationID.Valid:
-		folder, lock = q.LockObservationKeyShareSkipLocked(ctx, thread.ObservationID)
+		place = subject.Place{Kind: subject.Observation, ID: thread.ObservationID}
 		sc = scope{target: Target{Kind: KindObservation, ID: thread.ObservationID}, activity: activity.OnObservation(thread.ObservationID)}
 	default:
 		return scope{}, pgtype.UUID{}, false, nil
 	}
-	if errors.Is(lock, pgx.ErrNoRows) {
+	locked, err := subject.Lock(ctx, q, place, subject.SkipLocked)
+	if errors.Is(err, subject.ErrUnavailable) {
 		return scope{}, pgtype.UUID{}, false, nil
 	}
-	if lock != nil {
-		return scope{}, pgtype.UUID{}, false, fmt.Errorf("lock thread target: %w", lock)
+	if err != nil {
+		return scope{}, pgtype.UUID{}, false, err
 	}
-	return sc, folder, true, nil
+	return sc, locked.Folder, true, nil
 }
 
 func placedReplyBody(ctx context.Context, q *dbsqlc.Queries, run revisions.Run, folder pgtype.UUID) (string, error) {

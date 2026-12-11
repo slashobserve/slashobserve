@@ -38,8 +38,12 @@ func TestApplyingASuggestedChangeStartsOneRevisionRunInTheThreadItWasGivenIn(t *
 	if got.To != "agent" || got.Replayed || got.Message.Body != "Revise the dashboard: Ask observe to add a cache panel for Ed" || got.Message.Run == nil || got.Message.Run.AssignedKind != "builtin" {
 		t.Fatalf("applied = %+v", got)
 	}
-	if row := w.text(t, `SELECT concat_ws('|', intent, applies_finding_id::text, base_version, comment_id::text) FROM run_rows WHERE id = $1`, got.Message.Run.ID); row != "apply|"+finding+"|1|"+thread {
-		t.Errorf("run = %q", row)
+	row := w.text(t, `SELECT id::text FROM findings WHERE agent_request_id = $1`, run)
+	if finding != run.String() || row == finding {
+		t.Errorf("the answer is named %s, want its run %s and not its row %s", finding, run, row)
+	}
+	if stored := w.text(t, `SELECT concat_ws('|', intent, applies_finding_id::text, base_version, comment_id::text) FROM run_rows WHERE id = $1`, got.Message.Run.ID); stored != "apply|"+row+"|1|"+thread {
+		t.Errorf("run = %q", stored)
 	}
 	if n := w.count(t, `SELECT count(*) FROM audit_events WHERE action = 'finding.apply'`); n != 1 {
 		t.Errorf("finding.apply = %d", n)
@@ -49,6 +53,11 @@ func TestApplyingASuggestedChangeStartsOneRevisionRunInTheThreadItWasGivenIn(t *
 	wantStatus(t, rec, http.StatusOK)
 	if again := decode[opened](t, rec); !again.Replayed || again.Message.ID != got.Message.ID || again.Message.Run == nil || again.Message.Run.ID != got.Message.Run.ID {
 		t.Errorf("again = %+v", again)
+	}
+	rec = w.api.do(t, "ed", "POST", apply, `{"finding_id":"`+row+`"}`)
+	wantStatus(t, rec, http.StatusOK)
+	if old := decode[opened](t, rec); !old.Replayed || old.Message.ID != got.Message.ID {
+		t.Errorf("the finding id of before reads the same answer: %+v", old)
 	}
 
 	otherThread, otherRun := w.asked(t, "ed", board, "@observe other")

@@ -285,7 +285,7 @@ Each claim has the following fields:
 
 The server refuses a claim that names a panel the finding doesn't have, a figure that isn't in its sentence, or more than 8 claims.
 The refusal includes the reason, and the agent fixes the claim and saves again.
-Claims are a field of the run's `finding` in `GET /observe/{id}`, `get_run`, `get_chat`, and `observe status --json`, and of `GET /findings/{id}`.
+Claims are a field of the run's `finding` in `GET /observe/{id}`, `get_run`, `get_chat`, and `observe status --json`, and of `GET /observe/{id}/answer`.
 A finding saved before claims existed has none.
 
 ### Checked and not checked
@@ -452,11 +452,12 @@ The following notes explain how to use some flags:
 - `--as-of` takes epoch milliseconds or an RFC 3339 time in the past, and `--to` must not be later.
 - `--panel` needs `--dashboard`, and `--block` needs `--observation`.
 
-### Deprecated finding routes
+### The finding routes are gone
 
-The `/api/v1/findings` routes that remain are deprecated adapters over observations: list, read, make a dashboard, and panel data.
-For a saved finding, use the observation's own routes.
-A chat-only answer has no observation, so these routes stay for it.
+The `/api/v1/findings` routes answer 404.
+Read an answer with `GET /api/v1/observe/{id}/answer`, make a dashboard from it with `POST /api/v1/observe/{id}/answer/dashboard`, and read its evidence data with `GET /api/v1/observe/{id}/answer/panels/{panel_id}/data`.
+`{id}` is the id of the run that gave the answer, and an id from a v0.1.7 finding is still accepted there until v0.1.9.
+For a saved answer, the observation's own routes work too.
 The finding tools and commands are gone.
 
 ## See also

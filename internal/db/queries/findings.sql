@@ -20,7 +20,7 @@ FROM findings f
 LEFT JOIN observations o ON o.id = f.observation_id
 LEFT JOIN run_rows r ON r.id = f.agent_request_id
 LEFT JOIN dashboards ask ON ask.id = f.ask_dashboard_id
-WHERE f.id = @id;
+WHERE f.id = @id OR f.answer_id = @id;
 
 -- name: GetFindingByAgentRequest :one
 SELECT sqlc.embed(f), o.folder_id AS observation_folder_id,
@@ -31,42 +31,6 @@ LEFT JOIN observations o ON o.id = f.observation_id
 JOIN run_rows r ON r.id = f.agent_request_id
 LEFT JOIN dashboards ask ON ask.id = f.ask_dashboard_id
 WHERE f.agent_request_id = @agent_request_id;
-
--- name: ListFindingsByDashboard :many
-SELECT sqlc.embed(f), o.folder_id AS observation_folder_id, COALESCE(run_answer_kept_with_admins(r.id, '{}'), false)::boolean AS kept_with_admins
-FROM findings f
-JOIN observations o ON o.id = f.observation_id
-LEFT JOIN run_rows r ON r.id = f.agent_request_id
-WHERE f.dashboard_id = @dashboard_id
-  AND o.folder_id = ANY(@folders::uuid[])
-  AND (sqlc.narg('cursor_created_at')::timestamptz IS NULL
-    OR (f.created_at, f.id) < (sqlc.narg('cursor_created_at')::timestamptz, sqlc.narg('cursor_id')::uuid))
-ORDER BY f.created_at DESC, f.id DESC
-LIMIT @row_limit;
-
--- name: ListFindingsBy :many
-SELECT sqlc.embed(f), o.folder_id AS observation_folder_id, COALESCE(run_answer_kept_with_admins(r.id, '{}'), false)::boolean AS kept_with_admins
-FROM findings f
-JOIN observations o ON o.id = f.observation_id
-LEFT JOIN run_rows r ON r.id = f.agent_request_id
-WHERE f.created_by_kind = @created_by_kind AND f.created_by_id = @created_by_id
-  AND o.folder_id = ANY(@folders::uuid[])
-  AND (sqlc.narg('cursor_created_at')::timestamptz IS NULL
-    OR (f.created_at, f.id) < (sqlc.narg('cursor_created_at')::timestamptz, sqlc.narg('cursor_id')::uuid))
-ORDER BY f.created_at DESC, f.id DESC
-LIMIT @row_limit;
-
--- name: ListFindingsInFolder :many
-SELECT sqlc.embed(f), o.folder_id AS observation_folder_id, COALESCE(run_answer_kept_with_admins(r.id, '{}'), false)::boolean AS kept_with_admins
-FROM findings f
-JOIN observations o ON o.id = f.observation_id
-LEFT JOIN run_rows r ON r.id = f.agent_request_id
-WHERE o.folder_id = @folder_id AND f.dashboard_id IS NULL
-  AND o.folder_id = ANY(@folders::uuid[])
-  AND (sqlc.narg('cursor_created_at')::timestamptz IS NULL
-    OR (f.created_at, f.id) < (sqlc.narg('cursor_created_at')::timestamptz, sqlc.narg('cursor_id')::uuid))
-ORDER BY f.created_at DESC, f.id DESC
-LIMIT @row_limit;
 
 -- name: LockFinding :one
 SELECT observation_id, kept_at FROM findings WHERE id = @id FOR UPDATE;

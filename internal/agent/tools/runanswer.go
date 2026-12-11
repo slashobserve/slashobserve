@@ -11,7 +11,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/links"
-	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
 const (
@@ -110,7 +109,7 @@ func (r *Registry) shareAnswer(ctx context.Context, input json.RawMessage) (Resu
 	}
 	share := conversations.ShareInput{}
 	var err error
-	if share.Note, err = revisions.CheckShareNote(in.Note); err != nil {
+	if share.Note, err = conversations.CheckShareNote(in.Note); err != nil {
 		return invalid("%s", err.Error()), nil
 	}
 	if share.RunID, err = db.ParseUUID(in.RunID); err != nil {
@@ -151,10 +150,12 @@ func shareRefusal(ctx context.Context, err error) (Result, bool) {
 		return invalid("%s", err.Error()), true
 	case errors.Is(err, conversations.ErrNotShareable):
 		return toolError(codeNotShareable, err.Error()), true
+	case errors.Is(err, conversations.ErrAlreadyShared):
+		return toolError("already_shared", err.Error()), true
 	case errors.As(err, &wrong) && wrong.Code == conversations.CodeWrongThread:
 		return toolError(codeWrongThread, wrong.Message), true
 	case errors.Is(err, conversations.ErrNotFound):
-		return toolError(codeWrongThread, "thread_id must be a thread you can comment in, on the dashboard or observation the question was about"), true
+		return toolError(codeWrongThread, conversations.MessageShareThread), true
 	case errors.Is(err, conversations.ErrTargetNotFound):
 		return toolError(codeNotFound, "the dashboard or observation the question was about no longer exists"), true
 	case errors.Is(err, folders.ErrForbidden), errors.Is(err, folders.ErrNoAccess):

@@ -394,7 +394,7 @@ func fileAccounts(accounts []config.ServiceAccount) []auth.FileAccount {
 	return out
 }
 
-func newAuthService(ctx context.Context, cfg config.Config, queries *dbsqlc.Queries, served *workspace.Served, logger *slog.Logger) (*auth.Service, error) {
+func newAuthService(ctx context.Context, cfg config.Config, queries *dbsqlc.Queries, served *workspace.Served, builtinAgent func(context.Context) bool, logger *slog.Logger) (*auth.Service, error) {
 	rolePolicy, err := rolePolicyOf(cfg)
 	if err != nil {
 		return nil, described("invalid_config", err)
@@ -414,7 +414,7 @@ func newAuthService(ctx context.Context, cfg config.Config, queries *dbsqlc.Quer
 		Version:             Version,
 		Multi:               cfg.Workspaces == config.WorkspacesMulti,
 		Served:              served,
-		BuiltinAgent:        newAgentModule(cfg).on,
+		BuiltinAgent:        builtinAgent,
 	}, queries, logger)
 	if err != nil {
 		return nil, withheld("auth_setup_failed", err)
@@ -483,7 +483,8 @@ func Run(ctx context.Context, set extension.Set) error {
 	serverMetrics.Pool(database.Stat)
 
 	ctx = workspace.With(ctx, workspace.Default())
-	workspaceSettings := workspacesettings.New(database, logger, cfg.WorkspaceFromEnv)
+	workspaceSettings := workspacesettings.New(database, logger, cfg.WorkspaceFromEnv, module.settingsOptions()...)
+	module = module.inWorkspaces(workspaceSettings)
 	keyring := secretkeys.New(database, sealed.Key(cfg.SecretKey.Reveal()), logger)
 	appliedMigrations, boot, prepareErr := prepareDatabase(ctx, database, workspaceSettings, cfg, logger, phases)
 
@@ -512,7 +513,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	stopFleet := startFleet(ctx, membership, logger)
 	defer stopFleet()
 
-	authService, err := newAuthService(ctx, cfg, database.Queries(), served, logger)
+	authService, err := newAuthService(ctx, cfg, database.Queries(), served, module.enabled, logger)
 	if err != nil {
 		return err
 	}
@@ -561,6 +562,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	threadsService := conversations.NewService(database, folderAccess, dashboardsService, annotationsService, observationsService, proposalsService)
 	proposalsService.OnClosed(threadsService)
 	threadsService.ShowAnswersWith(findingsService.ShowIn, findingsService.HideFrom)
+	sharePreview := previewShareOf(threadsService, findingsService)
 	findingsService.ReadThreadsWith(func(ctx context.Context, by auth.Principal, messageID pgtype.UUID) error {
 		_, err := threadsService.ReadMessage(ctx, by, messageID)
 		return err
@@ -576,8 +578,6 @@ func Run(ctx context.Context, set extension.Set) error {
 		ObservationURL:     func(ctx context.Context, id string) string { return links.Observation(linkBase.For(ctx), id) },
 		Finding:            findingOfRequest(findingsService, findingURL),
 		SaveAnswer:         saveAnswerOf(findingsService),
-		ShareAnswer:        shareAnswerOf(threadsService),
-		PreviewShare:       previewShareOf(threadsService, findingsService),
 		LiveText:           liveText.Text,
 		ShareTitle:         observationsService.RenameFromChat,
 		ObservationVisible: observationsService.Visible,
@@ -590,7 +590,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		revisions.WithMentionables(contextMentionables{threadsService}),
 		revisions.WithPrincipals(authService),
 		revisions.WithAccess(folderAccess),
-		revisions.WithThreads(conversations.NewRuns()),
+		revisions.WithConversations(conversations.NewRuns()),
 		revisions.WithMetrics(serverMetrics.AgentRequests()),
 		revisions.WithSettings(workspaceSettings),
 		revisions.WithDatasourceCheck(func(ctx context.Context, by auth.Principal, uid string) bool {
@@ -599,6 +599,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		}),
 	}
 	outbound := allowlist.New(database, allowlist.Lock{Locked: cfg.OutboundDomainsLocked, Domains: cfg.OutboundDomains}, logger)
+	egressClient := egress.New(outbound, egress.Options{UserAgent: "SlashObserve/" + Version, Logger: logger})
 	providers := modelproviders.New(modelproviders.Deps{
 		DB: database, Key: keyring, Domains: outbound, OutboundLocked: cfg.OutboundDomainsLocked,
 		Env: catalogueOf(cfg.LLM), EnvList: environmentList(cfg.LLM), EnvHost: hostOf(cfg.LLM.BaseURL), Lister: sidecar.modelLister(),
@@ -618,9 +619,13 @@ func Run(ctx context.Context, set extension.Set) error {
 		Activity:            activityStore,
 		Rules:               signalsService,
 		TriggersStartPaused: cfg.LLM.Provider != config.LLMProviderReplay,
+		BuiltIn:             module.enabled,
 		Logger:              logger,
+		Key:                 keyring,
+		Egress:              egressClient,
 	})
 	revisionsService.SavedAgentsWith(savedAgentsService)
+	workspaceSettings.WhenBuiltInAgentTurnedOff(revisionsService.RefuseQueuedBuiltIn)
 	objectKinds := objects.New(slices.Concat(
 		dashboardsService.Objects(), observationsService.Objects(), proposalsService.Objects(), findingsService.Objects(),
 		savedSearchesService.Objects(), registry.Objects(), signalsService.Objects(), savedAgentsService.Objects(),
@@ -632,10 +637,10 @@ func Run(ctx context.Context, set extension.Set) error {
 		_, err := threadsService.ReadMessage(ctx, by, messageID)
 		return err
 	})
-	asks := conversations.NewAsks(threadsService, revisionsService, modelConfigured)
+	asks := conversations.NewAsks(threadsService, revisionsService)
 	claimsConfig := claims.Config{
 		DB: database, Runs: revisionsService, Listen: database.Listen, Served: served, Links: linkBase, InternalURL: sidecar.internalURL(),
-		InstanceID: serverID, Model: sidecar.modelSettings(cfg), Providers: providers, Agent: sidecar.agentSettings(cfg), Settings: workspaceSettings, Logger: logger,
+		InstanceID: serverID, Model: sidecar.modelSettings(cfg), Providers: providers, Agent: sidecar.agentSettings(cfg), Settings: workspaceSettings, BuiltIn: module.enabled, Logger: logger,
 	}
 	claimsService := claims.New(claimsConfig)
 	runSessions := runsession.New(runsession.Config{
@@ -643,13 +648,12 @@ func Run(ctx context.Context, set extension.Set) error {
 		Imports: importsService, Statuses: registry, Datasources: registry, Steps: claimsService,
 		Prices: cfg.LLM.Prices, Settings: workspaceSettings, Logger: logger,
 	})
-	egressClient := egress.New(outbound, egress.Options{UserAgent: "SlashObserve/" + Version, Logger: logger})
 	mcpSourcesService := inboundmcp.New(inboundmcp.Deps{
 		DB: database, Key: keyring, Domains: outbound,
 		Connector: inboundmcp.MCPConnector{Trip: egressClient.CallTripper(), PrivateTrip: egressClient.PrivateCallTripper(), Version: Version}, Logger: logger,
 	})
 	var startHealthRun func(context.Context)
-	agentsHandler := agentsview.NewHandler(database, agentsview.Observe{Enabled: revisionsService.Available(), Provider: observeOpts.Provider, Model: observeOpts.Model}, logger)
+	agentsHandler := agentsview.NewHandler(database, agentsview.Observe{Enabled: revisionsService.BuiltIn, ModuleOn: module.enabled, Provider: observeOpts.Provider, Model: observeOpts.Model}, logger)
 	toolRegistry := tools.New(tools.Deps{
 		StartHealthRun: func(ctx context.Context) { startHealthRun(ctx) },
 		Datasources:    registry,
@@ -672,7 +676,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Audit:          auditReader,
 		Runs:           revisions.NewRunDesk(revisionsService, observeOpts),
 		RunControls:    revisionsService,
-		SharePreview:   previewShareOf(threadsService, findingsService),
+		SharePreview:   sharePreview,
 		Claims:         claimsService,
 		RunSessions:    runSessions,
 		LiveText:       liveText,
@@ -693,6 +697,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		LedgerTool:     cfg.Agent.InvestigationLoop,
 
 		BuiltinAgentOff: !module.on,
+		BuiltinAgent:    module.enabled,
 	})
 	savedAgentTools.registry = toolRegistry
 
@@ -839,7 +844,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			search.NewHandler(searchService, logger),
 			stream.NewActivityHandler(broker, activityStore, authService, logger),
 			stream.NewAuditHandler(broker, auditReader, authService, logger),
-			conversations.NewThreads(threadsService, asks),
+			conversations.NewThreads(threadsService, asks, sharePreview),
 			revisionsService,
 			module.modelListRoute(revisions.NewObserveHandler(revisionsService, observeOpts)),
 			proxyHandler,
@@ -848,7 +853,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			observations.NewRCAHandler(observationsService, logger),
 			savedsearches.NewHandler(savedSearchesService, logger, savedsearches.WithSaveGuard(toolRegistry)),
 			studio.NewHandler(savedAgentsService, logger),
-			proxyhttp.NewFindingData(proxyHandler, findingsService),
+			proxyhttp.NewAnswerData(proxyHandler, findingsService),
 			proxyhttp.NewObservationData(proxyHandler, observationsService),
 			proxyhttp.NewProposalData(proxyHandler, proposalsService),
 			users.NewHandler(database, authService, folderAccess, logger),
@@ -997,30 +1002,20 @@ func saveAnswerError(err error) error {
 	return err
 }
 
-func shareAnswerOf(service *conversations.Service) revisions.AnswerSharer {
-	return func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target revisions.ShareTarget, note string) (revisions.SharedAnswer, error) {
-		shared, err := service.ShareRun(ctx, by, conversations.ShareInput{RunID: requestID, ThreadID: target.ThreadID, ObservationID: target.ObservationID, Note: note})
+func previewShareOf(service *conversations.Service, source *answers.Service) conversations.SharePreviewer {
+	return func(ctx context.Context, by auth.Principal, in conversations.ShareInput) (json.RawMessage, error) {
+		preview, err := service.PreviewShare(ctx, by, in)
 		if err != nil {
-			return revisions.SharedAnswer{}, shareAnswerError(err)
-		}
-		return revisions.SharedAnswer{ThreadID: shared.Thread.ID, MessageID: shared.Message.ID, Replayed: shared.Replayed}, nil
-	}
-}
-
-func previewShareOf(service *conversations.Service, source *answers.Service) revisions.SharePreviewer {
-	return func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target revisions.ShareTarget) (json.RawMessage, error) {
-		preview, err := service.PreviewShare(ctx, by, conversations.ShareInput{RunID: requestID, ThreadID: target.ThreadID, ObservationID: target.ObservationID})
-		if err != nil {
-			return nil, shareAnswerError(err)
+			return nil, err
 		}
 		f, err := source.Get(ctx, by, preview.FindingID)
 		if errors.Is(err, answers.ErrNotFound) {
-			return nil, revisions.ErrNoAnswerToShare
+			return nil, conversations.ErrNoAnswer
 		}
 		if err != nil {
 			return nil, err
 		}
-		parts := answers.SharePreview{RunID: requestID.String(), Question: preview.Question, Datasources: map[string][]string{}, Target: shareTargetJSON(preview)}
+		parts := answers.SharePreview{RunID: in.RunID.String(), Question: preview.Question, Datasources: map[string][]string{}, Target: shareTargetJSON(preview)}
 		for _, panel := range f.Evidence {
 			raw, err := json.Marshal(panel)
 			if err != nil {
@@ -1044,29 +1039,6 @@ func shareTargetJSON(p conversations.SharePreview) answers.ShareTargetJSON {
 		out.ThreadID = &id
 	}
 	return out
-}
-
-func shareAnswerError(err error) error {
-	var invalid *conversations.InvalidInputError
-	switch {
-	case errors.Is(err, conversations.ErrAlreadyShared):
-		return revisions.ErrAlreadyShared
-	case errors.As(err, &invalid) && invalid.Code == conversations.CodeWrongThread && !errors.Is(err, conversations.ErrNotFound):
-		return &revisions.ShareTargetError{Message: invalid.Message}
-	case errors.Is(err, conversations.ErrRunNotFound):
-		return revisions.ErrRequestNotFound
-	case errors.Is(err, conversations.ErrNoteTooLong):
-		return revisions.ErrShareNoteLong
-	case errors.Is(err, conversations.ErrNoAnswer):
-		return revisions.ErrNoAnswerToShare
-	case errors.Is(err, conversations.ErrNotShareable):
-		return revisions.ErrNotShareable
-	case errors.Is(err, conversations.ErrNotFound), errors.As(err, &invalid) && invalid.Code == conversations.CodeWrongThread:
-		return revisions.ErrShareThread
-	case errors.Is(err, conversations.ErrTargetNotFound):
-		return revisions.ErrRequestNotFound
-	}
-	return err
 }
 
 type buildStore struct {
@@ -1250,14 +1222,14 @@ func warnOptInLogging(logger *slog.Logger, cfg config.Config) {
 	}
 }
 
-func withBuiltInAgent(cfg config.LLM, models catalogue.Source, observe revisions.ObserveOptions, opts []revisions.Option) (revisions.ObserveOptions, []revisions.Option) {
+func withBuiltInAgent(cfg config.LLM, models catalogue.Source, observe revisions.ObserveOptions, opts []revisions.Option, capability func(context.Context) bool) (revisions.ObserveOptions, []revisions.Option) {
 	provider, model, ok := configuredModel(cfg)
 	if !ok {
 		return observe, opts
 	}
 	observe.Provider, observe.Model = provider, model
 	observe.Effort = reportedEffort(cfg)
-	return observe, append(opts, revisions.WithBuiltInAgent(), revisions.WithCatalogue(models))
+	return observe, append(opts, revisions.WithBuiltInAgentWhen(capability), revisions.WithCatalogue(models))
 }
 
 func environmentList(llm config.LLM) listing.Request {

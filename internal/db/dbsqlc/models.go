@@ -1267,6 +1267,7 @@ type Run struct {
 	CreatedAt           pgtype.Timestamptz
 	FinishedAt          pgtype.Timestamptz
 	LastOutputSeq       int32
+	ThreadID            pgtype.UUID
 }
 
 type RunEvent struct {
@@ -1363,6 +1364,7 @@ type RunRow struct {
 	BaseVersion            pgtype.Int4
 	Anchor                 []byte
 	HasFinding             bool
+	ThreadID               pgtype.UUID
 }
 
 type RunSession struct {
@@ -1633,6 +1635,7 @@ type Webhook struct {
 	UpdatedAt           pgtype.Timestamptz
 	Format              string
 	WorkspaceID         pgtype.UUID
+	AssignedTo          pgtype.Text
 }
 
 type WebhookDelivery struct {

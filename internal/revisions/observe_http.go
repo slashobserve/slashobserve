@@ -46,8 +46,6 @@ type ObserveOptions struct {
 	ObservationURL     func(ctx context.Context, observationID string) string
 	Finding            func(ctx context.Context, by auth.Principal, requestID pgtype.UUID) (json.RawMessage, bool, error)
 	SaveAnswer         AnswerSaver
-	ShareAnswer        AnswerSharer
-	PreviewShare       SharePreviewer
 	LiveText           func(ctx context.Context, runID string, attempt int) (string, bool)
 	ShareTitle         TitleSharer
 	ObservationVisible func(ctx context.Context, by auth.Principal, id pgtype.UUID) (bool, error)
@@ -242,8 +240,6 @@ func (h *ObserveHandler) Register(api auth.Routes) {
 	api.GET("/observe/:id/build", auth.RoleViewer, h.getBuild)
 	api.POST("/observe/:id/build/save", auth.RoleViewer, h.saveBuild)
 	api.POST("/observe/:id/observation", auth.RoleViewer, h.saveAnswer)
-	api.POST("/observe/:id/share", auth.RoleViewer, h.shareAnswer)
-	api.GET("/observe/:id/share-preview", auth.RoleViewer, h.previewShare)
 	api.POST("/observe/:id/cancel", auth.RoleViewer, h.cancelObserve)
 	api.POST("/observe/:id/conclude", auth.RoleViewer, h.concludeObserve)
 	api.POST("/observe/:id/continue", auth.RoleViewer, h.continueObserve)
@@ -259,7 +255,7 @@ func (h *ObserveHandler) Register(api auth.Routes) {
 }
 
 func (h *ObserveHandler) getAgent(c *gin.Context) {
-	info := agentInfoJSON{Available: h.service.Available(), Models: []string{}}
+	info := agentInfoJSON{Available: h.service.BuiltIn(c.Request.Context()), Models: []string{}}
 	if info.Available {
 		models, err := h.service.CatalogueFor(c.Request.Context())
 		if err != nil {

@@ -204,15 +204,15 @@ func (s *Service) open(ctx context.Context, by auth.Principal, sc scope, in Open
 		if err := lockTarget(ctx, q, sc, opts.lockForRun); err != nil {
 			return err
 		}
-		threadRow, err := q.CreateThread(ctx, createThreadParams(sc.target, at))
+		threadRow, home, err := openThread(ctx, q, sc, createThreadParams(sc.target, at))
 		if err != nil {
-			return fmt.Errorf("create thread: %w", err)
+			return err
 		}
 		threadID = threadRow.ID
 		if err := refs.lock(ctx, q, sc.target, threadRow.ID); err != nil {
 			return err
 		}
-		messageRow, err := createMessage(ctx, q, author, by.Email, newMessage{id: threadRow.ID, threadID: threadRow.ID, body: body, createdAt: threadRow.CreatedAt, refs: refs, clientID: in.ClientID})
+		messageRow, err := writeMessage(ctx, q, author, by.Email, newMessage{id: threadRow.ID, threadID: threadRow.ID, body: body, createdAt: threadRow.CreatedAt, refs: refs, clientID: in.ClientID, opening: &openedThread{row: threadRow, home: home}})
 		if err != nil {
 			return err
 		}
@@ -361,17 +361,14 @@ func (s *Service) reply(ctx context.Context, by auth.Principal, row dbsqlc.Threa
 	var message Message
 	var current dbsqlc.Thread
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		if err := lockTarget(ctx, q, sc, opts.lockForRun); err != nil {
-			return err
-		}
 		var err error
-		if current, err = q.LockThreadForWrite(ctx, row.ID); err != nil {
-			return threadLookup(err)
+		if current, err = lockTargetAndThread(ctx, q, sc, row.ID, opts.lockForRun); err != nil {
+			return err
 		}
 		if err := refs.lock(ctx, q, sc.target, current.ID); err != nil {
 			return err
 		}
-		messageRow, err := createMessage(ctx, q, author, by.Email, newMessage{threadID: current.ID, body: cleaned, refs: refs, clientID: in.ClientID})
+		messageRow, err := writeMessage(ctx, q, author, by.Email, newMessage{threadID: current.ID, body: cleaned, refs: refs, clientID: in.ClientID})
 		if err != nil {
 			return err
 		}
@@ -445,14 +442,14 @@ func (s *Service) Edit(ctx context.Context, by auth.Principal, messageID pgtype.
 			return err
 		}
 		changed = true
-		if messageRow, err = q.EditMessage(ctx, dbsqlc.EditMessageParams{ID: messageID, Body: cleaned}); err != nil {
-			return fmt.Errorf("edit message: %w", err)
+		if messageRow, err = writeEdit(ctx, q, messageID, cleaned); err != nil {
+			return err
 		}
 		before, err := s.mentionsOf(ctx, q, messageRow.ID)
 		if err != nil {
 			return err
 		}
-		if err := q.DeleteMentions(ctx, messageRow.ID); err != nil {
+		if err := mirrorClearMentions(ctx, q, messageRow.ID); err != nil {
 			return fmt.Errorf("delete mentions: %w", err)
 		}
 		if recorded, err = s.recordMentions(ctx, q, by, sc.target, messageRow.ID, mentions, before); err != nil {
@@ -516,7 +513,7 @@ func (s *Service) SetStatus(ctx context.Context, by auth.Principal, id pgtype.UU
 			return err
 		}
 		var err error
-		updated, err = q.SetThreadStatus(ctx, params)
+		updated, err = writeStatus(ctx, q, params)
 		switch {
 		case err == nil:
 			changed = true
@@ -751,45 +748,6 @@ func (s *Service) threadAndScope(ctx context.Context, by auth.Principal, id pgty
 	}
 	sc, err := s.scopeOfThread(ctx, by, row)
 	return row, sc, err
-}
-
-type newMessage struct {
-	id        pgtype.UUID
-	threadID  pgtype.UUID
-	body      string
-	createdAt pgtype.Timestamptz
-	refs      messageRefs
-	clientID  pgtype.UUID
-}
-
-func createMessage(ctx context.Context, q *dbsqlc.Queries, author actor.Actor, email string, m newMessage) (dbsqlc.ThreadMessage, error) {
-	cols, err := author.Columns()
-	if err != nil {
-		return dbsqlc.ThreadMessage{}, err
-	}
-	row, err := q.CreateMessage(ctx, dbsqlc.CreateMessageParams{
-		ID:           m.id,
-		ThreadID:     m.threadID,
-		Body:         m.body,
-		AuthorKind:   cols.Kind,
-		AuthorID:     cols.ID,
-		AuthorName:   cols.Name,
-		AuthorEmail:  pgtype.Text{String: email, Valid: email != ""},
-		Origin:       cols.Origin,
-		OriginClient: cols.Client,
-		CreatedAt:    m.createdAt,
-
-		ReplyToID:          m.refs.replyTo,
-		ObservationBlockID: m.refs.block,
-		ClientID:           m.clientID,
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return dbsqlc.ThreadMessage{}, errReplayed
-	}
-	if err != nil {
-		return dbsqlc.ThreadMessage{}, fmt.Errorf("create message: %w", err)
-	}
-	return row, nil
 }
 
 type messageRefs struct {
@@ -1120,10 +1078,13 @@ func (s *Service) recordMentions(ctx context.Context, q *dbsqlc.Queries, by auth
 			m.Name = name
 			params.UserID, params.Name = m.UserID, name
 		}
-		if err := q.InsertMention(ctx, params); err != nil {
+		if err := mirrorMention(ctx, q, params); err != nil {
 			return nil, fmt.Errorf("record mention: %w", err)
 		}
 		recorded = append(recorded, m)
+	}
+	if err := q.SyncMessageMentions(ctx, messageID); err != nil {
+		return nil, fmt.Errorf("copy mentions to the message: %w", err)
 	}
 	sortMentions(recorded)
 	return recorded, nil

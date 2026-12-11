@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bufio"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -69,6 +70,15 @@ func DecodeBody(c *gin.Context, dst any, limit int64) bool {
 	}
 	AbortError(c, http.StatusBadRequest, "invalid_request", decodeProblem(err))
 	return false
+}
+
+func DecodeOptionalBody(c *gin.Context, dst any, limit int64) bool {
+	body := bufio.NewReader(c.Request.Body)
+	if _, err := body.Peek(1); errors.Is(err, io.EOF) {
+		return true
+	}
+	c.Request.Body = io.NopCloser(body)
+	return DecodeBody(c, dst, limit)
 }
 
 func decodeProblem(err error) string {

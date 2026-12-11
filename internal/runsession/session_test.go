@@ -387,7 +387,7 @@ func TestASaveSettlesTheRunByWhatItSaved(t *testing.T) {
 	}
 
 	req = w.claimed(ada, investigate("Why is checkout slow?"))
-	if a := w.call(req, "save_finding", tools.Result{Content: map[string]any{"finding_id": "f1"}}); settledOf(a) != settledFinding {
+	if a := w.call(req, "save_answer", tools.Result{Content: map[string]any{"finding_id": "f1"}}); settledOf(a) != settledFinding {
 		t.Errorf("a saved finding = %+v", a)
 	}
 	if out := w.finish(req, tools.RunFinish{Outcome: "succeeded", Commit: true}); out.State != "failed" || *out.FailureCode != string(revisions.FailureNoFinding) {

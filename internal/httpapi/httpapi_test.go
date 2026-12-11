@@ -310,3 +310,18 @@ func TestRevalidatedJSONAnswers500ForABodyThatCannotBeEncoded(t *testing.T) {
 }
 
 func base64URL(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
+
+func TestDecodeOptionalBodyLetsAnEmptyBodyThroughAndDecodesTheRest(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		body  string
+		ok    bool
+		count int
+	}{{"", true, 0}, {`{"count":3}`, true, 3}, {`{"count":`, false, 0}, {`{"other":1}`, false, 0}} {
+		c, rec := contextFor(http.MethodPost, "/", tc.body)
+		var dst payload
+		if ok := httpapi.DecodeOptionalBody(c, &dst, 48); ok != tc.ok || dst.Count != tc.count || (!ok && rec.Code != http.StatusBadRequest) {
+			t.Errorf("%q: ok = %v, count = %d, status = %d", tc.body, ok, dst.Count, rec.Code)
+		}
+	}
+}

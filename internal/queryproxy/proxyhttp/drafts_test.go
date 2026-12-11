@@ -202,25 +202,28 @@ func (f *fakeFindings) EvidenceDashboard(context.Context, auth.Principal, pgtype
 	return f.evidence, f.err
 }
 
-func TestFindingDataRunsTheCheckedQueryInItsWindow(t *testing.T) {
+func TestAnswerDataRunsTheCheckedQueryInItsWindow(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	source := &fakeFindings{evidence: answers.Evidence{Dashboard: board(), Windows: map[string]answers.Window{"tbl": {From: t0, To: t0.Add(time.Hour)}}}}
-	NewFindingData(e.h, source).Register(e.api)
-	base := "/api/v1/findings/" + dashID + "/panels/"
+	NewAnswerData(e.h, source).Register(e.api)
+	base := "/api/v1/observe/" + dashID + "/answer/panels/"
 	rec := e.get("viewer", base+"tbl/data")
 	got := decode[dataJSON](t, rec)
-	if rec.Code != 200 || got.Meta.From != "2024-03-01T00:00:00Z" || got.Meta.To != "2024-03-01T01:00:00Z" || rec.Header().Get("Deprecation") == "" {
-		t.Errorf("finding data = %d %+v", rec.Code, got.Meta)
+	if rec.Code != 200 || got.Meta.From != "2024-03-01T00:00:00Z" || got.Meta.To != "2024-03-01T01:00:00Z" {
+		t.Errorf("answer data = %d %+v", rec.Code, got.Meta)
 	}
 	moved := decode[dataJSON](t, e.get("viewer", base+"tbl/data?from=2024-03-02T00:00:00Z&to=2024-03-02T01:00:00Z"))
 	if moved.Meta.From != "2024-03-02T00:00:00Z" {
 		t.Errorf("an explicit range wins: %+v", moved.Meta)
 	}
-	wantError(t, e.get("key", base+"tbl/data"), 403, "user_session_required", findingSessionRequiredMessage)
+	if gone := e.get("viewer", "/api/v1/findings/"+dashID+"/panels/tbl/data"); gone.Code != http.StatusNotFound {
+		t.Errorf("the finding data route = %d, want 404", gone.Code)
+	}
+	wantError(t, e.get("key", base+"tbl/data"), 403, "user_session_required", answerSessionRequiredMessage)
 	wantError(t, e.get("viewer", base+"tbl/data?query=x"), 403, "query_not_in_spec", "the query proxy only runs saved panel queries")
 	wantError(t, e.get("viewer", base+"tbl/data?x=1"), 400, "invalid_request", "invalid request: unknown query parameter")
-	wantError(t, e.get("viewer", "/api/v1/findings/x/panels/tbl/data"), 400, "invalid_request", "invalid request: id must be a UUID")
+	wantError(t, e.get("viewer", "/api/v1/observe/x/answer/panels/tbl/data"), 400, "invalid_request", "invalid request: id must be a UUID")
 	for _, c := range []struct {
 		err       error
 		status    int
@@ -654,7 +657,7 @@ func TestPanelExemplarsAreSentBesideTheFramesUnlessTheyCannotBeConverted(t *test
 func TestEveryStoredAndDraftRouteHoldsTheCallersSlot(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	NewFindingData(e.h, &fakeFindings{evidence: answers.Evidence{Dashboard: board()}}).Register(e.api)
+	NewAnswerData(e.h, &fakeFindings{evidence: answers.Evidence{Dashboard: board()}}).Register(e.api)
 	NewObservationData(e.h, &fakeObservations{dashboard: blockBoard()}).Register(e.api)
 	NewProposalData(e.h, &fakeProposals{dashboard: board()}).Register(e.api)
 	for range maxInFlightPerPrincipal {
@@ -662,7 +665,7 @@ func TestEveryStoredAndDraftRouteHoldsTheCallersSlot(t *testing.T) {
 	}
 	reads := []struct{ method, target string }{
 		{http.MethodGet, "/api/v1/dashboards/" + dashID + "/versions/1/variables/job/values"},
-		{http.MethodGet, "/api/v1/findings/" + dashID + "/panels/tbl/data"},
+		{http.MethodGet, "/api/v1/observe/" + dashID + "/answer/panels/tbl/data"},
 		{http.MethodGet, "/api/v1/blocks/" + dashID + "/data"},
 		{http.MethodPost, "/api/v1/observations/" + dashID + "/blocks/preview"},
 		{http.MethodGet, "/api/v1/proposals/" + dashID + "/panels/tbl/data"},
@@ -676,8 +679,8 @@ func TestStoredRoutesReportLoadsCutShortAndFailingPanels(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	source := &fakeFindings{err: context.Canceled}
-	NewFindingData(e.h, source).Register(e.api)
-	wantError(t, e.get("viewer", "/api/v1/findings/"+dashID+"/panels/tbl/data"), 500, "internal", "internal error")
+	NewAnswerData(e.h, source).Register(e.api)
+	wantError(t, e.get("viewer", "/api/v1/observe/"+dashID+"/answer/panels/tbl/data"), 500, "internal", "internal error")
 	build := "/api/v1/observe/" + dashID + "/build/panels/"
 	wantError(t, e.get("viewer", build+"bad/data"), 422, "query_invalid", "invalid query: secret parse error near bad")
 	e.builds.err = context.DeadlineExceeded

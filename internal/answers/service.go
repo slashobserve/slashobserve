@@ -19,7 +19,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
-	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/pkg/spec"
@@ -171,7 +170,7 @@ func (s *Service) SaveAsObservation(ctx context.Context, by auth.Principal, requ
 	if err != nil {
 		return Answer{}, "", err
 	}
-	id, err := db.ParseUUID(f.ID)
+	id, err := db.ParseUUID(f.RowID)
 	if err != nil {
 		return Answer{}, "", err
 	}
@@ -233,7 +232,7 @@ func (s *Service) ShowIn(ctx context.Context, q *dbsqlc.Queries, by auth.Princip
 	if err != nil {
 		return err
 	}
-	id, err := db.ParseUUID(f.ID)
+	id, err := db.ParseUUID(f.RowID)
 	if err != nil {
 		return err
 	}
@@ -266,28 +265,43 @@ func (s *Service) HideFrom(ctx context.Context, q *dbsqlc.Queries, requestID, ob
 }
 
 func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (Answer, error) {
+	f, err := s.load(ctx, by, id)
+	if err != nil {
+		return Answer{}, err
+	}
+	return f, nil
+}
+
+func (s *Service) load(ctx context.Context, by auth.Principal, id pgtype.UUID) (Answer, error) {
 	f, err := s.store.get(ctx, id)
 	if err != nil {
 		return Answer{}, err
 	}
-	f, folder, abilities, err := s.readPlace(ctx, by, f)
+	placed, folder, abilities, err := s.readPlace(ctx, by, f)
 	if err != nil {
-		return Answer{}, err
+		return f, err
 	}
-	if f.Saved() {
-		f.Folder = &folder
+	if placed.Saved() {
+		placed.Folder = &folder
 	}
-	f.Abilities = abilities
-	return s.resolved(ctx, by, f)
+	placed.Abilities = abilities
+	resolved, err := s.resolved(ctx, by, placed)
+	if err != nil {
+		return f, err
+	}
+	return resolved, nil
 }
 
 func (s *Service) Read(ctx context.Context, by auth.Principal, id pgtype.UUID) (Answer, error) {
-	f, err := s.Get(ctx, by, id)
+	f, err := s.load(ctx, by, id)
 	if errors.Is(err, ErrNotFound) {
-		s.recordRefusedRead(ctx, id)
+		s.recordRefusedRead(ctx, f, id)
 	}
-	if err != nil || f.Saved() || s.answerReads == nil {
-		return f, err
+	if err != nil {
+		return Answer{}, err
+	}
+	if f.Saved() || s.answerReads == nil {
+		return f, nil
 	}
 	run, err := db.ParseUUID(f.AgentRequestID)
 	if err != nil {
@@ -297,16 +311,28 @@ func (s *Service) Read(ctx context.Context, by auth.Principal, id pgtype.UUID) (
 	return f, nil
 }
 
-func (s *Service) recordRefusedRead(ctx context.Context, id pgtype.UUID) {
+func refusedReadTarget(loaded Answer, asked pgtype.UUID) audit.Target {
+	switch {
+	case loaded.ID == "":
+		return audit.Target{Kind: "finding", ID: asked.String()}
+	case loaded.AgentRequestID != "":
+		return audit.Target{Kind: "run", ID: loaded.ID}
+	default:
+		return audit.Target{Kind: "finding", ID: loaded.ID}
+	}
+}
+
+func (s *Service) recordRefusedRead(ctx context.Context, loaded Answer, asked pgtype.UUID) {
+	target := refusedReadTarget(loaded, asked)
 	err := audit.RecordNow(ctx, audit.Event{
 		Action:  actionRunView,
 		Outcome: audit.OutcomeDenied,
 		Reason:  "not_found",
 		Status:  http.StatusNotFound,
-		Target:  audit.Target{Kind: "finding", ID: id.String()},
+		Target:  target,
 	})
 	if err != nil && !errors.Is(err, audit.ErrNotInstalled) {
-		s.logger.WarnContext(ctx, "refused read not recorded", logattrs.Failure("audit_record_failed", err, slog.String("finding_id", id.String()))...)
+		s.logger.WarnContext(ctx, "refused read not recorded", logattrs.Failure("audit_record_failed", err, slog.String("answer_id", target.ID))...)
 	}
 }
 
@@ -359,69 +385,6 @@ func (s *Service) EvidenceDashboard(ctx context.Context, by auth.Principal, id p
 	return Evidence{Dashboard: f.Spec(), Windows: f.Windows}, nil
 }
 
-type ListFilter struct {
-	DashboardID pgtype.UUID
-	FolderID    pgtype.UUID
-}
-
-func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter, limit int, cursor string) ([]Answer, string, error) {
-	if filter.DashboardID.Valid && filter.FolderID.Valid {
-		return nil, "", ErrPlacement
-	}
-	after, ok := httpapi.DecodeTimeCursor(cursor)
-	if !ok {
-		return nil, "", ErrInvalidCursor
-	}
-	visible, err := s.visibleFolders(ctx, by)
-	if err != nil {
-		return nil, "", err
-	}
-	rows, err := s.listRows(ctx, by, filter, visible, after, limit+1)
-	if err != nil {
-		return nil, "", err
-	}
-	names := s.readableNames(ctx, by, rows...)
-	for i := range rows {
-		rows[i].Coverage = rows[i].Coverage.WithNames(names)
-	}
-	next := ""
-	if len(rows) > limit {
-		rows = rows[:limit]
-		next = httpapi.EncodeTimeCursor(rows[limit-1].CreatedAt, rows[limit-1].ID)
-	}
-	return rows, next, nil
-}
-
-func (s *Service) listRows(ctx context.Context, by auth.Principal, filter ListFilter, visible []pgtype.UUID, after *httpapi.TimeCursor, limit int) ([]Answer, error) {
-	switch {
-	case filter.DashboardID.Valid:
-		if err := s.viewable(ctx, by, filter.DashboardID); err != nil {
-			return nil, err
-		}
-		return s.store.listByDashboard(ctx, filter.DashboardID, visible, after, limit)
-	case filter.FolderID.Valid:
-		if _, _, err := s.access.Folder(ctx, by, filter.FolderID); err != nil {
-			if errors.Is(err, folders.ErrNotFound) || errors.Is(err, folders.ErrForbidden) {
-				return nil, ErrNotFound
-			}
-			return nil, err
-		}
-		return s.store.listInFolder(ctx, filter.FolderID, visible, after, limit)
-	}
-	return s.store.listBy(ctx, by, visible, after, limit)
-}
-
-func (s *Service) visibleFolders(ctx context.Context, by auth.Principal) ([]pgtype.UUID, error) {
-	levels, err := s.access.Levels(ctx, by)
-	if errors.Is(err, folders.ErrForbidden) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	return levels.Visible(), nil
-}
-
 func (s *Service) SaveAsDashboard(ctx context.Context, by auth.Principal, id pgtype.UUID) (dashboards.Dashboard, dashboards.Version, error) {
 	f, err := s.Get(ctx, by, id)
 	if err != nil {
@@ -446,7 +409,7 @@ func (s *Service) SaveAsDashboard(ctx context.Context, by auth.Principal, id pgt
 		return dashboards.Dashboard{}, dashboards.Version{}, err
 	}
 	if err := s.store.attachChat(ctx, by, f.AgentRequestID, made.ID); err != nil {
-		s.logger.WarnContext(ctx, "attach the chat to the dashboard made from its answer", logattrs.Failure("chat_attach_failed", err, slog.String("finding_id", f.ID), slog.String("dashboard_id", made.ID))...)
+		s.logger.WarnContext(ctx, "attach the chat to the dashboard made from its answer", logattrs.Failure("chat_attach_failed", err, slog.String("finding_id", f.RowID), slog.String("dashboard_id", made.ID))...)
 	}
 	return made, version, nil
 }

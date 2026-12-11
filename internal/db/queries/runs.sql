@@ -22,10 +22,10 @@ WHERE dashboard_id = @dashboard_id AND intent = 'apply' AND state IN ('queued', 
 
 -- name: InsertRun :one
 INSERT INTO runs (
-  id, conversation_id, message_id, kind, intent, agent_id, requested_by_kind, requested_by_id, requested_by_name, origin,
+  id, conversation_id, message_id, thread_id, kind, intent, agent_id, requested_by_kind, requested_by_id, requested_by_name, origin,
   dashboard_id, applies_run_id, continues_id, rerun_of, model, effort, input, conclude_requested_at
 ) VALUES (
-  coalesce(sqlc.narg('id')::uuid, gen_random_uuid()), sqlc.narg('conversation_id')::uuid, sqlc.narg('message_id')::uuid, @kind::text, @intent::text,
+  coalesce(sqlc.narg('id')::uuid, gen_random_uuid()), sqlc.narg('conversation_id')::uuid, sqlc.narg('message_id')::uuid, sqlc.narg('thread_id')::uuid, @kind::text, @intent::text,
   coalesce(sqlc.narg('agent_id')::uuid, (SELECT a.id FROM agents a WHERE a.builtin AND a.owner_id IS NULL)), @requested_by_kind::text, @requested_by_id::uuid, @requested_by_name::text, @origin::text,
   sqlc.narg('dashboard_id')::uuid, sqlc.narg('applies_run_id')::uuid, sqlc.narg('continues_id')::uuid, sqlc.narg('rerun_of')::uuid,
   sqlc.narg('model')::text, sqlc.narg('effort')::text, @input::jsonb, CASE WHEN @conclude::boolean THEN clock_timestamp() END
@@ -132,6 +132,7 @@ RETURNING id;
 SELECT r.id FROM runs r
 WHERE r.state IN ('running', 'canceling') AND r.state = ANY(@from_states::text[])
   AND r.lease_until < clock_timestamp() AND (r.attempt >= @max_attempts::integer OR run_saved(r.id))
+ORDER BY r.id
 FOR NO KEY UPDATE OF r;
 
 -- name: LockCanceledRuns :many
@@ -139,6 +140,7 @@ SELECT r.id FROM runs r
 WHERE r.state IN ('queued', 'running', 'canceling') AND r.state = ANY(@from_states::text[])
   AND r.cancel_requested_at IS NOT NULL
   AND (r.state = 'queued' OR r.lease_until IS NULL OR r.lease_until < clock_timestamp())
+ORDER BY r.id
 FOR NO KEY UPDATE OF r;
 
 -- name: LockHeldRunToSettle :one
@@ -154,6 +156,14 @@ WHERE r.state IN ('queued', 'running', 'canceling')
   AND r.cancel_requested_at IS NULL
   AND (r.state = 'queued' OR r.lease_until < clock_timestamp())
   AND greatest(r.created_at, coalesce(r.lease_until, r.created_at)) < clock_timestamp() - make_interval(secs => @unclaimed_seconds::double precision)
+ORDER BY r.id
+FOR NO KEY UPDATE OF r;
+
+-- name: LockQueuedBuiltInRuns :many
+SELECT r.id, (r.cancel_requested_at IS NOT NULL)::boolean AS cancel_requested FROM runs r
+WHERE r.state = 'queued'
+  AND (r.agent_id IS NULL OR EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id IS NULL AND a.service_account_id IS NULL))
+ORDER BY r.id
 FOR NO KEY UPDATE OF r;
 
 -- name: EndRuns :many
@@ -504,17 +514,18 @@ WHERE runs.id = @id AND runs.state = ANY(@from_states::text[]) AND runs.claim_ep
 RETURNING id;
 
 -- name: UpdateRunListFields :one
+-- Unreferenced CTEs run last in reverse order, so conversation is listed first to lock chats before conversations like TouchChat.
 WITH run AS (
   UPDATE runs
   SET title = CASE WHEN @set_title::boolean THEN sqlc.narg('title')::text ELSE runs.title END
   WHERE runs.id = @id
   RETURNING runs.id, runs.requested_by_kind, runs.requested_by_id
-), chat AS (
-  UPDATE chats SET title = sqlc.narg('title')::text
-  WHERE chats.id = @id AND @set_title::boolean
 ), conversation AS (
   UPDATE conversations SET title = sqlc.narg('title')::text
   WHERE conversations.id = @id AND @set_title::boolean
+), chat AS (
+  UPDATE chats SET title = sqlc.narg('title')::text
+  WHERE chats.id = @id AND @set_title::boolean
 ), pinned AS (
   INSERT INTO person_state (user_id, kind, target_kind, target_id, pinned_at)
   SELECT run.requested_by_id, 'pin', t.kind, run.id, clock_timestamp()
@@ -745,3 +756,6 @@ FROM run_rows r WHERE r.id = @id;
 -- name: TurnsKeptWithAdminsFrom :one
 SELECT EXISTS (SELECT 1 FROM unnest(@turn_ids::uuid[]) AS t(id) WHERE run_answer_kept_with_admins(t.id, ARRAY[r.dashboard_id, r.observation_id, r.subject_observation_id]))::boolean
 FROM run_rows r WHERE r.id = @id;
+
+-- name: PutChatTurnInThread :exec
+UPDATE messages SET thread_id = @thread_id::uuid WHERE id = @id::uuid AND thread_id IS NULL;

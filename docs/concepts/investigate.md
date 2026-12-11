@@ -48,7 +48,7 @@ Its finding stays on the run, and only the requester and Admins can read it, unt
 
 An MCP client investigates with its own model.
 The client reads data with the read tools, saves the answer into an observation with `create_observation` and `add_block`, and reads earlier observations with `list_observations` and `get_observation`.
-The client doesn't call `save_finding`.
+The client doesn't call `save_answer`.
 
 ## What the agent does
 
@@ -56,7 +56,7 @@ The agent investigates with the same read tools it uses to build dashboards, and
 
 - `list_annotations`, so the agent sees deploy markers beside a spike.
 - `list_observations` and `get_observation`, so the agent can read earlier observations in the folders the requester can open, as evidence.
-- `save_finding`, which ends the run.
+- `save_answer`, which ends the run.
 
 The agent doesn't get the dashboard save tools in an investigation, because an investigation never changes a dashboard.
 Investigations therefore don't wait for other requests on the same dashboard.
@@ -136,7 +136,7 @@ The agent decides the type once, when the run's session starts, and keeps it wit
 The agent doesn't sort a new-dashboard request, a revision, or a suggestion.
 
 A sorted run offers only its type's tools, and only the built-in agent sorts its runs, so a connected agent's run is never narrowed.
-Every type gets `list_services`, `list_metrics`, `list_labels`, `list_label_values`, `save_finding`, `note_hypotheses` when the setting turns it on, the three MCP source tools, and `list_more_tools`, plus `get_panels` when a dashboard is the subject and `get_observation` when an observation is the subject.
+Every type gets `list_services`, `list_metrics`, `list_labels`, `list_label_values`, `save_answer`, `note_hypotheses` when the setting turns it on, the three MCP source tools, and `list_more_tools`, plus `get_panels` when a dashboard is the subject and `get_observation` when an observation is the subject.
 The following table lists the tools each type adds:
 
 | Task type | Its own tools |
@@ -250,7 +250,7 @@ The ledger follows these rules:
 
 An incident investigation that started with candidates can conclude only when the agent has accounted for each candidate, so the first plausible anomaly isn't taken for the whole answer.
 The prompt tells the agent to work every candidate with its own reads, to close each candidate in the ledger with its evidence, and to list every candidate it closed as a cause in `causes`.
-The server sends the `save_finding` call back once, with a line per candidate that says what is missing, in these cases:
+The server sends the `save_answer` call back once, with a line per candidate that says what is missing, in these cases:
 
 - A candidate is still open, missing from the ledger, or supported or ruled out with no closing.
   The line names the read that would close it.
@@ -326,7 +326,7 @@ The request sets `conclude_requested_at` and nothing else, and the run keeps run
 The agent learns about the request from its next report, within about 5 seconds, where `report_run` answers `conclude: true`.
 The built-in agent then refuses every further read and moves its stage to `conclude`.
 
-It also tells the model once to call `save_finding` with the evidence it already read and to say what it didn't check, and records the step `Asked to conclude: saving the finding now`.
+It also tells the model once to call `save_answer` with the evidence it already read and to say what it didn't check, and records the step `Asked to conclude: saving the finding now`.
 The run then ends like any other run: with the finding, or, if the model keeps reading instead, after two refused turns.
 Unlike a cancel, a conclude keeps the run going to its answer.
 
@@ -504,7 +504,7 @@ When the server saves the finding anyway, it writes an unknown fact as `[figure 
 
 ### One value per quantity
 
-`save_finding` takes `answers`: for each quantity the question asks for, a few words naming it and the one fact that answers it, such as `{"quantity":"peak p99 of checkout","fact":"f12"}`.
+`save_answer` takes `answers`: for each quantity the question asks for, a few words naming it and the one fact that answers it, such as `{"quantity":"peak p99 of checkout","fact":"f12"}`.
 The server checks the list and then drops it, and the finding stores the rendered text, not the list.
 The server handles these problems with the finding like any other item of the check:
 
@@ -515,7 +515,7 @@ The server handles these problems with the finding like any other item of the ch
 
 ### Claims
 
-`save_finding` also takes `claims`.
+`save_answer` also takes `claims`.
 The claims are the answer again, as up to 8 sentences, each with the evidence panels that show it.
 `evidence-1` is the first panel that the finding sends.
 The server checks each claim's text like the Markdown.
@@ -586,7 +586,7 @@ A cause scored `medium` or `high` is stated (`stated: true`), and a `low` cause 
 A fact on a metric, a component the run saw, and an onset that agrees with the fact make a medium cause.
 Adding a trigger that the run read makes the cause high, and a symptom alone, or a fact and a component, stays low.
 The server keeps the causes in the agent's order within a band, and sorts the bands high first.
-`save_finding` answers with each cause's score and band, and says so when a cause is unconfirmed or when the agent's estimate is two bands away from the score.
+`save_answer` answers with each cause's score and band, and says so when a cause is unconfirmed or when the agent's estimate is two bands away from the score.
 
 With `off`, the server doesn't score causes, so `confidence` and `band` are null and every cause is stated.
 The server never scores a connected agent's causes, in the same way.
@@ -606,7 +606,7 @@ The program follows these rules:
   The model sees at most 8 KiB of what the program prints, with a note when the output was cut.
 - A program can call the data reads and the discovery reads named `list_*` or `get_*`, but only those that the run already offers, so a task type narrows them as it narrows the direct tools.
 - A program can never call `call_mcp_tool`, because an Admin can approve an outside tool that isn't marked read-only, so it stays a direct call.
-- A program can never call saves and writes, so `save_finding` and every write stay direct calls, and the finding's checks are unchanged.
+- A program can never call saves and writes, so `save_answer` and every write stay direct calls, and the finding's checks are unchanged.
 - Every call a program makes passes the same guards as a direct call, records a step on the server, runs under the same query limits, and adds what it read to the grounding record.
 - Each call after the first in one model call counts as one model call toward the investigation's call limit, so a program can't read past the limit that a direct read would hit.
 - A number that the program computes, such as a sum or a ratio, isn't a fact.
@@ -637,7 +637,7 @@ These rules decide the folder:
 You pin a saved finding through its observation.
 `POST /api/v1/observations/{id}/pin` pins the finding to the dashboard its run was about as an [annotation](../use/annotations.md), and [Observations](../use/observations.md#pin-it-to-a-dashboard-or-make-a-dashboard-from-it) describes the rules.
 A finding pinned before this release keeps its annotation, and its card still reads "Pinned to the dashboard".
-The deprecated route `POST /api/v1/findings/{id}/dashboard` saves the evidence panels as a new dashboard in the caller's My Dashboards, after running their queries again.
+The route `POST /api/v1/observe/{id}/answer/dashboard` saves the evidence panels as a new dashboard in the caller's My Dashboards, after running their queries again.
 
 ## When an investigation fails
 
@@ -744,13 +744,12 @@ The Markdown follows these rules:
 A finding has the ID of its observation when the save creates the observation, and its own ID when the run already had an observation.
 Its `observation_id` names the observation either way.
 
-### The finding API is deprecated
+### The finding API is gone
 
-The server no longer has the finding tools `create_finding`, `list_findings`, and `move_finding`, the command `observe findings`, the route `POST /api/v1/findings/{id}/move`, the comment target `finding:FINDING_ID`, or the search kind `finding`.
-The routes that list and read findings, make a dashboard from a finding, and read its evidence data remain under `/api/v1/findings` as adapters over observations that the web app still reads.
-Every finding route answers with a `Deprecation` header, and a finding carries its `observation_id`.
-For a saved finding, use `/api/v1/observations`, `create_observation` with `add_block`, `list_observations`, and `observe o` instead.
-A chat-only answer has no observation, so the finding routes stay for it.
+The server no longer has the finding tools `create_finding`, `list_findings`, and `move_finding`, the command `observe findings`, the routes under `/api/v1/findings`, the comment target `finding:FINDING_ID`, or the search kind `finding`.
+The routes that read an answer, make a dashboard from it and read its evidence data are `GET /api/v1/observe/{id}/answer`, `POST /api/v1/observe/{id}/answer/dashboard` and `GET /api/v1/observe/{id}/answer/panels/{panel_id}/data`.
+`{id}` is the id of the run that gave the answer, and an id from a v0.1.7 finding is still accepted there until v0.1.9.
+For a saved answer, use `/api/v1/observations`, `create_observation` with `add_block`, `list_observations`, and `observe o`.
 
 ### `observe investigate` flags
 
@@ -770,7 +769,7 @@ The command takes these flags:
 
 ### Tools of the built-in agent
 
-The agent also gets `save_finding` in a new-dashboard or revision request that only asks a question.
+The agent also gets `save_answer` in a new-dashboard or revision request that only asks a question.
 There the answer stays on the request, where its asker and Admins can read it, until the asker files it as an observation.
 
 ## Related resources

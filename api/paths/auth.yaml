@@ -94,7 +94,7 @@ me:
       cli: [observe login, observe doctor]
     summary: Return the authenticated caller and what this server offers.
     description: >-
-      `builtin_agent` and `studio` are false when the server runs with `SLASHOBSERVE_BUILTIN_AGENT=off`.
+      `builtin_agent` and `studio` are false when the server runs with `SLASHOBSERVE_BUILTIN_AGENT=off` or an Admin turned the built-in agent off for the workspace.
     responses:
       "200":
         description: The caller.

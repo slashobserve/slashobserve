@@ -53,7 +53,7 @@ The triggers section adds, edits, pauses, resumes, and deletes triggers, and run
 
 ## When the built-in agent is off
 
-The person who runs the server can switch the built-in agent off with `SLASHOBSERVE_BUILTIN_AGENT=off`.
+The person who runs the server can switch the built-in agent off with `SLASHOBSERVE_BUILTIN_AGENT=off`, and an Admin can switch it off for one workspace in **Settings**, **Agents and models**.
 For that person, [Turn the built-in agent off](../connect/llm-providers.md#turn-the-built-in-agent-off) lists what the server stops doing.
 This section is for everyone else, who sees these changes in the app, the CLI and the API.
 
@@ -65,7 +65,8 @@ In the web app:
   It keeps everyone's connected agents, the API keys and the run time limit, and it has no providers, models or spend limits.
 - The model picker next to a message box is gone, and `@observer` isn't offered when you mention an agent.
 - Where Home would offer a message box, it says "The built-in agent is off." with a **Connect an agent** link.
-  **Settings > Agents** shows the built-in agent as off, with its switch read only and the name of the variable that set it.
+  **Settings > Agents** shows the built-in agent as off.
+  When the server's variable set it, the switch is read only and names the variable, and when an Admin turned it off for the workspace, an Admin can turn it back on.
 
 In the CLI, `observe agents draft`, `observe models`, `observe models providers` and a prompt that asks for a query with `--ask` print `The built-in agent is off on this server.`
 `observe doctor` has a `builtin_agent` row that says `off`, and it skips the `model` check, because there is no model to check.
@@ -156,13 +157,15 @@ A wake starts an ordinary run as the owner, the same as **Run now**.
 The run's `trigger` reads the kind of the trigger that woke it (`schedule`, `event` or `rule`), where **Run now** reads `person`, and the trigger's wake history names the run.
 The server checks the following, in order:
 
-1. The chain of agents waking agents is at most 3 deep, counted from the first wake (`hop_limit`).
+1. The built-in agent is on for the workspace (`builtin_agent_off`).
+   The trigger job does not evaluate a workspace with it off, and it moves each event cursor and schedule past the time spent off, so a turn back on replays no missed wake.
+2. The chain of agents waking agents is at most 3 deep, counted from the first wake (`hop_limit`).
    An event that another agent's run wrote, or the section that a rule wake added to its observation, carries that wake's depth.
-2. The agent is `active`.
+3. The agent is `active`.
    The server refuses a paused, budget-paused, Admin-paused, or stopped agent with its state.
-3. The trigger's cooldown has passed (`cooldown`).
-4. The same cause hasn't already woken the agent in the last 10 minutes (`duplicate`).
-5. The owner can still read the whole scope, the model has a price, and the month's budget has room, as for **Run now** (`stopped_lost_access`, `model_unpriced`, `budget_spent`).
+4. The trigger's cooldown has passed (`cooldown`).
+5. The same cause hasn't already woken the agent in the last 10 minutes (`duplicate`).
+6. The owner can still read the whole scope, the model has a price, and the month's budget has room, as for **Run now** (`stopped_lost_access`, `model_unpriced`, `budget_spent`).
 
 An agent never wakes itself.
 The server doesn't deliver events on the agent or on its own observation, or events that one of its own runs wrote, to its triggers.
@@ -242,14 +245,52 @@ Only an Admin, signed in or with an Admin service-account key, can pause or resu
 There is no MCP tool for it, and no agent or trigger can call it.
 The server writes both actions to the audit trail as `saved_agent.pause_all` and `saved_agent.resume_all` with the number of agents that they moved.
 
+While an Admin has the built-in agent off for the workspace, every `active`, `paused_budget` and `paused_admin` agent reads `paused_admin` with `state_reason` `builtin_agent_off`.
+`GET /api/v1/agents` and the `state` filter of both lists, and `observe agents list --state`, use the same reading.
+The server stores nothing for this, so an agent that its owner paused stays `paused`, an Admin's **Pause all** is still there, and turning the built-in agent back on returns each agent to its own state.
+**Run now** answers 409 `builtin_agent_off`, and no trigger wakes an agent.
+
 A run on a paused agent starts nothing and says why.
 The 409 names the state and the reason, whether the agent is paused, over its monthly budget, paused by an Admin, or stopped.
+
+## Add an A2A agent
+
+An Admin can add an outside agent that speaks A2A 1.0 from its agent card.
+In Agent Studio, choose **Connect an agent**, then **A2A agent**, and enter the card URL, the sign-in, the role and what happens to its changes.
+After **Add agent**, the panel shows the card the server read: its name, interface and skills.
+The **A2A agents** tab lists them with their state, and an agent's page shows its connection; **Edit** there changes it, rotates its secret or reads its card again.
+From the API, send `protocol: a2a` and `card_url` to `POST /api/v1/saved-agents`, or run `observe agents add --a2a <card url>`.
+The card URL can be the card itself or the agent's base URL, where the server reads `/.well-known/agent-card.json`.
+
+The server fetches the card through the outbound domain allowlist and keeps the first interface over `JSONRPC` or `HTTP+JSON`.
+The agent's name defaults to the name on its card.
+An A2A agent takes these settings:
+
+- `auth_kind`: `bearer`, `api_key` or `oauth2_client_credentials`, or none.
+  `api_key` and `oauth2_client_credentials` need a matching scheme on the card.
+- `secret`, and `client_id` for OAuth.
+  The server seals the secret with the workspace's data key and never returns or logs it.
+- `role`: the role the agent acts with when it reads and writes through the server's MCP tools, `viewer` by default.
+- `write_mode`: `direct` saves its dashboard changes at once, and `propose` (the default) proposes them.
+- `allow_private`: lets the server reach the agent at a private address or over plain `http`.
+
+It also takes the datasource and folder scope, the Tell list and the triggers of a saved agent, and it can be paused, resumed and paused with every agent.
+It takes no instructions, tools, model, effort or budget, because it runs on its own service.
+A workspace has at most 20 A2A agents.
+Only an Admin adds, changes or removes one, and no MCP tool adds, changes, pauses or resumes one or adds or changes its triggers: those tools answer `a2a_agent_admin_only`.
+
+When the server can't use a card, the add answers 422 with one of these codes: `a2a_card_unreachable`, `a2a_card_refused`, `a2a_card_invalid`, `a2a_no_supported_binding` or `a2a_auth_not_offered`.
+A change to `card_url`, `allow_private` or the credential, or `refresh_card`, fetches the card again.
+When the new card sends a stored credential to another host (its endpoint, or its token URL for OAuth), the change answers 422 `a2a_secret_needed` unless it carries the secret again or clears `auth_kind`.
+To rotate an OAuth secret, send only `secret`; the stored `client_id` is kept.
+This server doesn't hand runs to A2A agents yet, so an A2A agent's `allowed_actions` leave out `run`, and **Run now** and a trigger's wake are refused with `a2a_runs_not_dispatched`.
 
 ## Agent versions
 
 A saved agent has a version.
 It starts at 1, and it rises by one each time someone changes the agent's definition: its name, instructions, scope, tools, who it tells, model and effort, or either budget, or when a trigger is added or removed.
 Pausing, resuming, running and switching a trigger on or off don't change it.
+For an A2A agent, a change to its card or connection settings, or `refresh_card`, also raises it, and its definition shows `secret_set`, never the secret.
 
 `GET /api/v1/saved-agents/{id}/versions`, the `list_agent_versions` tool and `observe agents versions` list the changes, newest first.
 Each one names who made it and when, which fields changed, and the whole definition before and after, with its triggers.
@@ -284,7 +325,7 @@ The trigger routes are:
 
 The CLI has the following commands:
 
-- `observe agents list`, `get`, `draft`, `create`, `update`, `pause`, `resume`, `run`, `delete`, `pause-all`, and `resume-all`.
+- `observe agents list`, `get`, `draft`, `create`, `add`, `update`, `pause`, `resume`, `run`, `delete`, `pause-all`, and `resume-all`.
   The `create` and `update` commands take `--budget` and `--monthly-budget`.
 - `observe agents triggers` with `list`, `create`, `update`, `backtest`, and `delete`.
   For an agent that isn't saved yet, run `backtest` without an id and with `--agent-datasource` and `--budget`.
@@ -315,7 +356,7 @@ A saved agent has the following fields:
   Empty means everything that the owner can read.
   A scope can hold only what the owner can read, and a run narrows every read to the scope.
   The agent's own observation stays writable so findings land.
-- **Tools**: the tools that a run can call, besides `save_finding`, `note_hypotheses`, and `list_more_tools`.
+- **Tools**: the tools that a run can call, besides `save_answer`, `note_hypotheses`, and `list_more_tools`.
   You can list only investigation tools that the owner can call, and the MCP source tools need a source that is open to the owner.
   A run that calls a tool outside the list gets a refusal with a plain reason and carries on.
 - **Tell**: the people and teams that the findings are for.
@@ -345,6 +386,7 @@ The following table lists the states of a saved agent.
 | `paused_budget` | The agent used its monthly budget. It runs again when the month turns or its budget is raised. |
 | `paused_admin` | An Admin paused every saved agent. Only a person's **Run now** starts the agent until an Admin resumes them all. |
 | `stopped_lost_access` | Stopped because the owner can no longer read a datasource or folder in the scope. |
+| `unreachable` | An A2A agent whose card or endpoint stopped answering. The server makes it active again when it answers, and an Admin can resume it to try again. |
 
 The server checks the scope when a run is queued and again when a worker claims it.
 If the owner lost access in between, the agent moves to `stopped_lost_access` and the run ends as failed with the reason `saved_agent_refused`.
@@ -356,6 +398,7 @@ The [states reference](../reference/states.md) lists every move.
 Anyone with the Editor role can save an agent.
 The owner and Admins can change, pause, resume, run, and delete the agent, and add, change, and delete its triggers.
 Admins can run another person's agent, and the run still starts as its owner.
+Only Admins can add, change, pause, resume and delete an A2A agent.
 Anyone who can view the agent's observation can read the agent, and only the owner and Admins see its last runs.
 
 ## See also

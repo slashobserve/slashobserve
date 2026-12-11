@@ -86,6 +86,7 @@ type Agent struct {
 	MonthlyCapUSD  float64
 	SpentUSD       float64
 	State          State
+	StateReason    string
 	StateChangedAt time.Time
 	ObservationID  string
 	Version        int
@@ -93,6 +94,8 @@ type Agent struct {
 	UpdatedAt      time.Time
 	AllowedActions []Action
 	Runs           []Run
+	Protocol       string
+	A2A            *A2A
 }
 
 type Input struct {
@@ -109,6 +112,7 @@ type Input struct {
 	MonthlyCapUSD  *float64
 	Triggers       []TriggerInput
 	BuildNew       bool
+	A2A            *A2AInput
 }
 
 type Patch struct {
@@ -123,6 +127,7 @@ type Patch struct {
 	Effort         *string
 	CostCapUSD     *float64
 	MonthlyCapUSD  *float64
+	A2A            *A2APatch
 }
 
 type ListFilter struct {
@@ -141,7 +146,7 @@ func (f ListFilter) valid() bool {
 
 func (p Patch) empty() bool {
 	return p.Name == nil && p.Instructions == nil && p.DatasourceUIDs == nil && p.FolderIDs == nil && p.Tools == nil &&
-		p.TellUserIDs == nil && p.TellTeamIDs == nil && p.Model == nil && p.Effort == nil && p.CostCapUSD == nil && p.MonthlyCapUSD == nil
+		p.TellUserIDs == nil && p.TellTeamIDs == nil && p.Model == nil && p.Effort == nil && p.CostCapUSD == nil && p.MonthlyCapUSD == nil && p.A2A == nil
 }
 
 type Run struct {

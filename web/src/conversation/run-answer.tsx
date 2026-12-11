@@ -108,7 +108,7 @@ export function RunAnswer({
   actions?: ReactNode
 }) {
   const subject = subjectOf(target)
-  const findingId = answer.finding.id
+  const answerId = answer.finding.id
   const runId = answer.finding.agent_request_id
   const mayRevise =
     subject?.kind === "dashboard" && thread.allowed_actions.includes("reply")
@@ -117,7 +117,7 @@ export function RunAnswer({
     subject,
     place: threadPlace(thread.id, thread),
     revised: subject,
-    findingId,
+    answerId,
   })
   const run = useQuery({
     ...observeRequestQuery(builtinRunId ?? ""),

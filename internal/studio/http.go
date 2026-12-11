@@ -65,6 +65,7 @@ type AgentJSON struct {
 	MonthlyCapUSD  float64    `json:"monthly_cap_usd"`
 	SpentUSD       float64    `json:"spent_this_month_usd"`
 	State          State      `json:"state"`
+	StateReason    *string    `json:"state_reason"`
 	StateChangedAt string     `json:"state_changed_at"`
 	ObservationID  *string    `json:"observation_id"`
 	Version        int        `json:"version"`
@@ -72,6 +73,32 @@ type AgentJSON struct {
 	Runs           *[]runJSON `json:"runs"`
 	CreatedAt      string     `json:"created_at"`
 	UpdatedAt      string     `json:"updated_at"`
+	Protocol       string     `json:"protocol"`
+	A2A            *a2aJSON   `json:"a2a"`
+}
+
+type a2aJSON struct {
+	CardURL       string     `json:"card_url"`
+	Binding       string     `json:"binding"`
+	EndpointURL   string     `json:"endpoint_url"`
+	Skills        []A2ASkill `json:"skills"`
+	AuthKind      *string    `json:"auth_kind"`
+	SecretSet     bool       `json:"secret_set"`
+	Role          string     `json:"role"`
+	WriteMode     string     `json:"write_mode"`
+	AllowPrivate  bool       `json:"allow_private"`
+	CardFetchedAt string     `json:"card_fetched_at"`
+}
+
+func a2aJSONOf(a *A2A) *a2aJSON {
+	if a == nil {
+		return nil
+	}
+	return &a2aJSON{
+		CardURL: a.CardURL, Binding: a.Binding, EndpointURL: a.EndpointURL, Skills: nonNil(a.Skills),
+		AuthKind: httpapi.OptionalString(a.AuthKind), SecretSet: a.SecretSet, Role: a.Role, WriteMode: a.WriteMode,
+		AllowPrivate: a.AllowPrivate, CardFetchedAt: httpapi.FormatTime(a.CardFetchedAt),
+	}
 }
 
 type listJSON struct {
@@ -118,13 +145,16 @@ func JSONOf(a Agent) AgentJSON {
 		MonthlyCapUSD:  a.MonthlyCapUSD,
 		SpentUSD:       a.SpentUSD,
 		State:          a.State,
+		StateReason:    httpapi.OptionalString(a.StateReason),
 		StateChangedAt: httpapi.FormatTime(a.StateChangedAt),
 		ObservationID:  httpapi.OptionalString(a.ObservationID),
 		Version:        a.Version,
 		AllowedActions: a.AllowedActions,
 		CreatedAt:      httpapi.FormatTime(a.CreatedAt),
 		UpdatedAt:      httpapi.FormatTime(a.UpdatedAt),
+		Protocol:       a.Protocol,
 	}
+	out.A2A = a2aJSONOf(a.A2A)
 	if out.AllowedActions == nil {
 		out.AllowedActions = []Action{}
 	}
@@ -159,6 +189,53 @@ type createRequest struct {
 	MonthlyCapUSD  *float64         `json:"monthly_cap_usd"`
 	Triggers       []TriggerRequest `json:"triggers"`
 	BuildNew       bool             `json:"build_new"`
+	Protocol       string           `json:"protocol"`
+	a2aFields
+}
+
+type a2aFields struct {
+	CardURL      *string `json:"card_url"`
+	AuthKind     *string `json:"auth_kind"`
+	Secret       *string `json:"secret"`
+	ClientID     *string `json:"client_id"`
+	Role         *string `json:"role"`
+	WriteMode    *string `json:"write_mode"`
+	AllowPrivate *bool   `json:"allow_private"`
+}
+
+func (f a2aFields) given() bool {
+	return f.CardURL != nil || f.AuthKind != nil || f.Secret != nil || f.ClientID != nil || f.Role != nil || f.WriteMode != nil || f.AllowPrivate != nil
+}
+
+func deref[T any](v *T) T {
+	var zero T
+	if v == nil {
+		return zero
+	}
+	return *v
+}
+
+func (r createRequest) a2aInput(c *gin.Context) (*A2AInput, bool) {
+	switch r.Protocol {
+	case ProtocolA2A:
+		if r.CardURL == nil {
+			httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "protocol a2a needs a card_url")
+			return nil, false
+		}
+		f := r.a2aFields
+		return &A2AInput{
+			CardURL: *f.CardURL, AuthKind: deref(f.AuthKind), Secret: f.Secret, ClientID: f.ClientID,
+			Role: deref(f.Role), WriteMode: deref(f.WriteMode), AllowPrivate: deref(f.AllowPrivate),
+		}, true
+	case "", ProtocolMCP:
+		if r.given() {
+			httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "card_url, auth_kind, secret, client_id, role, write_mode and allow_private need protocol a2a")
+			return nil, false
+		}
+		return nil, true
+	}
+	httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "protocol must be mcp or a2a")
+	return nil, false
 }
 
 type updateRequest struct {
@@ -173,6 +250,19 @@ type updateRequest struct {
 	Effort         *string   `json:"effort"`
 	CostCapUSD     *float64  `json:"cost_cap_usd"`
 	MonthlyCapUSD  *float64  `json:"monthly_cap_usd"`
+	RefreshCard    bool      `json:"refresh_card"`
+	a2aFields
+}
+
+func (r updateRequest) a2aPatch() *A2APatch {
+	if !r.given() && !r.RefreshCard {
+		return nil
+	}
+	f := r.a2aFields
+	return &A2APatch{
+		CardURL: f.CardURL, AuthKind: f.AuthKind, Secret: f.Secret, ClientID: f.ClientID,
+		Role: f.Role, WriteMode: f.WriteMode, AllowPrivate: f.AllowPrivate, RefreshCard: r.RefreshCard,
+	}
 }
 
 type Handler struct {
@@ -278,6 +368,10 @@ func (h *Handler) create(c *gin.Context) {
 	if !ok {
 		return
 	}
+	a2aIn, ok := req.a2aInput(c)
+	if !ok {
+		return
+	}
 	triggers := make([]TriggerInput, len(req.Triggers))
 	for i, t := range req.Triggers {
 		triggers[i] = t.Input()
@@ -285,7 +379,7 @@ func (h *Handler) create(c *gin.Context) {
 	saved, err := h.service.Create(c.Request.Context(), httpapi.Caller(c), Input{
 		Name: req.Name, Instructions: req.Instructions, DatasourceUIDs: req.DatasourceUIDs, FolderIDs: folderIDs,
 		Tools: req.Tools, TellUserIDs: tellUsers, TellTeamIDs: tellTeams, Model: req.Model, Effort: req.Effort, CostCapUSD: req.CostCapUSD, MonthlyCapUSD: req.MonthlyCapUSD,
-		Triggers: triggers, BuildNew: req.BuildNew,
+		Triggers: triggers, BuildNew: req.BuildNew, A2A: a2aIn,
 	})
 	if err != nil {
 		h.fail(c, "create saved agent", err)
@@ -332,6 +426,7 @@ func (h *Handler) update(c *gin.Context) {
 	saved, err := h.service.Update(c.Request.Context(), httpapi.Caller(c), id, Patch{
 		Name: req.Name, Instructions: req.Instructions, DatasourceUIDs: req.DatasourceUIDs, FolderIDs: folderIDs,
 		Tools: req.Tools, TellUserIDs: tellUsers, TellTeamIDs: tellTeams, Model: req.Model, Effort: req.Effort, CostCapUSD: req.CostCapUSD, MonthlyCapUSD: req.MonthlyCapUSD,
+		A2A: req.a2aPatch(),
 	})
 	if err != nil {
 		h.fail(c, "update saved agent", err)
@@ -423,7 +518,7 @@ func (h *Handler) fail(c *gin.Context, action string, err error) {
 		lifecycle.AbortRefusal(c, refusal)
 	case errors.Is(err, folders.ErrForbidden), errors.Is(err, revisions.ErrForbidden):
 		c.AbortWithStatusJSON(http.StatusForbidden, forbidden.BodyOf(err))
-	case errors.As(err, &invalid) && (invalid.Code == CodeStopped || invalid.Code == CodeBudgetSpent):
+	case errors.As(err, &invalid) && (invalid.Code == CodeStopped || invalid.Code == CodeBudgetSpent || invalid.Code == ReasonBuiltinAgentOff):
 		httpapi.AbortText(c, http.StatusConflict, invalid.Code, invalid)
 	case errors.As(err, &invalid):
 		httpapi.AbortText(c, http.StatusUnprocessableEntity, invalid.Code, invalid)

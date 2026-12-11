@@ -40,11 +40,8 @@ func (s *Service) Withdraw(ctx context.Context, by auth.Principal, threadID pgty
 		return ErrNothingShared
 	}
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		if err := lockTarget(ctx, q, sc, false); err != nil {
+		if _, err := lockTargetAndThread(ctx, q, sc, row.ID, false); err != nil {
 			return err
-		}
-		if _, err := q.LockThreadForWrite(ctx, row.ID); err != nil {
-			return threadLookup(err)
 		}
 		runs, err := q.LockSharedRunsInThread(ctx, dbsqlc.LockSharedRunsInThreadParams{ThreadID: row.ID, RequestedByKind: string(by.Kind), RequestedByID: requester})
 		if err != nil {
@@ -97,12 +94,12 @@ func (s *Service) hideAnswers(ctx context.Context, q *dbsqlc.Queries, thread dbs
 func (s *Service) deleteShares(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, sc scope, thread dbsqlc.Thread, runs, asked []pgtype.UUID) error {
 	emit := emitter{scope: sc, thread: thread, actor: actorOf(ctx, by)}
 	if slices.Contains(asked, thread.ID) {
-		if err := q.DeleteThread(ctx, thread.ID); err != nil {
+		if err := deleteThread(ctx, q, thread.ID); err != nil {
 			return fmt.Errorf("delete the thread: %w", err)
 		}
 		return emit.deleted(ctx, q, thread.ID)
 	}
-	deleted, err := q.DeleteSharedMessages(ctx, dbsqlc.DeleteSharedMessagesParams{ThreadID: thread.ID, MessageIds: asked, RunIds: runs})
+	deleted, err := deleteSharedMessages(ctx, q, dbsqlc.DeleteSharedMessagesParams{ThreadID: thread.ID, MessageIds: asked, RunIds: runs})
 	if err != nil {
 		return fmt.Errorf("delete the shared messages: %w", err)
 	}

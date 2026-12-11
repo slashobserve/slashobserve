@@ -13,6 +13,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/actor"
+	"github.com/slashobserve/slashobserve/internal/conversations/subject"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/events"
@@ -308,12 +309,19 @@ func (st store) delete(ctx context.Context, id pgtype.UUID, by actor.Actor) erro
 		if _, err := q.DeleteChatsEmptiedByDashboardDelete(ctx, id); err != nil {
 			return fmt.Errorf("delete the chats the dashboard delete empties: %w", err)
 		}
+		deletion, err := subject.Deleting(ctx, q, subject.Dashboard, id)
+		if err != nil {
+			return err
+		}
 		n, err := q.DeleteDashboard(ctx, id)
 		if err != nil {
 			return fmt.Errorf("delete dashboard: %w", err)
 		}
 		if n == 0 {
 			return ErrBeingCreated
+		}
+		if err := deletion.Done(ctx, q); err != nil {
+			return err
 		}
 		if err := q.DeleteDashboardStars(ctx, id); err != nil {
 			return fmt.Errorf("delete dashboard stars: %w", err)

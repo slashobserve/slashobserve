@@ -48,7 +48,7 @@
         {"check":{"limit":12}},
         {"turn":{"saves":0}},
         {"call":{"name":"list_metrics","input":{"n":11}},"expect":{"verdict":"dispatch"},"result":{}},
-        {"end_turn":{"nudge":"One more read at most, then call save_finding.","stop":null}},
+        {"end_turn":{"nudge":"One more read at most, then call save_answer.","stop":null}},
         {"check":{"limit":12}},
         {"turn":{"saves":0}},
         {"call":{"name":"list_metrics","input":{"n":12}},"expect":{"verdict":"refuse"},"result":{}},
@@ -106,7 +106,7 @@
         {"check":{"limit":12}},
         {"turn":{"saves":0}},
         {"call":{"name":"list_metrics","input":{"n":11}},"expect":{"verdict":"dispatch"},"result":{}},
-        {"end_turn":{"nudge":"One more read at most, then call save_finding.","stop":null}},
+        {"end_turn":{"nudge":"One more read at most, then call save_answer.","stop":null}},
         {"check":{"limit":12}},
         {"turn":{"saves":0}},
         {"call":{"name":"list_metrics","input":{"n":12}},"expect":{"verdict":"refuse"},"result":{}},
@@ -165,7 +165,7 @@
         {"check":{"limit":12}},
         {"turn":{"saves":0}},
         {"call":{"name":"list_metrics","input":{"n":11}},"expect":{"verdict":"dispatch"},"result":{}},
-        {"end_turn":{"nudge":"One more read at most, then call save_finding.","stop":null}},
+        {"end_turn":{"nudge":"One more read at most, then call save_answer.","stop":null}},
         {"check":{"limit":12}},
         {"turn":{"saves":0}},
         {"call":{"name":"list_metrics","input":{"n":12}},"expect":{"verdict":"refuse"},"result":{}},
@@ -227,7 +227,7 @@
         {"check":{"limit":12,"stage":""}},
         {"turn":{"saves":0}},
         {"call":{"name":"list_metrics","input":{"n":11}},"expect":{"verdict":"dispatch"},"result":{}},
-        {"end_turn":{"nudge":"One more read at most, then call save_finding.","stage_line":"","stage_step":""}},
+        {"end_turn":{"nudge":"One more read at most, then call save_answer.","stage_line":"","stage_step":""}},
         {"check":{"limit":12,"stage":""}},
         {"turn":{"saves":0}},
         {"call":{"name":"list_metrics","input":{"n":12}},"expect":{"verdict":"refuse"},"result":{}},
@@ -575,7 +575,7 @@
         {"turn":{"saves":0}},
         {"call":{"name":"note_hypotheses","input":{"hypotheses":[{"id":"a","text":"text of a","status":"supported","evidence":["e1"]},{"id":"b","text":"text of b","status":"ruled_out","evidence":["e2"]}]}},"expect":{"verdict":"dispatch"},"result":{}},
         {"call":{"name":"list_metrics","input":{"n":2}},"result":{}},
-        {"end_turn":{"nudge":"Your ledger has a supported cause and nothing open. Call save_finding now with the evidence you read, and say what you did not read."}},
+        {"end_turn":{"nudge":"Your ledger has a supported cause and nothing open. Call save_answer now with the evidence you read, and say what you did not read."}},
         {"check":{"stage":"conclude","limit":15}},
         {"turn":{"saves":0}},
         {"call":{"name":"list_metrics","input":{"n":3}},"result":{}},
@@ -599,7 +599,7 @@
         {"turn":{"saves":0}},
         {"call":{"name":"note_hypotheses","input":{"hypotheses":[{"id":"a","text":"text of a","status":"supported","evidence":["e1"]},{"id":"b","text":"text of b","status":"ruled_out","evidence":["e2"]}]}},"expect":{"verdict":"dispatch"},"result":{}},
         {"call":{"name":"list_metrics","input":{"n":3}},"result":{}},
-        {"end_turn":{"nudge":"Your ledger has a supported cause and nothing open. Call save_finding now with the evidence you read, and say what you did not read."}}
+        {"end_turn":{"nudge":"Your ledger has a supported cause and nothing open. Call save_answer now with the evidence you read, and say what you did not read."}}
       ]
     },
     {
@@ -641,7 +641,7 @@
         {"turn":{"saves":0}},
         {"call":{"name":"note_hypotheses","input":{"hypotheses":[{"id":"a","text":"text of a","status":"supported","evidence":["e1"]}]}},"expect":{"verdict":"dispatch"},"result":{}},
         {"call":{"name":"list_metrics","input":{"n":11}},"result":{}},
-        {"end_turn":{"nudge":"One more read at most, then call save_finding."}}
+        {"end_turn":{"nudge":"One more read at most, then call save_answer."}}
       ]
     },
     {
@@ -658,7 +658,7 @@
         {"end_turn":{"nudge":""}},
         {"turn":{"saves":0}},
         {"call":{"name":"list_metrics","input":{"n":3}},"result":{}},
-        {"end_turn":{"nudge":"You read for two turns without changing your hypotheses. Send the updated ledger with your next reads, or call save_finding."}},
+        {"end_turn":{"nudge":"You read for two turns without changing your hypotheses. Send the updated ledger with your next reads, or call save_answer."}},
         {"turn":{"saves":0}},
         {"call":{"name":"list_metrics","input":{"n":4}},"result":{}},
         {"end_turn":{"nudge":"","stop":null}},
@@ -686,7 +686,7 @@
         {"turn":{"saves":0}},
         {"call":{"name":"note_hypotheses","input":{"hypotheses":[{"id":"a","text":"text of a","status":"open","next_check":"read something"}]}},"expect":{"verdict":"dispatch"},"result":{}},
         {"call":{"name":"list_metrics","input":{"n":3}},"result":{}},
-        {"end_turn":{"nudge":"You read for two turns without changing your hypotheses. Send the updated ledger with your next reads, or call save_finding."}}
+        {"end_turn":{"nudge":"You read for two turns without changing your hypotheses. Send the updated ledger with your next reads, or call save_answer."}}
       ]
     },
     {
@@ -710,7 +710,7 @@
         {"end_turn":{"nudge":""}},
         {"turn":{"saves":0}},
         {"call":{"name":"list_metrics","input":{"n":5}},"result":{}},
-        {"end_turn":{"nudge":"You read for two turns without changing your hypotheses. Send the updated ledger with your next reads, or call save_finding."}}
+        {"end_turn":{"nudge":"You read for two turns without changing your hypotheses. Send the updated ledger with your next reads, or call save_answer."}}
       ]
     },
     {
@@ -871,7 +871,7 @@
         {"call":{"name":"list_metrics","input":{"n":2}},"result":{}},
         {"end_turn":{}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"title":"t","markdown":"m"}},"expect":{"verdict":"dispatch"},"result":{"content":{"finding_id":"f1"},"settled":"finding"}},
+        {"call":{"name":"save_answer","input":{"title":"t","markdown":"m"}},"expect":{"verdict":"dispatch"},"result":{"content":{"finding_id":"f1"},"settled":"finding"}},
         {"check":{"usage":{"stage_at_save":"conclude","call_limit":15}}}
       ]
     },
@@ -1009,7 +1009,7 @@
         {"call":{"name":"note_hypotheses","input":{"hypotheses":[{"id":"a","text":"text of a","status":"supported","evidence":["e1"]},{"id":"b","text":"text of b","status":"ruled_out","evidence":["e2"]}]}},"expect":{"verdict":"dispatch"},"result":{}},
         {"end_turn":{}},
         {"turn":{"saves":1}},
-        {"call":{"name":"save_finding","input":{"title":"t","markdown":"m"}},"result":{"content":{"finding_id":"f1"},"settled":"finding"}},
+        {"call":{"name":"save_answer","input":{"title":"t","markdown":"m"}},"result":{"content":{"finding_id":"f1"},"settled":"finding"}},
         {"end_turn":{"nudge":"","stop":null,"stage_line":"","stage_step":""}}
       ]
     }

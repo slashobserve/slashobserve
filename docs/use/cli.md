@@ -268,6 +268,8 @@ The CLI sends no time zone, so the agent writes the times in its answer in UTC, 
 A prompt that only asks a question ends with an answer that stays in the chat.
 The CLI prints it the way `observe investigate` does, followed by the hint `observe save-answer <request-id>`.
 `observe save-answer <request-id>` files that answer as an [observation](observations.md) and prints `Saved as an observation: <address>`.
+`observe answer <request-id>` prints an answer again, and `observe answer dashboard <request-id>` saves its evidence panels as a new dashboard in your My Dashboards.
+An answer's id is the id of the request that gave it.
 Only the person who asked can do this.
 Saving twice prints `Already an observation: <address>`.
 
@@ -276,7 +278,7 @@ When the prompt asked to change one existing dashboard, the answer ends with tha
 ### Quote a prompt that looks like a command
 
 A prompt whose first word is a command name must be quoted as one argument.
-The command names are `access`, `activity`, `agents`, `annotate`, `annotations`, `audit`, `cancel`, `chats`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `install-admins`, `investigate`, `login`, `logout`, `logs`, `mcp-sources`, `members`, `metrics`, `models`, `o`, `observations`, `open`, `people`, `proposals`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `threads`, `traces`, `version`, `webhooks`, `workspace` and `workspaces`.
+The command names are `access`, `activity`, `agents`, `annotate`, `annotations`, `answer`, `audit`, `cancel`, `chats`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `install-admins`, `investigate`, `login`, `logout`, `logs`, `mcp-sources`, `members`, `metrics`, `models`, `o`, `observations`, `open`, `people`, `proposals`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `threads`, `traces`, `version`, `webhooks`, `workspace` and `workspaces`.
 
 The CLI also refuses a prompt that is probably a mistyped command, with exit code 2 and before anything is sent.
 A run costs money, and this is almost always a typo.
@@ -2254,6 +2256,8 @@ In these commands, replace `SAVED_AGENT_ID` with the ID of the saved agent.
 - `draft <request>` asks the server's model for an agent and saves nothing.
   It needs an Editor key.
 - `list` and `get <saved-agent-id>` show saved agents, and `create`, `update`, `pause`, `resume`, `run` and `delete` change one.
+- `add --a2a <card url>` adds an outside agent that speaks A2A from its agent card, and needs an Admin key.
+  `--auth` with `--secret-stdin` reads its token, API key or OAuth client secret from standard input, and `--role`, `--write-mode` and `--allow-private` set how it acts.
 - `run <saved-agent-id>` starts an investigation as the agent's owner and prints the run's ID.
   It needs the owner or an Admin, and the agent must be active.
 - `triggers backtest` shows how often a trigger would have woken the agent over the last 7 days, so run it before `triggers create`.
@@ -2290,8 +2294,9 @@ A webhook whose secret the current key cannot read answers 409 `secret_unreadabl
   `--format slack` or `--format teams` sends one line of text for a Slack or Teams address instead of the signed JSON envelope, `generic`, the default.
   It prints the webhook and its signing secret once, and a notice on standard error says the secret is not shown again, so copy it then.
   `-q` hides the notice but not the secret.
-- `update <id>` changes the `--name`, `--url`, `--format` or `--event` list you pass and leaves the rest.
-  `--event` replaces the whole list, and with none of the flags it exits 2.
+  `--assigned-to agent:<id>`, `grant:<id>` or `service_account:<id>` limits the webhook to the `run.*` events of runs that agent took, as [Send one agent's runs](webhooks.md#send-one-agents-runs) describes.
+- `update <id>` changes the `--name`, `--url`, `--format`, `--event` list or `--assigned-to` you pass and leaves the rest.
+  `--event` replaces the whole list, `--assigned-to ""` clears the limit, and with none of the flags it exits 2.
 - `enable <id>` and `disable <id>` turn a webhook on, clearing its failures, or off.
 - `test <id>` sends a `webhook.test` event now and prints its outcome, the receiver's status, the duration and the error code.
   It exits 1 when the event was not delivered.
@@ -2371,7 +2376,7 @@ It needs an Admin key and takes no flags other than `--json` and `-q`.
 observe workspace rotate-secret-key
 ```
 
-It prints `Rotated the workspace's secret key to version <n>` and how many datasource credentials, MCP source headers, Grafana connection tokens, webhook signing secrets and model provider keys were sealed again.
+It prints `Rotated the workspace's secret key to version <n>` and how many datasource credentials, MCP source headers, Grafana connection tokens, webhook signing secrets, model provider keys and A2A agent credentials were sealed again.
 A credential the server cannot read with `SLASHOBSERVE_SECRET_KEY` is left as it is and counted in a notice.
 Without `SLASHOBSERVE_SECRET_KEY` the command fails with `secret_key_missing`.
 The same call is `POST /api/v1/workspace/secret-key/rotate`, and it is audited as `workspace.secret_key_rotate`.
@@ -2393,7 +2398,7 @@ The subcommands and their rules are these:
 - `settings set <key> <value>...` changes settings and limits together or not at all, and prints the result.
   Write a value as the environment does, such as `72h` or `2.5`.
 - `settings reset <key>...` returns a setting to its default and removes a limit.
-- The keys are `activity_retention`, `agent_run_timeout`, `agent_run_max_cost_usd`, `agent_daily_max_cost_usd` and `agent_run_max_model_calls`, and the limits `limit.datasources`, `limit.agent_runs_per_day` and `limit.daily_spend_usd`.
+- The keys are `activity_retention`, `agent_run_timeout`, `agent_run_max_cost_usd`, `agent_daily_max_cost_usd`, `agent_run_max_model_calls` and `builtin_agent` (`on` or `off`), and the limits `limit.datasources`, `limit.agent_runs_per_day` and `limit.daily_spend_usd`.
 - A setting the environment gives fails with `set_by_environment`, and a daily spend above `limit.daily_spend_usd` fails with `over_limit`.
 - `rename <name>` changes the name, 1 to 80 characters on one line, and keeps the slug.
 - The calls are `GET` and `PATCH /api/v1/workspace/settings` and `PATCH /api/v1/workspace`, audited as `workspace.settings_update` and `workspace.rename`.
@@ -2689,6 +2694,8 @@ The following table lists the commands that send and manage agent requests.
 | `resume <request-id>` | `--note`, `--no-wait`, `--timeout` (2h) |
 | `retry <request-id>` | `--no-wait`, `--timeout` (2h), `--open` |
 | `save-answer <request-id>` | None. |
+| `answer <request-id>` | None. |
+| `answer dashboard <request-id>` | None. |
 | `share-answer <request-id>` | `--thread`, `--observation`, `--note`, `--preview` |
 | `investigate <question...>` | `--dashboard`, `--panel`, `--from`, `--to`, `--observation`, `--block`, `--at`, `--as-of`, `--private`, `--datasource`, `--service`, `--model`, `--effort`, `--open`, `--no-wait`, `--timeout` (2h) |
 | `run [<name>]` | `--model`, `--effort`, `--no-wait`, `--timeout` (2h), `--open` |
