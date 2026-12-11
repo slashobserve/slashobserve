@@ -4,6 +4,94 @@
       "created_at": "<time>",
       "dashboard_id": "4ca0a321-6a8b-4123-a889-9b901b979994",
       "dashboard_title": "Checkout",
+      "id": "e5e7d26f-cc8e-4b20-8f30-0959651867fc",
+      "last_turn": {
+        "anchor": null,
+        "block_id": null,
+        "id": "9613729f-0b77-4eca-81b7-3863335b1139",
+        "investigation": false,
+        "prompt": "check the payment errors",
+        "state": "running",
+        "subject_observation_id": null
+      },
+      "last_turn_at": "<time>",
+      "observation_id": null,
+      "owner": {
+        "kind": "workspace",
+        "name": ""
+      },
+      "pinned_at": null,
+      "queued_turn": null,
+      "read_only": false,
+      "scope": null,
+      "subject": {
+        "id": "4ca0a321-6a8b-4123-a889-9b901b979994",
+        "kind": "dashboard"
+      },
+      "title": "what changed in checkout today?",
+      "turns": 2,
+      "visibility": "shared"
+    },
+    {
+      "created_at": "<time>",
+      "dashboard_id": null,
+      "dashboard_title": null,
+      "id": "600f765d-8b4c-4f59-ae9d-30e2da9836ab",
+      "last_turn": {
+        "anchor": null,
+        "block_id": null,
+        "id": "09d66d9c-5bd6-44e4-8485-60be18e1864f",
+        "investigation": true,
+        "prompt": "Watch checkout latency and say when it rises.",
+        "state": "succeeded",
+        "subject_observation_id": null
+      },
+      "last_turn_at": "<time>",
+      "observation_id": null,
+      "owner": {
+        "kind": "workspace",
+        "name": ""
+      },
+      "pinned_at": null,
+      "queued_turn": null,
+      "read_only": false,
+      "scope": null,
+      "subject": {
+        "id": "a515fd75-bedb-4d64-be28-9be0c511ad8d",
+        "kind": "agent"
+      },
+      "title": "Watch checkout latency and say when it rises.",
+      "turns": 2,
+      "visibility": "shared"
+    },
+    {
+      "created_at": "<time>",
+      "dashboard_id": null,
+      "dashboard_title": null,
+      "id": "e652e408-fdbd-4e0f-a8c4-04ee4871a485",
+      "last_turn": null,
+      "last_turn_at": "<time>",
+      "observation_id": null,
+      "owner": {
+        "kind": "workspace",
+        "name": ""
+      },
+      "pinned_at": null,
+      "queued_turn": null,
+      "read_only": false,
+      "scope": null,
+      "subject": {
+        "id": "7806a8cc-cb0f-499c-8ac8-a9f5a451ae5a",
+        "kind": "proposal"
+      },
+      "title": "Rename to Checkout latency",
+      "turns": 0,
+      "visibility": "shared"
+    },
+    {
+      "created_at": "<time>",
+      "dashboard_id": "4ca0a321-6a8b-4123-a889-9b901b979994",
+      "dashboard_title": "Checkout",
       "id": "eef1842d-12ca-41d9-b087-4c1d55c2b7e9",
       "last_turn": {
         "anchor": null,
@@ -34,5 +122,5 @@
     }
   ],
   "next_cursor": null,
-  "total_count": 1
+  "total_count": 4
 }
