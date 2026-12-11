@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -265,5 +266,41 @@ VALUES ('00000000-0000-0000-0000-000000000001', 'logs', 'Broken', 'loki', 'broke
 	e.d.Exec(t, `ALTER TABLE folders RENAME TO gone_folders`)
 	if code, _, _ := e.search("Ed", "q=cpu"); code != http.StatusInternalServerError {
 		t.Errorf("a failing level read: %d", code)
+	}
+}
+
+func TestSearchFindsAnAnswerHeldInARunBlock(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	general := e.scalar(`SELECT id::text FROM folders WHERE general`)
+	ed := e.people["Ed"].ID
+	observation := e.scalar(`INSERT INTO observations (workspace_id, folder_id, title, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'Monday', 'user', $2, 'Ed') RETURNING id::text`, general, ed)
+	run := e.scalar(`INSERT INTO runs (workspace_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin)
+VALUES ('00000000-0000-0000-0000-000000000001', 'ask', 'ask', '{"prompt":"why"}', 'user', $1, 'Ed', 'person') RETURNING id::text`, ed)
+	e.d.Exec(t, `INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name, observation_id, root_cause_component)
+VALUES ('00000000-0000-0000-0000-000000000001', $1, $1, 'Disk pressure', 'The ledger volume filled up.', now() - interval '1 hour', now(), 'user', $2, 'Ed', $3, 'ledgerdb')`, run, ed, observation)
+	e.d.Exec(t, dbtest.AnswersOfFindings)
+	block := e.scalar(`INSERT INTO observation_blocks (workspace_id, observation_id, kind, state, position, width, body, created_by_kind, created_by_id, created_by_name, run_id)
+VALUES ('00000000-0000-0000-0000-000000000001', $1, 'run', 'live', 0, 'full', jsonb_build_object('run_id', $3::text, 'cites', '[]'::jsonb), 'user', $2, 'Ed', $3::uuid) RETURNING id::text`, observation, ed, run)
+
+	for _, q := range []string{"volume", "ledgerdb", "pressure"} {
+		_, body, raw := e.search("Ed", "q="+q+"&kind=observation")
+		if len(body.Results) != 1 || body.Results[0].ID != observation {
+			t.Errorf("%s: %s", q, raw)
+		}
+	}
+	if _, body, raw := e.search("Ed", "q=volume&kind=observation"); len(body.Results) == 1 && !strings.Contains(fmt.Sprint(body.Results[0].Snippet), "volume") {
+		t.Errorf("snippet = %s", raw)
+	}
+
+	e.d.Exec(t, `UPDATE observation_blocks SET body = jsonb_set(body, '{cites}', '["x"]') WHERE id = $1`, block)
+	if _, body, raw := e.search("Ed", "q=volume&kind=observation"); len(body.Results) != 0 {
+		t.Errorf("a run block that cites blocks matched its answer: %s", raw)
+	}
+	e.d.Exec(t, `UPDATE observation_blocks SET body = jsonb_set(body, '{cites}', '[]') WHERE id = $1`, block)
+	e.d.Exec(t, `INSERT INTO observation_blocks (workspace_id, observation_id, kind, state, position, width, body, created_by_kind, created_by_id, created_by_name, run_id)
+VALUES ('00000000-0000-0000-0000-000000000001', $1, 'text', 'live', 1, 'full', '{"markdown":"copied"}', 'user', $2, 'Ed', $3)`, observation, ed, run)
+	if _, body, raw := e.search("Ed", "q=volume&kind=observation"); len(body.Results) != 0 {
+		t.Errorf("an answer the run copied matched twice: %s", raw)
 	}
 }

@@ -645,18 +645,17 @@ When a retry of an investigation cannot write into the original's observation, s
 
 ### What a saved finding writes
 
-When the agent saves its finding, the server writes the finding and its conclusion in one transaction, and a failure leaves neither.
-The conclusion becomes a text block that starts with `## <title>` and goes on with the finding's Markdown, cut to the 8,000 characters the server accepts in a text block.
-One panel block follows for each panel of its evidence, showing the finding's own window.
-
-The run block then cites these blocks, and a run adds them once, so saving the finding again adds nothing.
-The page names each cited block by the finding's heading or the panel's title.
-The server leaves out an evidence panel that is not valid or does not fit in the page's limits, and still writes the text block.
+When the agent saves its finding, the server writes the finding and places it in the observation in one transaction, and a failure leaves neither.
+The observation shows the finding in the run's `run` block: its title and text, then one panel for each panel of its evidence in the finding's own window.
+The server copies nothing into text or panel blocks, so editing the page never changes the answer, and saving the finding again adds nothing.
+Saving adds the run block when the page has none for the run, and a finding saved with no run shows in the run block of the run the server makes for it.
+A finding saved before v0.1.8 keeps the text block and panel blocks it was copied into, and its run block still cites them and names each by the finding's heading or the panel's title.
 A finding saved by a run that has an observation takes its own id.
 One saved with no run observation takes the id of the observation it creates.
 Its `observation_id` names the observation either way.
 
-A block is `live` when you can edit the observation's folder at the moment it is written, and `requested` when you can only comment.
+The run block is `live` when you can edit the observation's folder at the moment it is written, and `requested` when you can only comment.
+It holds the answer only while it is `live` and cites no blocks.
 When the run's observation is gone, hidden from you, or in a folder you cannot comment in, saving the finding fails and writes nothing, instead of opening a second observation.
 A server error while the observation is opened queues nothing and answers the request with that error.
 
@@ -664,13 +663,12 @@ A server error while the observation is opened queues nothing and answers the re
 
 Where the answer goes depends on what the question was asked on.
 
-- A question asked on one block puts the run block, the text block and the evidence panels directly under that block, in that order.
-  The blocks below move down by that many places.
-- A question on the whole page puts them at the end of the page.
+- A question asked on one block puts the run block directly under that block, and the blocks below move down one place.
+- A question on the whole page puts it at the end of the page.
   So does one asked on a block that has been deleted since.
 
-The new blocks are full width, and the order, widths and heights you arranged for the other blocks stay as they are.
-The same rule holds when the agent writes its answer over MCP, when you save an answer from a chat onto the page, and when a commenter asks, whose blocks arrive as `requested` blocks in the same place.
+The run block is full width, and the order, widths and heights you arranged for the other blocks stay as they are.
+The same rule holds when the agent writes its answer over MCP, when you save an answer from a chat onto the page, and when a commenter asks, whose run block arrives as a `requested` block in the same place.
 
 ### How a run block looks
 

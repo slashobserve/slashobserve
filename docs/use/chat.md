@@ -308,8 +308,8 @@ Leaving the restricted panels out does not lift the refusal, because the answer'
 Keep the answer in your chat, or share it in a folder only Admins can read.
 
 In a chat about an observation the same menu shares into that observation's threads.
-**Show to everyone** also writes the answer onto the page, **Shared in the thread** opens the observation, and a withdraw takes the answer out of the observation again, so it is no longer read or listed through it.
-The blocks the share already wrote stay on the page until the observation's editors remove them like any other block.
+**Show to everyone** also shows the answer on the page in a run block, **Shared in the thread** opens the observation, and a withdraw takes the answer out of the observation again, so it is no longer read or listed through it.
+The withdraw also removes that run block, while text and panel blocks that a share wrote before v0.1.8 stay on the page until the observation's editors remove them like any other block.
 Saving the shown answer keeps it in that observation: a later withdraw then removes only your question and the answer from the thread, and the answer stays saved there.
 
 Once the answer is in an observation, the web app no longer offers to share it to a thread from the chat, because the observation is where the team reads it.
@@ -317,7 +317,7 @@ An answer you shared before saving it keeps **Shared in the thread** and **Withd
 The exception is an answer to a question about an observation that you saved into another one: its menu still offers **Show to everyone** and **Share to thread** into the discussion of the observation it was about, and **Withdraw** after it.
 
 A saved answer to a question about a dashboard or an observation is read by the readers of the observation it was saved in, not by the readers of the dashboard or observation it was about.
-Sharing it afterwards writes its text onto the page of the observation it was about and posts it in that discussion.
+Sharing it afterwards adds its run block to the page of the observation it was about and posts it in that discussion.
 The answer stays in the observation it was saved in, also after a withdraw.
 Retrying it asks the same private question again in the same chat.
 
