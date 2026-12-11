@@ -49,6 +49,7 @@ type Service struct {
 	showAnswer   AnswerShower
 	hideAnswer   AnswerHider
 	answers      *answerReads
+	chats        ChatGate
 }
 
 func NewService(database *db.DB, access *folders.Access, dashboards *dashboards.Service, annotations *annotations.Service, observations *observations.Service, proposals *proposals.Service) *Service {

@@ -281,6 +281,8 @@ paths:
     $ref: "./paths/chats.yaml#/chats"
   /chats/{id}:
     $ref: "./paths/chats.yaml#/chats-id"
+  /chats/{id}/messages:
+    $ref: "./paths/chats.yaml#/chats-id-messages"
   /chats/{id}/queued-turn:
     $ref: "./paths/chats.yaml#/chats-id-queued-turn"
   /chats/{id}/scope:
@@ -7286,6 +7288,151 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AgentRequest"
+    ChatMessages:
+      type: object
+      additionalProperties: false
+      required: [chat_id, read_only, messages, next_cursor, total_count]
+      properties:
+        chat_id:
+          type: string
+          format: uuid
+        read_only:
+          type: boolean
+          description: True when the caller reads someone else's chat as an Admin.
+        messages:
+          type: array
+          description: The chat's top-level messages, newest first; a thread's replies are not listed.
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
+    ChatMessage:
+      type: object
+      additionalProperties: false
+      required: [id, kind, body, actor, created_at, edited_at, context, run, thread]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          description: "`message` for a person's or agent's message, `run` for a reply a run wrote, `wake` for what woke a saved agent and `system` for a note from SlashObserve."
+        body:
+          type: string
+        actor:
+          $ref: "#/components/schemas/Actor"
+        created_at:
+          type: string
+          format: date-time
+        edited_at:
+          type: string
+          format: date-time
+          nullable: true
+        context:
+          type: array
+          description: The objects the message was sent with.
+          items:
+            $ref: "#/components/schemas/ContextRef"
+        run:
+          allOf:
+            - $ref: "#/components/schemas/ChatMessageRun"
+          nullable: true
+          description: The run that wrote the message, else the latest run it started.
+        thread:
+          allOf:
+            - $ref: "#/components/schemas/ChatMessageThread"
+          nullable: true
+          description: The thread under the message, when it has replies, a digest or was resolved.
+    ChatMessageRun:
+      type: object
+      additionalProperties: false
+      required: [id, kind, state]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        state:
+          type: string
+    ChatMessageThread:
+      type: object
+      additionalProperties: false
+      required: [replies, last_reply_at, resolved_at, digest]
+      properties:
+        replies:
+          type: integer
+        last_reply_at:
+          type: string
+          format: date-time
+          nullable: true
+        resolved_at:
+          type: string
+          format: date-time
+          nullable: true
+        digest:
+          allOf:
+            - $ref: "#/components/schemas/ThreadDigest"
+          nullable: true
+    ThreadDigest:
+      type: object
+      additionalProperties: false
+      required: [v, root]
+      description: A short summary of a thread for its chat, kept as the thread changes.
+      properties:
+        v:
+          type: integer
+        root:
+          type: string
+        run:
+          type: object
+          additionalProperties: false
+          required: [id, state, result_kind]
+          properties:
+            id:
+              type: string
+            state:
+              type: string
+            result_kind:
+              type: string
+        answer:
+          type: object
+          additionalProperties: false
+          properties:
+            title:
+              type: string
+            leading_cause:
+              type: string
+        proposal:
+          type: object
+          additionalProperties: false
+          required: [title]
+          properties:
+            title:
+              type: string
+        refs:
+          type: array
+          items:
+            $ref: "#/components/schemas/ThreadDigestRef"
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/ThreadDigestRef"
+        resolved:
+          type: boolean
+    ThreadDigestRef:
+      type: object
+      additionalProperties: false
+      required: [kind, id]
+      properties:
+        kind:
+          type: string
+        id:
+          type: string
+        parent:
+          type: string
     RequestSummary:
       type: object
       additionalProperties: false
