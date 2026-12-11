@@ -95,6 +95,7 @@ func (e *env) build(t *testing.T, ws string, pat, other auth.Principal, folder s
 	e.d.Exec(t, `UPDATE runs SET message_id = id WHERE id = $1`, w.run)
 	e.d.Exec(t, `INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, evidence, time_from, time_to, created_by_kind, created_by_id, created_by_name)
 VALUES ('`+ws+`', $1, $1, 'Cause', 'text', '[{"id":"e1"},{"id":"e2"}]', now() - interval '1 hour', now(), 'user', $2, 'Pat')`, w.run, w.pat.ID)
+	e.d.Exec(t, dbtest.AnswersOfFindings)
 	w.dash = scalar[string](t, e.d, `INSERT INTO dashboards (workspace_id, folder_id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via) VALUES ('`+ws+`', `+folder+`, 'CPU', 2, 'user', $1, 'Pat', 'direct') RETURNING id::text`, w.pat.ID)
 	e.d.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name) VALUES
 ('`+ws+`', $1, 1, NULL, '{}', 'first', 'user', $2, 'Other'), ('`+ws+`', $1, 2, 1, '{}', 'second', 'user', $3, 'Pat')`, w.dash, other.ID, w.pat.ID)
@@ -171,7 +172,7 @@ func TestAPersonPinsTheirEvidenceAndSeesOnlyPinsTheyMayView(t *testing.T) {
 	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"target":{"kind":"observation","id":"`+w.obs+`","title":"Outage","version":null,"block_id":"`+w.block+`"}`) {
 		t.Fatalf("observation pin: %d %s", rec.Code, rec.Body)
 	}
-	e.d.Exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body, placed_by_id) SELECT '00000000-0000-0000-0000-000000000001', $1, (SELECT max(seq) + 1 FROM run_outputs WHERE run_id = $1), 'placement', 'observation', $2, jsonb_build_object('pin_id', gen_random_uuid(), 'evidence_id', 'e1', 'block_id', $3::text), id FROM users WHERE name = 'Other'`, w.run, w.obs, w.requested)
+	e.d.Exec(t, `WITH n AS (UPDATE runs SET last_output_seq = last_output_seq + 1 WHERE id = $1 RETURNING last_output_seq) INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body, placed_by_id) SELECT '00000000-0000-0000-0000-000000000001', $1, (SELECT last_output_seq FROM n), 'placement', 'observation', $2, jsonb_build_object('pin_id', gen_random_uuid(), 'evidence_id', 'e1', 'block_id', $3::text), id FROM users WHERE name = 'Other'`, w.run, w.obs, w.requested)
 
 	list := func(as string) []string {
 		rec := e.do(as, http.MethodGet, path, "")
@@ -249,7 +250,7 @@ func TestAPinThatCannotBeMadeSaysWhy(t *testing.T) {
 	wantBody(t, e.do("Pat", http.MethodGet, path, ""), 500, internal)
 	e.d.Exec(t, `ALTER TABLE observation_blocks RENAME TO gone_blocks`)
 	wantBody(t, e.do("Pat", http.MethodPost, path, pin("e1", `"observation_id":"`+w.obs+`","block_id":"`+w.block+`"`)), 500, internal)
-	e.d.Exec(t, `ALTER TABLE findings RENAME TO gone_findings`)
+	e.d.Exec(t, `ALTER VIEW run_answers RENAME TO gone_answers`)
 	wantBody(t, e.do("Pat", http.MethodPost, path, pin("e1", dash)), 500, internal)
 	e.d.Exec(t, `ALTER TABLE folders RENAME TO gone_folders`)
 	wantBody(t, e.do("Pat", http.MethodPost, path, pin("e1", dash)), 500, internal)

@@ -1489,7 +1489,7 @@ Saves a logs, trace or metrics search with a title, so people can open it from t
 
 #### `draft_agent`
 
-Turns a plain request, such as "tell me when checkout errors pass 2%", into the draft of a saved agent, as **Describe** in the [Agent Studio](studio.md#describe) does, and saves nothing.
+Turns a plain request, such as "tell me when checkout errors pass 2%", into the draft of a saved agent, as **New agent** in the [Agent Studio](studio.md#describe) does, and saves nothing.
 It needs an Editor, and a run cannot call it, because a run's cost is counted once for the run and `draft_agent` makes model calls outside it.
 
 - The draft has a `number`, a `name`, `instructions`, `datasource_uids`, `folder_ids`, `tools`, `triggers` as real rules, `cost_cap_usd` and `monthly_cap_usd`, who it `acts_as` and what it `writes_to`.
@@ -1503,6 +1503,11 @@ It needs an Editor, and a run cannot call it, because a run's cost is counted on
   The draft then carries `build_new: true`, so a revision of it skips the check too, and drafting writes nothing to the audit trail.
   `create_saved_agent` takes `build_new` and records the choice once, in the `saved_agent.create` event.
   The check runs after the model has drafted, because only the draft shows the rule, so it costs one model call.
+- Send `agent_id` to draft a change to a saved agent you may edit, with the request as the change.
+  The first draft starts from the agent, skips the check for agents that watch the same rule, and has a `change`: the `agent_id`, the `base_version` it starts from, the `fields` that move, the `add_triggers` and the ids in `remove_triggers`.
+  A revision sends that draft as `previous`, which carries the agent and its version.
+  When the agent has moved past `base_version`, the tool answers `version_conflict`.
+  A trigger whose filter or cooldown changes is removed and added again, so it starts over, and a request that changes nothing answers `cannot_draft`.
 - It spends at most two of this server's model calls, counts with `draft_query` toward the hourly limit, and stops after 60 seconds.
 - A request it cannot turn into an agent returns the tool error `cannot_draft` with the reason.
   A server with no model returns `agent_unavailable`.

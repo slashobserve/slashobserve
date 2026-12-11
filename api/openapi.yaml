@@ -939,7 +939,7 @@ components:
     ServiceAccount:
       type: object
       additionalProperties: false
-      required: [id, name, description, created_by, created_at, role, provisioned, takes_runs, presence, last_seen_at]
+      required: [id, name, description, created_by, created_at, role, provisioned, takes_runs, takes_a2a_tasks, presence, last_seen_at]
       properties:
         id:
           type: string
@@ -959,10 +959,13 @@ components:
           $ref: "#/components/schemas/Role"
         provisioned:
           type: boolean
-          description: The account comes from the server's service-accounts file (`SLASHOBSERVE_SERVICE_ACCOUNTS_FILE`); its role, description, `takes_runs` and file key change only there.
+          description: The account comes from the server's service-accounts file (`SLASHOBSERVE_SERVICE_ACCOUNTS_FILE`); its role, description, `takes_runs`, `takes_a2a_tasks` and file key change only there.
         takes_runs:
           type: boolean
           description: It may claim runs assigned to it with claim_run. Admins turn it on; an account from the service-accounts file takes it from `takesRuns`.
+        takes_a2a_tasks:
+          type: boolean
+          description: Its keys may hand tasks to the built-in agent over A2A. Admins turn it on; an account from the service-accounts file takes it from `takesA2ATasks`.
         presence:
           type: string
           enum: [working, listening, offline]
@@ -1008,6 +1011,8 @@ components:
         role:
           $ref: "#/components/schemas/Role"
         takes_runs:
+          type: boolean
+        takes_a2a_tasks:
           type: boolean
     ServiceAccountKey:
       type: object
@@ -11965,6 +11970,42 @@ components:
         build_new:
           type: boolean
           description: Draft a new agent even when a saved agent already has the same rule on the same datasources. The draft then carries `build_new`, and so do its revisions.
+        agent_id:
+          type: string
+          format: uuid
+          description: A saved agent the caller may edit; the request then drafts a change to it.
+        base_version:
+          type: integer
+          minimum: 1
+          description: With `agent_id`, the agent's version the change starts from.
+    SavedAgentChange:
+      type: object
+      additionalProperties: false
+      required: [agent_id, base_version, fields, add_triggers, remove_triggers]
+      properties:
+        agent_id:
+          type: string
+          format: uuid
+        base_version:
+          type: integer
+          minimum: 1
+          description: The agent's version the change was drafted from; applying it to a later version answers `version_conflict`.
+        fields:
+          type: array
+          items:
+            type: string
+            enum: [name, instructions, datasources, folders, tools, budget, triggers]
+          description: What the change moves on the agent.
+        add_triggers:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreateSavedAgentTriggerRequest"
+        remove_triggers:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Ids of the agent's triggers the change takes away.
     SavedAgentDraft:
       type: object
       additionalProperties: false
@@ -12025,12 +12066,14 @@ components:
           items:
             type: string
             enum: [name, instructions, datasources, folders, tools, triggers, budget]
-          description: What this draft changed from `previous`; empty for the first draft.
+          description: What this draft changed from `previous`; empty for the first draft of a new agent, and for the first draft of a change what it changed from the agent.
         left_out:
           type: array
           items:
             type: string
           description: Picks the caller cannot use, which were dropped, such as `datasource loki`.
+        change:
+          $ref: "#/components/schemas/SavedAgentChange"
     ExistingSavedAgent:
       type: object
       additionalProperties: false

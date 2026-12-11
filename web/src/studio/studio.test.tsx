@@ -1,12 +1,10 @@
 import { screen, waitFor, within } from "@testing-library/react"
-import type userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
 import { must } from "@/test/must"
 import { asRole, problem, renderApp, type Routes } from "@/test/web-app"
-import { pageOf } from "@/test/paged"
 
 const agentId = "0a1b2c3d-0000-4000-8000-0000000000c1"
 const runId = "0a1b2c3d-0000-4000-8000-0000000000d1"
@@ -37,6 +35,29 @@ function savedAgent(patch: Record<string, unknown> = {}) {
   })
 }
 
+function runThread(patch: Record<string, unknown> = {}) {
+  return fixture(componentSchemas.SavedAgentRunThread, {
+    kind: "thread",
+    thread_id: "0a1b2c3d-0000-4000-8000-0000000000a1",
+    firing_id: null,
+    root_kind: "wake",
+    at: "2026-12-04T10:00:00Z",
+    text: "error_rate of checkout was 6.1, above 5",
+    by: "Checkout watcher",
+    trigger_id: "0a1b2c3d-0000-4000-8000-0000000000b1",
+    trigger_kind: "rule",
+    reason: null,
+    reason_text: null,
+    run: { id: runId, state: "succeeded" },
+    finding: {
+      title: "Checkout errors are up after the deploy",
+      no_incident: false,
+    },
+    replies: 2,
+    ...patch,
+  })
+}
+
 const tools = {
   tools: [
     { name: "query_range", description: "Read a metric over time" },
@@ -55,49 +76,304 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("Saved agent page", () => {
-  it("shows the agent, its last runs and its actions", async () => {
+describe("Saved agent runs", () => {
+  const threadsPath = `/saved-agents/${agentId}/threads`
+
+  it("lists each run as a thread and each refused wake, and pages", async () => {
+    const runNow = runThread({
+      thread_id: "0a1b2c3d-0000-4000-8000-0000000000a2",
+      root_kind: "system",
+      text: "Run now by Priya",
+      by: "Priya",
+      trigger_id: null,
+      trigger_kind: null,
+      at: "2026-12-03T09:00:00Z",
+      run: { id: "0a1b2c3d-0000-4000-8000-0000000000d2", state: "running" },
+      finding: null,
+      replies: 0,
+    })
+    const refused = runThread({
+      kind: "not_woken",
+      thread_id: null,
+      firing_id: "0a1b2c3d-0000-4000-8000-0000000000f1",
+      at: "2026-12-02T08:00:00Z",
+      text: "scheduled every 10 minutes",
+      by: null,
+      reason: "paused_budget",
+      reason_text: "The agent has used its monthly budget.",
+      run: null,
+      finding: null,
+      replies: 0,
+    })
     const { user, calls } = app(`/agents/saved/${agentId}`, {
-      [`GET /saved-agents/${agentId}`]: savedAgent({
-        runs: [
-          {
-            id: runId,
-            state: "failed",
-            created_at: "2026-12-04T10:00:00Z",
-            finished_at: "2026-12-04T10:01:00Z",
-            failure_code: "saved_agent_refused",
-          },
-        ],
-      }),
+      [`GET /saved-agents/${agentId}`]: savedAgent({ runs: [] }),
+      [`GET ${threadsPath}`]: (call: { search: URLSearchParams }) =>
+        call.search.get("cursor") === "c2"
+          ? { threads: [refused], next_cursor: null }
+          : { threads: [runThread(), runNow], next_cursor: "c2" },
+    })
+    const list = await screen.findByRole("list", { name: "Runs" })
+    const runs = within(list)
+    expect(await runs.findByText("Woke")).toBeInTheDocument()
+    expect(
+      runs.getByText("error_rate of checkout was 6.1, above 5")
+    ).toBeInTheDocument()
+    const finding = runs.getByRole("link", { name: /Checkout errors are up/ })
+    expect(finding).toHaveTextContent("Finding")
+    expect(finding).toHaveTextContent("2 replies")
+    expect(runs.getByText("Run now by Priya")).toBeInTheDocument()
+    expect(runs.getByRole("link", { name: /Working on it/ })).toHaveAttribute(
+      "href",
+      "/c/0a1b2c3d-0000-4000-8000-0000000000d2"
+    )
+    expect(list.querySelectorAll("[data-day]")).toHaveLength(2)
+    await user.click(screen.getByRole("button", { name: "Show more" }))
+    expect(
+      await runs.findByText("Not woken: scheduled every 10 minutes")
+    ).toBeInTheDocument()
+    expect(
+      runs.getByText("The agent has used its monthly budget.")
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull()
+    expect(
+      calls("GET", threadsPath).map((call) => [
+        call.search.get("show"),
+        call.search.get("cursor"),
+      ])
+    ).toEqual([
+      ["all", null],
+      ["all", "c2"],
+    ])
+  })
+
+  it("shows the runs to a viewer, who gets no runs on the agent", async () => {
+    app(
+      `/agents/saved/${agentId}`,
+      {
+        [`GET /saved-agents/${agentId}`]: savedAgent({
+          runs: null,
+          allowed_actions: [],
+        }),
+        [`GET ${threadsPath}`]: {
+          threads: [
+            runThread({
+              finding: { title: "Checkout is fine", no_incident: true },
+            }),
+          ],
+          next_cursor: null,
+        },
+      },
+      asRole("viewer")
+    )
+    const link = await screen.findByRole("link", { name: /Checkout is fine/ })
+    expect(link).toHaveTextContent("Nothing to report")
+  })
+
+  it("filters the runs and says when a filter has none", async () => {
+    const { user, calls } = app(`/agents/saved/${agentId}`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent({ runs: [] }),
+      [`GET ${threadsPath}`]: (call: { search: URLSearchParams }) =>
+        call.search.get("show") === "all"
+          ? { threads: [runThread()], next_cursor: null }
+          : { threads: [], next_cursor: null },
+    })
+    await screen.findByRole("link", { name: /Checkout errors are up/ })
+    const filter = screen.getByRole("tablist", { name: "Show" })
+    await user.click(within(filter).getByRole("tab", { name: "Findings" }))
+    expect(
+      await screen.findByText("No run has reported a finding yet.")
+    ).toBeInTheDocument()
+    await user.click(
+      within(filter).getByRole("tab", { name: "Nothing to report" })
+    )
+    expect(
+      await screen.findByText("No run has ended with nothing to report yet.")
+    ).toBeInTheDocument()
+    await user.click(within(filter).getByRole("tab", { name: "Not woken" }))
+    expect(
+      await screen.findByText("No wake has been refused.")
+    ).toBeInTheDocument()
+    expect(
+      calls("GET", threadsPath).map((call) => call.search.get("show"))
+    ).toEqual(["all", "findings", "quiet", "not_woken"])
+  })
+
+  it("says it has not run yet and lets the reader retry a failed load", async () => {
+    let fail = true
+    const { user } = app(`/agents/saved/${agentId}`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent({ runs: [] }),
+      [`GET ${threadsPath}`]: () => {
+        if (fail) {
+          fail = false
+          return problem(500, "internal")
+        }
+        return { threads: [], next_cursor: null }
+      },
+    })
+    expect(
+      await screen.findByText("Could not load the runs")
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Retry" }))
+    expect(await screen.findByText("It has not run yet.")).toBeInTheDocument()
+  })
+})
+
+describe("Saved agent page", () => {
+  it("shows the agent's facts, its runs and its actions", async () => {
+    const { user, calls, router } = app(`/agents/saved/${agentId}`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent({ version: 3, runs: [] }),
+      [`GET /saved-agents/${agentId}/threads`]: {
+        threads: [runThread()],
+        next_cursor: null,
+      },
       [`POST /saved-agents/${agentId}/pause`]: savedAgent({ state: "paused" }),
     })
     expect(
       await screen.findByRole("heading", { name: "Checkout watcher" })
     ).toBeInTheDocument()
-    expect(screen.getByText("Watch checkout for errors.")).toBeInTheDocument()
-    expect(
-      screen.getByText(/^Acts as Ada Lovelace\. Created/)
-    ).toBeInTheDocument()
-    expect(screen.getByText("At most $1.50 a run.")).toBeInTheDocument()
-    expect(
-      screen.getByText("$12.40 of $40.00 spent this month.")
-    ).toBeInTheDocument()
-    expect(screen.getByText("query_range")).toBeInTheDocument()
-    expect(
-      screen.getByText("Refused: the agent was paused or stopped")
-    ).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Open run" })).toHaveAttribute(
-      "href",
-      `/c/${runId}`
+    expect(screen.getByText("Acts as Ada Lovelace")).toBeInTheDocument()
+    expect(screen.getByText("Version 3")).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: "Runs" })).toHaveAttribute(
+      "aria-selected",
+      "true"
     )
     expect(
-      screen.getByRole("link", { name: "Checkout watcher" })
-    ).toHaveAttribute("href", `/o/${observationId}`)
+      await screen.findByRole("link", { name: /Checkout errors are up/ })
+    ).toHaveAttribute("href", `/c/${runId}`)
     expect(screen.queryByRole("button", { name: "Resume" })).toBeNull()
     await user.click(screen.getByRole("button", { name: "Pause" }))
     await waitFor(() => {
       expect(calls("POST", `/saved-agents/${agentId}/pause`)).toHaveLength(1)
     })
+    await user.click(screen.getByRole("tab", { name: "Setup" }))
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ tab: "setup" })
+    })
+  })
+
+  it("shows the agent's setup as cards", async () => {
+    app(`/agents/saved/${agentId}?tab=setup`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent(),
+      [`GET /saved-agents/${agentId}/triggers`]: { triggers: [] },
+    })
+    expect(
+      await screen.findByText("Watch checkout for errors.")
+    ).toBeInTheDocument()
+    expect(screen.getByText("$1.50 a run")).toBeInTheDocument()
+    expect(screen.getByText("$12.40 of $40.00")).toBeInTheDocument()
+    expect(screen.getByText("query_range")).toBeInTheDocument()
+    expect(
+      screen.getByText("Every datasource its owner can read")
+    ).toBeInTheDocument()
+    expect(screen.getAllByText("Default model").length).toBeGreaterThan(0)
+    expect(
+      screen.getByRole("link", { name: "Checkout watcher" })
+    ).toHaveAttribute("href", `/o/${observationId}`)
+    expect(await screen.findByText(/Nothing wakes it yet/)).toBeInTheDocument()
+  })
+
+  it("opens Runs for an unknown tab", async () => {
+    const { router } = app(`/agents/saved/${agentId}?tab=bogus`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent(),
+    })
+    await screen.findByRole("heading", { name: "Checkout watcher" })
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Runs" })).toHaveAttribute(
+        "aria-selected",
+        "true"
+      )
+    })
+    expect(router.state.location.search).not.toHaveProperty("tab", "bogus")
+  })
+
+  it("pages through History and shows version 1 only at its end", async () => {
+    const older = fixture(componentSchemas.SavedAgentVersion, {
+      id: "0a1b2c3d-0000-4000-8000-0000000000f4",
+      version: null,
+      at: "2026-12-02T10:00:00Z",
+      actor: { kind: "service_account", id: "k1", name: "Deploy bot" },
+      changed: ["instructions"],
+      before: null,
+      after: null,
+    })
+    const { user, calls } = app(`/agents/saved/${agentId}?tab=history`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent({ version: 3 }),
+      [`GET /saved-agents/${agentId}/versions`]: (call: {
+        search: URLSearchParams
+      }) =>
+        call.search.get("cursor") === "c2"
+          ? { versions: [older], next_cursor: null, total_count: 2 }
+          : {
+              versions: [
+                fixture(componentSchemas.SavedAgentVersion, {
+                  id: "0a1b2c3d-0000-4000-8000-0000000000f3",
+                  version: 3,
+                  at: "2026-12-03T10:00:00Z",
+                  actor: { kind: "user", id: "u2", name: "Grace Hopper" },
+                  changed: ["model"],
+                  before: null,
+                  after: null,
+                }),
+              ],
+              next_cursor: "c2",
+              total_count: 2,
+            },
+    })
+    const list = within(await screen.findByRole("list", { name: "Versions" }))
+    expect(list.getAllByRole("listitem")).toHaveLength(1)
+    expect(list.queryByText("Version 1")).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Show more" }))
+    expect(await list.findByText("An earlier change")).toBeInTheDocument()
+    expect(list.getByText("Version 1")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull()
+    expect(
+      calls("GET", `/saved-agents/${agentId}/versions`).map((call) =>
+        call.search.get("cursor")
+      )
+    ).toEqual([null, "c2"])
+  })
+
+  it("lists the changes to the agent in History", async () => {
+    const { calls } = app(`/agents/saved/${agentId}?tab=history`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent({
+        version: 3,
+        created_at: "2026-12-01T10:00:00Z",
+      }),
+      [`GET /saved-agents/${agentId}/versions`]: {
+        versions: [
+          fixture(componentSchemas.SavedAgentVersion, {
+            id: "0a1b2c3d-0000-4000-8000-0000000000f3",
+            version: 3,
+            at: "2026-12-03T10:00:00Z",
+            actor: { kind: "user", id: "u2", name: "Grace Hopper" },
+            changed: ["tell_user_ids", "tell_team_ids", "cost_cap_usd"],
+            before: null,
+            after: null,
+          }),
+          fixture(componentSchemas.SavedAgentVersion, {
+            id: "0a1b2c3d-0000-4000-8000-0000000000f2",
+            version: 2,
+            at: "2026-12-02T10:00:00Z",
+            actor: { kind: "user", id: "u1", name: "Ada Lovelace" },
+            changed: ["triggers"],
+            before: null,
+            after: null,
+          }),
+        ],
+        next_cursor: null,
+        total_count: 2,
+      },
+    })
+    const list = within(await screen.findByRole("list", { name: "Versions" }))
+    const items = list.getAllByRole("listitem")
+    expect(items.map((item) => item.textContent)).toEqual([
+      expect.stringMatching(
+        /Version 3by Grace Hopper.*Changed who it tells, budget$/
+      ),
+      expect.stringMatching(/Version 2by Ada Lovelace.*Changed triggers$/),
+      expect.stringMatching(/Version 1by Ada Lovelace.*Created the agent$/),
+    ])
+    expect(calls("GET", `/saved-agents/${agentId}/versions`)).toHaveLength(1)
   })
 
   it("offers Resume on a stopped agent and no Run now", async () => {
@@ -116,8 +392,9 @@ describe("Saved agent page", () => {
   })
 
   it("deletes the agent after a confirmation", async () => {
-    const { user, calls, router } = app(`/agents/saved/${agentId}`, {
+    const { user, calls, router } = app(`/agents/saved/${agentId}?tab=setup`, {
       [`GET /saved-agents/${agentId}`]: savedAgent(),
+      [`GET /saved-agents/${agentId}/triggers`]: { triggers: [] },
       [`DELETE /saved-agents/${agentId}`]: null,
       "GET /saved-agents": {
         saved_agents: [],
@@ -125,7 +402,9 @@ describe("Saved agent page", () => {
         total_count: 0,
       },
     })
-    await user.click(await screen.findByRole("button", { name: "Delete" }))
+    await user.click(
+      await screen.findByRole("button", { name: "Delete agent" })
+    )
     const dialog = await screen.findByRole("alertdialog")
     await user.click(
       within(dialog).getByRole("button", { name: "Delete agent" })
@@ -146,100 +425,45 @@ describe("Saved agent page", () => {
   })
 })
 
-async function openManual(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole("button", { name: "Manual" }))
-}
+const editPath = `/agents/saved/${agentId}/edit`
 
 describe("Saved agent form", () => {
-  it("saves a new agent with its scope, tools and budget", async () => {
-    const { user, calls, router } = app("/agents/new", {
-      "GET /datasources": pageOf("datasources", [
-        fixture(componentSchemas.DatasourceStatus, {
-          uid: "prom",
-          name: "Prometheus",
-          type: "prometheus",
-        }),
-      ]),
-      "POST /saved-agents": savedAgent(),
-      [`GET /saved-agents/${agentId}`]: savedAgent(),
-    })
-    await openManual(user)
-    await user.type(await screen.findByLabelText("Name"), "Checkout watcher")
-    await user.type(
-      screen.getByLabelText("What to watch and when to report"),
-      "Watch checkout for errors."
-    )
-    await user.click(
-      await within(
-        await screen.findByRole("list", { name: "Datasources" })
-      ).findByRole("checkbox", { name: /Prometheus/ })
-    )
-    await user.click(
-      await within(
-        await screen.findByRole("list", { name: "Tools" })
-      ).findByRole("checkbox", { name: /query_range/ })
-    )
-    const budget = screen.getByLabelText("Budget per run (USD)")
-    await user.clear(budget)
-    await user.type(budget, "2.5")
-    const monthly = screen.getByLabelText("Budget per month (USD)")
-    await user.clear(monthly)
-    await user.type(monthly, "30")
-    await user.click(screen.getByRole("button", { name: "Save agent" }))
-    await waitFor(() => {
-      expect(calls("POST", "/saved-agents")).toHaveLength(1)
-    })
-    expect(must(calls("POST", "/saved-agents")[0]).body).toMatchObject({
-      name: "Checkout watcher",
-      instructions: "Watch checkout for errors.",
-      datasource_uids: ["prom"],
-      tools: ["query_range"],
-      cost_cap_usd: 2.5,
-      monthly_cap_usd: 30,
-    })
-    await waitFor(() => {
-      expect(router.state.location.pathname).toBe(`/agents/saved/${agentId}`)
-    })
-  })
-
-  it("names the page once in the top row in either mode", async () => {
-    const { user } = app("/agents/new")
+  it("names the new agent page once in the top row", async () => {
+    app("/agents/new")
     const breadcrumb = await screen.findByRole("navigation", {
       name: "Breadcrumb",
     })
-    const titles = () =>
-      breadcrumb.querySelectorAll("[data-slot=top-row-title] [aria-current]")
-    await waitFor(() => expect(titles()).toHaveLength(1))
-    await openManual(user)
-    expect(titles()).toHaveLength(1)
+    await waitFor(() =>
+      expect(
+        breadcrumb.querySelectorAll("[data-slot=top-row-title] [aria-current]")
+      ).toHaveLength(1)
+    )
   })
 
   it("refuses a run budget above the month's", async () => {
-    const { user, calls } = app("/agents/new")
-    await openManual(user)
-    await user.type(await screen.findByLabelText("Name"), "Checkout watcher")
-    await user.type(
-      screen.getByLabelText("What to watch and when to report"),
-      "Watch checkout."
-    )
-    const monthly = screen.getByLabelText("Budget per month (USD)")
+    const { user, calls } = app(editPath, {
+      [`GET /saved-agents/${agentId}`]: savedAgent(),
+    })
+    const monthly = await screen.findByLabelText("Budget per month (USD)")
     await user.clear(monthly)
     await user.type(monthly, "0.5")
-    await user.click(screen.getByRole("button", { name: "Save agent" }))
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
     expect(
       await screen.findByText(
         "The budget per run cannot be more than the budget per month."
       )
     ).toBeInTheDocument()
-    expect(calls("POST", "/saved-agents")).toHaveLength(0)
+    expect(calls("PATCH", `/saved-agents/${agentId}`)).toHaveLength(0)
   })
 
-  it("asks for a name and instructions before saving", async () => {
-    const { user, calls } = app("/agents/new")
-    await openManual(user)
-    await user.click(await screen.findByRole("button", { name: "Save agent" }))
+  it("asks for a name before saving", async () => {
+    const { user, calls } = app(editPath, {
+      [`GET /saved-agents/${agentId}`]: savedAgent(),
+    })
+    const name = await screen.findByLabelText("Name")
+    await user.clear(name)
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
     const message = await screen.findByText("Give the agent a name.")
-    const name = screen.getByLabelText("Name")
     expect(name).toHaveAttribute("aria-invalid", "true")
     expect(name).toHaveAttribute("aria-describedby", message.id)
     await waitFor(() => {
@@ -247,24 +471,20 @@ describe("Saved agent form", () => {
     })
     await user.type(name, "W")
     expect(screen.queryByText("Give the agent a name.")).toBeNull()
-    expect(calls("POST", "/saved-agents")).toHaveLength(0)
+    expect(calls("PATCH", `/saved-agents/${agentId}`)).toHaveLength(0)
   })
 
   it("shows the server's reason when a save is refused", async () => {
-    const { user } = app("/agents/new", {
-      "POST /saved-agents": problem(
+    const { user } = app(editPath, {
+      [`GET /saved-agents/${agentId}`]: savedAgent(),
+      [`PATCH /saved-agents/${agentId}`]: problem(
         409,
         "saved_agent_name_taken",
         "Name taken"
       ),
     })
-    await openManual(user)
-    await user.type(await screen.findByLabelText("Name"), "Dup")
-    await user.type(
-      screen.getByLabelText("What to watch and when to report"),
-      "x"
-    )
-    await user.click(screen.getByRole("button", { name: "Save agent" }))
+    await screen.findByLabelText("Name")
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
     expect(
       await screen.findByText("Another saved agent already has this name.")
     ).toBeInTheDocument()

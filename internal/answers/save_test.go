@@ -47,7 +47,7 @@ func TestASaveWithoutARunFilesTheAnswerAsItsOwnObservation(t *testing.T) {
 	if got := w.text(t, `SELECT title FROM observations WHERE id = $1 AND folder_id = $2`, f.ObservationID, shop); got != "Checkout errors" {
 		t.Errorf("observation title = %q", got)
 	}
-	if n := w.count(t, `SELECT count(*) FROM findings WHERE id = $1 AND kept_at IS NOT NULL`, f.RowID); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM run_answers WHERE id = $1 AND kept_at IS NOT NULL`, f.RowID); n != 1 {
 		t.Errorf("kept findings = %d, want 1", n)
 	}
 	if n := w.count(t, `SELECT count(*) FROM findings WHERE folder_id IS NOT NULL`); n != 0 {
@@ -71,7 +71,7 @@ func TestASaveInAnUnknownFolderIsRefused(t *testing.T) {
 	if !errors.Is(err, answers.ErrFolderNotFound) {
 		t.Fatalf("err = %v, want ErrFolderNotFound", err)
 	}
-	if n := w.count(t, `SELECT count(*) FROM findings`); n != 0 {
+	if n := w.count(t, `SELECT count(*) FROM run_answers`); n != 0 {
 		t.Errorf("findings = %d, want 0", n)
 	}
 }
@@ -107,7 +107,7 @@ func TestSavingTheSameRunTwiceReturnsTheFirstAnswer(t *testing.T) {
 	if err != nil || !existed || again.ID != first.ID || again.Title != "First" {
 		t.Fatalf("again = %+v %v %v, want the first answer", again, existed, err)
 	}
-	if n := w.count(t, `SELECT count(*) FROM findings`); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM run_answers`); n != 1 {
 		t.Errorf("findings = %d, want 1", n)
 	}
 }
@@ -170,7 +170,7 @@ func TestASaveFromALostClaimLeavesNothing(t *testing.T) {
 	if !errors.Is(err, answers.ErrRunLost) {
 		t.Fatalf("err = %v, want ErrRunLost", err)
 	}
-	if n := w.count(t, `SELECT count(*) FROM findings`); n != 0 {
+	if n := w.count(t, `SELECT count(*) FROM run_answers`); n != 0 {
 		t.Fatalf("findings = %d, want 0", n)
 	}
 
@@ -187,8 +187,8 @@ func TestARunWithAnObservationWritesItsConclusionThere(t *testing.T) {
 	obs := w.observation(t, ed, w.general, "Checkout incident")
 	run := w.run(t, ed, nil)
 	w.exec(t, `UPDATE runs SET kind = 'investigate' WHERE id = $1`, run)
-	w.exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body)
-		SELECT workspace_id, id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $2), 'block', 'observation', $1, '{}' FROM runs WHERE id = $2`, obs, run)
+	w.exec(t, `WITH n AS (UPDATE runs SET last_output_seq = last_output_seq + 1 WHERE id = $2 RETURNING workspace_id, id, last_output_seq)
+		INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body) SELECT workspace_id, id, last_output_seq, 'block', 'observation', $1, '{}' FROM n`, obs, run)
 	in := answers.SaveInput{AgentRequestID: run, Evidence: evidence(t, 1), Structured: answers.Structured{Causes: []answers.Cause{{
 		Component: answers.Component{Kind: "pod", Name: "checkout"}, Kind: "resource", Mechanism: "ran out of memory", Stated: true,
 	}}}}
@@ -217,15 +217,15 @@ func TestAConclusionTheObservationRefusesRollsBackTheAnswer(t *testing.T) {
 	vi := w.user(t, "vi", auth.RoleViewer)
 	obs := w.observation(t, admin, w.general, "Admin notes")
 	run := w.run(t, vi, nil)
-	w.exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body)
-		SELECT workspace_id, id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $2), 'block', 'observation', $1, '{}' FROM runs WHERE id = $2`, obs, run)
+	w.exec(t, `WITH n AS (UPDATE runs SET last_output_seq = last_output_seq + 1 WHERE id = $2 RETURNING workspace_id, id, last_output_seq)
+		INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body) SELECT workspace_id, id, last_output_seq, 'block', 'observation', $1, '{}' FROM n`, obs, run)
 
 	_, _, err := w.svc.Save(ctxAs(t, vi), vi, answers.SaveInput{AgentRequestID: run, Title: "t", Markdown: "m", From: from, To: to})
 
 	if err == nil {
 		t.Fatal("a viewer wrote a conclusion into an observation they cannot comment on")
 	}
-	if n := w.count(t, `SELECT count(*) FROM findings`); n != 0 {
+	if n := w.count(t, `SELECT count(*) FROM run_answers`); n != 0 {
 		t.Errorf("findings = %d, want 0", n)
 	}
 }
@@ -360,8 +360,8 @@ func TestAnotherReaderOfASavedAnswerGetsItUnchanged(t *testing.T) {
 	ed := w.user(t, "ed", auth.RoleEditor)
 	run := w.run(t, ed, nil)
 	obs := w.observation(t, ed, w.general, "Shared")
-	w.exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body)
-		SELECT workspace_id, id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $2), 'block', 'observation', $1, '{}' FROM runs WHERE id = $2`, obs, run)
+	w.exec(t, `WITH n AS (UPDATE runs SET last_output_seq = last_output_seq + 1 WHERE id = $2 RETURNING workspace_id, id, last_output_seq)
+		INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body) SELECT workspace_id, id, last_output_seq, 'block', 'observation', $1, '{}' FROM n`, obs, run)
 	w.save(t, ed, answers.SaveInput{AgentRequestID: run})
 
 	f, outcome, err := w.svc.SaveAsObservation(ctxAs(t, vi), vi, run)
@@ -388,7 +388,7 @@ func TestAnAnswerShownInAnObservationIsKeptThereWhenSaved(t *testing.T) {
 	if err := show(); err != nil {
 		t.Fatal(err)
 	}
-	if got := w.text(t, `SELECT coalesce(observation_id::text, '') || '/' || (kept_at IS NULL)::text FROM findings WHERE id = $1`, f.RowID); got != obs.String()+"/true" {
+	if got := w.text(t, `SELECT coalesce(observation_id::text, '') || '/' || (kept_at IS NULL)::text FROM run_answers WHERE id = $1`, f.RowID); got != obs.String()+"/true" {
 		t.Fatalf("finding observation/unkept = %q", got)
 	}
 	if n := w.count(t, `SELECT count(*) FROM observation_blocks WHERE observation_id = $1 AND run_id = $2 AND kind = 'text'`, obs, run); n != 1 {
@@ -402,7 +402,7 @@ func TestAnAnswerShownInAnObservationIsKeptThereWhenSaved(t *testing.T) {
 	if err := w.db.InTx(t.Context(), func(q *dbsqlc.Queries) error { return w.svc.HideFrom(t.Context(), q, run, obs) }); err != nil {
 		t.Fatal(err)
 	}
-	if got := w.text(t, `SELECT coalesce(observation_id::text, '') FROM findings WHERE id = $1`, f.RowID); got != obs.String() {
+	if got := w.text(t, `SELECT coalesce(observation_id::text, '') FROM run_answers WHERE id = $1`, f.RowID); got != obs.String() {
 		t.Errorf("a kept answer was hidden: observation = %q", got)
 	}
 }
@@ -424,14 +424,14 @@ func TestHidingAnUnkeptAnswerTakesItBackFromTheObservation(t *testing.T) {
 
 	inTx(func(q *dbsqlc.Queries) error { return w.svc.ShowIn(ctxAs(t, ed), q, ed, run, first) })
 	inTx(func(q *dbsqlc.Queries) error { return w.svc.ShowIn(ctxAs(t, ed), q, ed, run, second) })
-	if got := w.text(t, `SELECT observation_id::text FROM findings WHERE id = $1`, f.RowID); got != first.String() {
+	if got := w.text(t, `SELECT observation_id::text FROM run_answers WHERE id = $1`, f.RowID); got != first.String() {
 		t.Fatalf("observation = %q, want the first it was shown in", got)
 	}
 	if n := w.count(t, `SELECT count(*) FROM observation_blocks WHERE observation_id = $1 AND run_id = $2`, second, run); n == 0 {
 		t.Error("the second observation got no conclusion")
 	}
 	inTx(func(q *dbsqlc.Queries) error { return w.svc.HideFrom(t.Context(), q, run, first) })
-	if n := w.count(t, `SELECT count(*) FROM findings WHERE id = $1 AND observation_id IS NULL`, f.RowID); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM run_answers WHERE id = $1 AND observation_id IS NULL`, f.RowID); n != 1 {
 		t.Error("the answer was not taken back")
 	}
 }

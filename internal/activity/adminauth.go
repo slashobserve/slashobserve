@@ -45,28 +45,31 @@ func (AuthChanges) RoleChanged(ctx context.Context, q *dbsqlc.Queries, by auth.P
 }
 
 type serviceAccountCreatedData struct {
-	Name      string    `json:"name"`
-	Role      auth.Role `json:"role"`
-	TakesRuns bool      `json:"takes_runs"`
+	Name          string    `json:"name"`
+	Role          auth.Role `json:"role"`
+	TakesRuns     bool      `json:"takes_runs"`
+	TakesA2ATasks bool      `json:"takes_a2a_tasks"`
 }
 
 func (AuthChanges) ServiceAccountCreated(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, a dbsqlc.ServiceAccount) error {
-	return AppendAdmin(ctx, q, By(ctx, by), TypeServiceAccountCreated, a.ID, serviceAccountCreatedData{Name: a.Name, Role: auth.Role(a.Role), TakesRuns: a.TakesRuns})
+	return AppendAdmin(ctx, q, By(ctx, by), TypeServiceAccountCreated, a.ID, serviceAccountCreatedData{Name: a.Name, Role: auth.Role(a.Role), TakesRuns: a.TakesRuns, TakesA2ATasks: a.TakesA2aTasks})
 }
 
 type serviceAccountUpdatedData struct {
-	Name      string             `json:"name"`
-	Role      *Change[auth.Role] `json:"role,omitempty"`
-	TakesRuns *Change[bool]      `json:"takes_runs,omitempty"`
+	Name          string             `json:"name"`
+	Role          *Change[auth.Role] `json:"role,omitempty"`
+	TakesRuns     *Change[bool]      `json:"takes_runs,omitempty"`
+	TakesA2ATasks *Change[bool]      `json:"takes_a2a_tasks,omitempty"`
 }
 
 func (AuthChanges) ServiceAccountUpdated(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, before, after dbsqlc.ServiceAccount) error {
 	data := serviceAccountUpdatedData{
-		Name:      after.Name,
-		Role:      Changed(auth.Role(before.Role), auth.Role(after.Role)),
-		TakesRuns: Changed(before.TakesRuns, after.TakesRuns),
+		Name:          after.Name,
+		Role:          Changed(auth.Role(before.Role), auth.Role(after.Role)),
+		TakesRuns:     Changed(before.TakesRuns, after.TakesRuns),
+		TakesA2ATasks: Changed(before.TakesA2aTasks, after.TakesA2aTasks),
 	}
-	if data.Role == nil && data.TakesRuns == nil {
+	if data.Role == nil && data.TakesRuns == nil && data.TakesA2ATasks == nil {
 		return nil
 	}
 	return AppendAdmin(ctx, q, By(ctx, by), TypeServiceAccountUpdated, after.ID, data)
