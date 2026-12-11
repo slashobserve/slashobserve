@@ -143,3 +143,35 @@ func TestADigestHoldsOnlyWhatTheRunSavedAndNeverModelText(t *testing.T) {
 		})
 	}
 }
+
+func TestARunPlacedUnderAMessageOnlyThreadLeavesOneRunMessageAndTheDigest(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+	thread, _ := w.asked(t, "ed", board, "@observe why")
+	conversation := w.text(t, `SELECT conversation_id::text FROM thread_id_map WHERE thread_id = $1`, thread)
+	wake := w.uuid(t, `INSERT INTO messages (workspace_id, conversation_id, kind, author_kind, author_id, author_name, body, refs)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'wake', 'agent', gen_random_uuid(), 'Latency watcher', 'Latency rule fired',
+			jsonb_build_object('objects', jsonb_build_array(jsonb_build_object('kind', 'panel', 'id', 'note', 'parent_id', $2::text)))) RETURNING id`, conversation, board.String())
+	run := w.uuid(t, `INSERT INTO runs (workspace_id, conversation_id, message_id, thread_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin, state, finished_at)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, $2, 'investigate', 'investigate', '{}', 'user', $3, 'ed', 'agent', 'succeeded', now()) RETURNING id`, conversation, wake, ed.ID)
+
+	w.ended(t, run)
+	w.ended(t, run)
+
+	if got := w.text(t, `SELECT concat_ws('|', count(*), min(m.kind), bool_and(m.thread_id = $2::uuid)) FROM messages m WHERE m.run_id = $1`, run, wake); got != "1|run|t" {
+		t.Errorf("run messages = %q", got)
+	}
+	if n := w.count(t, `SELECT count(*) FROM thread_messages WHERE run_id = $1`, run); n != 0 {
+		t.Errorf("a message-only thread was mirrored: %d", n)
+	}
+	got := w.text(t, `SELECT digest::text FROM messages WHERE id = $1`, wake)
+	var d digest.Digest
+	if err := json.Unmarshal([]byte(got), &d); err != nil {
+		t.Fatalf("digest %s: %v", got, err)
+	}
+	if d.Root != "Latency rule fired" || d.Run == nil || d.Run.State != "succeeded" || len(d.Refs) != 1 || d.Refs[0] != (digest.Ref{Kind: "panel", ID: "note", Parent: board.String()}) {
+		t.Errorf("digest = %s", got)
+	}
+}
