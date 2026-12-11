@@ -11,53 +11,49 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
-const Home Kind = "home"
+const (
+	Home  Kind = "home"
+	Agent Kind = "agent"
+)
 
 type Deletion struct {
-	conversation pgtype.UUID
-	dropMessages bool
+	annotation pgtype.UUID
 }
 
-// Deleting is called before a dashboard or observation is deleted and Done after it, in the same transaction.
-// The delete cascades the old thread rows away; Done drops their thread_id_map rows and keeps the messages,
-// whose conversation outlives its subject.
+// Deleting is called before a dashboard, observation or saved agent is deleted and Done after it, in the same
+// transaction. It deletes the subject's shared conversations (a dashboard's proposals' too) with their messages,
+// reactions and read marks before the subject's delete cascades away the anchored messages and unlinks the rest.
+// Private chats about the subject stay.
 func Deleting(ctx context.Context, q *dbsqlc.Queries, kind Kind, id pgtype.UUID) (Deletion, error) {
-	return deletion(ctx, q, kind, id, false)
+	if _, err := q.DeleteSharedConversationsOfSubject(ctx, dbsqlc.DeleteSharedConversationsOfSubjectParams{SubjectKind: string(kind), SubjectID: id}); err != nil {
+		return Deletion{}, fmt.Errorf("delete the conversations of the deleted subject: %w", err)
+	}
+	return Deletion{}, nil
 }
 
 // DeletingAnnotation is Deleting for an annotation, whose threads live in its dashboard's conversation (or
-// Home's), which stays: Done deletes their messages too.
+// Home's), which stays: Done deletes only the messages of its threads.
 func DeletingAnnotation(ctx context.Context, q *dbsqlc.Queries, dashboard pgtype.UUID) (Deletion, error) {
 	kind := Home
 	if dashboard.Valid {
 		kind = Dashboard
 	}
-	return deletion(ctx, q, kind, dashboard, true)
-}
-
-func deletion(ctx context.Context, q *dbsqlc.Queries, kind Kind, id pgtype.UUID, dropMessages bool) (Deletion, error) {
-	conversation, err := q.GetSharedConversation(ctx, dbsqlc.GetSharedConversationParams{SubjectKind: string(kind), SubjectID: id})
+	conversation, err := q.GetSharedConversation(ctx, dbsqlc.GetSharedConversationParams{SubjectKind: string(kind), SubjectID: dashboard})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Deletion{}, nil
 	}
 	if err != nil {
-		return Deletion{}, fmt.Errorf("find the conversation of the deleted subject: %w", err)
+		return Deletion{}, fmt.Errorf("find the conversation of the deleted annotation: %w", err)
 	}
-	return Deletion{conversation: conversation, dropMessages: dropMessages}, nil
+	return Deletion{annotation: conversation}, nil
 }
 
 func (d Deletion) Done(ctx context.Context, q *dbsqlc.Queries) error {
-	var err error
-	switch {
-	case !d.conversation.Valid:
+	if !d.annotation.Valid {
 		return nil
-	case d.dropMessages:
-		err = q.DeleteMessagesOfDeletedThreads(ctx, d.conversation)
-	default:
-		err = q.DeleteMapOfDeletedThreads(ctx, d.conversation)
 	}
-	if err != nil {
-		return fmt.Errorf("forget the deleted threads: %w", err)
+	if err := q.DeleteMessagesOfDeletedThreads(ctx, d.annotation); err != nil {
+		return fmt.Errorf("delete the messages of the deleted threads: %w", err)
 	}
 	return nil
 }

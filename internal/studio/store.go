@@ -11,6 +11,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/conversations/subject"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
@@ -247,7 +248,14 @@ func (s *store) delete(ctx context.Context, id pgtype.UUID, verify verifyFunc) (
 	var gone dbsqlc.Agent
 	err := s.locked(ctx, id, verify, func(q *dbsqlc.Queries, current dbsqlc.Agent) error {
 		gone = current
+		deletion, err := subject.Deleting(ctx, q, subject.Agent, id)
+		if err != nil {
+			return err
+		}
 		if _, err := q.DeleteSavedAgent(ctx, id); err != nil {
+			return err
+		}
+		if err := deletion.Done(ctx, q); err != nil {
 			return err
 		}
 		return record(ctx, q, auditDelete, current, map[string]any{})

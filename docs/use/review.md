@@ -46,6 +46,7 @@ The side panel has two tabs, **Chat** and **Activity**, and the address keeps th
 ## Delete a dashboard
 
 Deleting a dashboard deletes its versions, comments, agent requests, and import record with it, for everyone, and you can't undo it.
+The comments on its proposals go too, while private chats about the dashboard stay and read "No dashboard".
 **Delete dashboard...** is in the dashboard's **More** menu and in the row menu on the Dashboards page.
 The command asks for confirmation and needs Edit on the folder.
 The `observe dashboards delete` command does the same from the [CLI](cli.md).

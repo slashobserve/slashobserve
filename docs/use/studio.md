@@ -135,7 +135,7 @@ The agent's tool list, folder scope, and cost cap hold for that run only, and ed
 The run record names the saved agent that it ran for, and the finding lands in the agent's observation.
 Each agent has one shared chat, made with the agent, and the run answers in a thread of it, under a message that reads "Run now by" and your name, and not in your Chats.
 If someone deleted the agent's observation, **Run now** makes a new one with the same name.
-Deleting an agent keeps its observation and findings.
+Deleting an agent keeps its observation and findings, and deletes its chat with the wakes and run replies in it.
 
 ### Runs as threads
 
