@@ -311,7 +311,7 @@ func TestARunThatReadAdminsOnlyDataWritesOnlyWhereAdminsRead(t *testing.T) {
 		{"context in a kept run", RunWriteOnDashboard(actor.WithRun(ctx, kept.String()), w.q, actor.Actor{}, shared), folders.ErrRestrictedAnswer},
 		{"dashboard write without a run", RunWriteOnDashboard(ctx, w.q, actor.Actor{}, shared), nil},
 	}
-	finding := w.uuid(`INSERT INTO findings (workspace_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 't', 'm', now() - interval '1 hour', now(), 'user', gen_random_uuid(), 'x') RETURNING id`, kept)
+	finding := w.uuid(`INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, $1, 't', 'm', now() - interval '1 hour', now(), 'user', gen_random_uuid(), 'x') RETURNING id`, kept)
 	cases = append(cases, struct {
 		name string
 		err  error
@@ -529,7 +529,7 @@ func TestPlacementReportsAFailingRead(t *testing.T) {
 	dash := w.dashboard("Dash", w.general, reads("audit"))
 	obs := w.observation("Obs", w.general, `{"panel":{"datasource":"audit"}}`)
 	run := w.run("dashboard_id", dash, "succeeded", true)
-	finding := w.uuid(`INSERT INTO findings (workspace_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 't', 'm', now() - interval '1 hour', now(), 'user', gen_random_uuid(), 'x') RETURNING id`, run)
+	finding := w.uuid(`INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, $1, 't', 'm', now() - interval '1 hour', now(), 'user', gen_random_uuid(), 'x') RETURNING id`, run)
 	w.d.Exec(t, `ALTER TABLE snapshots RENAME TO gone_snapshots`)
 	if _, err := w.guard.ObservationDatasource(ctx, w.q, obs); err == nil {
 		t.Error("a failing snapshot read")

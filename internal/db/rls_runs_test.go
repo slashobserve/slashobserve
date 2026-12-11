@@ -376,8 +376,8 @@ func TestDeletingARunWritesInTheRunsWorkspace(t *testing.T) {
 		raw.Exec(t, `INSERT INTO observation_blocks (workspace_id, observation_id, kind, position, body, run_id, created_by_kind, created_by_id, created_by_name)
 			VALUES ($1, $2, 'text', 0, '{}', $3, 'user', $4, 'Ada')`, id, obs.ID, run.ID, w.user)
 		insert := func(run pgtype.UUID, observation any) string {
-			return rawScalar[string](t, raw, `INSERT INTO findings (workspace_id, agent_request_id, dashboard_id, observation_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name)
-				VALUES ($1, $2, $3, $4, 'Cause', 'text', now() - interval '1 hour', now(), 'user', $5, 'Ada') RETURNING id::text`, id, run, board.ID, observation, w.user)
+			return rawScalar[string](t, raw, `INSERT INTO findings (workspace_id, answer_id, agent_request_id, dashboard_id, observation_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name)
+				VALUES ($1, $2, $2, $3, $4, 'Cause', 'text', now() - interval '1 hour', now(), 'user', $5, 'Ada') RETURNING id::text`, id, run, board.ID, observation, w.user)
 		}
 		other, err := runOnDashboardIn(ctx, q, board.ID, w.user)
 		if err != nil {

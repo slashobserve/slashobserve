@@ -80,6 +80,7 @@ Events also carry `seq` and `data`, which a query cannot name.
 An event's `data` holds fields that belong to its action and that a query cannot name.
 Read them from a result.
 The server keeps only the fields an action declares, and no event holds a message body, a prompt or an answer.
+The one exception is `saved_agent.update`, which keeps the agent's definition, instructions included, in `before` and `after`.
 This table lists the `data` fields of each action:
 
 | Action | Data | What it holds |
@@ -87,6 +88,7 @@ This table lists the `data` fields of each action:
 | `dashboard.view` | `version` | The version number the reader was shown |
 | `observation.view` | `updated_at` | When the observation last changed before the reader opened it, as an RFC 3339 time |
 | `observation.arrange` | `title`, `changed` | Which of `height`, `order` and `width` changed |
+| `saved_agent.update` | `name`, `from_name`, `changed`, `version`, `before`, `after` | A change to a saved agent's definition; see [Agent versions](../use/studio.md#agent-versions) |
 | `saved_prompt.*` changes | `owner_id`, `changed`, `from_name` | A change to a shared prompt; see the details below |
 | `datasource.test`, `grafana_connection.test` | `type`, `host`, `healthy` | An Admin's connection test |
 | `grafana_connection.fetch_dashboard` | `host` | The connection used and its host |

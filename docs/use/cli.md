@@ -276,7 +276,7 @@ When the prompt asked to change one existing dashboard, the answer ends with tha
 ### Quote a prompt that looks like a command
 
 A prompt whose first word is a command name must be quoted as one argument.
-The command names are `access`, `activity`, `agents`, `annotate`, `annotations`, `audit`, `cancel`, `chats`, `comments`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `install-admins`, `investigate`, `login`, `logout`, `logs`, `mcp-sources`, `members`, `metrics`, `models`, `o`, `observations`, `open`, `people`, `proposals`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `traces`, `version`, `webhooks`, `workspace` and `workspaces`.
+The command names are `access`, `activity`, `agents`, `annotate`, `annotations`, `audit`, `cancel`, `chats`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `install-admins`, `investigate`, `login`, `logout`, `logs`, `mcp-sources`, `members`, `metrics`, `models`, `o`, `observations`, `open`, `people`, `proposals`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `threads`, `traces`, `version`, `webhooks`, `workspace` and `workspaces`.
 
 The CLI also refuses a prompt that is probably a mistyped command, with exit code 2 and before anything is sent.
 A run costs money, and this is almost always a typo.
@@ -302,15 +302,16 @@ observe doctor
 The output has one row per check:
 
 ```text
-CHECK       STATUS  DETAIL
-server      ok      https://observe.example.com is ready
-key         ok      ci-deploy (service_account)
-role        ok      editor
-version     ok      CLI 0.2.0, server 0.2.0
-datasource  ok      prom (prometheus)
-datasource  fail    logs (loki): The datasource is not answering (The server could not connect to the datasource's address)
-model       ok      anthropic claude-haiku-5-5, effort low
-schema      ok      every row is in its final table and every stored secret opens
+CHECK          STATUS  DETAIL
+server         ok      https://observe.example.com is ready
+key            ok      ci-deploy (service_account)
+role           ok      editor
+version        ok      CLI 0.2.0, server 0.2.0
+datasource     ok      prom (prometheus)
+datasource     fail    logs (loki): The datasource is not answering (The server could not connect to the datasource's address)
+builtin_agent  ok      on
+model          ok      anthropic claude-haiku-5-5, effort low
+schema         ok      every row is in its final table and every stored secret opens
 ```
 
 `doctor` exits 1 when any check fails and 0 otherwise, since a warning never fails it.
@@ -333,7 +334,11 @@ Details of the checks:
 - `version` warns when the CLI and the server are different releases.
   A local build such as `dev` never warns.
 - `datasource` is one row per datasource with its health, and a warning when there are none.
+- `builtin_agent` says `on`, or `off` when the server runs with `SLASHOBSERVE_BUILTIN_AGENT=off`.
+  It never fails.
+  An older server that does not report it counts as `on`.
 - `model` fails when the server has no model configured, because prompts cannot run.
+  With the built-in agent off it is `skip`.
   Otherwise it names the provider, the default model and its effort, and the other models `--model` takes, if any.
   `observe models` lists them with the efforts each takes.
 
@@ -785,7 +790,7 @@ The server refuses a preview of an answer that you already shared, with `already
 - Only the person who asked can share, and a run is shared once.
   Sharing again prints `Already shared in thread <id>`.
 - `observe status <request-id>` and `observe chats show <chat-id>` then name the thread.
-- `observe comments withdraw <comment-id>` takes it back to only you while nobody else has written in that thread.
+- `observe threads withdraw <comment-id>` (observe v0.1.8 or later) takes it back to only you while nobody else has written in that thread.
 - The server can refuse with `restricted_answer`, `no_answer` or `not_shareable`, or answer that the run `was not found, or it is not yours`.
 
 ## Run a saved prompt
@@ -1549,14 +1554,17 @@ No MCP tool deletes anything, so an agent cannot do either.
 ### Comments
 
 You can work the comments on a dashboard, an annotation or a proposal from the terminal, and so the discussion of an observation.
+`observe threads` was `observe comments` before v0.1.8, and `threads open` was `threads add`.
+Both old names still work until v0.1.9: they print one line on stderr naming the new command, and stdout is unchanged, so scripts keep parsing.
+An observe older than v0.1.8 does not know `threads` and reads it as a prompt, which starts a build, so use `observe comments` until every machine has v0.1.8 or later.
 A target is written `<kind>:<id>`, with kind `dashboard`, `annotation`, `observation` or `proposal`.
 An example is `dashboard:0a1b2c3d-0000-4000-8000-000000000001`.
 
 ```sh
-observe comments list DASHBOARD_ID
-observe comments add --on dashboard:DASHBOARD_ID --panel PANEL_ID "The p99 line jumps at 10:00"
-observe comments reply COMMENT_ID "Rolled back at 10:20"
-observe comments resolve COMMENT_ID
+observe threads list DASHBOARD_ID
+observe threads open --on dashboard:DASHBOARD_ID --panel PANEL_ID "The p99 line jumps at 10:00"
+observe threads reply COMMENT_ID "Rolled back at 10:20"
+observe threads resolve COMMENT_ID
 ```
 
 Replace the following:
@@ -1571,8 +1579,8 @@ Add `-q` to hide the confirmation of `edit`, `delete`, `withdraw`, `resolve` and
 
 #### List comments
 
-`comments list` lists the comments of open threads, replies included, oldest first.
-`comments list <dashboard-id>` and `comments list --on <kind>:<id>` list the same way, and a dashboard id gives what `--on dashboard:<id>` gives.
+`threads list` lists the comments of open threads, replies included, oldest first.
+`threads list <dashboard-id>` and `threads list --on <kind>:<id>` list the same way, and a dashboard id gives what `--on dashboard:<id>` gives.
 Exactly one of the dashboard id and `--on` is required, and a single argument that contains a colon counts as `--on`.
 
 - `--status resolved` shows resolved threads instead, and `--status all` shows both.
@@ -1596,7 +1604,7 @@ A script reads the messages with `jq '.messages[]'`, which replaces `.comments[]
 
 #### Start a thread
 
-`comments add --on <kind>:<id> <text...>` starts a thread and prints `Started thread <id> on <kind>:<id>`, even with `-q`.
+`threads open --on <kind>:<id> <text...>` starts a thread and prints `Started thread <id> on <kind>:<id>`, even with `-q`.
 Everything after the flags is the comment text.
 So `--on`, `--panel`, `--block`, `--at`, `--version`, `--to`, `--json` and `-q` must come before it.
 
@@ -1618,15 +1626,15 @@ A comment is for everyone and asks no agent unless you add `--to agent`.
 
 These commands reply to, edit and delete a comment:
 
-- `comments reply <comment-id> <text...>` adds a reply to a thread, and the id can be any comment of the thread.
+- `threads reply <comment-id> <text...>` adds a reply to a thread, and the id can be any comment of the thread.
   It prints `Replied to thread <id> as <id>`, even with `-q`.
   - Everything after the id is the reply text, so flags such as `--json`, `-q`, `--block`, `--reply-to` or `--to` must come before the id.
     A second id after the first is part of the text.
   - `--block <block-id>` anchors the reply to one block of an observation, and `--reply-to <comment-id>` names the comment of the same thread that the reply answers, which the web app shows quoted.
-- `comments edit <comment-id> <text...>` replaces the text of your own comment, while you can still comment on its target.
+- `threads edit <comment-id> <text...>` replaces the text of your own comment, while you can still comment on its target.
   Everyone else gets 403 `not_author`.
   It prints `Edited comment <id>`, and the flags go before the id, as for `add`.
-- `comments delete <comment-id>` deletes one comment and prints `Deleted comment <id>`.
+- `threads delete <comment-id>` deletes one comment and prints `Deleted comment <id>`.
   - Its author can delete it while they can still comment, unless an agent run wrote it.
   - Anyone who manages the target's folder can delete any comment, including an agent's reply.
   - Deleting the first comment of a thread deletes the whole thread.
@@ -1634,12 +1642,12 @@ These commands reply to, edit and delete a comment:
 
 #### Resolve and reopen threads
 
-`comments resolve <comment-id>` resolves a thread on any target.
+`threads resolve <comment-id>` resolves a thread on any target.
 It prints `Resolved thread <id>`, or `Resolved thread <id> by version N` with `--version N`, which records the version that fixed a dashboard thread.
 A Commenter gets `not_starter` on a thread someone else started, and an Editor resolves any.
 When the thread was already resolved, `--version` is not applied and the command exits 1.
 
-`comments reopen <comment-id>` reopens a resolved thread and prints `Reopened thread <id>`.
+`threads reopen <comment-id>` reopens a resolved thread and prints `Reopened thread <id>`.
 
 #### Mention people and agents
 
@@ -1648,7 +1656,7 @@ Mention one of your own connected agents as `@[Name](grant:<id>)`, and a service
 A comment can hold at most 20 mentions.
 A mention shows in the [activity log](activity.md) and asks no agent unless you add `--to agent`.
 
-`comments people --on <kind>:<id>` lists up to 20 people, other than you, who can see the target, with the mention to paste into a comment.
+`threads people --on <kind>:<id>` lists up to 20 people, other than you, who can see the target, with the mention to paste into a comment.
 You need Comment on the target, or the server answers 403.
 `--search <text>` keeps those whose name or email contains the text, and `--limit` takes up to 20.
 A notice says when more people match.
@@ -1656,7 +1664,7 @@ A person who cannot see the target is not listed, and the server refuses a menti
 
 #### Take back an answer you shared
 
-`comments withdraw <comment-id>` takes an answer you shared with `share-answer` back to only you, and prints `Withdrew the answer shared in thread <id>`.
+`threads withdraw <comment-id>` takes an answer you shared with `share-answer` back to only you, and prints `Withdrew the answer shared in thread <id>`.
 It takes the id of the thread or of any of its comments.
 It deletes the thread when the share opened it, and otherwise only the shared question and its answer.
 
@@ -1668,7 +1676,7 @@ It deletes the thread when the share opened it, and otherwise only the shared qu
 
 #### Apply an answer's suggested change
 
-`comments apply <comment-id> <finding-id>` makes the change that an answer in a dashboard thread suggests.
+`threads apply <comment-id> <finding-id>` makes the change that an answer in a dashboard thread suggests.
 The finding id is the answer's, from `observe status <request-id> --json`, and the answer must have been given in that thread.
 Another kind of thread answers 400 `invalid_thread`, and a finding that is not in that thread answers `not_found`.
 
@@ -1681,7 +1689,7 @@ The server refuses an answer without a suggested change with `no_suggested_chang
 
 ### Ask an agent from a comment
 
-`--to agent` on `comments add` or `comments reply` asks an agent in the same transaction as the comment.
+`--to agent` on `threads open` or `threads reply` asks an agent in the same transaction as the comment.
 It picks the one agent the text mentions, else the thread's agent, else `@observer`, and that agent becomes the thread's agent.
 Without `--to agent`, the comment is for everyone, asks no agent and turns the thread's agent off.
 Then the web app's plain replies stop asking it until someone mentions an agent again.
@@ -1700,7 +1708,7 @@ You can mention only people who can see the target, your own connected agents an
 The server refuses any other mention with `invalid_mention`, and a service-account key can never mention a connected agent.
 
 An observation has one discussion.
-So `comments add` on an observation that has one adds the comment to that discussion, unless `--at` points it at a spot of its own.
+So `threads open` on an observation that has one adds the comment to that discussion, unless `--at` points it at a spot of its own.
 
 When the comment is stored but the run cannot start, the command succeeds and prints `No run started (<code>): <message>` on standard error, which `-q` does not hide.
 The code is one of these:
@@ -1725,7 +1733,7 @@ The reply is one of these:
 - `Saved version N of this dashboard.`, for a version saved directly, such as a kept build.
 - `Opened a proposal: <title>.`, or `Opened a proposal.` when it has no title, which is how every revision ends.
 - `Answered.` when the run saved an answer.
-  The thread carries the answer with the reply, so everyone who can read the thread reads it, and `comments list` prints the answer's title after the line.
+  The thread carries the answer with the reply, so everyone who can read the thread reads it, and `threads list` prints the answer's title after the line.
 - `The run finished.` when it succeeded with no version, proposal or answer.
 - `No agent picked this up within 10 minutes.`
 - `The run failed: <reason>.`
@@ -2595,7 +2603,7 @@ The commands that list rows in pages take `--limit`, `--cursor` and `--all`.
 | Command | Default limit | Largest limit |
 | --- | --- | --- |
 | `dashboards list`, `dashboards versions`, `dashboards revisions` | 50 | 200 |
-| `comments list`, `annotations list` | 50 | 500 |
+| `threads list`, `annotations list` | 50 | 500 |
 | `people list`, `people invites` | 50 | 500 |
 | `o list`, `saved-searches list`, `proposals list` | 50 | 100 |
 | `requests list`, `health` | 50 | 100 |
@@ -2604,6 +2612,7 @@ The commands that list rows in pages take `--limit`, `--cursor` and `--all`.
 | `search` | 20 | 50 |
 | `agents list` | 50 | 100 |
 | `agents wakes` | 50 | 100 |
+| `agents versions` | 50 | 100 |
 | `members list`, `install-admins list` | 50 | 500 |
 | `activity`, `webhooks deliveries` | 20 | 100 |
 
@@ -2654,7 +2663,7 @@ These commands need more.
 | Admin | `models providers` |
 | Admin | `requests list --scope all`, `chats list --scope all`, `folders permissions admins-only` |
 | Admin | `investigate --as-of` |
-| Comment on the target | `comments add`, `comments people` |
+| Comment on the target | `threads open`, `threads people` |
 | Edit on the target | `dashboards move`, `dashboards delete`, `annotate --dashboard` |
 | Manage on the folder | `dashboards public-links`, `o rca-links` |
 
@@ -2806,16 +2815,16 @@ The following table lists the commands that write up and discuss what you find.
 | `o rca-links revoke <id> <link-id>` | `--yes` |
 | `o delete <id>` | `--yes` |
 | `o withdraw <id> <revision>` | `--yes` |
-| `comments list [<dashboard-id>]` | `--on`, `--status` (open), `--panel`, `--limit` (50), `--cursor`, `--all` |
-| `comments add <text...>` | `--on` (required), `--panel`, `--version`, `--block`, `--at`, `--to` (everyone) |
-| `comments reply <comment-id> <text...>` | `--block`, `--reply-to`, `--to` |
-| `comments edit <comment-id> <text...>` | None. |
-| `comments delete <comment-id>` | None. |
-| `comments withdraw <comment-id>` | None. |
-| `comments apply <comment-id> <finding-id>` | None. |
-| `comments people` | `--on` (required), `--search`, `--limit` (20) |
-| `comments resolve <comment-id>` | `--version` |
-| `comments reopen <comment-id>` | None. |
+| `threads list [<dashboard-id>]` | `--on`, `--status` (open), `--panel`, `--limit` (50), `--cursor`, `--all` |
+| `threads open <text...>` | `--on` (required), `--panel`, `--version`, `--block`, `--at`, `--to` (everyone) |
+| `threads reply <comment-id> <text...>` | `--block`, `--reply-to`, `--to` |
+| `threads edit <comment-id> <text...>` | None. |
+| `threads delete <comment-id>` | None. |
+| `threads withdraw <comment-id>` | None. |
+| `threads apply <comment-id> <finding-id>` | None. |
+| `threads people` | `--on` (required), `--search`, `--limit` (20) |
+| `threads resolve <comment-id>` | `--version` |
+| `threads reopen <comment-id>` | None. |
 | `proposals list <dashboard-id>` | `--state` (open), `--limit` (50), `--cursor`, `--all` |
 | `proposals show <proposal-id>` | None. |
 | `proposals merge <proposal-id>` | `--revision` (required), `--take` |
@@ -2869,6 +2878,7 @@ The following table lists the commands that manage folders, access, connections,
 | `agents triggers list <saved-agent-id>`, `agents triggers delete <saved-agent-id> <trigger-id>` | None. |
 | `agents triggers create <saved-agent-id>`, `agents triggers update <saved-agent-id> <trigger-id>`, `agents triggers backtest [<saved-agent-id>]` | `--kind`, `--event-type`, `--dashboard`, `--folder`, `--observation`, `--datasource`, `--signal`, `--service`, `--comparison`, `--threshold`, `--hold`, `--interval`, `--cooldown`, `--state`; `backtest` adds `--agent-datasource` and `--budget`, and `update` takes no `--kind` |
 | `agents wakes <saved-agent-id>` | `--trigger`, `--limit` (50), `--cursor`, `--all` |
+| `agents versions <saved-agent-id>` | `--limit` (50), `--cursor`, `--page`, `--all` |
 | `webhooks add` | `--name`, `--url`, `--event`, `--format` (generic) |
 | `webhooks update <id>` | `--name`, `--url`, `--event`, `--format`, `--take-ownership` |
 | `webhooks list`, `enable <id>`, `disable <id>`, `test <id>`, `skip <id>`, `rotate-secret <id>`, `delete <id>` | None. |

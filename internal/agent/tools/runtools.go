@@ -91,6 +91,7 @@ var leftOutOfRuns = map[string]string{
 	nameUpdateAgentTrigger:      reasonSavedAgents,
 	nameBacktestAgentTrigger:    reasonSavedAgents,
 	nameListAgentWakes:          reasonSavedAgents,
+	nameListAgentVersions:       reasonSavedAgents,
 }
 
 var contextReads = map[string]string{

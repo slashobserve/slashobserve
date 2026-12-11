@@ -163,11 +163,16 @@ WITH made AS (
   VALUES ($1, $2, $3, $4, $5,
     $6::text, $7::text, $8::uuid, $9)
   RETURNING id, dashboard_id, state, title, revision, author_kind, author_id, author_name, origin, origin_client, run_id, closed_at, closed_by_kind, closed_by_id, closed_by_name, created_at, updated_at, close_reason, awaits, workspace_id
+), next AS (
+  UPDATE runs r SET last_output_seq = r.last_output_seq + 1
+  FROM made p
+  WHERE r.id = p.run_id
+  RETURNING r.id, r.last_output_seq
 ), output AS (
   INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, body)
-  SELECT p.run_id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = p.run_id), 'proposal', 'proposal', p.id, '{}'::jsonb
-  FROM made p
-  JOIN runs r ON r.id = p.run_id
+  SELECT n.id, n.last_output_seq, 'proposal', 'proposal', p.id, '{}'::jsonb
+  FROM next n
+  JOIN made p ON p.run_id = n.id
 )
 SELECT id, dashboard_id, state, title, revision, author_kind, author_id, author_name, origin, origin_client, run_id, closed_at, closed_by_kind, closed_by_id, closed_by_name, created_at, updated_at, close_reason, awaits, workspace_id FROM made
 `

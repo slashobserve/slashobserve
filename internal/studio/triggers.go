@@ -443,8 +443,10 @@ func (s *Service) CreateTrigger(ctx context.Context, by auth.Principal, agentID 
 		if err := s.checkLimits(ctx, q, agentID, []string{params.Kind}); err != nil {
 			return err
 		}
-		created, err = s.insertTrigger(ctx, q, current, params)
-		return err
+		return s.store.bumpingTriggers(ctx, q, current, func() error {
+			created, err = s.insertTrigger(ctx, q, current, params)
+			return err
+		})
 	})
 	if err != nil {
 		return Trigger{}, err
@@ -669,14 +671,16 @@ func (s *Service) DeleteTrigger(ctx context.Context, by auth.Principal, agentID,
 		return err
 	}
 	return s.store.locked(ctx, agentID, func(dbsqlc.Agent) error { return nil }, func(q *dbsqlc.Queries, parent dbsqlc.Agent) error {
-		gone, err := q.DeleteAgentTrigger(ctx, dbsqlc.DeleteAgentTriggerParams{ID: id, AgentID: agentID})
-		switch {
-		case err != nil:
-			return err
-		case gone == 0:
-			return ErrTriggerNotFound
-		}
-		return record(ctx, q, auditTriggerDelete, parent, map[string]any{"trigger_id": id.String(), "trigger_kind": current.Kind})
+		return s.store.bumpingTriggers(ctx, q, parent, func() error {
+			gone, err := q.DeleteAgentTrigger(ctx, dbsqlc.DeleteAgentTriggerParams{ID: id, AgentID: agentID})
+			switch {
+			case err != nil:
+				return err
+			case gone == 0:
+				return ErrTriggerNotFound
+			}
+			return record(ctx, q, auditTriggerDelete, parent, map[string]any{"trigger_id": id.String(), "trigger_kind": current.Kind})
+		})
 	})
 }
 

@@ -49,10 +49,13 @@ func (r readiness) stopping() bool {
 }
 
 type keyOwner struct {
-	Kind string `json:"kind"`
-	Name string `json:"name"`
-	Role string `json:"role"`
+	Kind         string `json:"kind"`
+	Name         string `json:"name"`
+	Role         string `json:"role"`
+	BuiltinAgent *bool  `json:"builtin_agent"`
 }
+
+func (k keyOwner) builtinAgentOff() bool { return k.BuiltinAgent != nil && !*k.BuiltinAgent }
 
 type instanceInfo struct {
 	Version       string `json:"version"`
@@ -87,7 +90,7 @@ type datasourceList struct {
 	Datasources []datasourceEntry `json:"datasources"`
 }
 
-var keyChecks = []string{"role", "version", "datasource", "model", "schema"}
+var keyChecks = []string{"role", "version", "datasource", "builtin_agent", "model", "schema"}
 
 type schemaReport struct {
 	OK       bool     `json:"ok"`
@@ -188,8 +191,15 @@ func (a *app) diagnose(ctx context.Context, server string, keyless *client) doct
 		add("datasource", row.Status, row.Detail)
 	}
 
-	status, detail = checkModel(ctx, c)
-	add("model", status, detail)
+	status, detail = checkBuiltinAgent(me)
+	add("builtin_agent", status, detail)
+
+	if me.builtinAgentOff() {
+		add("model", checkSkip, "the built-in agent is off")
+	} else {
+		status, detail = checkModel(ctx, c)
+		add("model", status, detail)
+	}
 
 	status, detail = checkSchema(ctx, c, me.Role)
 	add("schema", status, detail)
@@ -324,6 +334,13 @@ func checkDatasources(ctx context.Context, c *client) []checkResult {
 		rows = append(rows, checkResult{Status: checkFail, Detail: label + ": " + strings.TrimPrefix(datasourceHealth(ds), "unhealthy: ")})
 	}
 	return rows
+}
+
+func checkBuiltinAgent(me keyOwner) (string, string) {
+	if me.builtinAgentOff() {
+		return checkOK, "off (SLASHOBSERVE_BUILTIN_AGENT=off): prompts, models and saved-agent drafts are not available"
+	}
+	return checkOK, "on"
 }
 
 func checkModel(ctx context.Context, c *client) (string, string) {

@@ -3,6 +3,7 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query"
 import { PlusIcon } from "lucide-react"
 
 import { ApiError, loadProblemText } from "@/api/errors"
+import { useServerOffers } from "@/api/me"
 import { ButtonPager } from "@/components/button-pager"
 import { LoadProblem } from "@/components/load-problem"
 import { PageHeader } from "@/components/page-header"
@@ -24,12 +25,29 @@ import { ServiceAccountsTable } from "./service-accounts-table"
 
 export type StudioTab = "saved" | "observe" | "connected" | "accounts"
 
-const studioTabs: readonly { value: StudioTab; label: string }[] = [
+const builtinTabs: readonly { value: StudioTab; label: string }[] = [
   { value: "saved", label: "Saved agents" },
   { value: "observe", label: "Observer" },
+]
+
+const externalTabs: readonly { value: StudioTab; label: string }[] = [
   { value: "connected", label: "Connected agents" },
   { value: "accounts", label: "Service accounts" },
 ]
+
+function studioTabsFor(studio: boolean) {
+  return studio ? [...builtinTabs, ...externalTabs] : externalTabs
+}
+
+export function shownTab(
+  requested: StudioTab | undefined,
+  studio: boolean
+): StudioTab {
+  const tabs = studioTabsFor(studio)
+  const first = tabs[0]?.value ?? "connected"
+  if (requested === undefined) return first
+  return tabs.some((tab) => tab.value === requested) ? requested : first
+}
 
 type Props = {
   tab: StudioTab
@@ -133,14 +151,19 @@ export function AgentsPage({
   onConnectingChange,
 }: Props) {
   const connectButton = useRef<HTMLButtonElement>(null)
+  const studio = useServerOffers().studio
 
   return (
     <>
       <PageHeader
         title="Agent Studio"
-        about="Each saved agent acts as its owner and reads only what its owner can."
+        about={
+          studio
+            ? "Each saved agent acts as its owner and reads only what its owner can."
+            : "The built-in agent is off on this server, so only agents that connect from outside are listed."
+        }
         actions={
-          tab === "saved" ? (
+          studio && tab === "saved" ? (
             <NewAgentLink />
           ) : (
             <Button
@@ -159,18 +182,22 @@ export function AgentsPage({
         className="gap-4"
       >
         <TabsList variant="filled" aria-label="Agent Studio">
-          {studioTabs.map((item) => (
+          {studioTabsFor(studio).map((item) => (
             <TabsTrigger key={item.value} value={item.value}>
               {item.label}
             </TabsTrigger>
           ))}
         </TabsList>
-        <TabsContent value="saved">
-          <SavedAgentsTab />
-        </TabsContent>
-        <TabsContent value="observe" className="flex flex-col gap-6">
-          <ObserveTab />
-        </TabsContent>
+        {studio ? (
+          <>
+            <TabsContent value="saved">
+              <SavedAgentsTab />
+            </TabsContent>
+            <TabsContent value="observe" className="flex flex-col gap-6">
+              <ObserveTab />
+            </TabsContent>
+          </>
+        ) : null}
         <TabsContent value="connected" className="flex flex-col gap-6">
           <ConnectedTab onConnect={() => onConnectingChange(true)} />
         </TabsContent>

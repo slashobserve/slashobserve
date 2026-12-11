@@ -383,6 +383,8 @@ paths:
     $ref: "./paths/saved-agents.yaml#/saved-agents-id-resume"
   /saved-agents/{id}/run:
     $ref: "./paths/saved-agents.yaml#/saved-agents-id-run"
+  /saved-agents/{id}/versions:
+    $ref: "./paths/saved-agents.yaml#/saved-agents-id-versions"
   /saved-agents/{id}/triggers:
     $ref: "./paths/saved-agent-triggers.yaml#/saved-agents-id-triggers"
   /saved-agents/{id}/triggers/backtest:
@@ -808,6 +810,32 @@ components:
         install_admin:
           type: boolean
           description: Present and true when the caller may manage the whole install - its workspaces, people and limits - in multi-workspace mode, or is a workspace Admin in single mode.
+    Me:
+      type: object
+      additionalProperties: false
+      required: [kind, id, name, role, builtin_agent, studio]
+      properties:
+        kind:
+          type: string
+          enum: [user, service_account]
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        install_admin:
+          type: boolean
+          description: Present and true when the caller may manage the whole install - its workspaces, people and limits - in multi-workspace mode, or is a workspace Admin in single mode.
+        builtin_agent:
+          type: boolean
+          description: False when the server runs with `SLASHOBSERVE_BUILTIN_AGENT=off`; the built-in agent, its models and its providers are then not available, and clients hide them.
+        studio:
+          type: boolean
+          description: False when Agent Studio is not available on this server; clients hide it. Today it follows `builtin_agent`.
     MemberWorkspaces:
       type: object
       additionalProperties: false
@@ -8553,7 +8581,7 @@ components:
     SavedAgent:
       type: object
       additionalProperties: false
-      required: [id, name, owner, instructions, datasource_uids, folder_ids, tools, tell, model, effort, activation, cost_cap_usd, monthly_cap_usd, spent_this_month_usd, state, state_changed_at, observation_id, allowed_actions, runs, created_at, updated_at]
+      required: [id, name, owner, instructions, datasource_uids, folder_ids, tools, tell, model, effort, activation, cost_cap_usd, monthly_cap_usd, spent_this_month_usd, state, state_changed_at, observation_id, version, allowed_actions, runs, created_at, updated_at]
       properties:
         id:
           type: string
@@ -8637,6 +8665,10 @@ components:
           format: uuid
           nullable: true
           description: The agent's observation, where its findings land; null after it was deleted until the next Run now.
+        version:
+          type: integer
+          minimum: 1
+          description: Starts at 1 and rises by one for each change to the definition; see `GET /saved-agents/{id}/versions`. Pausing, resuming and switching a trigger do not change it.
         allowed_actions:
           type: array
           items:
@@ -8665,6 +8697,128 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SavedAgent"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
+    SavedAgentDefinition:
+      type: object
+      additionalProperties: false
+      required: [name, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, cost_cap_usd, monthly_cap_usd, triggers]
+      properties:
+        name:
+          type: string
+        instructions:
+          type: string
+        datasource_uids:
+          type: array
+          items:
+            type: string
+        folder_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        tools:
+          type: array
+          items:
+            type: string
+        tell_user_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        tell_team_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        model:
+          type: string
+          nullable: true
+        effort:
+          type: string
+          nullable: true
+        cost_cap_usd:
+          type: number
+        monthly_cap_usd:
+          type: number
+        triggers:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, kind, filter, cooldown_seconds]
+            properties:
+              id:
+                type: string
+                format: uuid
+              kind:
+                type: string
+                enum: [event, rule, schedule]
+              filter:
+                type: object
+                additionalProperties: true
+                description: The trigger's event, rule or schedule filter as stored.
+              cooldown_seconds:
+                type: integer
+    SavedAgentVersion:
+      type: object
+      additionalProperties: false
+      required: [id, version, at, actor, changed, before, after]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The id of the audit event that recorded the change.
+        version:
+          type: integer
+          nullable: true
+          minimum: 2
+          description: The agent's version after the change; null for a change made before versions were kept.
+        at:
+          type: string
+          format: date-time
+        actor:
+          type: object
+          additionalProperties: false
+          required: [kind, id, name]
+          properties:
+            kind:
+              type: string
+              enum: [user, service_account, anonymous, system]
+            id:
+              type: string
+              format: uuid
+              nullable: true
+            name:
+              type: string
+              nullable: true
+              description: The name the actor had when they made the change.
+        changed:
+          type: array
+          items:
+            type: string
+          description: The fields that changed, or `triggers` for a trigger added or removed.
+        before:
+          allOf:
+            - $ref: "#/components/schemas/SavedAgentDefinition"
+          nullable: true
+          description: The whole definition before the change; null for a change made before versions were kept.
+        after:
+          allOf:
+            - $ref: "#/components/schemas/SavedAgentDefinition"
+          nullable: true
+          description: The whole definition after the change; null for a change made before versions were kept.
+    SavedAgentVersionList:
+      type: object
+      additionalProperties: false
+      required: [versions, next_cursor, total_count]
+      properties:
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/SavedAgentVersion"
         next_cursor:
           $ref: "#/components/schemas/NextCursor"
         total_count:
@@ -12513,6 +12667,285 @@ components:
         end:
           type: integer
           description: For a parse error, the byte offset in `q` where the problem ends.
+    RunInputV1:
+      type: object
+      additionalProperties: false
+      required: [version, run, layers, left_out, finish]
+      description: What a run receives, built on the server in eight layers and sent to the harness, to connected agents (`claim_run`, `get_run_brief`) and to A2A agents. Each layer has a budget in characters and the run records what each layer left out; the tools `read_thread`, `read_chat` and `describe` fetch more.
+      properties:
+        version:
+          type: string
+          enum: [run_input.v1]
+        run:
+          $ref: "#/components/schemas/RunInputRun"
+        layers:
+          $ref: "#/components/schemas/RunInputLayers"
+        left_out:
+          $ref: "#/components/schemas/RunInputLeftOut"
+        finish:
+          $ref: "#/components/schemas/RunInputFinish"
+    RunInputRun:
+      type: object
+      additionalProperties: false
+      required: [id, kind, intent, place]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        intent:
+          type: string
+        place:
+          type: object
+          additionalProperties: false
+          required: [chat_id, thread_id, message_id]
+          description: Where the run answers; `thread_id` is null for an answer inline in the chat.
+          properties:
+            chat_id:
+              type: string
+              format: uuid
+            thread_id:
+              type: string
+              format: uuid
+              nullable: true
+            message_id:
+              type: string
+              format: uuid
+    RunInputFinish:
+      type: object
+      additionalProperties: false
+      required: [result, tool]
+      description: The result the run must save and the tool that ends it. Nothing written in an agent's own client reaches the product.
+      properties:
+        result:
+          type: string
+          enum: [save_answer, proposal, version]
+        tool:
+          type: string
+          enum: [finish_run]
+    RunInputLeftOut:
+      type: object
+      additionalProperties: false
+      required: [definition, subject, cause, thread, chat, siblings, references, changes]
+      description: For each layer, how many fields or entries it holds fewer of than the server found.
+      properties:
+        definition:
+          type: integer
+          minimum: 0
+        subject:
+          type: integer
+          minimum: 0
+        cause:
+          type: integer
+          minimum: 0
+        thread:
+          type: integer
+          minimum: 0
+        chat:
+          type: integer
+          minimum: 0
+        siblings:
+          type: integer
+          minimum: 0
+        references:
+          type: integer
+          minimum: 0
+        changes:
+          type: integer
+          minimum: 0
+    RunInputLayers:
+      type: object
+      additionalProperties: false
+      required: [definition, subject, cause, thread, chat, siblings, references, changes]
+      properties:
+        definition:
+          $ref: "#/components/schemas/RunInputDefinition"
+        subject:
+          allOf:
+            - $ref: "#/components/schemas/RunInputCard"
+          nullable: true
+          description: The subject's card; null in Home.
+        cause:
+          $ref: "#/components/schemas/RunInputCause"
+        thread:
+          type: array
+          description: The thread's messages, oldest first.
+          items:
+            $ref: "#/components/schemas/RunInputMessage"
+        chat:
+          $ref: "#/components/schemas/RunInputChat"
+        siblings:
+          type: array
+          items:
+            $ref: "#/components/schemas/RunInputDigest"
+        references:
+          type: array
+          items:
+            $ref: "#/components/schemas/RunInputCard"
+        changes:
+          type: array
+          description: One line per group of changes since the bookmark.
+          items:
+            type: string
+    RunInputDefinition:
+      type: object
+      additionalProperties: false
+      required: [kind, name, instructions, scope]
+      properties:
+        kind:
+          type: string
+          enum: [observer, saved_agent, connected_agent, service_account, a2a]
+        name:
+          type: string
+        instructions:
+          type: string
+        scope:
+          type: string
+    RunInputRef:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind:
+          type: string
+        id:
+          type: string
+        parent_id:
+          type: string
+        name:
+          type: string
+        from:
+          type: string
+        to:
+          type: string
+    RunInputCard:
+      type: object
+      additionalProperties: false
+      required: [kind, id, title, text, links]
+      properties:
+        kind:
+          type: string
+        id:
+          type: string
+        parent:
+          type: string
+        title:
+          type: string
+        text:
+          type: string
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/RunInputRef"
+    RunInputMessage:
+      type: object
+      additionalProperties: false
+      required: [id, author, kind, created_at, body, reactions, digested]
+      properties:
+        id:
+          type: string
+        author:
+          type: string
+        kind:
+          type: string
+          enum: [message, wake, run, system]
+        created_at:
+          type: string
+          format: date-time
+        body:
+          type: string
+        reactions:
+          type: string
+          description: One line of reaction counts, such as "👍 3, 👀 1"; empty when there are none.
+        digested:
+          type: boolean
+          description: True when `body` is the message's digest because the thread was over its budget.
+    RunInputDigest:
+      type: object
+      additionalProperties: false
+      required: [thread_id, text, state, result_kind, title]
+      properties:
+        thread_id:
+          type: string
+        text:
+          type: string
+        state:
+          type: string
+        result_kind:
+          type: string
+        title:
+          type: string
+    RunInputChat:
+      type: object
+      additionalProperties: false
+      required: [root, digests, messages]
+      description: "For a run in a thread: its root message and the chat's last digests. For an inline answer: the last messages."
+      properties:
+        root:
+          allOf:
+            - $ref: "#/components/schemas/RunInputMessage"
+          nullable: true
+        digests:
+          type: array
+          items:
+            $ref: "#/components/schemas/RunInputDigest"
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/RunInputMessage"
+    RunInputCause:
+      type: object
+      additionalProperties: false
+      required: [kind, message, refs, pointer, wake, continue_note]
+      properties:
+        kind:
+          type: string
+          enum: [message, wake, system]
+        message:
+          $ref: "#/components/schemas/RunInputMessage"
+        refs:
+          type: array
+          items:
+            $ref: "#/components/schemas/RunInputRef"
+        pointer:
+          type: object
+          additionalProperties: false
+          required: [anchor, block_id, observation_id, thread_ask]
+          properties:
+            anchor:
+              type: object
+              additionalProperties: true
+              nullable: true
+            block_id:
+              type: string
+              nullable: true
+            observation_id:
+              type: string
+              nullable: true
+            thread_ask:
+              type: boolean
+        wake:
+          type: object
+          additionalProperties: false
+          nullable: true
+          required: [trigger, rule, value, at, hop]
+          description: Why a saved agent woke; null for a run a person asked for.
+          properties:
+            trigger:
+              type: string
+            rule:
+              type: string
+            value:
+              type: string
+            at:
+              type: string
+              format: date-time
+            hop:
+              type: integer
+              minimum: 0
+        continue_note:
+          type: string
   headers:
     Deprecation:
       description: >-
