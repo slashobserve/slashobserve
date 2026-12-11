@@ -20,3 +20,34 @@ WITH firing AS (
 )
 UPDATE messages m SET refs = jsonb_set(m.refs, '{wake,firing_id}', to_jsonb(@firing_id::uuid))
 WHERE m.id = @message_id::uuid AND m.kind = 'wake' AND m.refs ? 'wake' AND EXISTS (SELECT 1 FROM firing);
+
+-- name: ListSavedAgentRunThreads :many
+WITH chat AS (
+  SELECT c.id FROM conversations c WHERE c.subject_kind = 'agent' AND c.agent_id = @agent_id::uuid AND c.visibility = 'shared'
+), items AS (
+  SELECT m.id, m.created_at AS at, 'thread'::text AS item_kind, m.kind AS root_kind, m.body AS text, m.author_name,
+         coalesce(m.refs #>> '{wake,trigger_id}', '')::text AS trigger_id, coalesce(m.refs #>> '{wake,trigger_kind}', '')::text AS trigger_kind,
+         ''::text AS reason, r.id AS run_id, coalesce(r.state, '')::text AS run_state,
+         coalesce(f.title, '')::text AS finding_title, (f.title IS NOT NULL)::boolean AS has_finding, coalesce(f.no_incident, false)::boolean AS no_incident,
+         (SELECT count(*) FROM messages x WHERE x.thread_id = m.id AND x.state = 'sent')::int AS replies
+  FROM messages m
+  JOIN chat ON m.conversation_id = chat.id
+  LEFT JOIN LATERAL (SELECT r.id, r.state FROM runs r WHERE r.thread_id = m.id ORDER BY r.created_at DESC, r.id DESC LIMIT 1) r ON true
+  LEFT JOIN LATERAL (SELECT f.title, f.no_incident FROM findings f WHERE f.agent_request_id = r.id ORDER BY f.created_at DESC, f.id DESC LIMIT 1) f ON true
+  WHERE m.thread_id IS NULL AND m.kind IN ('wake', 'system') AND m.state = 'sent'
+  UNION ALL
+  SELECT f.id, f.fired_at, 'not_woken', 'wake', f.summary, '', f.trigger_id::text, f.trigger_kind, coalesce(f.reason, '')::text,
+         NULL::uuid, '', '', false, false, 0
+  FROM agent_trigger_firings f
+  WHERE f.agent_id = @agent_id::uuid AND f.outcome <> 'woke'
+)
+SELECT i.id, i.at, i.item_kind, i.root_kind, i.text, i.author_name, i.trigger_id, i.trigger_kind, i.reason,
+       i.run_id, i.run_state, i.finding_title, i.has_finding, i.no_incident, i.replies
+FROM items i
+WHERE (sqlc.narg('show')::text IS NULL
+    OR (sqlc.narg('show')::text = 'findings' AND i.has_finding AND NOT i.no_incident)
+    OR (sqlc.narg('show')::text = 'quiet' AND i.run_state = 'succeeded' AND (NOT i.has_finding OR i.no_incident))
+    OR (sqlc.narg('show')::text = 'not_woken' AND i.item_kind = 'not_woken'))
+  AND (sqlc.narg('cursor_at')::timestamptz IS NULL OR (i.at, i.id) < (sqlc.narg('cursor_at')::timestamptz, sqlc.narg('cursor_id')::uuid))
+ORDER BY i.at DESC, i.id DESC
+LIMIT @row_limit::int;

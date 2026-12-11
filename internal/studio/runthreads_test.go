@@ -1,0 +1,206 @@
+package studio
+
+import (
+	"errors"
+	"net/http"
+	"slices"
+	"testing"
+
+	"github.com/slashobserve/slashobserve/internal/workspace"
+)
+
+type threadsEnv struct {
+	*env
+	agent, chat, trigger string
+}
+
+func newThreadsEnv(t *testing.T) *threadsEnv {
+	e := &threadsEnv{env: newEnv(t)}
+	a := e.create("Ed", basic("Latency watcher"))
+	e.agent = a.ID
+	e.chat = e.scalar(`SELECT id::text FROM conversations WHERE subject_kind = 'agent' AND agent_id = $1`, e.agent)
+	e.trigger = e.scalar(`INSERT INTO agent_triggers (workspace_id, agent_id, kind, filter) VALUES ($1, $2, 'rule', '{}') RETURNING id::text`, workspace.DefaultID, e.agent)
+	return e
+}
+
+func (e *threadsEnv) root(kind, body, at string) string {
+	e.t.Helper()
+	refs := `{}`
+	if kind == "wake" {
+		refs = `{"wake": {"trigger_id": "` + e.trigger + `", "trigger_kind": "rule"}}`
+	}
+	return e.scalar(`INSERT INTO messages (workspace_id, conversation_id, kind, author_kind, author_id, author_name, body, refs, created_at)
+VALUES ($1, $2, $3, 'agent', $4, 'Latency watcher', $5, $6::jsonb, $7) RETURNING id::text`, workspace.DefaultID, e.chat, kind, e.agent, body, refs, at)
+}
+
+func (e *threadsEnv) reply(thread, at string) {
+	e.t.Helper()
+	e.scalar(`INSERT INTO messages (workspace_id, conversation_id, thread_id, kind, author_kind, author_id, author_name, body, created_at)
+VALUES ($1, $2, $3, 'run', 'agent', $4, 'Latency watcher', 'Looked.', $5) RETURNING id::text`, workspace.DefaultID, e.chat, thread, e.agent, at)
+}
+
+func (e *threadsEnv) run(thread, state, at string) string {
+	e.t.Helper()
+	return e.scalar(`INSERT INTO runs (workspace_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin, state, agent_id, conversation_id, thread_id, input, created_at)
+VALUES ($1, 'investigate', 'investigate', 'user', $2, 'Ed', 'agent', $3, $4, $5, $6, '{}', $7) RETURNING id::text`, workspace.DefaultID, e.people["Ed"].ID, state, e.agent, e.chat, thread, at)
+}
+
+func (e *threadsEnv) finding(run, title string, noIncident bool) {
+	e.t.Helper()
+	e.scalar(`INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name, no_incident)
+VALUES ($1, $2, $2, $3, 'Body', now() - interval '1 hour', now(), 'user', $4, 'Ed', $5) RETURNING id::text`, workspace.DefaultID, run, title, e.people["Ed"].ID, noIncident)
+}
+
+func (e *threadsEnv) refused(summary, reason, at string) string {
+	e.t.Helper()
+	return e.scalar(`INSERT INTO agent_trigger_firings (workspace_id, agent_id, trigger_id, trigger_kind, fired_at, outcome, reason, summary)
+VALUES ($1, $2, $3, 'rule', $4, 'refused', $5, $6) RETURNING id::text`, workspace.DefaultID, e.agent, e.trigger, at, reason, summary)
+}
+
+func (e *threadsEnv) threads(as, show, cursor string, limit int) ([]RunThread, string) {
+	e.t.Helper()
+	got, next, err := e.service.RunThreads(e.t.Context(), e.people[as], e.id(Agent{ID: e.agent}), show, cursor, limit)
+	if err != nil {
+		e.t.Fatalf("run threads: %v", err)
+	}
+	return got, next
+}
+
+func texts(got []RunThread) []string {
+	out := make([]string, len(got))
+	for i, g := range got {
+		out[i] = g.Text
+	}
+	return out
+}
+
+func TestRunThreadsListEachWakeAndRunNowWithItsLatestRunFindingAndReplies(t *testing.T) {
+	e := newThreadsEnv(t)
+	spike := e.root("wake", "p99 > 800 (now 1.2)", "2026-12-01T10:00:00Z")
+	first := e.run(spike, "failed", "2026-12-01T10:00:01Z")
+	retry := e.run(spike, "succeeded", "2026-12-01T10:02:00Z")
+	e.finding(retry, "Checkout slowed after the deploy", false)
+	e.reply(spike, "2026-12-01T10:03:00Z")
+	e.reply(spike, "2026-12-01T10:04:00Z")
+	manual := e.root("system", "Run now by Ed", "2026-12-01T11:00:00Z")
+	e.run(manual, "running", "2026-12-01T11:00:01Z")
+	firing := e.refused("p99 > 800 (now 1.3)", "paused", "2026-12-01T12:00:00Z")
+
+	got, next := e.threads("Ed", ShowAll, "", 20)
+	if next != "" || len(got) != 3 {
+		t.Fatalf("got %d threads and cursor %q: %+v", len(got), next, got)
+	}
+	refused, now, woke := got[0], got[1], got[2]
+	if refused.Kind != NotWokenItem || refused.FiringID != firing || refused.ThreadID != "" || refused.Reason != "paused" || refused.TriggerID != e.trigger || refused.RunID != "" || refused.Finding != nil {
+		t.Errorf("refused wake: %+v", refused)
+	}
+	if now.Kind != ThreadItem || now.RootKind != "system" || now.By != "Latency watcher" || now.TriggerID != "" || now.RunState != "running" || now.Finding != nil || now.Replies != 0 {
+		t.Errorf("Run now: %+v", now)
+	}
+	if woke.ThreadID != spike || woke.RootKind != "wake" || woke.TriggerID != e.trigger || woke.TriggerKind != "rule" || woke.RunID != retry || woke.RunState != "succeeded" || woke.Replies != 2 {
+		t.Errorf("wake: %+v, want the retry %s, not %s", woke, retry, first)
+	}
+	if woke.Finding == nil || woke.Finding.Title != "Checkout slowed after the deploy" || woke.Finding.NoIncident {
+		t.Errorf("wake finding: %+v", woke.Finding)
+	}
+}
+
+func TestRunThreadsFilterByWhatTheRunFound(t *testing.T) {
+	e := newThreadsEnv(t)
+	found := e.root("wake", "found", "2026-12-01T10:00:00Z")
+	e.finding(e.run(found, "succeeded", "2026-12-01T10:00:01Z"), "A spike", false)
+	allClear := e.root("wake", "nothing wrong", "2026-12-01T10:10:00Z")
+	e.finding(e.run(allClear, "succeeded", "2026-12-01T10:10:01Z"), "All clear", true)
+	e.run(e.root("system", "silent", "2026-12-01T10:20:00Z"), "succeeded", "2026-12-01T10:20:01Z")
+	e.run(e.root("wake", "failed", "2026-12-01T10:30:00Z"), "failed", "2026-12-01T10:30:01Z")
+	e.root("wake", "queued", "2026-12-01T10:40:00Z")
+	e.refused("refused", "over_budget", "2026-12-01T10:50:00Z")
+
+	for show, want := range map[string][]string{
+		ShowAll:      {"refused", "queued", "failed", "silent", "nothing wrong", "found"},
+		ShowFindings: {"found"},
+		ShowQuiet:    {"silent", "nothing wrong"},
+		ShowNotWoken: {"refused"},
+		"":           {"refused", "queued", "failed", "silent", "nothing wrong", "found"},
+	} {
+		got, _ := e.threads("Ed", show, "", 20)
+		if g := texts(got); !slices.Equal(g, want) {
+			t.Errorf("show %q: %v, want %v", show, g, want)
+		}
+	}
+}
+
+func TestRunThreadsPageNewestFirstAcrossThreadsAndRefusedWakes(t *testing.T) {
+	e := newThreadsEnv(t)
+	e.root("wake", "a", "2026-12-01T10:00:00Z")
+	e.refused("b", "paused", "2026-12-01T10:01:00Z")
+	e.root("system", "c", "2026-12-01T10:02:00Z")
+	e.refused("d", "paused", "2026-12-01T10:03:00Z")
+	e.root("wake", "e", "2026-12-01T10:04:00Z")
+
+	var seen []string
+	cursor := ""
+	for range 3 {
+		got, next := e.threads("Ed", ShowAll, cursor, 2)
+		seen = append(seen, texts(got)...)
+		if next == "" {
+			break
+		}
+		cursor = next
+	}
+	if want := []string{"e", "d", "c", "b", "a"}; !slices.Equal(seen, want) {
+		t.Errorf("pages: %v, want %v", seen, want)
+	}
+}
+
+func TestRunThreadsAreReadOnlyByThoseWhoCanSeeTheAgent(t *testing.T) {
+	e := newThreadsEnv(t)
+	e.root("wake", "a", "2026-12-01T10:00:00Z")
+	id := e.id(Agent{ID: e.agent})
+	if _, _, err := e.service.RunThreads(t.Context(), e.people["Eve"], id, ShowAll, "", 20); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Eve: %v, want not found", err)
+	}
+	if got, _ := e.threads("Ada", ShowAll, "", 20); len(got) != 1 {
+		t.Errorf("an Admin sees %d threads", len(got))
+	}
+	if _, _, err := e.service.RunThreads(t.Context(), e.people["Ed"], id, ShowAll, "not a cursor", 20); !errors.Is(err, ErrInvalidCursor) {
+		t.Errorf("a bad cursor: %v", err)
+	}
+}
+
+func TestRunThreadsLeaveOutOtherChatsAndOtherAgentsWakes(t *testing.T) {
+	e := newThreadsEnv(t)
+	e.root("wake", "mine", "2026-12-01T10:00:00Z")
+	other := e.create("Ed", basic("Another watcher"))
+	otherChat := e.scalar(`SELECT id::text FROM conversations WHERE subject_kind = 'agent' AND agent_id = $1`, other.ID)
+	e.scalar(`INSERT INTO messages (workspace_id, conversation_id, kind, author_kind, author_id, author_name, body) VALUES ($1, $2, 'wake', 'agent', $3, 'Another watcher', 'theirs') RETURNING id::text`, workspace.DefaultID, otherChat, other.ID)
+	otherTrigger := e.scalar(`INSERT INTO agent_triggers (workspace_id, agent_id, kind, filter) VALUES ($1, $2, 'rule', '{}') RETURNING id::text`, workspace.DefaultID, other.ID)
+	e.scalar(`INSERT INTO agent_trigger_firings (workspace_id, agent_id, trigger_id, trigger_kind, outcome, reason, summary) VALUES ($1, $2, $3, 'rule', 'refused', 'paused', 'theirs refused') RETURNING id::text`, workspace.DefaultID, other.ID, otherTrigger)
+	e.scalar(`INSERT INTO agent_trigger_firings (workspace_id, agent_id, trigger_id, trigger_kind, outcome, summary) VALUES ($1, $2, $3, 'rule', 'woke', 'woke without a message') RETURNING id::text`, workspace.DefaultID, e.agent, e.trigger)
+
+	got, _ := e.threads("Ed", ShowAll, "", 20)
+	if g := texts(got); !slices.Equal(g, []string{"mine"}) {
+		t.Errorf("threads: %v", g)
+	}
+}
+
+func TestTheRunsRouteShowsThreadsAsJSONAndRefusesAnUnknownShow(t *testing.T) {
+	e := newThreadsEnv(t)
+	spike := e.root("wake", "p99 > 800 (now 1.2)", "2026-12-01T10:00:00Z")
+	e.finding(e.run(spike, "succeeded", "2026-12-01T10:00:01Z"), "A spike", false)
+	e.refused("p99 > 800 (now 1.3)", "paused", "2026-12-01T10:05:00Z")
+
+	body := decodeBody(t, e.do("Ed", http.MethodGet, "/saved-agents/"+e.agent+"/threads?show=all&limit=1", ""), http.StatusOK)
+	threads := body["threads"].([]any)
+	refused := threads[0].(map[string]any)
+	if len(threads) != 1 || body["next_cursor"] == nil || refused["kind"] != "not_woken" || refused["thread_id"] != nil || refused["reason_text"] == nil || refused["run"] != nil || refused["finding"] != nil {
+		t.Errorf("first page %v", body)
+	}
+	body = decodeBody(t, e.do("Ed", http.MethodGet, "/saved-agents/"+e.agent+"/threads?show=findings", ""), http.StatusOK)
+	woke := body["threads"].([]any)[0].(map[string]any)
+	if woke["thread_id"] != spike || woke["firing_id"] != nil || woke["reason"] != nil || woke["run"].(map[string]any)["state"] != "succeeded" || woke["finding"].(map[string]any)["title"] != "A spike" || body["next_cursor"] != nil {
+		t.Errorf("findings %v", body)
+	}
+	decodeBody(t, e.do("Ed", http.MethodGet, "/saved-agents/"+e.agent+"/threads?show=everything", ""), http.StatusBadRequest)
+	decodeBody(t, e.do("Eve", http.MethodGet, "/saved-agents/"+e.agent+"/threads", ""), http.StatusNotFound)
+}

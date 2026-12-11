@@ -131,6 +131,22 @@ Each agent has one shared chat, made with the agent, and the run answers in a th
 If someone deleted the agent's observation, **Run now** makes a new one with the same name.
 Deleting an agent keeps its observation and findings.
 
+### Runs as threads
+
+`GET /api/v1/saved-agents/{id}/threads` lists the agent's runs as the threads of its shared chat, newest first, for anyone who can view the agent.
+Each wake and each **Run now** is one thread, with its root message, its latest run and state, the run's finding, and the number of replies.
+A retry answers in the same thread, so the thread shows the retry's state.
+A refused wake has no thread, so it is listed as `not_woken`, with its summary and reason.
+`show` narrows the list:
+
+- `all`, the default, lists everything.
+- `findings` keeps threads whose run ended with a finding that reports something.
+- `quiet` keeps threads whose run succeeded with nothing to report.
+- `not_woken` keeps refused wakes.
+
+The list takes `limit`, up to 100, and `cursor`, and answers `next_cursor`.
+No MCP tool or `observe` command reads it yet; `list_agent_wakes` and `observe agents wakes` list the wakes.
+
 ## Triggers
 
 A trigger wakes the agent without anyone selecting **Run now**.
@@ -328,6 +344,7 @@ The trigger routes are:
 - `POST /api/v1/saved-agents/backtest`, for an agent that isn't saved yet.
 - `PATCH` and `DELETE .../triggers/{trigger_id}`.
 - `GET .../wakes`.
+- `GET .../threads`, the runs as threads of the agent's chat.
 - `GET /api/v1/saved-agents/{id}/versions`.
 
 The CLI has the following commands:
