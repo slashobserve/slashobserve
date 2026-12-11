@@ -26,7 +26,8 @@ SELECT m.id, m.kind, m.author_name, m.created_at, m.body,
                  FROM (SELECT x.emoji, count(*) AS n FROM message_reactions x WHERE x.message_id = m.id GROUP BY x.emoji) r), '')::text AS reactions,
        (count(*) OVER ())::int AS total
 FROM messages m
-WHERE m.thread_id = @thread_id::uuid AND m.state = 'sent' AND m.id <> @cause_id::uuid AND m.created_at <= @before::timestamptz
+WHERE m.conversation_id = @conversation_id::uuid AND m.thread_id = @thread_id::uuid AND m.state = 'sent'
+  AND m.id IS DISTINCT FROM sqlc.narg('cause_id')::uuid AND m.created_at <= @before::timestamptz
 ORDER BY m.created_at DESC, m.id DESC
 LIMIT @most::int;
 
@@ -35,14 +36,14 @@ SELECT m.id, m.kind, m.author_name, m.created_at, m.body,
        coalesce((SELECT string_agg(r.emoji || ' ' || r.n, ', ' ORDER BY r.n DESC, r.emoji)
                  FROM (SELECT x.emoji, count(*) AS n FROM message_reactions x WHERE x.message_id = m.id GROUP BY x.emoji) r), '')::text AS reactions
 FROM messages m
-WHERE m.id = @id::uuid AND m.state = 'sent';
+WHERE m.conversation_id = @conversation_id::uuid AND m.id = @id::uuid AND m.thread_id IS NULL AND m.state = 'sent';
 
 -- name: ListChatLayerDigests :many
 SELECT m.id, m.digest
 FROM messages m
 WHERE m.conversation_id = @conversation_id::uuid AND m.thread_id IS NULL AND m.digest IS NOT NULL AND m.state = 'sent'
   AND m.id <> @thread_id::uuid AND m.created_at <= @before::timestamptz
-ORDER BY coalesce(m.last_reply_at, m.created_at) DESC, m.id DESC
+ORDER BY m.created_at DESC, m.id DESC
 LIMIT @most::int;
 
 -- name: ListChatLayerMessages :many
@@ -51,6 +52,6 @@ SELECT m.id, m.kind, m.author_name, m.created_at, m.body,
                  FROM (SELECT x.emoji, count(*) AS n FROM message_reactions x WHERE x.message_id = m.id GROUP BY x.emoji) r), '')::text AS reactions
 FROM messages m
 WHERE m.conversation_id = @conversation_id::uuid AND m.thread_id IS NULL AND m.state = 'sent' AND m.kind IN ('message', 'run')
-  AND m.id <> @cause_id::uuid AND m.created_at <= @before::timestamptz
+  AND m.id IS DISTINCT FROM sqlc.narg('cause_id')::uuid AND m.created_at <= @before::timestamptz
 ORDER BY m.created_at DESC, m.id DESC
 LIMIT @most::int;

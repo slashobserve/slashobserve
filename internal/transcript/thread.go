@@ -26,7 +26,7 @@ const (
 
 type ThreadReads interface {
 	ListThreadLayerMessages(ctx context.Context, arg dbsqlc.ListThreadLayerMessagesParams) ([]dbsqlc.ListThreadLayerMessagesRow, error)
-	GetChatLayerRoot(ctx context.Context, id pgtype.UUID) (dbsqlc.GetChatLayerRootRow, error)
+	GetChatLayerRoot(ctx context.Context, arg dbsqlc.GetChatLayerRootParams) (dbsqlc.GetChatLayerRootRow, error)
 	ListChatLayerDigests(ctx context.Context, arg dbsqlc.ListChatLayerDigestsParams) ([]dbsqlc.ListChatLayerDigestsRow, error)
 	ListChatLayerMessages(ctx context.Context, arg dbsqlc.ListChatLayerMessagesParams) ([]dbsqlc.ListChatLayerMessagesRow, error)
 }
@@ -47,12 +47,17 @@ type layerRow struct {
 	Reactions  string
 }
 
+var ErrNoCutoff = errors.New("a run's place needs the time its cause was written")
+
 func ReadThread(ctx context.Context, q ThreadReads, in PlaceRequest) ([]Message, int, error) {
-	if !in.ThreadID.Valid {
+	if !in.ThreadID.Valid || !in.ConversationID.Valid {
 		return []Message{}, 0, nil
 	}
+	if in.Before.IsZero() {
+		return nil, 0, ErrNoCutoff
+	}
 	rows, err := q.ListThreadLayerMessages(ctx, dbsqlc.ListThreadLayerMessagesParams{
-		ThreadID: in.ThreadID, CauseID: in.CauseID, Before: timestamp(in.Before), Most: threadMessages,
+		ConversationID: in.ConversationID, ThreadID: in.ThreadID, CauseID: in.CauseID, Before: timestamp(in.Before), Most: threadMessages,
 	})
 	if err != nil {
 		return nil, 0, fmt.Errorf("read the run's thread: %w", err)
@@ -75,6 +80,9 @@ func ReadThread(ctx context.Context, q ThreadReads, in PlaceRequest) ([]Message,
 func ReadChat(ctx context.Context, q ThreadReads, in PlaceRequest) (Chat, error) {
 	if !in.ConversationID.Valid {
 		return Chat{Digests: []Digest{}, Messages: []Message{}}, nil
+	}
+	if in.Before.IsZero() {
+		return Chat{}, ErrNoCutoff
 	}
 	if in.ThreadID.Valid {
 		return readThreadChat(ctx, q, in)
@@ -99,13 +107,13 @@ func ReadChat(ctx context.Context, q ThreadReads, in PlaceRequest) (Chat, error)
 func readThreadChat(ctx context.Context, q ThreadReads, in PlaceRequest) (Chat, error) {
 	chat := Chat{Digests: []Digest{}, Messages: []Message{}}
 	if in.ThreadID != in.CauseID {
-		row, err := q.GetChatLayerRoot(ctx, in.ThreadID)
+		row, err := q.GetChatLayerRoot(ctx, dbsqlc.GetChatLayerRootParams{ConversationID: in.ConversationID, ID: in.ThreadID})
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 		case err != nil:
 			return Chat{}, fmt.Errorf("read the root of the run's thread: %w", err)
 		default:
-			root := messageOf(layerRow(row), 0)
+			root := messageOf(layerRow(row), chatPromptCut)
 			chat.Root = &root
 		}
 	}
@@ -117,7 +125,7 @@ func readThreadChat(ctx context.Context, q ThreadReads, in PlaceRequest) (Chat, 
 	}
 	for _, row := range slices.Backward(rows) {
 		var d threaddigest.Digest
-		if json.Unmarshal(row.Digest, &d) != nil {
+		if json.Unmarshal(row.Digest, &d) != nil || d.V != threaddigest.Version {
 			continue
 		}
 		chat.Digests = append(chat.Digests, digestOf(uuidText(row.ID), d))
@@ -151,8 +159,5 @@ func messageOf(row layerRow, most int) Message {
 }
 
 func timestamp(t time.Time) pgtype.Timestamptz {
-	if t.IsZero() {
-		return pgtype.Timestamptz{InfinityModifier: pgtype.Infinity, Valid: true}
-	}
 	return pgtype.Timestamptz{Time: t, Valid: true}
 }

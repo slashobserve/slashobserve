@@ -206,7 +206,7 @@ func (f failingThreadReads) ListThreadLayerMessages(context.Context, dbsqlc.List
 	return nil, errRead
 }
 
-func (f failingThreadReads) GetChatLayerRoot(context.Context, pgtype.UUID) (dbsqlc.GetChatLayerRootRow, error) {
+func (f failingThreadReads) GetChatLayerRoot(context.Context, dbsqlc.GetChatLayerRootParams) (dbsqlc.GetChatLayerRootRow, error) {
 	if f.failRoot {
 		return dbsqlc.GetChatLayerRootRow{}, errRead
 	}
@@ -223,7 +223,7 @@ func (f failingThreadReads) ListChatLayerMessages(context.Context, dbsqlc.ListCh
 
 func TestAFailedReadOfTheThreadOrChatIsAnError(t *testing.T) {
 	t.Parallel()
-	place := PlaceRequest{ConversationID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, ThreadID: pgtype.UUID{Bytes: [16]byte{2}, Valid: true}}
+	place := PlaceRequest{ConversationID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, ThreadID: pgtype.UUID{Bytes: [16]byte{2}, Valid: true}, Before: t0}
 	if _, _, err := ReadThread(t.Context(), failingThreadReads{}, place); !errors.Is(err, errRead) {
 		t.Errorf("thread error = %v", err)
 	}
@@ -242,16 +242,85 @@ func TestAFailedReadOfTheThreadOrChatIsAnError(t *testing.T) {
 func TestAChatLayerSkipsAMissingRootAndAnUnreadableDigestAndReadsAProposalsTitle(t *testing.T) {
 	e := newCauseEnv(t)
 	e.post(t, chatMessage{kind: "wake", body: "broken", at: at(0), digest: `[1, 2]`})
+	e.post(t, chatMessage{kind: "wake", body: "null", at: at(0), digest: `null`})
+	e.post(t, chatMessage{kind: "wake", body: "a later shape", at: at(0), digest: `{"v":2,"root":"a later shape"}`})
 	e.post(t, chatMessage{kind: "message", body: "a revise", at: at(1), digest: `{"v":1,"root":"a revise","proposal":{"title":"Add an errors panel"}}`})
 	root := e.post(t, chatMessage{kind: "message", body: "queued", at: at(2)})
 	if _, err := e.d.SQLDB(t).ExecContext(t.Context(), `UPDATE messages SET state = 'queued' WHERE id = $1`, root.String()); err != nil {
 		t.Fatal(err)
 	}
-	chat, err := ReadChat(t.Context(), e.d.Queries(), PlaceRequest{ConversationID: e.conversationID(t), ThreadID: root})
+	chat, err := ReadChat(t.Context(), e.d.Queries(), PlaceRequest{ConversationID: e.conversationID(t), ThreadID: root, Before: at(5)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if chat.Root != nil || len(chat.Digests) != 1 || chat.Digests[0].Title != "Add an errors panel" || chat.Digests[0].State != "" {
 		t.Errorf("chat = %+v, want no root and only the proposal's digest", chat)
+	}
+}
+
+func TestAPlaceWithoutACutoffIsRefused(t *testing.T) {
+	t.Parallel()
+	place := PlaceRequest{ConversationID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, ThreadID: pgtype.UUID{Bytes: [16]byte{2}, Valid: true}}
+	if _, _, err := ReadThread(t.Context(), failingThreadReads{}, place); !errors.Is(err, ErrNoCutoff) {
+		t.Errorf("thread error = %v, want ErrNoCutoff", err)
+	}
+	if _, err := ReadChat(t.Context(), failingThreadReads{}, place); !errors.Is(err, ErrNoCutoff) {
+		t.Errorf("chat error = %v, want ErrNoCutoff", err)
+	}
+}
+
+func TestARunWhoseCauseIsGoneStillReadsItsThreadAndChat(t *testing.T) {
+	e := newCauseEnv(t)
+	root := e.post(t, chatMessage{kind: "message", body: "Is checkout slow?", at: at(0)})
+	e.post(t, chatMessage{kind: "run", body: "It was.", thread: root.String(), at: at(1)})
+	e.post(t, chatMessage{kind: "message", body: "An earlier turn.", at: at(2)})
+	thread, _, err := ReadThread(t.Context(), e.d.Queries(), PlaceRequest{ConversationID: e.conversationID(t), ThreadID: root, Before: at(5)})
+	if err != nil || len(thread) != 1 {
+		t.Errorf("thread = %+v, %v, want the reply though the run has no cause message", thread, err)
+	}
+	chat, err := ReadChat(t.Context(), e.d.Queries(), PlaceRequest{ConversationID: e.conversationID(t), Before: at(5)})
+	if err != nil || len(chat.Messages) != 2 {
+		t.Errorf("chat = %+v, %v, want both turns though the run has no cause message", chat, err)
+	}
+}
+
+func TestAThreadOrRootFromAnotherChatIsNotRead(t *testing.T) {
+	e := newCauseEnv(t)
+	root := e.post(t, chatMessage{kind: "message", body: "Is checkout slow?", at: at(0)})
+	e.post(t, chatMessage{kind: "run", body: "It was.", thread: root.String(), at: at(1)})
+	var other string
+	mustScan(t, e.d, &other, `INSERT INTO conversations (workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES ($1, 'home', 'private', 'user', gen_random_uuid()) RETURNING id::text`, workspaceID)
+	elsewhere, err := db.ParseUUID(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	place := PlaceRequest{ConversationID: elsewhere, ThreadID: root, Before: at(5)}
+	thread, _, err := ReadThread(t.Context(), e.d.Queries(), place)
+	if err != nil || len(thread) != 0 {
+		t.Errorf("thread = %+v, %v, want nothing from another chat", thread, err)
+	}
+	chat, err := ReadChat(t.Context(), e.d.Queries(), place)
+	if err != nil || chat.Root != nil {
+		t.Errorf("root = %+v, %v, want nothing from another chat", chat.Root, err)
+	}
+}
+
+func TestTheChatLayerCutsALongRootAndPicksDigestsByWhenTheirThreadsBegan(t *testing.T) {
+	e := newCauseEnv(t)
+	early := e.post(t, chatMessage{kind: "wake", body: "early", at: at(0), digest: `{"v":1,"root":"early"}`})
+	e.post(t, chatMessage{kind: "wake", body: "late", at: at(1), digest: `{"v":1,"root":"late"}`})
+	if _, err := e.d.SQLDB(t).ExecContext(t.Context(), `UPDATE messages SET last_reply_at = $1 WHERE id = $2`, at(9), early.String()); err != nil {
+		t.Fatal(err)
+	}
+	root := e.post(t, chatMessage{kind: "message", body: strings.Repeat("log line\n", 400), at: at(2)})
+	chat, err := ReadChat(t.Context(), e.d.Queries(), PlaceRequest{ConversationID: e.conversationID(t), ThreadID: root, Before: at(3)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if chat.Root == nil || len(chat.Root.Body) > chatPromptCut {
+		t.Errorf("root = %+v, want its body cut to %d", chat.Root, chatPromptCut)
+	}
+	if len(chat.Digests) != 2 || chat.Digests[0].Text != "early" || chat.Digests[1].Text != "late" {
+		t.Errorf("digests = %+v, want them in the order their threads began", chat.Digests)
 	}
 }

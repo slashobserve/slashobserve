@@ -44,8 +44,13 @@ SELECT m.id, m.kind, m.author_name, m.created_at, m.body,
        coalesce((SELECT string_agg(r.emoji || ' ' || r.n, ', ' ORDER BY r.n DESC, r.emoji)
                  FROM (SELECT x.emoji, count(*) AS n FROM message_reactions x WHERE x.message_id = m.id GROUP BY x.emoji) r), '')::text AS reactions
 FROM messages m
-WHERE m.id = $1::uuid AND m.state = 'sent'
+WHERE m.conversation_id = $1::uuid AND m.id = $2::uuid AND m.thread_id IS NULL AND m.state = 'sent'
 `
+
+type GetChatLayerRootParams struct {
+	ConversationID pgtype.UUID
+	ID             pgtype.UUID
+}
 
 type GetChatLayerRootRow struct {
 	ID         pgtype.UUID
@@ -56,8 +61,8 @@ type GetChatLayerRootRow struct {
 	Reactions  string
 }
 
-func (q *Queries) GetChatLayerRoot(ctx context.Context, id pgtype.UUID) (GetChatLayerRootRow, error) {
-	row := q.db.QueryRow(ctx, getChatLayerRoot, id)
+func (q *Queries) GetChatLayerRoot(ctx context.Context, arg GetChatLayerRootParams) (GetChatLayerRootRow, error) {
+	row := q.db.QueryRow(ctx, getChatLayerRoot, arg.ConversationID, arg.ID)
 	var i GetChatLayerRootRow
 	err := row.Scan(
 		&i.ID,
@@ -132,7 +137,7 @@ SELECT m.id, m.digest
 FROM messages m
 WHERE m.conversation_id = $1::uuid AND m.thread_id IS NULL AND m.digest IS NOT NULL AND m.state = 'sent'
   AND m.id <> $2::uuid AND m.created_at <= $3::timestamptz
-ORDER BY coalesce(m.last_reply_at, m.created_at) DESC, m.id DESC
+ORDER BY m.created_at DESC, m.id DESC
 LIMIT $4::int
 `
 
@@ -179,7 +184,7 @@ SELECT m.id, m.kind, m.author_name, m.created_at, m.body,
                  FROM (SELECT x.emoji, count(*) AS n FROM message_reactions x WHERE x.message_id = m.id GROUP BY x.emoji) r), '')::text AS reactions
 FROM messages m
 WHERE m.conversation_id = $1::uuid AND m.thread_id IS NULL AND m.state = 'sent' AND m.kind IN ('message', 'run')
-  AND m.id <> $2::uuid AND m.created_at <= $3::timestamptz
+  AND m.id IS DISTINCT FROM $2::uuid AND m.created_at <= $3::timestamptz
 ORDER BY m.created_at DESC, m.id DESC
 LIMIT $4::int
 `
@@ -268,16 +273,18 @@ SELECT m.id, m.kind, m.author_name, m.created_at, m.body,
                  FROM (SELECT x.emoji, count(*) AS n FROM message_reactions x WHERE x.message_id = m.id GROUP BY x.emoji) r), '')::text AS reactions,
        (count(*) OVER ())::int AS total
 FROM messages m
-WHERE m.thread_id = $1::uuid AND m.state = 'sent' AND m.id <> $2::uuid AND m.created_at <= $3::timestamptz
+WHERE m.conversation_id = $1::uuid AND m.thread_id = $2::uuid AND m.state = 'sent'
+  AND m.id IS DISTINCT FROM $3::uuid AND m.created_at <= $4::timestamptz
 ORDER BY m.created_at DESC, m.id DESC
-LIMIT $4::int
+LIMIT $5::int
 `
 
 type ListThreadLayerMessagesParams struct {
-	ThreadID pgtype.UUID
-	CauseID  pgtype.UUID
-	Before   pgtype.Timestamptz
-	Most     int32
+	ConversationID pgtype.UUID
+	ThreadID       pgtype.UUID
+	CauseID        pgtype.UUID
+	Before         pgtype.Timestamptz
+	Most           int32
 }
 
 type ListThreadLayerMessagesRow struct {
@@ -292,6 +299,7 @@ type ListThreadLayerMessagesRow struct {
 
 func (q *Queries) ListThreadLayerMessages(ctx context.Context, arg ListThreadLayerMessagesParams) ([]ListThreadLayerMessagesRow, error) {
 	rows, err := q.db.Query(ctx, listThreadLayerMessages,
+		arg.ConversationID,
 		arg.ThreadID,
 		arg.CauseID,
 		arg.Before,
