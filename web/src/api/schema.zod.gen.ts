@@ -278,7 +278,6 @@ const schemaSavedSearchReplayed = z.strictObject({ id: z.string(), kind: z.enum(
 const schemaSavedSearchList = z.strictObject({ saved_searches: z.array(schemaSavedSearch), next_cursor: schemaNextCursor, total_count: schemaTotalCount })
 const schemaCreateSavedSearchRequest = z.strictObject({ kind: z.enum(["logs","traces","metrics"]), title: z.string(), datasource_uid: z.string(), query: z.exactOptional(z.nullable(z.string())), filters: z.exactOptional(schemaSavedSearchFilters), from: z.string(), to: z.string(), folder_id: z.exactOptional(z.string()) })
 const schemaUpdateSavedSearchRequest = z.strictObject({ title: z.exactOptional(z.string()), folder_id: z.exactOptional(z.string()), query: z.exactOptional(z.string()), filters: z.exactOptional(z.nullable(schemaSavedSearchFilters)), from: z.exactOptional(z.string()), to: z.exactOptional(z.string()) })
-const schemaFindingList = z.strictObject({ findings: z.array(schemaFinding), next_cursor: z.nullable(z.string()) })
 const schemaImportRequest = z.strictObject({ json: z.string(), mapping: z.exactOptional(z.nullable(z.record(z.string(), z.string()))), folder: z.exactOptional(z.string()), update_dashboard: z.exactOptional(z.string()), refuse_existing: z.exactOptional(z.boolean()) })
 const schemaImportExisting = z.strictObject({ dashboard_id: z.string(), title: z.string(), version: z.number(), can_update: z.boolean() })
 const schemaAlreadyImported = z.strictObject({ error: z.string(), code: z.literal("already_imported"), existing: schemaImportExisting })
@@ -706,7 +705,6 @@ export const componentSchemas = {
   SavedSearchList: schemaSavedSearchList,
   CreateSavedSearchRequest: schemaCreateSavedSearchRequest,
   UpdateSavedSearchRequest: schemaUpdateSavedSearchRequest,
-  FindingList: schemaFindingList,
   ImportRequest: schemaImportRequest,
   ImportExisting: schemaImportExisting,
   AlreadyImported: schemaAlreadyImported,
@@ -1013,10 +1011,6 @@ export const responseSchemas = {
   "/observe/{id}/share-targets": { get: { 200: schemaShareTargetList, 400: schemaError, 401: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },
   "/observe/{id}/build/panels/{panel_id}/data": { get: { 200: schemaPanelData, 400: schemaPanelDataError, 401: schemaError, 403: schemaError, 404: schemaPanelDataError, 422: schemaPanelDataError, 429: schemaError, 500: schemaPanelDataError, 502: schemaPanelDataError, 504: schemaPanelDataError } },
   "/observe/{id}/build/variables/{name}/values": { get: { 200: schemaVariableValues, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 422: schemaPanelDataError, 429: schemaError, 500: schemaError, 502: schemaPanelDataError, 504: schemaPanelDataError } },
-  "/findings": { get: { 200: schemaFindingList, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError } },
-  "/findings/{id}": { get: { 200: schemaFindingEnvelope, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError } },
-  "/findings/{id}/dashboard": { post: { 201: schemaDashboardWithVersion, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaRestrictedContentError]), 422: schemaValidationError, 500: schemaError } },
-  "/findings/{id}/panels/{panel_id}/data": { get: { 200: schemaPanelData, 400: schemaPanelDataError, 401: schemaError, 403: schemaError, 404: schemaPanelDataError, 422: schemaPanelDataError, 429: schemaError, 500: schemaPanelDataError, 502: schemaPanelDataError, 504: schemaPanelDataError } },
   "/observations": { get: { 200: schemaObservationList, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError }, post: { 201: schemaObservationEnvelope, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 422: schemaValidationError, 500: schemaError } },
   "/observations/{id}": { get: { 200: schemaObservationEnvelope, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError }, delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaInvalidTransition]), 500: schemaError }, patch: { 200: schemaObservationEnvelope, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 422: schemaValidationError, 500: schemaError } },
   "/observations/{id}/move": { post: { 200: schemaObservationEnvelope, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaInvalidTransition, schemaRestrictedContentError]), 413: schemaError, 500: schemaError } },

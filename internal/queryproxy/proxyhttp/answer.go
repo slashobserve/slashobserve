@@ -30,15 +30,7 @@ func NewAnswerData(h *Handler, f AnswerSpecs) *AnswerData {
 }
 
 func (d *AnswerData) Register(api auth.Routes) {
-	api.GET("/findings/:id/panels/:panel_id/data", auth.RoleViewer, deprecated(d.data))
 	api.GET("/observe/:id/answer/panels/:panel_id/data", auth.RoleViewer, d.data)
-}
-
-func deprecated(next gin.HandlerFunc) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		answers.MarkDeprecated(c)
-		next(c)
-	}
 }
 
 func (d *AnswerData) data(c *gin.Context) {
