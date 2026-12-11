@@ -41,7 +41,7 @@ const (
 	descUpdateSavedAgent = "Change a saved agent: every field you send replaces the saved value whole (tools and the scope lists replace all their entries, so send every one to keep), and an empty model or effort clears it. Needs the agent's owner or an Admin. Returns the agent."
 	descPauseSavedAgent  = "Pause an active saved agent so Run now is refused and a run already waiting for it ends as failed. Needs the agent's owner or an Admin."
 	descResumeSavedAgent = "Resume a paused saved agent, or one stopped because its owner lost access once the owner can read its scope again. A paused_budget agent runs again when the month turns or its monthly_cap_usd is raised, and a paused_admin agent when an Admin resumes them all, so this is refused for both. Needs the agent's owner or an Admin."
-	descRunSavedAgent    = "Run a saved agent now: starts an investigation as its owner with its instructions, scope, tool list, model and effort, and its finding lands in the agent's observation. Needs the agent's owner or an Admin, and the agent active and under its monthly budget; otherwise it says why and starts nothing. Returns the run's id; read it with get_run. Needs a model set up on the server."
+	descRunSavedAgent    = "Run a saved agent now: starts an investigation as its owner with its instructions, scope, tool list, model and effort, and its finding lands in the agent's observation. Needs the agent's owner or an Admin, and the agent active and under its monthly budget; otherwise it says why and starts nothing. Returns the run's id, the agent's chat_id and the thread_id the run answers in; read it with get_run. Needs a model set up on the server."
 
 	descListAgentVersions = "List the changes made to a saved agent's definition (instructions, scope, tools, who is told, model, budget, triggers added or removed), newest first. Each has its version number, who made it and when, the fields that changed and the full definition before and after; a change made before versions were kept has no version, before or after. Pausing, resuming and switching a trigger are not versions. Page with next_cursor; total_count is how many there are. A version too long for one answer keeps only the changed fields in before and after, and then a clipped instructions with truncated true; the saved-agents versions route of the API has the full text. Open to anyone who can see the agent."
 
@@ -151,8 +151,10 @@ type savedAgentListOut struct {
 }
 
 type savedAgentStartedOut struct {
-	RunID string          `json:"run_id"`
-	State revisions.State `json:"state"`
+	RunID    string          `json:"run_id"`
+	State    revisions.State `json:"state"`
+	ChatID   string          `json:"chat_id"`
+	ThreadID string          `json:"thread_id"`
 }
 
 func uuidList(field string, raw *[]string) (*[]pgtype.UUID, Result, bool) {
@@ -351,7 +353,7 @@ func (r *Registry) runSavedAgent(ctx context.Context, input json.RawMessage) (Re
 	if err != nil {
 		return savedAgentFailure(ctx, err)
 	}
-	return success("Started run "+started.RunID+" of saved agent "+in.ID, savedAgentStartedOut{RunID: started.RunID, State: started.State}), nil
+	return success("Started run "+started.RunID+" of saved agent "+in.ID, savedAgentStartedOut{RunID: started.RunID, State: started.State, ChatID: started.ChatID, ThreadID: started.ThreadID}), nil
 }
 
 func (r *Registry) listSavedAgents(ctx context.Context, input json.RawMessage) (Result, error) {

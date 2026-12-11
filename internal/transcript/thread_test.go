@@ -23,6 +23,11 @@ type chatMessage struct {
 
 func (e *causeEnv) post(t *testing.T, m chatMessage) pgtype.UUID {
 	t.Helper()
+	return e.postIn(t, e.conversation, m)
+}
+
+func (e *causeEnv) postIn(t *testing.T, conversation string, m chatMessage) pgtype.UUID {
+	t.Helper()
 	var thread, digest any
 	if m.thread != "" {
 		thread = m.thread
@@ -32,7 +37,7 @@ func (e *causeEnv) post(t *testing.T, m chatMessage) pgtype.UUID {
 	}
 	var id string
 	mustScan(t, e.d, &id, `INSERT INTO messages (workspace_id, conversation_id, thread_id, kind, author_kind, author_id, author_name, body, digest, created_at)
-VALUES ($1, $2, $3::uuid, $4, 'agent', $5, 'Latency watcher', $6, $7::jsonb, $8) RETURNING id::text`, workspaceID, e.conversation, thread, m.kind, e.agent, m.body, digest, m.at)
+VALUES ($1, $2, $3::uuid, $4, 'agent', $5, 'Latency watcher', $6, $7::jsonb, $8) RETURNING id::text`, workspaceID, conversation, thread, m.kind, e.agent, m.body, digest, m.at)
 	out, err := db.ParseUUID(id)
 	if err != nil {
 		t.Fatal(err)

@@ -60,7 +60,7 @@ func (e emitter) appendWith(ctx context.Context, q *dbsqlc.Queries, typ string, 
 	return err
 }
 
-func (e emitter) sent(message dbsqlc.ThreadMessage) map[string]any {
+func (e emitter) sent(message threadMessage) map[string]any {
 	return audit.MessageData(message.Body, string(anchor.KindOf(e.thread.Anchor)))
 }
 
@@ -82,7 +82,7 @@ func (e emitter) live(typ string, commentID, parentID pgtype.UUID, status string
 	return &ev
 }
 
-func (e emitter) opened(ctx context.Context, q *dbsqlc.Queries, message dbsqlc.ThreadMessage, mentions []Mention) error {
+func (e emitter) opened(ctx context.Context, q *dbsqlc.Queries, message threadMessage, mentions []Mention) error {
 	data := e.data()
 	title, err := q.GetThreadEventTitle(ctx, dbsqlc.GetThreadEventTitleParams{DashboardID: e.scope.dashboard, ObservationID: e.thread.ObservationID})
 	if err != nil {
@@ -99,7 +99,7 @@ func (e emitter) opened(ctx context.Context, q *dbsqlc.Queries, message dbsqlc.T
 	return e.mentioned(ctx, q, message, mentions)
 }
 
-func (e emitter) replied(ctx context.Context, q *dbsqlc.Queries, message dbsqlc.ThreadMessage, mentions []Mention) error {
+func (e emitter) replied(ctx context.Context, q *dbsqlc.Queries, message threadMessage, mentions []Mention) error {
 	data := e.data()
 	data.MessageID = message.ID.String()
 	if err := e.appendWith(ctx, q, activity.TypeThreadReplied, data, e.sent(message), e.live(events.TypeCommentCreated, message.ID, e.thread.ID, e.thread.Status)); err != nil {
@@ -108,7 +108,7 @@ func (e emitter) replied(ctx context.Context, q *dbsqlc.Queries, message dbsqlc.
 	return e.mentioned(ctx, q, message, mentions)
 }
 
-func (e emitter) edited(ctx context.Context, q *dbsqlc.Queries, message dbsqlc.ThreadMessage) error {
+func (e emitter) edited(ctx context.Context, q *dbsqlc.Queries, message threadMessage) error {
 	data := e.data()
 	data.MessageID = message.ID.String()
 	var parent pgtype.UUID
@@ -137,7 +137,7 @@ func (e emitter) statusChanged(ctx context.Context, q *dbsqlc.Queries) error {
 	return e.append(ctx, q, typ, data, e.live(events.TypeCommentUpdated, e.thread.ID, pgtype.UUID{}, e.thread.Status))
 }
 
-func (e emitter) mentioned(ctx context.Context, q *dbsqlc.Queries, message dbsqlc.ThreadMessage, mentions []Mention) error {
+func (e emitter) mentioned(ctx context.Context, q *dbsqlc.Queries, message threadMessage, mentions []Mention) error {
 	for _, m := range mentions {
 		data := e.data()
 		data.MessageID = message.ID.String()

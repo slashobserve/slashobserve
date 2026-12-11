@@ -30,17 +30,22 @@ Make sure you have the following:
 ## Open Agent Studio
 
 **Agent Studio** is the page that was called Agents.
-It has four tabs: **Saved agents**, **Observer**, **Connected agents**, and **Service accounts**.
+It lists every agent that you can see: Observer, saved agents, your connected agents, the service accounts that take runs, and A2A agents.
+Each row shows the agent's kind, its owner, its state, its last run and, for a saved agent, its spend this month against its monthly budget.
+The line under a name says how the agent wakes, with a saved agent's first triggers, when you connected an agent, a service account's role, or an A2A agent's address and what happens to its changes.
+**Search agents** finds agents by name, and **Kind**, **Owner** and **State** narrow the list (`q`, `kind`, `owner` and `state` in the address).
+The list shows 50 agents per page, and the pager under it sets 50, 100 or 250 (`page` and `page_size` in the address).
 
-The **Saved agents** tab lists every agent that you can see with its owner, state, budget per run, and spend this month against its monthly budget.
-The tab shows 50 agents per page, and the pager under the list sets 50, 100 or 250 (`page` and `page_size` in the address).
-Each row has a **Run now** button where you can run the agent.
+A saved agent's row has a **Run now** button where you can run it.
+Each row's menu opens the agent and, where the server allows them for you, edits, pauses or resumes a saved agent.
 An Admin also sees **Pause all**, and **Resume all** in a note that says when an Admin paused agents.
 Everyone sees the note.
 
 An Editor or an Admin sees **New agent**, which opens in **Describe** (see [Describe](#describe)) with **Manual** one selection away.
 Manual is the form where you name the agent, write its instructions, select datasources, folders, and tools, choose who to tell, set a model, an effort, and a budget per run and per month, and save it.
-With no saved agents, the Saved agents tab shows the Describe composer in place of its list.
+While Observer is the only agent listed, an Editor or an Admin sees an empty Studio in place of the list.
+It asks what your first agent should watch, offers three requests under **Try one** that fill the composer, and shows Observer under **Agents**.
+Sending the request from its composer opens **New agent** in Describe with the draft on its way.
 
 An agent's page shows the same fields, and it also shows the following:
 
@@ -59,12 +64,13 @@ This section is for everyone else, who sees these changes in the app, the CLI an
 
 In the web app:
 
-- Agent Studio has only the **Connected agents** and **Service accounts** tabs, because saved agents and Observer need the built-in agent.
-  A link to **Saved agents** or **Observer**, and the pages for a new, an open or an edited saved agent, open **Connected agents** instead.
+- Agent Studio still lists saved and A2A agents, but their rows open no page and have no **Run now**, because saved agents need the built-in agent.
+  The pages for a new, an open or an edited saved agent open Agent Studio instead.
 - **Settings** calls the **Agents and models** section **Agents**.
   It keeps everyone's connected agents, the API keys and the run time limit, and it has no providers, models or spend limits.
 - The model picker next to a message box is gone, and `@observer` isn't offered when you mention an agent.
 - Where Home would offer a message box, it says "The built-in agent is off." with a **Connect an agent** link.
+  Home has no **New observation**, and its scope row ends with **All chats**.
   **Settings > Agents** shows the built-in agent as off.
   When the server's variable set it, the switch is read only and names the variable, and when an Admin turned it off for the workspace, an Admin can turn it back on.
 
@@ -115,6 +121,13 @@ Over the CLI, run `observe agents draft --build-new`, and then `observe agents c
 The check runs after the model drafts, because only the draft shows the rule, so it costs one model call.
 The call counts toward the hourly limit that it shares with query drafts.
 
+The empty Studio has the same composer, and sending from it opens **New agent** with the draft.
+Once another agent is listed, Agent Studio shows the list and has no composer.
+
+Over the API, the request is `POST /api/v1/saved-agents/draft`, over MCP the `draft_agent` tool, and over the CLI `observe agents draft`.
+A server with no model answers `agent_unavailable`.
+A request that can't become an agent answers `cannot_draft` with the reason.
+
 ### Draft a change to an agent
 
 A draft can also change an agent you own, or any agent if you're an Admin.
@@ -125,21 +138,31 @@ A request that would change nothing answers `cannot_draft`.
 A change is drafted from one version of the agent, so when the agent changes after that, the server answers `version_conflict` and you draft it again.
 Over the API, send `agent_id` with `POST /api/v1/saved-agents/draft`, and over MCP with `draft_agent`.
 
-The Describe composer is also the empty state of the Studio home, shown only while there are no saved agents.
-With saved agents, the home lists them and has no composer.
-
-Over the API, the request is `POST /api/v1/saved-agents/draft`, over MCP the `draft_agent` tool, and over the CLI `observe agents draft`.
-A server with no model answers `agent_unavailable`.
-A request that can't become an agent answers `cannot_draft` with the reason.
-
 ## Run an agent now
 
 **Run now** starts an ordinary investigation as the owner, with the agent's instructions, datasource scope, model, and effort.
 The agent's tool list, folder scope, and cost cap hold for that run only, and editing the agent later changes none of the runs already waiting.
 The run record names the saved agent that it ran for, and the finding lands in the agent's observation.
-The run answers in a thread of the agent's own shared chat, under a message that reads "Run now by" and your name, and not in your Chats.
+Each agent has one shared chat, made with the agent, and the run answers in a thread of it, under a message that reads "Run now by" and your name, and not in your Chats.
 If someone deleted the agent's observation, **Run now** makes a new one with the same name.
 Deleting an agent keeps its observation and findings.
+
+### Runs as threads
+
+`GET /api/v1/saved-agents/{id}/threads` lists the agent's runs as the threads of its shared chat, newest first, for anyone who can view the agent.
+Each wake and each **Run now** is one thread, with its root message, its latest run and state, the run's finding, and the number of replies.
+A retry answers in the same thread, so the thread shows the retry's state, while a question someone asks in the thread doesn't change it.
+A thread shows a finding only when it is in the agent's observation, and a run whose answer is kept with Admins shows only to its requester and Admins.
+A refused wake has no thread, so it is listed as `not_woken`, with its summary and reason.
+`show` narrows the list:
+
+- `all`, the default, lists everything.
+- `findings` keeps threads whose run ended with a finding that reports something.
+- `quiet` keeps threads whose run succeeded with nothing to report.
+- `not_woken` keeps refused wakes.
+
+The list takes `limit`, up to 100, and `cursor`, and answers `next_cursor`.
+No MCP tool or `observe` command reads it yet; `list_agent_wakes` and `observe agents wakes` list the wakes.
 
 ## Triggers
 
@@ -274,7 +297,7 @@ The 409 names the state and the reason, whether the agent is paused, over its mo
 An Admin can add an outside agent that speaks A2A 1.0 from its agent card.
 In Agent Studio, choose **Connect an agent**, then **A2A agent**, and enter the card URL, the sign-in, the role and what happens to its changes.
 After **Add agent**, the panel shows the card the server read: its name, interface and skills.
-The **A2A agents** tab lists them with their state, and an agent's page shows its connection; **Edit** there changes it, rotates its secret or reads its card again.
+Agent Studio lists them with their state, and an agent's page shows its connection; **Edit** there changes it, rotates its secret or reads its card again.
 From the API, send `protocol: a2a` and `card_url` to `POST /api/v1/saved-agents`, or run `observe agents add --a2a <card url>`.
 The card URL can be the card itself or the agent's base URL, where the server reads `/.well-known/agent-card.json`.
 
@@ -329,6 +352,7 @@ The MCP tools for agents are `list_saved_agents`, `get_saved_agent`, `draft_agen
 The MCP tools for triggers are `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger`, and `list_agent_wakes`.
 The MCP tool for versions is `list_agent_versions`.
 No MCP tool deletes, and an agent inside a run can't call any of them.
+A run started over the API, with `run_saved_agent` or with `observe agents run --json` answers its `chat_id` and `thread_id`, and each wake that woke the agent lists its `thread_id`.
 
 The trigger routes are:
 
@@ -337,6 +361,7 @@ The trigger routes are:
 - `POST /api/v1/saved-agents/backtest`, for an agent that isn't saved yet.
 - `PATCH` and `DELETE .../triggers/{trigger_id}`.
 - `GET .../wakes`.
+- `GET .../threads`, the runs as threads of the agent's chat.
 - `GET /api/v1/saved-agents/{id}/versions`.
 
 The CLI has the following commands:
@@ -420,7 +445,7 @@ Anyone who can view the agent's observation can read the agent, and only the own
 ## See also
 
 - [Observations](observations.md) hold an agent's findings.
-- [Agents](agents.md) shows Observer, connected agents, and service accounts beside saved agents.
+- [Agents](agents.md) describes the pages of Observer, connected agents, and service accounts.
 - [Activity](activity.md) records every wake and every refused wake.
 - [States](../reference/states.md) lists every move of a saved agent.
 - [How the agent builds a dashboard](../concepts/agent.md) explains the tool loop of a run.

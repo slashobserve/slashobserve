@@ -108,6 +108,26 @@ func (q *Queries) GetDefinitionAgent(ctx context.Context, id pgtype.UUID) (GetDe
 	return i, err
 }
 
+const getSiblingChat = `-- name: GetSiblingChat :one
+SELECT h.subject_kind, s.id AS shared_id
+FROM conversations h
+LEFT JOIN conversations s ON s.visibility = 'shared' AND s.subject_kind = h.subject_kind
+  AND coalesce(s.dashboard_id, s.observation_id, s.proposal_id, s.agent_id) = coalesce(h.dashboard_id, h.observation_id, h.proposal_id, h.agent_id)
+WHERE h.id = $1::uuid
+`
+
+type GetSiblingChatRow struct {
+	SubjectKind string
+	SharedID    pgtype.UUID
+}
+
+func (q *Queries) GetSiblingChat(ctx context.Context, id pgtype.UUID) (GetSiblingChatRow, error) {
+	row := q.db.QueryRow(ctx, getSiblingChat, id)
+	var i GetSiblingChatRow
+	err := row.Scan(&i.SubjectKind, &i.SharedID)
+	return i, err
+}
+
 const getWakeFiring = `-- name: GetWakeFiring :one
 SELECT f.trigger_kind, f.fired_at, f.summary, f.hop
 FROM agent_trigger_firings f WHERE f.id = $1
@@ -267,6 +287,54 @@ func (q *Queries) ListFolderNamesByID(ctx context.Context, ids []pgtype.UUID) ([
 	return items, nil
 }
 
+const listOpenThreadDigests = `-- name: ListOpenThreadDigests :many
+SELECT m.id, m.body, m.digest
+FROM messages m
+WHERE m.conversation_id = $1::uuid AND m.thread_id IS NULL AND m.state = 'sent' AND m.resolved_at IS NULL
+  AND (m.last_reply_at IS NOT NULL OR m.digest IS NOT NULL)
+  AND m.id IS DISTINCT FROM $2::uuid AND m.created_at <= $3::timestamptz
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT $4::int
+`
+
+type ListOpenThreadDigestsParams struct {
+	ConversationID pgtype.UUID
+	ThreadID       pgtype.UUID
+	Before         pgtype.Timestamptz
+	Most           int32
+}
+
+type ListOpenThreadDigestsRow struct {
+	ID     pgtype.UUID
+	Body   string
+	Digest []byte
+}
+
+func (q *Queries) ListOpenThreadDigests(ctx context.Context, arg ListOpenThreadDigestsParams) ([]ListOpenThreadDigestsRow, error) {
+	rows, err := q.db.Query(ctx, listOpenThreadDigests,
+		arg.ConversationID,
+		arg.ThreadID,
+		arg.Before,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOpenThreadDigestsRow
+	for rows.Next() {
+		var i ListOpenThreadDigestsRow
+		if err := rows.Scan(&i.ID, &i.Body, &i.Digest); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listThreadLayerMessages = `-- name: ListThreadLayerMessages :many
 SELECT m.id, m.kind, m.author_name, m.created_at, m.body,
        coalesce((SELECT string_agg(r.emoji || ' ' || r.n, ', ' ORDER BY r.n DESC, r.emoji)
@@ -320,6 +388,112 @@ func (q *Queries) ListThreadLayerMessages(ctx context.Context, arg ListThreadLay
 			&i.Body,
 			&i.Reactions,
 			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTriggerWakeDigests = `-- name: ListTriggerWakeDigests :many
+SELECT m.id, m.body, m.digest
+FROM agent_trigger_firings f
+JOIN messages m ON m.id = f.message_id
+WHERE f.trigger_id = $1::uuid AND f.message_id IS NOT NULL AND f.fired_at <= $2::timestamptz
+  AND m.conversation_id = $3::uuid AND m.thread_id IS NULL AND m.state = 'sent'
+  AND m.id IS DISTINCT FROM $4::uuid AND (m.created_at, m.id) < ($2::timestamptz, $5::uuid)
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT $6::int
+`
+
+type ListTriggerWakeDigestsParams struct {
+	TriggerID      pgtype.UUID
+	Before         pgtype.Timestamptz
+	ConversationID pgtype.UUID
+	ThreadID       pgtype.UUID
+	BeforeID       pgtype.UUID
+	Most           int32
+}
+
+type ListTriggerWakeDigestsRow struct {
+	ID     pgtype.UUID
+	Body   string
+	Digest []byte
+}
+
+func (q *Queries) ListTriggerWakeDigests(ctx context.Context, arg ListTriggerWakeDigestsParams) ([]ListTriggerWakeDigestsRow, error) {
+	rows, err := q.db.Query(ctx, listTriggerWakeDigests,
+		arg.TriggerID,
+		arg.Before,
+		arg.ConversationID,
+		arg.ThreadID,
+		arg.BeforeID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTriggerWakeDigestsRow
+	for rows.Next() {
+		var i ListTriggerWakeDigestsRow
+		if err := rows.Scan(&i.ID, &i.Body, &i.Digest); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWakeDigests = `-- name: ListWakeDigests :many
+SELECT m.id, m.body, m.digest, m.created_at
+FROM messages m
+WHERE m.conversation_id = $1::uuid AND m.thread_id IS NULL AND m.kind = 'wake' AND m.state = 'sent'
+  AND m.id IS DISTINCT FROM $2::uuid AND m.created_at <= $3::timestamptz
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT $4::int
+`
+
+type ListWakeDigestsParams struct {
+	ConversationID pgtype.UUID
+	ThreadID       pgtype.UUID
+	Before         pgtype.Timestamptz
+	Most           int32
+}
+
+type ListWakeDigestsRow struct {
+	ID        pgtype.UUID
+	Body      string
+	Digest    []byte
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) ListWakeDigests(ctx context.Context, arg ListWakeDigestsParams) ([]ListWakeDigestsRow, error) {
+	rows, err := q.db.Query(ctx, listWakeDigests,
+		arg.ConversationID,
+		arg.ThreadID,
+		arg.Before,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWakeDigestsRow
+	for rows.Next() {
+		var i ListWakeDigestsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Body,
+			&i.Digest,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
