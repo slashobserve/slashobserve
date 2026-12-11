@@ -29,25 +29,35 @@ func TestEveryTaskStateMapsAsTheBriefSays(t *testing.T) {
 	}
 }
 
-func TestOnlyTheRunsBearerTokenVerifiesAPush(t *testing.T) {
+func TestOnlyTheRunsBearerTokenVerifiesAPushAgainstItsHash(t *testing.T) {
 	t.Parallel()
-	for header, want := range map[string]bool{
-		"Bearer run-token":  true,
-		"bearer run-token":  true,
-		"BEARER run-token":  true,
-		"Bearer run-token2": false,
-		"Bearer run-toke":   false,
-		"Bearer ":           false,
-		"Basic run-token":   false,
-		"run-token":         false,
-		"":                  false,
+	token, hash := a2a.NewPushToken()
+	other, _ := a2a.NewPushToken()
+	if !strings.HasPrefix(token, "sow_") || token == other || strings.Contains(string(hash), token) {
+		t.Fatalf("token %q, hash %x", token, hash)
+	}
+	for _, c := range []struct {
+		header string
+		want   bool
+	}{
+		{"Bearer " + token, true},
+		{"bearer " + token, true},
+		{"BEARER " + token, true},
+		{"Bearer " + other, false},
+		{"Bearer " + token + "x", false},
+		{"Bearer " + token[:len(token)-1], false},
+		{"Bearer " + strings.Replace(token, "sow_", "sot_", 1), false},
+		{"Bearer ", false},
+		{"Basic " + token, false},
+		{token, false},
+		{"", false},
 	} {
-		if got := a2a.VerifyPush(header, "run-token"); got != want {
-			t.Errorf("%q: got %v", header, got)
+		if got := a2a.VerifyPush(c.header, hash); got != c.want {
+			t.Errorf("%q: got %v", c.header, got)
 		}
 	}
-	if a2a.VerifyPush("Bearer ", "") {
-		t.Error("an empty token verified")
+	if a2a.VerifyPush("Bearer "+token, nil) {
+		t.Error("a push verified without a stored hash")
 	}
 }
 

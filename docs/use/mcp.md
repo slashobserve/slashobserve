@@ -1595,8 +1595,10 @@ The [comment rules](#comment-rules) above apply to all of these tools.
 Lists the comments on a dashboard, observation, annotation or proposal, oldest first.
 Open threads are listed by default.
 
-- It takes exactly one of `target` and `dashboard_id`.
+- It takes exactly one of `target`, `dashboard_id` and `chat_id`.
   `dashboard_id` means the same as `dashboard:<id>`.
+  `chat_id` is the id of the shared chat of a dashboard, observation or proposal, and means the same as that subject as `target`, which the answer then shows.
+  A private chat has no threads to list here and answers `invalid_request`; `read_chat` reads it.
 - Optional arguments are `status` (`open`, the default, `resolved` or `all`), `panel_id`, `limit` (1 to 100, 50 by default) and `cursor` from `next_cursor`.
 - Comments carry the fields in [Comment rules](#comment-rules).
 

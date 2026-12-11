@@ -1602,7 +1602,8 @@ Add `-q` to hide the confirmation of `edit`, `delete`, `withdraw`, `resolve` and
 
 `threads list` lists the comments of open threads, replies included, oldest first.
 `threads list <dashboard-id>` and `threads list --on <kind>:<id>` list the same way, and a dashboard id gives what `--on dashboard:<id>` gives.
-Exactly one of the dashboard id and `--on` is required, and a single argument that contains a colon counts as `--on`.
+`threads list --chat <id>` lists the threads of the shared chat of a dashboard, observation or proposal, the same as `--on` with that subject; a private chat answers 422 `invalid_target`, and `chats messages` reads it.
+Exactly one of the dashboard id, `--on` and `--chat` is required, and a single argument that contains a colon counts as `--on`.
 
 - `--status resolved` shows resolved threads instead, and `--status all` shows both.
   The default is `open`.
@@ -2861,7 +2862,7 @@ The following table lists the commands that write up and discuss what you find.
 | `o rca-links revoke <id> <link-id>` | `--yes` |
 | `o delete <id>` | `--yes` |
 | `o withdraw <id> <revision>` | `--yes` |
-| `threads list [<dashboard-id>]` | `--on`, `--status` (open), `--panel`, `--limit` (50), `--cursor`, `--all` |
+| `threads list [<dashboard-id>]` | `--on`, `--chat`, `--status` (open), `--panel`, `--limit` (50), `--cursor`, `--all` |
 | `threads show <thread-id>` | `--limit` (50), `--cursor`, `--all` |
 | `threads open <text...>` | `--on` (required), `--panel`, `--version`, `--block`, `--at`, `--to` (everyone) |
 | `threads reply <comment-id> <text...>` | `--block`, `--reply-to`, `--to` |
