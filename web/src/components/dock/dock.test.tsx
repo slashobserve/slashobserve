@@ -1,6 +1,7 @@
-import { useRef, useState } from "react"
+import { createRef, useRef, useState } from "react"
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   renderHook,
@@ -12,7 +13,6 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { useInboxPanelStore } from "@/inbox/inbox-panel-store"
 
 import {
-  activityWidth,
   chatPaneStacked,
   clampWidth,
   dashboardActivityOpens,
@@ -41,7 +41,19 @@ import {
   resetOpenPanels,
   useDockPanelShown,
 } from "./open-panels"
+import {
+  panelWidthKey,
+  rememberedWidth,
+  rightPanelBounds,
+  type PanelSize,
+} from "./panel-width"
 import { ResizeHandle } from "./resize-handle"
+
+const person = vi.hoisted((): { id: string | null } => ({ id: "u1" }))
+vi.mock("@/lib/scoped-storage", () => ({
+  scopedKey: (name: string) =>
+    person.id === null ? null : `${name}:${person.id}`,
+}))
 
 const bounds: WidthBounds = { min: 320, max: 640, initial: 384 }
 
@@ -111,8 +123,8 @@ describe("card width", () => {
   })
 
   it("decides how panels sit at each viewport", () => {
-    expect(isStacked(activityWidth, 889)).toBe(true)
-    expect(isStacked(activityWidth, 890)).toBe(false)
+    expect(isStacked(360, 929)).toBe(true)
+    expect(isStacked(360, 930)).toBe(false)
     expect(chatPaneStacked(1200)).toBe(true)
     expect(chatPaneStacked(1201)).toBe(false)
     expect(isNarrow(760)).toBe(true)
@@ -256,9 +268,7 @@ describe("DockPanel", () => {
       <DockPanel
         panelKey="activity"
         labelledBy="title"
-        width={400}
-        bounds={bounds}
-        onWidthChange={() => undefined}
+        size={{ kind: "activity", name: "the activity" }}
         {...props}
       >
         <h2 id="title">Activity</h2>
@@ -309,6 +319,184 @@ describe("DockPanel", () => {
     })
     render(<Panel stacked={false} hidden />)
     expect(useInboxPanelStore.getState().open).toBe(true)
+  })
+})
+
+describe("right panel width", () => {
+  afterEach(() => {
+    person.id = "u1"
+  })
+
+  it.each([
+    [520, 1000, { min: 360, max: 600, initial: 520 }],
+    [600, 1200, { min: 360, max: 720, initial: 600 }],
+    [520, 700, { min: 360, max: 420, initial: 420 }],
+    [520, 400, { min: 360, max: 360, initial: 360 }],
+  ])(
+    "starts at %i and grows to 60%% of a %ipx area",
+    (initial, area, expected) => {
+      expect(rightPanelBounds(initial, area)).toEqual(expected)
+    }
+  )
+
+  it("remembers a width per panel kind for each person", () => {
+    const panel = rightPanelBounds(520, 1000)
+    expect(panelWidthKey("chat")).toBe("slashobserve-panel-width-chat:u1")
+    localStorage.setItem("slashobserve-panel-width-chat:u1", "480")
+    localStorage.setItem("slashobserve-panel-width-inbox:u1", "9999")
+    localStorage.setItem("slashobserve-panel-width-inspect:u1", "wide")
+    expect(rememberedWidth("chat", panel)).toBe(480)
+    expect(rememberedWidth("inbox", panel)).toBe(600)
+    expect(rememberedWidth("inspect", panel)).toBe(520)
+    expect(rememberedWidth("discussion", panel)).toBe(520)
+    person.id = "u2"
+    expect(rememberedWidth("chat", panel)).toBe(520)
+    person.id = null
+    expect(panelWidthKey("chat")).toBeNull()
+    expect(rememberedWidth("chat", panel)).toBe(520)
+  })
+})
+
+describe("DockPanel resizing", () => {
+  const viewport = window.innerWidth
+
+  function Panel({ size }: { size: PanelSize }) {
+    return (
+      <DockPanel
+        panelKey={size.kind}
+        labelledBy="title"
+        size={size}
+        stacked="container"
+      >
+        <h2 id="title">Panel</h2>
+      </DockPanel>
+    )
+  }
+
+  function resizeTo(width: number) {
+    act(() => {
+      window.innerWidth = width
+      window.dispatchEvent(new Event("resize"))
+    })
+  }
+
+  afterEach(() => {
+    person.id = "u1"
+    resizeTo(viewport)
+  })
+
+  it("names its handle and resizes with the keyboard, remembering the width", async () => {
+    resizeTo(2000)
+    const user = userEvent.setup()
+    const { unmount } = render(
+      <Panel size={{ kind: "chat", name: "the chat" }} />
+    )
+    const handle = screen.getByRole("separator", { name: "Resize the chat" })
+    expect(handle).toHaveAttribute("aria-orientation", "vertical")
+    expect(handle).toHaveAttribute("aria-valuenow", "520")
+    expect(handle).toHaveAttribute("aria-valuemin", "360")
+    expect(handle).toHaveAttribute("aria-valuemax", "1200")
+    handle.focus()
+    await user.keyboard("{ArrowLeft}")
+    expect(handle).toHaveAttribute("aria-valuenow", "536")
+    await user.keyboard("{ArrowRight}{ArrowRight}")
+    expect(handle).toHaveAttribute("aria-valuenow", "504")
+    await user.keyboard("{End}")
+    expect(handle).toHaveAttribute("aria-valuenow", "1200")
+    await user.keyboard("{Home}")
+    expect(handle).toHaveAttribute("aria-valuenow", "360")
+    expect(screen.getByRole("complementary")).toHaveStyle({
+      "--dock-w": "360px",
+    })
+    expect(localStorage.getItem("slashobserve-panel-width-chat:u1")).toBe("360")
+    unmount()
+
+    render(<Panel size={{ kind: "chat", name: "the chat" }} />)
+    expect(screen.getByRole("separator")).toHaveAttribute(
+      "aria-valuenow",
+      "360"
+    )
+  })
+
+  it("keeps each kind and each person apart", () => {
+    resizeTo(2000)
+    localStorage.setItem("slashobserve-panel-width-chat:u1", "700")
+    person.id = "u2"
+    render(<Panel size={{ kind: "chat", name: "the chat" }} />)
+    expect(screen.getByRole("separator")).toHaveAttribute(
+      "aria-valuenow",
+      "520"
+    )
+    cleanup()
+    person.id = "u1"
+    render(<Panel size={{ kind: "draft", name: "the draft", initial: 600 }} />)
+    expect(screen.getByRole("separator")).toHaveAttribute(
+      "aria-valuenow",
+      "600"
+    )
+  })
+
+  it("narrows a remembered width when the window shrinks", () => {
+    resizeTo(2000)
+    localStorage.setItem("slashobserve-panel-width-chat:u1", "1100")
+    render(<Panel size={{ kind: "chat", name: "the chat" }} />)
+    const handle = screen.getByRole("separator")
+    expect(handle).toHaveAttribute("aria-valuenow", "1100")
+    resizeTo(1400)
+    expect(handle).toHaveAttribute("aria-valuenow", "830")
+    expect(handle).toHaveAttribute("aria-valuemax", "830")
+  })
+
+  it("measures the area it sits in, past wrappers that only group", () => {
+    resizeTo(2000)
+    const area = document.createElement("div")
+    Object.defineProperty(area, "clientWidth", { value: 1000 })
+    const wrapper = document.createElement("div")
+    wrapper.style.display = "contents"
+    area.append(wrapper)
+    document.body.append(area)
+    render(<Panel size={{ kind: "chat", name: "the chat" }} />, {
+      container: wrapper,
+    })
+    expect(screen.getByRole("separator")).toHaveAttribute(
+      "aria-valuemax",
+      "600"
+    )
+    area.remove()
+  })
+
+  it("hands its element to an object or a function ref", () => {
+    const object = createRef<HTMLElement>()
+    const calls: (HTMLElement | null)[] = []
+    const size = { kind: "chat", name: "the chat" }
+    render(
+      <>
+        <DockPanel
+          panelKey="a"
+          labelledBy="a"
+          size={size}
+          stacked="container"
+          ref={object}
+        >
+          <h2 id="a">A</h2>
+        </DockPanel>
+        <DockPanel
+          panelKey="b"
+          labelledBy="b"
+          size={size}
+          stacked="container"
+          ref={(node) => {
+            calls.push(node)
+          }}
+        >
+          <h2 id="b">B</h2>
+        </DockPanel>
+      </>
+    )
+    expect(object.current).toBe(
+      screen.getByRole("complementary", { name: "A" })
+    )
+    expect(calls[0]).toBe(screen.getByRole("complementary", { name: "B" }))
   })
 })
 

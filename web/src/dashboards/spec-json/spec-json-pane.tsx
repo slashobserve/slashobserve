@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useId, useRef, useState } from "react"
 
-import { useActivityLayout, useActivityStore } from "@/activity/activity-store"
+import { useActivityStacked } from "@/activity/activity-store"
 import { EditorBoundary } from "@/activity/editor-boundary"
 import { DockHeader } from "@/components/dock/dock-header"
 import { useDockFocus } from "@/components/dock/dock-focus"
@@ -40,8 +40,7 @@ export function SpecJsonPane({
 }: Props) {
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
-  const layout = useActivityLayout(false)
-  const setWidth = useActivityStore((state) => state.setWidth)
+  const stacked = useActivityStacked(false)
   const dirty = useRef(false)
   const [asking, setAsking] = useState(false)
   const onDirtyChange = useCallback((next: boolean) => {
@@ -68,10 +67,8 @@ export function SpecJsonPane({
       panelKey="spec-json"
       ref={pane}
       labelledBy={headingId}
-      width={layout.width}
-      bounds={layout.bounds}
-      onWidthChange={setWidth}
-      stacked={layout.stacked}
+      size={{ kind: "spec-json", name: "the dashboard JSON" }}
+      stacked={stacked}
       hidden={hidden}
     >
       <DockHeader

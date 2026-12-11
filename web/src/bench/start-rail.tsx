@@ -2,10 +2,10 @@ import { useContext, useId, useRef, useState, type RefObject } from "react"
 import { PanelRightIcon, SearchIcon, TargetIcon, XIcon } from "lucide-react"
 import { createPortal } from "react-dom"
 
-import { useActivityStore, usePanelLayout } from "@/activity/activity-store"
 import type { components } from "@/api/schema.gen"
 import { useHistoryPanel } from "@/chat/history-store"
 import { DockPanel } from "@/components/dock/dock-panel"
+import { railPanelWidth } from "@/components/dock/panel-width"
 import { RelativeTime } from "@/components/relative-time"
 import { StatusLabel } from "@/components/status-label"
 import { Badge, type BadgeVariant } from "@/components/ui/badge"
@@ -167,8 +167,6 @@ function RailPanel({
   onClose: () => void
 }) {
   const host = useContext(PanelHostContext)
-  const layout = usePanelLayout()
-  const setPanelWidth = useActivityStore((state) => state.setPanelWidth)
   const headingId = useId()
   const [tab, setTab] = useState<RailTab>("changed")
   const inScope = datasourcesInScope(scope, useDatasources().data ?? []).length
@@ -177,10 +175,8 @@ function RailPanel({
     <DockPanel
       panelKey="start-rail"
       labelledBy={headingId}
-      width={layout.width}
-      bounds={layout.bounds}
-      onWidthChange={setPanelWidth}
-      stacked={layout.stacked}
+      size={{ kind: "start-rail", name: "signals", initial: railPanelWidth }}
+      stacked="container"
       hidden={hidden}
       onKeyDown={(event) => {
         if (event.key === "Escape") {

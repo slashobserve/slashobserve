@@ -1,7 +1,8 @@
 import { useId, useRef, type RefObject } from "react"
 import type { QueryKey } from "@tanstack/react-query"
 
-import { useActivityLayout, useActivityStore } from "@/activity/activity-store"
+import { useActivityStacked } from "@/activity/activity-store"
+import { editWidth } from "@/components/dock/card-width"
 import type { Selections } from "@/api/keys"
 import { DockHeader } from "@/components/dock/dock-header"
 import { DockPanel } from "@/components/dock/dock-panel"
@@ -58,10 +59,7 @@ export function InspectPane({
 }: Props) {
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
-  const layout = useActivityLayout(wide)
-  const setWidth = useActivityStore((state) =>
-    wide ? state.setEditWidth : state.setWidth
-  )
+  const stacked = useActivityStacked(wide)
   const setSearch = useSetDashboardSearch()
   const timing = useRequestTiming(target?.queryKey)
   const changeTab =
@@ -75,10 +73,12 @@ export function InspectPane({
       panelKey="inspect"
       id={inspectPaneId}
       labelledBy={headingId}
-      width={layout.width}
-      bounds={layout.bounds}
-      onWidthChange={setWidth}
-      stacked={inContainer ? "container" : layout.stacked}
+      size={
+        wide
+          ? { kind: "inspect-wide", name: "Inspect", bounds: editWidth }
+          : { kind: "inspect", name: "Inspect" }
+      }
+      stacked={inContainer ? "container" : stacked}
     >
       <DockHeader
         headingId={headingId}
