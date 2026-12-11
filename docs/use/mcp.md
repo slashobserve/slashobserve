@@ -2011,7 +2011,7 @@ Reads one chat as its messages, newest first, as `GET /api/v1/chats/{id}/message
 Posts a message in a chat, at its top level or in one of its threads, as `POST /api/v1/chats/{id}/messages` does.
 
 - It takes `body` and `chat_id`, `thread_id` or both, and optionally `kind`, `to`, `client_id`, `block_id` and `reply_to_id`.
-- `thread_id` is the root message of one of the chat's threads, from `read_chat`; with it, `chat_id` may be left out.
+- `thread_id` is the root message of one of the chat's threads, from `read_chat`, or the id of any message of that thread; with it, `chat_id` may be left out.
 - In one of your private chats the message is a new turn for the chat's responder, and `kind` picks `ask`, the default, or `investigate`.
 - In a dashboard's, observation's or proposal's shared chat the message starts a thread, or replies in the one `thread_id` names, and `to`, mentions, `block_id` and `reply_to_id` work as in `open_thread`.
 - `kind` is refused in a shared chat and `block_id` and `reply_to_id` in a private one with `field_not_allowed`.

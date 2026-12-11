@@ -69,22 +69,22 @@ func (q *Queries) GetThreadIDOfRoot(ctx context.Context, messageID pgtype.UUID) 
 	return thread_id, err
 }
 
-const isThreadRootOf = `-- name: IsThreadRootOf :one
-SELECT EXISTS (
-  SELECT 1 FROM thread_id_map WHERE message_id = $1 AND conversation_id = $2
-)::boolean
+const getThreadRootInChat = `-- name: GetThreadRootInChat :one
+SELECT tm.message_id FROM thread_messages m
+JOIN thread_id_map tm ON tm.thread_id = m.thread_id
+WHERE m.id = $1 AND tm.conversation_id = $2
 `
 
-type IsThreadRootOfParams struct {
+type GetThreadRootInChatParams struct {
 	MessageID      pgtype.UUID
 	ConversationID pgtype.UUID
 }
 
-func (q *Queries) IsThreadRootOf(ctx context.Context, arg IsThreadRootOfParams) (bool, error) {
-	row := q.db.QueryRow(ctx, isThreadRootOf, arg.MessageID, arg.ConversationID)
-	var column_1 bool
-	err := row.Scan(&column_1)
-	return column_1, err
+func (q *Queries) GetThreadRootInChat(ctx context.Context, arg GetThreadRootInChatParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, getThreadRootInChat, arg.MessageID, arg.ConversationID)
+	var message_id pgtype.UUID
+	err := row.Scan(&message_id)
+	return message_id, err
 }
 
 const listChatMessages = `-- name: ListChatMessages :many

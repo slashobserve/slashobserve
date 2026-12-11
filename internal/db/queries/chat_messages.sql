@@ -30,10 +30,10 @@ WHERE id = @id;
 -- name: GetMessagePlace :one
 SELECT conversation_id, thread_id FROM messages WHERE id = @id AND state = 'sent';
 
--- name: IsThreadRootOf :one
-SELECT EXISTS (
-  SELECT 1 FROM thread_id_map WHERE message_id = @message_id AND conversation_id = @conversation_id
-)::boolean;
+-- name: GetThreadRootInChat :one
+SELECT tm.message_id FROM thread_messages m
+JOIN thread_id_map tm ON tm.thread_id = m.thread_id
+WHERE m.id = @message_id AND tm.conversation_id = @conversation_id;
 
 -- name: GetThreadIDOfRoot :one
 SELECT thread_id FROM thread_id_map WHERE message_id = @message_id;

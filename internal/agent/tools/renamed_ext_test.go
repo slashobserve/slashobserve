@@ -30,8 +30,14 @@ func TestTheOldNamesOfTheThreadToolsAnswerLikeTheNewOnes(t *testing.T) {
 	w.ok(carl, "reopen_comment", map[string]any{"comment_id": cid})
 	wantIn(t, w.ok(w.viewer, "list_threads", map[string]any{"target": target}), cid)
 
-	w.ok(w.editor, "reply_to_comment", map[string]any{"comment_id": cid, "body": "Deploy at 10"})
-	wantIn(t, w.ok(w.viewer, "list_threads", map[string]any{"target": target}), `"body":"Deploy at 10"`)
+	replied := w.ok(w.editor, "reply_to_comment", map[string]any{"comment_id": cid, "body": "Deploy at 10"})
+	reply := replied.str("message_id")
+	if reply == "" {
+		t.Fatalf("reply_to_comment = %s", replied.raw)
+	}
+	w.ok(w.editor, "reply_to_comment", map[string]any{"comment_id": reply, "body": "Deployed"})
+	w.ok(w.editor, "post_message", map[string]any{"thread_id": reply, "body": "Rolled back"})
+	wantIn(t, w.ok(w.viewer, "list_threads", map[string]any{"target": target}), `"body":"Deploy at 10"`, `"body":"Deployed"`, `"body":"Rolled back"`)
 
 	inv := tools.Run{Mode: tools.ModeInvestigate, RequestID: w.request(w.editor, "ask", nil)}
 	if got := w.callIn(w.editor, inv, "list_comments", map[string]any{"target": target}); got.raw != w.callIn(w.editor, inv, "list_threads", map[string]any{"target": target}).raw {
