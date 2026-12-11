@@ -14,9 +14,11 @@ type scene struct {
 	folder            string
 }
 
-func bootScene(t *testing.T) *scene {
+func bootScene(t *testing.T) *scene { return bootSceneIn(t, agentOn) }
+
+func bootSceneIn(t *testing.T, mode agentMode) *scene {
 	t.Helper()
-	s := boot(t, dbtest.New(t))
+	s := bootIn(t, dbtest.New(t), mode)
 	w := &scene{stack: s, ada: s.member("Ada", "editor"), bea: s.member("Bea", "editor"), cy: s.member("Cy", "admin"), dee: s.member("Dee", "commenter")}
 	w.folder = id(s.want(w.ada, "POST", "/folders", map[string]any{"title": "Payments"}, 201), "id")
 	return w

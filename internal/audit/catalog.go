@@ -75,6 +75,7 @@ var (
 	domainKeys        = []string{"domain"}
 	settingsKeys      = []string{"changed", "reset", "limits_changed"}
 	renameKeys        = []string{"name"}
+	moduleKeys        = []string{"enabled"}
 	lifecycleKeys     = []string{"slug", "name", "rows"}
 	modelProviderKeys = []string{"uid", "kind", "label", "host", "models", "changes", "key_changed"}
 	grafanaKeys       = []string{"name", "host", "changes", "token_changed"}
@@ -276,6 +277,7 @@ var catalog = map[Action]Spec{
 	"model_provider.delete":              change(CategoryAdmin, modelProviderKeys),
 	"workspace.settings_update":          change(CategoryAdmin, settingsKeys),
 	"workspace.rename":                   change(CategoryAdmin, renameKeys),
+	"agent_module.toggle":                change(CategoryAdmin, moduleKeys),
 	"workspace.create":                   change(CategoryAdmin, lifecycleKeys),
 	"workspace.suspend":                  change(CategoryAdmin, lifecycleKeys),
 	"workspace.resume":                   change(CategoryAdmin, lifecycleKeys),

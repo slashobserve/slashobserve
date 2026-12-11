@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"net/http"
 	"testing"
 )
@@ -8,7 +9,7 @@ import (
 func TestMeReportsWhetherTheBuiltInAgentIsOn(t *testing.T) {
 	t.Parallel()
 	for _, on := range []bool{true, false} {
-		e := newEnv(t, func(c *Config, _ *fakeIssuer) { c.BuiltinAgent = on })
+		e := newEnv(t, func(c *Config, _ *fakeIssuer) { c.BuiltinAgent = func(context.Context) bool { return on } })
 		root := e.signIn("root@example.com")
 		w := e.do(req{path: "/api/v1/me", cookies: []*http.Cookie{root}})
 		if w.Code != http.StatusOK {

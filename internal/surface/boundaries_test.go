@@ -140,3 +140,43 @@ func TestOnlyTheLockOrderTakesConversationLocks(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+var listeningHarnessChecks = []string{"internal/drafts", "internal/modellists", "internal/modelproviders", "internal/agent/tools"}
+
+func TestTheCapabilityIsTheOnlyBuiltInCheck(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join("..", "..", "internal")
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		rel, _ := filepath.Rel(filepath.Join("..", ".."), path)
+		dir := filepath.ToSlash(filepath.Dir(rel))
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		if err != nil {
+			return err
+		}
+		listening := slices.ContainsFunc(listeningHarnessChecks, func(allowed string) bool { return underDir(dir, allowed) })
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.FuncDecl:
+				if dir == "internal/revisions" && n.Recv != nil && n.Name.Name == "Available" {
+					t.Errorf("%s declares Available on a revisions type; the built-in agent is read through BuiltIn(ctx)", rel)
+				}
+			case *ast.SelectorExpr:
+				if dir == "internal/revisions" && n.Sel.Name == "builtIn" && filepath.Base(rel) != "service.go" && filepath.Base(rel) != "revisions.go" {
+					t.Errorf("%s reads the built-in capability directly; call BuiltIn(ctx)", rel)
+				}
+			case *ast.CallExpr:
+				if selector, ok := n.Fun.(*ast.SelectorExpr); ok && selector.Sel.Name == "Available" && !listening {
+					t.Errorf("%s calls Available(); only a queue the harness listens on has one, and the built-in agent is read through BuiltIn(ctx)", rel)
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

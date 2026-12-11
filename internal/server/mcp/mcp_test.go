@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	mcplib "github.com/mark3labs/mcp-go/mcp"
@@ -356,5 +357,38 @@ func TestARenamedToolIsListedAsDeprecatedAndAnswersAndIsAuditedUnderTheNameTheCl
 	}
 	if want := []string{"list_comments", "list_threads"}; !slices.Equal(targets, want) {
 		t.Errorf("audited tool calls = %v, want %v", targets, want)
+	}
+}
+
+func TestAPersonListsNoModuleToolsWhileTheBuiltInAgentIsOffAndListsThemAgainWhenItIsOn(t *testing.T) {
+	t.Parallel()
+	var on atomic.Bool
+	on.Store(true)
+	w := newWorld(t, options{builtin: func(context.Context) bool { return on.Load() }})
+	ed := w.user("ed", auth.RoleEditor)
+	_, oauth := w.oauthGrant(ed, "Cursor", "direct")
+	module := map[string]bool{}
+	for _, tool := range w.registry.List() {
+		if tool.Module() && !tool.AgentOnly {
+			module[tool.Name] = true
+		}
+	}
+	if len(module) == 0 {
+		t.Fatal("no module tool is served on /mcp")
+	}
+	for _, listing := range []struct {
+		builtin bool
+		want    int
+	}{{true, len(module)}, {false, 0}} {
+		on.Store(listing.builtin)
+		got := 0
+		for name := range w.connect(oauth, nil).names() {
+			if module[name] {
+				got++
+			}
+		}
+		if got != listing.want {
+			t.Errorf("built-in agent %v: %d module tools listed, want %d", listing.builtin, got, listing.want)
+		}
 	}
 }

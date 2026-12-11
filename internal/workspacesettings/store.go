@@ -25,10 +25,21 @@ type Store struct {
 	db          *db.DB
 	logger      *slog.Logger
 	environment map[string]string
+	installOff  bool
 }
 
-func New(database *db.DB, logger *slog.Logger, environment map[string]string) *Store {
-	return &Store{db: database, logger: logger, environment: environment}
+type Option func(*Store)
+
+func WithBuiltinAgentOffForInstall() Option {
+	return func(s *Store) { s.installOff = true }
+}
+
+func New(database *db.DB, logger *slog.Logger, environment map[string]string, opts ...Option) *Store {
+	s := &Store{db: database, logger: logger, environment: environment}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 func (s *Store) For(ctx context.Context) (config.WorkspaceSettings, error) {
@@ -48,6 +59,7 @@ func (s *Store) For(ctx context.Context) (config.WorkspaceSettings, error) {
 		}
 		settings = next
 	}
+	settings.BuiltinAgent = settings.BuiltinAgent && !s.installOff
 	return settings.Capped(), nil
 }
 

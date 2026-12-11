@@ -17,13 +17,36 @@ import (
 	"github.com/slashobserve/slashobserve/internal/scheduler"
 	"github.com/slashobserve/slashobserve/internal/server"
 	"github.com/slashobserve/slashobserve/internal/workspace"
+	"github.com/slashobserve/slashobserve/internal/workspacesettings"
 )
 
 const codeAgentOff = "agent_off"
 
-type agentModule struct{ on bool }
+type agentModule struct {
+	on          bool
+	workspaceOn func(context.Context) bool
+}
 
 func newAgentModule(cfg config.Config) agentModule { return agentModule{on: cfg.BuiltinAgent} }
+
+func (m agentModule) inWorkspaces(settings *workspacesettings.Store) agentModule {
+	m.workspaceOn = func(ctx context.Context) bool {
+		current, err := settings.For(ctx)
+		return err == nil && current.BuiltinAgent
+	}
+	return m
+}
+
+func (m agentModule) settingsOptions() []workspacesettings.Option {
+	if m.on {
+		return nil
+	}
+	return []workspacesettings.Option{workspacesettings.WithBuiltinAgentOffForInstall()}
+}
+
+func (m agentModule) enabled(ctx context.Context) bool {
+	return m.on && (m.workspaceOn == nil || m.workspaceOn(ctx))
+}
 
 func (m agentModule) checkModel(cfg config.Config, logger *slog.Logger) (bool, error) {
 	if !m.on {
@@ -37,7 +60,7 @@ func (m agentModule) withBuiltInAgent(cfg config.LLM, models catalogue.Source, o
 	if !m.on {
 		return observe, opts
 	}
-	return withBuiltInAgent(cfg, models, observe, opts)
+	return withBuiltInAgent(cfg, models, observe, opts, m.enabled)
 }
 
 func (m agentModule) registerTriggerJob(jobs *scheduler.Scheduler, served workspace.Set, evaluate func(context.Context) error) {
@@ -47,17 +70,19 @@ func (m agentModule) registerTriggerJob(jobs *scheduler.Scheduler, served worksp
 }
 
 func (m agentModule) routes(h server.Registrar) server.Registrar {
-	if m.on {
-		return h
-	}
-	return refusedRoutes{h, refuseAgentOff}
+	return refusedRoutes{h, func(c *gin.Context) {
+		if !m.enabled(c.Request.Context()) {
+			refuseAgentOff(c)
+		}
+	}}
 }
 
 func (m agentModule) modelListRoute(h server.Registrar) server.Registrar {
-	if m.on {
-		return h
-	}
-	return refusedRoutes{h, refuseModelList}
+	return refusedRoutes{h, func(c *gin.Context) {
+		if !m.enabled(c.Request.Context()) {
+			refuseModelList(c)
+		}
+	}}
 }
 
 type refusedRoutes struct {

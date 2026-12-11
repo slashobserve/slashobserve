@@ -33,6 +33,7 @@ The page shows these settings in the following table.
 | **Spend a run** | `agent_run_max_cost_usd` | The cost cap of one run, in US dollars. Leave the field empty for no limit. |
 | **Model calls an investigation may grow to** | `agent_run_max_model_calls` | The model calls that one attempt of a built-in run can make, from `20` to `2000`. Leave the field empty for no limit. |
 | **Run time limit** | `agent_run_timeout` | The cap on one agent run. The page writes the value in minutes, and an empty field means no limit. |
+| **Observer and saved agents** | `builtin_agent` | `on` or `off`. Turns the built-in agent off or on for this workspace only, under **Settings**, **Agents and models**. When the server runs with `SLASHOBSERVE_BUILTIN_AGENT=off` the setting reads `off` and an Admin can't change it. |
 | **Allowed domains** | None | The [outbound access](outbound-access.md) list, in its own card on the page. |
 
 An emptied field returns the setting to its default.
@@ -78,6 +79,7 @@ observe workspace rename "Platform"
 The calls are `GET /api/v1/workspace/settings`, `PATCH /api/v1/workspace/settings` and `PATCH /api/v1/workspace`.
 Each call needs an Admin, either signed in or with an Admin service-account key.
 The server audits the changes as `workspace.settings_update`, which records the keys changed and never the values, and as `workspace.rename`.
+A change to `builtin_agent` is also audited as `agent_module.toggle`, which records whether the agent is now on.
 No agent or MCP tool reads or changes workspace settings or limits.
 
 ## See also

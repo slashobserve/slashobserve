@@ -335,12 +335,12 @@ func TestTheBuiltInAgentListensOnlyOnLoopbackAndGetsItsSettingsFromConfig(t *tes
 		{config.LLM{Provider: config.LLMProviderAnthropic, Effort: "max"}, "max"},
 		{config.LLM{Provider: config.LLMProviderOpenAI, Effort: "high"}, ""},
 	} {
-		observe, opts := withBuiltInAgent(tc.llm, builtCatalogue(tc.llm), revisions.ObserveOptions{}, nil)
+		observe, opts := withBuiltInAgent(tc.llm, builtCatalogue(tc.llm), revisions.ObserveOptions{}, nil, nil)
 		if observe.Effort != tc.effort || observe.Provider != tc.llm.Provider || len(opts) != 2 {
 			t.Errorf("%+v reports %+v with %d options", tc.llm, observe, len(opts))
 		}
 	}
-	if observe, opts := withBuiltInAgent(config.LLM{}, builtCatalogue(config.LLM{}), revisions.ObserveOptions{}, nil); observe.Provider != "" || opts != nil {
+	if observe, opts := withBuiltInAgent(config.LLM{}, builtCatalogue(config.LLM{}), revisions.ObserveOptions{}, nil, nil); observe.Provider != "" || opts != nil {
 		t.Errorf("no provider = %+v %v", observe, opts)
 	}
 }
