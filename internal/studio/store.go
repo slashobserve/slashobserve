@@ -138,6 +138,9 @@ func (s *store) insertIn(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.I
 	if err := record(ctx, q, auditCreate, row, data); err != nil {
 		return dbsqlc.Agent{}, err
 	}
+	if err := q.AddAgentConversation(ctx, row.ID); err != nil {
+		return dbsqlc.Agent{}, fmt.Errorf("open the saved agent's chat: %w", err)
+	}
 	return row, nil
 }
 

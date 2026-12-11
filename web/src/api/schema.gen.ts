@@ -10360,6 +10360,16 @@ export interface components {
             run_id: string;
             /** @enum {string} */
             state: "queued" | "running" | "canceling" | "succeeded" | "failed" | "canceled";
+            /**
+             * Format: uuid
+             * @description The agent's shared chat, where the run answers.
+             */
+            chat_id: string;
+            /**
+             * Format: uuid
+             * @description The thread the run answers in, rooted at the "Run now by" message.
+             */
+            thread_id: string;
         };
         SavedAgentTool: {
             name: string;
@@ -10423,6 +10433,11 @@ export interface components {
             summary: string;
             /** Format: uuid */
             run_id: string | null;
+            /**
+             * Format: uuid
+             * @description The thread in the agent's shared chat, rooted at the wake message; null for a refused wake, which posts nothing, and for a wake from before chats that has no message.
+             */
+            thread_id: string | null;
             /** @description How many agents woke agents on the way here; the limit is 3. */
             hop: number;
         };

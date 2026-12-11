@@ -9151,7 +9151,7 @@ components:
     SavedAgentStarted:
       type: object
       additionalProperties: false
-      required: [run_id, state]
+      required: [run_id, state, chat_id, thread_id]
       properties:
         run_id:
           type: string
@@ -9160,6 +9160,14 @@ components:
         state:
           type: string
           enum: [queued, running, canceling, succeeded, failed, canceled]
+        chat_id:
+          type: string
+          format: uuid
+          description: The agent's shared chat, where the run answers.
+        thread_id:
+          type: string
+          format: uuid
+          description: The thread the run answers in, rooted at the "Run now by" message.
     SavedAgentTool:
       type: object
       additionalProperties: false
@@ -9260,7 +9268,7 @@ components:
     SavedAgentWake:
       type: object
       additionalProperties: false
-      required: [id, trigger_id, trigger_kind, fired_at, resolved_at, outcome, reason, reason_text, summary, run_id, hop]
+      required: [id, trigger_id, trigger_kind, fired_at, resolved_at, outcome, reason, reason_text, summary, run_id, thread_id, hop]
       properties:
         id:
           type: string
@@ -9296,6 +9304,11 @@ components:
           type: string
           format: uuid
           nullable: true
+        thread_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The thread in the agent's shared chat, rooted at the wake message; null for a refused wake, which posts nothing, and for a wake from before chats that has no message.
         hop:
           type: integer
           minimum: 0

@@ -130,7 +130,7 @@ A request that can't become an agent answers `cannot_draft` with the reason.
 **Run now** starts an ordinary investigation as the owner, with the agent's instructions, datasource scope, model, and effort.
 The agent's tool list, folder scope, and cost cap hold for that run only, and editing the agent later changes none of the runs already waiting.
 The run record names the saved agent that it ran for, and the finding lands in the agent's observation.
-The run answers in a thread of the agent's own shared chat, under a message that reads "Run now by" and your name, and not in your Chats.
+Each agent has one shared chat, made with the agent, and the run answers in a thread of it, under a message that reads "Run now by" and your name, and not in your Chats.
 If someone deleted the agent's observation, **Run now** makes a new one with the same name.
 Deleting an agent keeps its observation and findings.
 
@@ -322,6 +322,7 @@ The MCP tools for agents are `list_saved_agents`, `get_saved_agent`, `draft_agen
 The MCP tools for triggers are `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger`, and `list_agent_wakes`.
 The MCP tool for versions is `list_agent_versions`.
 No MCP tool deletes, and an agent inside a run can't call any of them.
+A run started over the API, with `run_saved_agent` or with `observe agents run --json` answers its `chat_id` and `thread_id`, and each wake that woke the agent lists its `thread_id`.
 
 The trigger routes are:
 

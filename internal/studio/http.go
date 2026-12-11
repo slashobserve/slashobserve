@@ -107,8 +107,10 @@ type listJSON struct {
 }
 
 type startedJSON struct {
-	RunID string          `json:"run_id"`
-	State revisions.State `json:"state"`
+	RunID    string          `json:"run_id"`
+	State    revisions.State `json:"state"`
+	ChatID   string          `json:"chat_id"`
+	ThreadID string          `json:"thread_id"`
 }
 
 type toolJSON struct {
