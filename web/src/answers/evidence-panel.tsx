@@ -27,7 +27,7 @@ import {
   type Panel,
 } from "@/spec"
 
-import { useFindingPanelData } from "./queries"
+import { useAnswerPanelData } from "./queries"
 import { traceColumnOverrides } from "./trace-columns"
 
 const noVars = {}
@@ -39,7 +39,7 @@ function noSelections(ref: string) {
 }
 
 type Props = {
-  findingId: string
+  answerId: string
   panel: Panel
   from: string
   to: string
@@ -48,7 +48,7 @@ type Props = {
 }
 
 export function EvidencePanel({
-  findingId,
+  answerId,
   panel,
   from,
   to,
@@ -67,8 +67,8 @@ export function EvidencePanel({
     false,
     header
   )
-  const query = useFindingPanelData({
-    findingId,
+  const query = useAnswerPanelData({
+    answerId,
     panel,
     maxDataPoints: maxDataPointsFor(panel, body.width),
     enabled: dataPanel !== undefined && supported && mounted,
@@ -155,7 +155,7 @@ export function EvidencePanel({
               data={query.data}
               width={body.width}
               height={body.height}
-              stateScope={`finding:${findingId}`}
+              stateScope={`answer:${answerId}`}
               cursor={cursor}
               onTimeRangeSelect={ignoreRangeSelect}
               vars={noVars}

@@ -8,9 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
@@ -259,7 +261,7 @@ func TestARevisionBuildRebasesCommitsProposesOrIsKeptAfterAStop(t *testing.T) {
 	e.finish(none, "failed")
 	empty := e.run(ed, id, 5)
 	e.finish(empty, "failed")
-	e.d.Exec(t, `INSERT INTO agent_request_builds (workspace_id, agent_request_id, dashboard_id, base_version, spec, summary) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 5, '{"specVersion":"0","title":"Shop","time":{"from":"now-1h","to":"now"}}', 'x')`, empty, id)
+	e.d.Exec(t, `WITH n AS (UPDATE runs SET last_output_seq = last_output_seq + 1 WHERE id = $1::uuid RETURNING id, last_output_seq) INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, ref_version, body) SELECT '00000000-0000-0000-0000-000000000001', n.id, n.last_output_seq, 'draft', 'dashboard', $2::uuid, 5, '{"spec":{"specVersion":"0","title":"Shop","time":{"from":"now-1h","to":"now"}},"summary":"x","saves":1}' FROM n`, empty, id)
 	if _, _, _, err := e.svc.SaveStoppedBuild(ctx, ed, empty); !errors.Is(err, ErrBuildEmpty) {
 		t.Errorf("keeping an empty build = %v", err)
 	}
@@ -298,5 +300,86 @@ func TestARevisionBuildRebasesCommitsProposesOrIsKeptAfterAStop(t *testing.T) {
 	}
 	if _, err := e.svc.SaveBuild(e.ctx(e.people["Vic"]), e.people["Vic"], BuildSave{RequestID: e.run(e.people["Vic"], id, 6), ClaimEpoch: 1, DashboardID: id, BaseVersion: 6, Spec: mustJSON(t, v2)}); err == nil {
 		t.Error("a viewer saved a build")
+	}
+}
+
+func TestARunKeepsOneDraftOutputAndASecondOneIsRefused(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ed := e.person("Ed", auth.RoleEditor)
+	ctx := e.ctx(ed)
+	request := e.run(ed, pgtype.UUID{}, 0)
+	e.saveBuild(ed, BuildSave{RequestID: request, FolderID: e.general, Spec: []byte(board("Build", "up"))})
+
+	_, err := e.d.Queries().InsertAgentRequestBuild(ctx, dbsqlc.InsertAgentRequestBuildParams{
+		AgentRequestID: request, Spec: []byte(board("Other", "up")), Summary: "again", PlannedPanels: 1, Panels: 1, ClaimEpoch: 1,
+	})
+	if !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("a second draft for one run = %v, want it refused", err)
+	}
+	if n := e.scalar(`SELECT count(*)::text FROM run_outputs WHERE run_id = $1 AND kind = 'draft'`, request); n != "1" {
+		t.Errorf("%s draft outputs, want 1", n)
+	}
+	if got := e.scalar(`SELECT (r.last_output_seq = (SELECT max(o.seq) FROM run_outputs o WHERE o.run_id = r.id))::text FROM runs r WHERE r.id = $1`, request); got != "true" {
+		t.Errorf("the run's output counter is behind its outputs after the draft")
+	}
+	if got := e.scalar(`SELECT body #>> '{spec,title}' || ' ' || (body ->> 'saves') FROM run_outputs WHERE run_id = $1 AND kind = 'draft'`, request); got != "Build 1" {
+		t.Errorf("the draft output holds %q, want the first save", got)
+	}
+}
+
+func TestDeletingADashboardDeletesTheDraftsOfItsRevisionBuilds(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ed := e.person("Ed", auth.RoleEditor)
+	ctx := e.ctx(ed)
+	id, _ := e.create(ed, e.general, board("Shop", "up", "rate"))
+	request := e.run(ed, pgtype.UUID{}, 0)
+	e.saveBuild(ed, BuildSave{RequestID: request, DashboardID: id, BaseVersion: 1, Spec: []byte(board("Shop", "up", "rate", "sum"))})
+	if _, found, err := e.svc.Build(ctx, request); err != nil || !found {
+		t.Fatalf("the build before the delete = %v %v", found, err)
+	}
+
+	if err := e.svc.Delete(ctx, ed, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := e.svc.Build(ctx, request); err != nil || found {
+		t.Errorf("the build after the dashboard delete = %v %v, want none", found, err)
+	}
+	if n := e.scalar(`SELECT count(*)::text FROM run_outputs WHERE run_id = $1 AND kind = 'draft'`, request); n != "0" {
+		t.Errorf("%s draft outputs stayed after the dashboard delete", n)
+	}
+	states, err := e.d.Queries().ListAgentRequestBuildState(ctx, []pgtype.UUID{request})
+	if err != nil || len(states) != 1 || states[0].Held {
+		t.Errorf("the build state after the delete = %+v, %v", states, err)
+	}
+}
+
+func TestANewDashboardsBuildCommitsToTheDefaultFolderWhenItsFolderIsDeleted(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ed := e.person("Ed", auth.RoleEditor)
+	ctx := e.ctx(ed)
+	temporary := foldertest.Open(t, e.d, "Temporary")
+	request := e.run(ed, pgtype.UUID{}, 0)
+	e.saveBuild(ed, BuildSave{RequestID: request, FolderID: temporary, Spec: []byte(board("Build", "up"))})
+	e.d.Exec(t, `DELETE FROM folders WHERE id = $1`, temporary)
+
+	got, found, err := e.svc.Build(ctx, request)
+	if err != nil || !found || got.FolderID.Valid {
+		t.Fatalf("the build after its folder was deleted = %+v %v %v, want no folder", got, found, err)
+	}
+	commit, err := e.svc.CommitBuild(ctx, ed, request, 1)
+	if err != nil {
+		t.Fatalf("commit after the folder delete: %v", err)
+	}
+	control := e.run(ed, pgtype.UUID{}, 0)
+	e.saveBuild(ed, BuildSave{RequestID: control, Spec: []byte(board("Control", "up"))})
+	fallback, err := e.svc.CommitBuild(ctx, ed, control, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if commit.Dashboard.Folder.ID != fallback.Dashboard.Folder.ID || commit.Dashboard.Folder.ID == temporary {
+		t.Errorf("the dashboard landed in folder %v, want the default folder %v", commit.Dashboard.Folder.ID, fallback.Dashboard.Folder.ID)
 	}
 }

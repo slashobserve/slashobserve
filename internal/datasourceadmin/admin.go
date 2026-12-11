@@ -598,6 +598,9 @@ func (s *Service) Delete(ctx context.Context, by auth.Principal, uid string) err
 		if n, err = q.DeleteDatasource(ctx, uid); err != nil || n == 0 {
 			return err
 		}
+		if err := q.DeleteDatasourceAccessRequests(ctx, row.ID); err != nil {
+			return fmt.Errorf("delete datasource access requests: %w", err)
+		}
 		return recordDeleted(ctx, q, by, row.ID, current.Definition)
 	})
 	if err != nil {

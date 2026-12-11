@@ -257,7 +257,7 @@ func (s *Store) loadInboxTexts(ctx context.Context, a folders.Audience, items []
 		return inboxTexts{}, fmt.Errorf("list inbox datasource access requests: %w", err)
 	}
 	for _, r := range readRows {
-		texts.notes[r.ID.String()] = r.Reason
+		texts.notes[r.ID.String()] = r.Note
 		texts.sources[r.ID.String()] = r.DatasourceName
 	}
 	return texts, nil

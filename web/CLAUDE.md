@@ -30,7 +30,7 @@ UI work follows `web/DESIGN.md`, and Playwright specs in `web/e2e` follow `e2e/C
 - A new API key or public link address lives only in its create form's state (mutation `gcTime: 0`), never in the query cache or storage; key snippets reference `OBSERVE_TOKEN`.
 - Import JSON never enters a query key, the address, history state or storage; it lives only in the import page's state.
 - HTML reaches the page only through the one sanitizing schema in `src/panels/text/html.tsx`; no LLM-written HTML or JS is ever rendered.
-- A person's comment renders Markdown through `commentRehypePlugins` (no raw HTML); an agent's comment renders only backtick code spans, and an agent's finding (`FindingMarkdown`) turns every image into a link, so no image an agent chose loads.
+- A person's comment renders Markdown through `commentRehypePlugins` (no raw HTML); an agent's comment renders only backtick code spans, and an agent's finding (`AnswerMarkdown`) turns every image into a link, so no image an agent chose loads.
 - Who made a change is the server's `actor.label` and `actor.client`; `src/lib/origin.ts` adds only the words Web, CLI and API.
 - `Composer` (`src/conversation/composer.tsx`) is the one place a person writes to an agent or a thread; chat, Home and Ask, dashboard chat, comments and the activity feed mount it with a `Place`.
   `deliveryGate` (`delivery.ts`) is the one rule for when it may send to an agent and `planSend` (`send-plan.ts`) the one for what a send does; Agent Studio's `DescribeComposer` shares only its frame (`composer-parts.tsx`) and `deliveryGate`, because a draft starts no run.

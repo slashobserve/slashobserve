@@ -6,8 +6,8 @@ import showPanelResult from "@/mcp-panel/fixtures/show-panel-result.json"
 import { fixture, type Partially } from "@/test/api-fixtures"
 import { created, fakeApi, problem, renderSignedIn } from "@/test/signed-in"
 
-import { FindingCard } from "./finding-card"
-import type { Finding } from "./queries"
+import { SavedAnswerCard } from "./saved-answer-card"
+import type { Answer } from "./queries"
 
 const evidence = {
   ...showPanelResult.structuredContent.panel,
@@ -15,7 +15,7 @@ const evidence = {
   title: "Checkout errors",
 }
 
-function finding(patch: Partially<Finding> = {}): Finding {
+function finding(patch: Partially<Answer> = {}): Answer {
   return fixture(componentSchemas.Finding, {
     id: "f1",
     agent_request_id: "r1",
@@ -47,11 +47,11 @@ const observation = (pinned: boolean, canPin = true) =>
     },
   })
 
-describe("FindingCard", () => {
+describe("SavedAnswerCard", () => {
   it("renders agent markdown without raw HTML or unsafe links", async () => {
     fakeApi({})
     await renderSignedIn(
-      <FindingCard
+      <SavedAnswerCard
         finding={finding({
           agent_request_id: null,
           markdown:
@@ -80,10 +80,11 @@ describe("FindingCard", () => {
   it("shows claims, folds the evidence open and reads its data from the finding", async () => {
     const api = fakeApi({
       "GET /datasources": datasources,
-      "GET /findings/f1/panels/E1/data": showPanelResult.structuredContent.data,
+      "GET /observe/f1/answer/panels/E1/data":
+        showPanelResult.structuredContent.data,
     })
     const { user } = await renderSignedIn(
-      <FindingCard
+      <SavedAnswerCard
         finding={finding({
           evidence: [evidence, { ...evidence, id: "E2", title: "Latency" }],
           claims: [
@@ -106,7 +107,9 @@ describe("FindingCard", () => {
     await user.click(toggle)
     expect(toggle).toHaveAttribute("aria-expanded", "true")
     await waitFor(() =>
-      expect(api.sent("GET", "/findings/f1/panels/E1/data")).not.toHaveLength(0)
+      expect(
+        api.sent("GET", "/observe/f1/answer/panels/E1/data")
+      ).not.toHaveLength(0)
     )
     expect(
       await screen.findByRole("link", { name: "Open in Explore" })
@@ -129,7 +132,7 @@ describe("FindingCard", () => {
   it("lays out a root cause with its strength, ruled out ideas, gaps and next steps", async () => {
     fakeApi({})
     await renderSignedIn(
-      <FindingCard
+      <SavedAnswerCard
         finding={finding({
           root_cause: {
             component: "checkout",
@@ -185,7 +188,10 @@ describe("FindingCard", () => {
       }),
     })
     const { user } = await renderSignedIn(
-      <FindingCard finding={finding({ observation_id: "o1" })} showOpenLink />
+      <SavedAnswerCard
+        finding={finding({ observation_id: "o1" })}
+        showOpenLink
+      />
     )
 
     expect(
@@ -205,7 +211,7 @@ describe("FindingCard", () => {
   ])("shows the pin state it is given %#", async (envelope, text) => {
     const api = fakeApi({ "GET /observations/o1": envelope })
     await renderSignedIn(
-      <FindingCard
+      <SavedAnswerCard
         finding={finding({ observation_id: "o1" })}
         showOpenLink={false}
       />
@@ -231,10 +237,10 @@ describe("FindingCard", () => {
     const api = fakeApi({
       "GET /observations/o1": observation(false),
       "GET /datasources": datasources,
-      "POST /findings/f1/dashboard": created(saved),
+      "POST /observe/f1/answer/dashboard": created(saved),
     })
     const { user, router } = await renderSignedIn(
-      <FindingCard
+      <SavedAnswerCard
         finding={finding({ observation_id: "o1", evidence: [evidence] })}
         chatId="c1"
         showOpenLink={false}
@@ -246,7 +252,7 @@ describe("FindingCard", () => {
       expect(router.state.location.pathname).toBe("/d/d9/checkout")
     )
     expect(router.state.location.search).toEqual({ tab: "chat", chat: "c1" })
-    expect(api.sent("POST", "/findings/f1/dashboard")).toHaveLength(1)
+    expect(api.sent("POST", "/observe/f1/answer/dashboard")).toHaveLength(1)
   })
 
   it("creates an observation from a chat answer", async () => {
@@ -259,7 +265,7 @@ describe("FindingCard", () => {
       }),
     })
     const { user, router } = await renderSignedIn(
-      <FindingCard
+      <SavedAnswerCard
         finding={finding({
           root_cause: { component: "x", kind: "deploy", summary: "A deploy." },
         })}
@@ -276,7 +282,7 @@ describe("FindingCard", () => {
     fakeApi({})
     const share = vi.fn()
     const { user } = await renderSignedIn(
-      <FindingCard
+      <SavedAnswerCard
         finding={finding()}
         showOpenLink={false}
         onShareIntoThread={share}
@@ -297,7 +303,7 @@ describe("FindingCard", () => {
     const { user } = await renderSignedIn(
       <>
         <Toaster />
-        <FindingCard finding={finding()} showOpenLink={false} />
+        <SavedAnswerCard finding={finding()} showOpenLink={false} />
       </>
     )
     const writeText = vi.fn(write)
@@ -317,13 +323,17 @@ describe("FindingCard", () => {
     fakeApi({
       "GET /observations/o1": observation(false),
       "GET /datasources": datasources,
-      "POST /findings/f1/dashboard": problem(403, "forbidden", "not allowed"),
+      "POST /observe/f1/answer/dashboard": problem(
+        403,
+        "forbidden",
+        "not allowed"
+      ),
     })
     const { Toaster } = await import("@/components/ui/sonner")
     const { user } = await renderSignedIn(
       <>
         <Toaster />
-        <FindingCard
+        <SavedAnswerCard
           finding={finding({ observation_id: "o1", evidence: [evidence] })}
           chatId={undefined}
           showOpenLink={false}

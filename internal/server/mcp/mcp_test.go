@@ -36,7 +36,7 @@ func TestAKeyListsItsToolsWithoutPersonOnlyOnesWhileAPersonSeesThem(t *testing.T
 			t.Errorf("a person does not list %s", name)
 		}
 	}
-	for _, name := range []string{"save_finding", "claim_draft", "claim_model_list", "note_hypotheses", "list_more_tools"} {
+	for _, name := range []string{"save_answer", "claim_draft", "claim_model_list", "note_hypotheses", "list_more_tools"} {
 		if _, listed := byPerson[name]; listed {
 			t.Errorf("/mcp serves the agent-only tool %s", name)
 		}
@@ -47,7 +47,11 @@ func TestAKeyListsItsToolsWithoutPersonOnlyOnesWhileAPersonSeesThem(t *testing.T
 			served++
 		}
 	}
-	served += len(w.registry.Renamed())
+	for _, alias := range w.registry.Renamed() {
+		if !alias.AgentOnly {
+			served++
+		}
+	}
 	if len(byPerson) != served || len(byKey) != served-5 {
 		t.Errorf("a person lists %d tools and a key %d, of %d served", len(byPerson), len(byKey), served)
 	}

@@ -42,6 +42,9 @@ func TestAnAnswerIsDescribedOnlyToItsReaders(t *testing.T) {
 	if view, err := r.State(ctxAs(t, vi), vi, objects.Ref{Kind: "answer", ID: chat.ID}); err != nil || view.State != "unsaved" {
 		t.Errorf("chat state = %+v, %v", view, err)
 	}
+	if card, err := r.Card(ctxAs(t, vi), vi, objects.Ref{Kind: "answer", ID: chat.RowID}, 0); err != nil || card.Ref != (objects.Ref{Kind: "answer", ID: chat.AgentRequestID}) {
+		t.Errorf("a card read by the old finding id names the run: %+v, %v", card.Ref, err)
+	}
 
 	for name, ref := range map[string]objects.Ref{
 		"someone else's chat answer": {Kind: "answer", ID: chat.ID},

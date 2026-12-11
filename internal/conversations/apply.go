@@ -57,6 +57,7 @@ func (a *Asks) Apply(ctx context.Context, by auth.Principal, threadID, findingID
 	if err != nil {
 		return Sent{}, err
 	}
+	findingID = sg.finding
 	if earlier, found, err := a.queue.RunApplying(ctx, findingID); err != nil || found {
 		if err != nil {
 			return Sent{}, err
@@ -107,7 +108,7 @@ func (a *Asks) suggestionIn(ctx context.Context, thread dbsqlc.Thread, findingID
 	if err != nil {
 		return suggestion{}, fmt.Errorf("read the run that answered: %w", err)
 	}
-	return suggestion{finding: findingID, answered: answered, change: withoutMentionSyntax(found.Finding.SuggestedChange.String)}, nil
+	return suggestion{finding: found.Finding.ID, answered: answered, change: withoutMentionSyntax(found.Finding.SuggestedChange.String)}, nil
 }
 
 func (ap *applying) hook(q *dbsqlc.Queries, thread Thread, message Message) error {

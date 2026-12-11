@@ -92,7 +92,7 @@ func (s *Service) suggestedChange(ctx context.Context, by auth.Principal, req St
 	if err != nil {
 		return pgtype.UUID{}, "", err
 	}
-	answered, change, err := s.answerSuggesting(ctx, by, findingID)
+	answered, change, findingID, err := s.answerSuggesting(ctx, by, findingID)
 	if err != nil {
 		return pgtype.UUID{}, "", err
 	}
@@ -115,15 +115,15 @@ func (s *Service) suggestedChange(ctx context.Context, by auth.Principal, req St
 	return findingID, prompt, nil
 }
 
-func (s *Service) answerSuggesting(ctx context.Context, by auth.Principal, findingID pgtype.UUID) (Run, pgtype.Text, error) {
-	found, err := s.db.Queries().GetFinding(ctx, findingID)
+func (s *Service) answerSuggesting(ctx context.Context, by auth.Principal, id pgtype.UUID) (Run, pgtype.Text, pgtype.UUID, error) {
+	found, err := s.db.Queries().GetFinding(ctx, id)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return Run{}, pgtype.Text{}, ErrFindingNotFound
+		return Run{}, pgtype.Text{}, pgtype.UUID{}, ErrFindingNotFound
 	case err != nil:
-		return Run{}, pgtype.Text{}, fmt.Errorf("read finding: %w", err)
+		return Run{}, pgtype.Text{}, pgtype.UUID{}, fmt.Errorf("read finding: %w", err)
 	case !found.Finding.AgentRequestID.Valid:
-		return Run{}, pgtype.Text{}, ErrFindingNotFound
+		return Run{}, pgtype.Text{}, pgtype.UUID{}, ErrFindingNotFound
 	}
 	answered, err := s.GetObserve(ctx, found.Finding.AgentRequestID, by)
 	if err == nil {
@@ -131,11 +131,11 @@ func (s *Service) answerSuggesting(ctx context.Context, by auth.Principal, findi
 	}
 	switch {
 	case errors.Is(err, ErrRequestNotFound), errors.Is(err, folders.ErrNoAccess):
-		return Run{}, pgtype.Text{}, ErrFindingNotFound
+		return Run{}, pgtype.Text{}, pgtype.UUID{}, ErrFindingNotFound
 	case err != nil:
-		return Run{}, pgtype.Text{}, err
+		return Run{}, pgtype.Text{}, pgtype.UUID{}, err
 	}
-	return answered, found.Finding.SuggestedChange, nil
+	return answered, found.Finding.SuggestedChange, found.Finding.ID, nil
 }
 
 func (s *Service) applyingRun(ctx context.Context, by auth.Principal, findingID pgtype.UUID) (Started, bool, error) {

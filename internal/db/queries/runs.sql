@@ -22,10 +22,10 @@ WHERE dashboard_id = @dashboard_id AND intent = 'apply' AND state IN ('queued', 
 
 -- name: InsertRun :one
 INSERT INTO runs (
-  id, conversation_id, message_id, kind, intent, agent_id, requested_by_kind, requested_by_id, requested_by_name, origin,
+  id, conversation_id, message_id, thread_id, kind, intent, agent_id, requested_by_kind, requested_by_id, requested_by_name, origin,
   dashboard_id, applies_run_id, continues_id, rerun_of, model, effort, input, conclude_requested_at
 ) VALUES (
-  coalesce(sqlc.narg('id')::uuid, gen_random_uuid()), sqlc.narg('conversation_id')::uuid, sqlc.narg('message_id')::uuid, @kind::text, @intent::text,
+  coalesce(sqlc.narg('id')::uuid, gen_random_uuid()), sqlc.narg('conversation_id')::uuid, sqlc.narg('message_id')::uuid, sqlc.narg('thread_id')::uuid, @kind::text, @intent::text,
   coalesce(sqlc.narg('agent_id')::uuid, (SELECT a.id FROM agents a WHERE a.builtin AND a.owner_id IS NULL)), @requested_by_kind::text, @requested_by_id::uuid, @requested_by_name::text, @origin::text,
   sqlc.narg('dashboard_id')::uuid, sqlc.narg('applies_run_id')::uuid, sqlc.narg('continues_id')::uuid, sqlc.narg('rerun_of')::uuid,
   sqlc.narg('model')::text, sqlc.narg('effort')::text, @input::jsonb, CASE WHEN @conclude::boolean THEN clock_timestamp() END
@@ -514,17 +514,18 @@ WHERE runs.id = @id AND runs.state = ANY(@from_states::text[]) AND runs.claim_ep
 RETURNING id;
 
 -- name: UpdateRunListFields :one
+-- Unreferenced CTEs run last in reverse order, so conversation is listed first to lock chats before conversations like TouchChat.
 WITH run AS (
   UPDATE runs
   SET title = CASE WHEN @set_title::boolean THEN sqlc.narg('title')::text ELSE runs.title END
   WHERE runs.id = @id
   RETURNING runs.id, runs.requested_by_kind, runs.requested_by_id
-), chat AS (
-  UPDATE chats SET title = sqlc.narg('title')::text
-  WHERE chats.id = @id AND @set_title::boolean
 ), conversation AS (
   UPDATE conversations SET title = sqlc.narg('title')::text
   WHERE conversations.id = @id AND @set_title::boolean
+), chat AS (
+  UPDATE chats SET title = sqlc.narg('title')::text
+  WHERE chats.id = @id AND @set_title::boolean
 ), pinned AS (
   INSERT INTO person_state (user_id, kind, target_kind, target_id, pinned_at)
   SELECT run.requested_by_id, 'pin', t.kind, run.id, clock_timestamp()
@@ -674,11 +675,11 @@ WHERE r.id = @id AND p.session IS NOT NULL;
 
 -- name: ShareRunTargets :exec
 WITH targets AS (
-  SELECT r.dashboard_id, r.observation_id, b.folder_id
-  FROM run_rows r LEFT JOIN agent_request_builds b ON b.agent_request_id = r.id WHERE r.id = @id
+  SELECT r.dashboard_id, r.observation_id, (b.body ->> 'folder_id')::uuid AS folder_id
+  FROM run_rows r LEFT JOIN run_outputs b ON b.run_id = r.id AND b.kind = 'draft' AND b.body ? 'spec' WHERE r.id = @id
   UNION ALL
-  SELECT b.dashboard_id, r.subject_observation_id, NULL
-  FROM run_rows r LEFT JOIN agent_request_builds b ON b.agent_request_id = r.id WHERE r.id = @id
+  SELECT b.ref_id, r.subject_observation_id, NULL
+  FROM run_rows r LEFT JOIN run_outputs b ON b.run_id = r.id AND b.kind = 'draft' AND b.body ? 'spec' WHERE r.id = @id
   UNION ALL
   SELECT COALESCE(t.dashboard_id, p.dashboard_id, n.dashboard_id), t.observation_id, NULL
   FROM run_rows r
@@ -704,7 +705,7 @@ SELECT
   (r.thread_message_id IS NOT NULL)::boolean AS in_thread,
   (r.observation_id IS NOT NULL)::boolean AS into_observation,
   (r.dashboard_id IS NOT NULL)::boolean AS on_dashboard,
-  (b.agent_request_id IS NOT NULL)::boolean AS building,
+  (b.run_id IS NOT NULL)::boolean AS building,
   COALESCE((
     SELECT f.admins_only
     FROM thread_messages m
@@ -724,7 +725,7 @@ SELECT
   ), false)::boolean AS dashboard_admins_only,
   COALESCE((
     SELECT f.admins_only FROM folders f
-    WHERE f.id = COALESCE(b.folder_id, (SELECT d.folder_id FROM dashboards d WHERE d.id = b.dashboard_id))
+    WHERE f.id = COALESCE((SELECT x.id FROM folders x WHERE x.id = (b.body ->> 'folder_id')::uuid), (SELECT d.folder_id FROM dashboards d WHERE d.id = b.ref_id))
   ), false)::boolean AS build_admins_only,
   (
     SELECT COALESCE(d.folder_id, o.folder_id)
@@ -738,9 +739,9 @@ SELECT
   )::uuid AS thread_folder_id,
   (SELECT o.folder_id FROM observations o WHERE o.id = r.observation_id)::uuid AS observation_folder_id,
   (SELECT d.folder_id FROM dashboards d WHERE d.id = r.dashboard_id)::uuid AS dashboard_folder_id,
-  COALESCE(b.folder_id, (SELECT d.folder_id FROM dashboards d WHERE d.id = b.dashboard_id))::uuid AS build_folder_id
+  COALESCE((SELECT x.id FROM folders x WHERE x.id = (b.body ->> 'folder_id')::uuid), (SELECT d.folder_id FROM dashboards d WHERE d.id = b.ref_id))::uuid AS build_folder_id
 FROM run_rows r
-LEFT JOIN agent_request_builds b ON b.agent_request_id = r.id
+LEFT JOIN run_outputs b ON b.run_id = r.id AND b.kind = 'draft' AND b.body ? 'spec'
 WHERE r.id = @id;
 
 -- name: MarkRunReadRestricted :exec

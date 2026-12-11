@@ -96,7 +96,7 @@
             "fix": "read it, correct it, or remove it"
           }
         ],
-        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- figure \"9.3 s\": read it, correct it, or remove it\n- figure \"2,950\": read it, correct it, or remove it\n- figure \"6,400\": read it, correct it, or remove it\n- component, not a name this run saw, \"cartservice\": read it, correct it, or remove it\n- onset, outside every time range this run queried, \"2026-11-19T22:00:00Z\": read it, correct it, or remove it"
+        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- figure \"9.3 s\": read it, correct it, or remove it\n- figure \"2,950\": read it, correct it, or remove it\n- figure \"6,400\": read it, correct it, or remove it\n- component, not a name this run saw, \"cartservice\": read it, correct it, or remove it\n- onset, outside every time range this run queried, \"2026-11-19T22:00:00Z\": read it, correct it, or remove it"
       },
       {
         "name": "a discovered component and an onset just before a range",
@@ -126,7 +126,7 @@
             "fix": "read it, correct it, or remove it"
           }
         ],
-        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- onset, outside every time range this run queried, \"2026-11-20T08:58:30Z\": read it, correct it, or remove it"
+        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- onset, outside every time range this run queried, \"2026-11-20T08:58:30Z\": read it, correct it, or remove it"
       },
       {
         "name": "a field of the wrong type reviews nothing",
@@ -235,7 +235,7 @@
             "fix": "read it, correct it, or remove it"
           }
         ],
-        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- figure \"7.5%\": read it, correct it, or remove it"
+        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- figure \"7.5%\": read it, correct it, or remove it"
       },
       {
         "input": {
@@ -248,7 +248,7 @@
             "fix": "read it, correct it, or remove it"
           }
         ],
-        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- figure \"140 percent\": read it, correct it, or remove it"
+        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- figure \"140 percent\": read it, correct it, or remove it"
       },
       {
         "input": {
@@ -280,7 +280,7 @@
             "fix": "read it, correct it, or remove it"
           }
         ],
-        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- figure \"100%\": read it, correct it, or remove it"
+        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- figure \"100%\": read it, correct it, or remove it"
       }
     ]
   },
@@ -305,7 +305,7 @@
             "fix": "read it, correct it, or remove it"
           }
         ],
-        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- figure \"1,000\": read it, correct it, or remove it"
+        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- figure \"1,000\": read it, correct it, or remove it"
       }
     ]
   },
@@ -368,7 +368,7 @@
             "fix": "read it, correct it, or remove it"
           }
         ],
-        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- figure \"82%\": read it, correct it, or remove it"
+        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- figure \"82%\": read it, correct it, or remove it"
       },
       {
         "input": {
@@ -400,7 +400,7 @@
             "fix": "read it, correct it, or remove it"
           }
         ],
-        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- figure \"82%\": read it, correct it, or remove it"
+        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- figure \"82%\": read it, correct it, or remove it"
       }
     ]
   },
@@ -468,7 +468,7 @@
             "fix": "read it, correct it, or remove it"
           }
         ],
-        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- figure \"82\": read it, correct it, or remove it"
+        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- figure \"82\": read it, correct it, or remove it"
       }
     ]
   },
@@ -576,7 +576,7 @@
             "fix": "read it, correct it, or remove it"
           }
         ],
-        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- onset, outside every time range this run queried, \"2026-11-20T12:00:00Z\": read it, correct it, or remove it"
+        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- onset, outside every time range this run queried, \"2026-11-20T12:00:00Z\": read it, correct it, or remove it"
       },
       {
         "input": {
@@ -640,7 +640,7 @@
             "fix": "read it, correct it, or remove it"
           }
         ],
-        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- component, not a name this run saw, \"payment-error-handler\": read it, correct it, or remove it"
+        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- component, not a name this run saw, \"payment-error-handler\": read it, correct it, or remove it"
       },
       {
         "input": {
@@ -694,7 +694,7 @@
             "fix": "read it, correct it, or remove it"
           }
         ],
-        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- component, not a name this run saw, \"pay\": read it, correct it, or remove it"
+        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- component, not a name this run saw, \"pay\": read it, correct it, or remove it"
       },
       {
         "input": {
@@ -712,7 +712,7 @@
             "fix": "read it, correct it, or remove it"
           }
         ],
-        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- component, not a name this run saw, \"cartservice\": read it, correct it, or remove it"
+        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- component, not a name this run saw, \"cartservice\": read it, correct it, or remove it"
       },
       {
         "input": {
@@ -730,7 +730,7 @@
             "fix": "read it, correct it, or remove it"
           }
         ],
-        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- component, not a name this run saw, \"the service\": read it, correct it, or remove it"
+        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- component, not a name this run saw, \"the service\": read it, correct it, or remove it"
       }
     ],
     "record": {
@@ -1974,7 +1974,7 @@
             "fix": "not an id this run read: read the trace, cite an id a result gave, or remove it"
           }
         ],
-        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- cited fact \"{{f77}}\": f77 is not a fact this run read, or it is no longer held: read the value again and cite the id the result gives\n- component, not a name this run saw, \"inventory\": read it, correct it, or remove it\n- trigger key, not a name this run saw, \"MAX_POOL\": read where it is set, or name it exactly as a result spelled it, or leave the trigger out\n- onset, outside every time range this run queried, \"2026-11-22T10:00:00Z\": read it, correct it, or remove it\n- cited fact \"causes[1].evidence.facts: f9\": not a fact id a result of this run gave: cite one that was, or remove it\n- trace id \"aaaaaaaaaaaaaaaa\": not an id this run read: read the trace, cite an id a result gave, or remove it"
+        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- cited fact \"{{f77}}\": f77 is not a fact this run read, or it is no longer held: read the value again and cite the id the result gives\n- component, not a name this run saw, \"inventory\": read it, correct it, or remove it\n- trigger key, not a name this run saw, \"MAX_POOL\": read where it is set, or name it exactly as a result spelled it, or leave the trigger out\n- onset, outside every time range this run queried, \"2026-11-22T10:00:00Z\": read it, correct it, or remove it\n- cited fact \"causes[1].evidence.facts: f9\": not a fact id a result of this run gave: cite one that was, or remove it\n- trace id \"aaaaaaaaaaaaaaaa\": not an id this run read: read the trace, cite an id a result gave, or remove it"
       }
     ],
     "signals": [
@@ -2310,7 +2310,7 @@
             "fix": "read it, correct it, or remove it"
           }
         ],
-        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- cited fact \"{{f7}}\": f7 is not a fact this run read, or it is no longer held: read the value again and cite the id the result gives\n- cited fact \"{{f8}}\": f8 is not a fact this run read, or it is no longer held: read the value again and cite the id the result gives\n- cited fact \"{{f1:1}}\": {{f1:1}} would show 0.5, 4.5% away from 0.5234; give more significant figures\n- cited fact \"{{f2}}\": f2 is not a fact this run read, or it is no longer held: read the value again and cite the id the result gives\n- cited fact \"{{f3:ms}}\": f3 is not a fact this run read, or it is no longer held: read the value again and cite the id the result gives\n- component, not a name this run saw, \"checkout\": read it, correct it, or remove it"
+        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- cited fact \"{{f7}}\": f7 is not a fact this run read, or it is no longer held: read the value again and cite the id the result gives\n- cited fact \"{{f8}}\": f8 is not a fact this run read, or it is no longer held: read the value again and cite the id the result gives\n- cited fact \"{{f1:1}}\": {{f1:1}} would show 0.5, 4.5% away from 0.5234; give more significant figures\n- cited fact \"{{f2}}\": f2 is not a fact this run read, or it is no longer held: read the value again and cite the id the result gives\n- cited fact \"{{f3:ms}}\": f3 is not a fact this run read, or it is no longer held: read the value again and cite the id the result gives\n- component, not a name this run saw, \"checkout\": read it, correct it, or remove it"
       },
       {
         "name": "answers that conflict and go unstated",
@@ -2348,7 +2348,7 @@
             "fix": "f4 is not a fact this run read: name the fact id a result gave for this quantity"
           }
         ],
-        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- cited fact \"{{f1:ms}}\": f1 is a number whose unit the read did not name, so it cannot be converted to ms; cite it as {{f1}} and write the unit its query measures after it\n- cited fact \"{{f1:s}}\": f1 is a number whose unit the read did not name, so it cannot be converted to s; cite it as {{f1}} and write the unit its query measures after it\n- cited fact \"answers: p95 = f4\": f4 is not a fact this run read: name the fact id a result gave for this quantity"
+        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- cited fact \"{{f1:ms}}\": f1 is a number whose unit the read did not name, so it cannot be converted to ms; cite it as {{f1}} and write the unit its query measures after it\n- cited fact \"{{f1:s}}\": f1 is a number whose unit the read did not name, so it cannot be converted to s; cite it as {{f1}} and write the unit its query measures after it\n- cited fact \"answers: p95 = f4\": f4 is not a fact this run read: name the fact id a result gave for this quantity"
       }
     ],
     "renders": [
@@ -2447,7 +2447,7 @@
             "fix": "read it, correct it, or remove it"
           }
         ],
-        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_finding again.\n- figure \"9.3 s\": read it, correct it, or remove it\n- figure \"2,950\": read it, correct it, or remove it\n- onset, outside every time range this run queried, \"2026-11-20T10:05:00Z\": read it, correct it, or remove it"
+        "send_back": "Some figures, facts, ids or names in this finding do not match what this run read. Fix each item below as it says, reading again first if you need to, then call save_answer again.\n- figure \"9.3 s\": read it, correct it, or remove it\n- figure \"2,950\": read it, correct it, or remove it\n- onset, outside every time range this run queried, \"2026-11-20T10:05:00Z\": read it, correct it, or remove it"
       },
       {
         "input": {

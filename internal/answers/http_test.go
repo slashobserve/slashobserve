@@ -481,3 +481,57 @@ func TestAFailingStoreAnswersInternalAndLogsNoText(t *testing.T) {
 		t.Errorf("record = %v", record)
 	}
 }
+
+func TestAnAnswerIsNamedByItsRunAndAnOldFindingIdStillReadsIt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	runID := w.chatRun(t, ed)
+	run := runID.String()
+	f := w.save(t, ed, answers.SaveInput{AgentRequestID: runID, Evidence: evidence(t, 1)})
+	if f.ID != run || f.RowID == run || f.RowID == "" {
+		t.Fatalf("ID %q RowID %q, want the run %q and a row id of its own", f.ID, f.RowID, run)
+	}
+
+	for _, path := range []string{"/api/v1/observe/" + run + "/answer", "/api/v1/findings/" + run, "/api/v1/findings/" + f.RowID} {
+		rec := w.api.do(t, "ed", "GET", path)
+		wantStatus(t, rec, http.StatusOK)
+		if got := decode[envelope](t, rec).Finding["id"]; got != run {
+			t.Errorf("GET %s answered id %v, want the run %s", path, got, run)
+		}
+	}
+	if got := w.api.do(t, "ed", "GET", "/api/v1/observe/"+run+"/answer").Header().Get("Deprecation"); got != "" {
+		t.Errorf("the run route is deprecated: %q", got)
+	}
+	if got := w.api.do(t, "ed", "GET", "/api/v1/findings/"+run).Header().Get("Deprecation"); got == "" {
+		t.Error("the finding route is not deprecated")
+	}
+}
+
+func TestAnAnswerWithoutARunKeepsItsOwnIdAndARunWithoutAnAnswerIsNotFound(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	f := w.save(t, ed, answers.SaveInput{FolderID: foldertest.Open(t, w.db, "Shop")})
+	if f.ID != f.RowID {
+		t.Fatalf("ID %q RowID %q, want one id", f.ID, f.RowID)
+	}
+	wantStatus(t, w.api.do(t, "ed", "GET", "/api/v1/findings/"+f.ID), http.StatusOK)
+
+	wantError(t, w.api.do(t, "ed", "GET", "/api/v1/observe/"+w.chatRun(t, ed).String()+"/answer"), http.StatusNotFound, "not_found", "finding not found")
+}
+
+func TestAnAnswerBecomesADashboardThroughItsRun(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	run := w.chatRun(t, ed)
+	w.save(t, ed, answers.SaveInput{AgentRequestID: run, Title: "Checkout errors", Markdown: "## Pods ran out of memory", Evidence: evidence(t, 1)})
+
+	rec := w.api.do(t, "ed", "POST", "/api/v1/observe/"+run.String()+"/answer/dashboard")
+
+	wantStatus(t, rec, http.StatusCreated)
+	if rec.Header().Get("Deprecation") != "" || decode[map[string]any](t, rec)["dashboard"].(map[string]any)["title"] != "Checkout errors" {
+		t.Errorf("deprecation %q body %s", rec.Header().Get("Deprecation"), rec.Body.String())
+	}
+}

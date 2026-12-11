@@ -36,6 +36,7 @@ type Definition struct {
 	CostCapUSD     float64             `json:"cost_cap_usd"`
 	MonthlyCapUSD  float64             `json:"monthly_cap_usd"`
 	Triggers       []TriggerDefinition `json:"triggers"`
+	A2A            *a2aJSON            `json:"a2a"`
 }
 
 type snapshot struct {
@@ -66,6 +67,7 @@ func (s snapshot) definition() Definition {
 		CostCapUSD:     a.CostCapUsd,
 		MonthlyCapUSD:  a.MonthlyCapUsd,
 		Triggers:       make([]TriggerDefinition, len(s.triggers)),
+		A2A:            a2aJSONOf(a2aOf(a)),
 	}
 	for i, t := range s.triggers {
 		out.Triggers[i] = TriggerDefinition{ID: t.ID.String(), Kind: t.Kind, Filter: json.RawMessage(t.Filter), CooldownSeconds: int(t.CooldownSeconds)}
