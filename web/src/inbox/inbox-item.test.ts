@@ -203,6 +203,10 @@ describe("itemLink", () => {
     [{ target: { kind: "run", id: "r1" } }, { to: "/c/r1" }],
     [{ target: { kind: "finding", id: "f1" } }, { to: "/findings/f1" }],
     [
+      { type: "finding.created", target: { kind: "run", id: "r1" } },
+      { to: "/findings/r1" },
+    ],
+    [
       { target: { kind: "dashboard", id: "d1" }, data: { title: "My API" } },
       { to: "/d/d1/my-api" },
     ],
