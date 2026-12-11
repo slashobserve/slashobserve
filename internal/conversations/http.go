@@ -226,6 +226,7 @@ func (th *Threads) Register(api auth.Routes) {
 	api.POST("/threads/:thread_id/apply", auth.RoleViewer, th.apply)
 	api.PATCH("/messages/:message_id", auth.RoleViewer, th.edit)
 	api.DELETE("/messages/:message_id", auth.RoleViewer, th.deleteMessage)
+	api.GET("/chats/:id/messages", auth.RoleViewer, th.chatMessages)
 }
 
 func (th *Threads) list(c *gin.Context) {
@@ -591,6 +592,8 @@ func abortKnown(c *gin.Context, err error) bool {
 		httpapi.AbortError(c, http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, ErrOthersWroteHere):
 		httpapi.AbortError(c, http.StatusConflict, CodeOthersWroteHere, err.Error())
+	case errors.Is(err, ErrTopLevel):
+		httpapi.AbortError(c, http.StatusConflict, CodeTopLevel, err.Error())
 	case errors.Is(err, ErrNotStarter):
 		httpapi.AbortError(c, http.StatusForbidden, CodeNotStarter, err.Error())
 	case errors.Is(err, ErrUnknownPanel):

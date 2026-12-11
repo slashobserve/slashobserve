@@ -246,6 +246,7 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 			return err == nil
 		}))
 	answerSvc.RecordAnswerReadsWith(runs.RecordAnswerRead)
+	th.ReadChatsWith(runs)
 	asks := conversations.NewAsks(th, runs)
 	claimService := claims.New(claims.Config{DB: d.DB, Runs: runs, Listen: d.Listen, Served: workspace.NewServed(workspace.Default()), Links: linkBase, InstanceID: "test", Logger: logger})
 	sessions := runsession.New(runsession.Config{

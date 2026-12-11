@@ -35,11 +35,14 @@ var ThreadMachine = lifecycle.Machine[State, Action]{
 	},
 }
 
-func allowedActions(status string, r rights) []string {
+func allowedActions(status string, r rights, topLevel bool) []string {
 	allowed := ThreadMachine.Allowed(State(status), r.can)
-	out := make([]string, len(allowed))
-	for i, a := range allowed {
-		out[i] = string(a)
+	out := make([]string, 0, len(allowed))
+	for _, a := range allowed {
+		if topLevel && a == ActionResolve {
+			continue
+		}
+		out = append(out, string(a))
 	}
 	return out
 }

@@ -63,6 +63,106 @@
       "to": null,
       "zone": null
     },
+    "run_input": {
+      "finish": {
+        "result": "save_answer",
+        "tool": "finish_run"
+      },
+      "layers": {
+        "cause": {
+          "continue_note": "",
+          "kind": "message",
+          "message": {
+            "author": "Ada",
+            "body": "@[Cursor](grant:ed309087-38c1-4554-81c6-3dda66ee0a37) check the payment errors",
+            "created_at": "<time>",
+            "digested": false,
+            "id": "633da596-86b7-4b2a-8b84-eefff4cf4a92",
+            "kind": "message",
+            "reactions": ""
+          },
+          "pointer": {
+            "anchor": null,
+            "block_id": null,
+            "observation_id": null,
+            "thread_ask": true
+          },
+          "refs": [],
+          "wake": null
+        },
+        "changes": [
+          "1 dashboard changed (Checkout: 1 change)",
+          "5 threads changed (Checkout: 2 changes, Checkout: 3 changes, Checkout latency in eu-west: 2 changes, Checkout: 1 change, Checkout: 2 changes)",
+          "2 runs changed (b0161a08-7d31-418b-889e-36bd2e0d8d55: 3 changes, 9613729f-0b77-4eca-81b7-3863335b1139: 2 changes)",
+          "2 observations changed (Checkout latency in eu-west: 2 changes, Checkout watcher: 7 changes)",
+          "1 proposal changed (Rename to Checkout latency: 1 change)",
+          "2 findings changed (Checkout latency is normal: 1 change, Checkout latency is normal: 1 change)"
+        ],
+        "chat": {
+          "digests": [],
+          "messages": [],
+          "root": null
+        },
+        "definition": {
+          "instructions": "",
+          "kind": "connected_agent",
+          "name": "Cursor",
+          "scope": "Ada can read the folders My Dashboards, Payments and General."
+        },
+        "references": [],
+        "siblings": [
+          {
+            "result_kind": "",
+            "state": "",
+            "text": "Are these notes current?",
+            "thread_id": "e2f57687-b3be-443d-a5b6-a0caea87ca4b",
+            "title": ""
+          },
+          {
+            "result_kind": "",
+            "state": "",
+            "text": "@observe what changed in checkout today?",
+            "thread_id": "11d1b6b9-e0ea-468e-8eb3-4f7b41f750aa",
+            "title": ""
+          }
+        ],
+        "subject": {
+          "id": "4ca0a321-6a8b-4123-a889-9b901b979994",
+          "kind": "dashboard",
+          "links": [
+            {
+              "id": "notes",
+              "kind": "panel",
+              "parent_id": "4ca0a321-6a8b-4123-a889-9b901b979994"
+            }
+          ],
+          "text": "Dashboard in folder Payments, version 1, 1 panels.\n- panel notes: Notes (text)",
+          "title": "Checkout"
+        },
+        "thread": []
+      },
+      "left_out": {
+        "cause": 0,
+        "changes": 0,
+        "chat": 0,
+        "definition": 0,
+        "references": 0,
+        "siblings": 0,
+        "subject": 0,
+        "thread": 0
+      },
+      "run": {
+        "id": "9613729f-0b77-4eca-81b7-3863335b1139",
+        "intent": "ask",
+        "kind": "ask",
+        "place": {
+          "chat_id": "11dd7b79-88c5-4480-a656-fa4b7d0e2172",
+          "message_id": "633da596-86b7-4b2a-8b84-eefff4cf4a92",
+          "thread_id": "633da596-86b7-4b2a-8b84-eefff4cf4a92"
+        }
+      },
+      "version": "run_input.v1"
+    },
     "withheld": false
   },
   "build": null,
