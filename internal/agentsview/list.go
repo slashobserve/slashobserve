@@ -85,6 +85,8 @@ type AgentJSON struct {
 	EndpointHost      *string       `json:"endpoint_host"`
 	WriteMode         *string       `json:"write_mode"`
 	ConnectedAt       *string       `json:"connected_at"`
+	GrantID           *string       `json:"grant_id"`
+	ServiceAccountID  *string       `json:"service_account_id"`
 	UpdatedAt         string        `json:"updated_at"`
 }
 
@@ -167,7 +169,20 @@ func describeKind(out *AgentJSON, row dbsqlc.ListAgentsRow, seesAll bool) error 
 		at := httpapi.FormatTime(row.ConnectedAt.Time)
 		out.ConnectedAt = &at
 	}
+	out.GrantID, out.ServiceAccountID = pageIDs(row)
 	return nil
+}
+
+func pageIDs(row dbsqlc.ListAgentsRow) (grant, account *string) {
+	if row.Kind == KindMCP && row.GrantID.Valid {
+		id := row.GrantID.String()
+		grant = &id
+	}
+	if row.Kind == KindServiceAccount && row.ServiceAccountID.Valid {
+		id := row.ServiceAccountID.String()
+		account = &id
+	}
+	return grant, account
 }
 
 func lastResultKind(row dbsqlc.ListAgentsRow) string {

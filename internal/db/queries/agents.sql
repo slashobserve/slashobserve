@@ -49,7 +49,7 @@ SELECT l.id, l.name, l.kind, l.state, l.updated_at, l.owner_id, coalesce(l.owner
        rr.observation_id AS last_run_observation_id, rr.committed_kind AS last_run_committed_kind,
        rr.committed_version AS last_run_committed_version, rr.committed_dashboard_id AS last_run_committed_dashboard_id,
        l.monthly_cap_usd, l.write_mode, l.endpoint_url, l.role,
-       l.connected_at,
+       l.connected_at, l.grant_id, l.service_account_id,
        coalesce(tr.triggers, '[]'::jsonb)::jsonb AS triggers,
        coalesce(tr.trigger_count, 0)::int AS trigger_count,
        coalesce(sp.cost_usd, 0)::float8 AS month_cost_usd,
