@@ -195,14 +195,12 @@ func TestARunAssignedToAnAccountOrGrantWithNoAgentRowGetsOneOnce(t *testing.T) {
 	}
 }
 
-func TestACopiedQueuedTurnStartsOnceFromItsQueuedMessage(t *testing.T) {
+func TestAQueuedTurnStartsOnceFromItsQueuedMessage(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ada := w.user("Ada", auth.RoleEditor)
 	chat := w.start(ada, map[string]any{"prompt": "Why is checkout slow?"})["chat_id"].(string)
 	w.want(ada, http.MethodPut, "/chats/"+chat+"/queued-turn", map[string]any{"prompt": "Then compare to last week"}, http.StatusOK)
-	w.d.Exec(t, `INSERT INTO messages (workspace_id, conversation_id, kind, state, author_kind, author_id, author_name, body, client_id)
-		SELECT workspace_id, chat_id, 'message', 'queued', 'user', $2, 'Ada', prompt, client_id::text FROM chat_queued_turns WHERE chat_id = $1`, chat, ada.ID)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
