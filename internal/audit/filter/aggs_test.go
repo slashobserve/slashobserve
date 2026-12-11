@@ -19,7 +19,7 @@ func TestAggregateRanksTermsWithinEachParentBucketAndComputesMetrics(t *testing.
 	want := Aggregation{
 		SQL: "WITH matched AS (SELECT (date_bin(make_interval(secs => $4::double precision), occurred_at AT TIME ZONE $5::text, $6::timestamp) AT TIME ZONE $5::text) AS k1, " +
 			"outcome::text AS k2, actor_name AS k3, status AS m2, duration_ms AS m3, duration_ms AS m4, actor_id AS m5 FROM audit_events " +
-			"WHERE occurred_at >= $1 AND occurred_at < $2 AND COALESCE((outcome = $3), false) AND outcome IS NOT NULL AND actor_name IS NOT NULL), " +
+			"WHERE occurred_at >= $1 AND occurred_at < $2 AND scope = 'workspace' AND COALESCE((outcome = $3), false) AND outcome IS NOT NULL AND actor_name IS NOT NULL), " +
 			"t1 AS (SELECT k1, k2 FROM (SELECT matched.k1, matched.k2, row_number() OVER (PARTITION BY matched.k1 ORDER BY matched.k2 ASC) AS rn FROM matched GROUP BY matched.k1, matched.k2) ranked WHERE rn <= $9), " +
 			"t2 AS (SELECT k1, k2, k3 FROM (SELECT matched.k1, matched.k2, matched.k3, row_number() OVER (PARTITION BY matched.k1, matched.k2 ORDER BY count(*) ASC, matched.k3) AS rn " +
 			"FROM matched JOIN t1 ON matched.k1 = t1.k1 AND matched.k2 = t1.k2 GROUP BY matched.k1, matched.k2, matched.k3) ranked WHERE rn <= $10) " +
@@ -50,7 +50,7 @@ func TestAggregateWithoutBucketsReadsOneRowOfMetrics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(got.SQL, "WITH matched AS (SELECT status AS m1, status AS m2 FROM audit_events WHERE occurred_at >= $1 AND occurred_at < $2) SELECT count(*)::double precision AS doc_count, avg(matched.m1)::double precision, ") ||
+	if !strings.HasPrefix(got.SQL, "WITH matched AS (SELECT status AS m1, status AS m2 FROM audit_events WHERE occurred_at >= $1 AND occurred_at < $2 AND scope = 'workspace') SELECT count(*)::double precision AS doc_count, avg(matched.m1)::double precision, ") ||
 		!strings.HasSuffix(got.SQL, " FROM matched LIMIT $10") || got.HasTimeBucket() || len(got.Levels) != 0 {
 		t.Errorf("SQL = %s", got.SQL)
 	}
@@ -71,7 +71,7 @@ func TestAggregateWithoutBucketsReadsOneRowOfMetrics(t *testing.T) {
 		t.Errorf("terms by count = %s, %v", byCount.SQL, err)
 	}
 	counted, err := mustParse(t, `{"aggs":{"c":{"count":{}}}}`).Aggregate(window)
-	if want := "WITH matched AS (SELECT 1 AS one FROM audit_events WHERE occurred_at >= $1 AND occurred_at < $2) SELECT count(*)::double precision AS doc_count, count(*)::double precision FROM matched LIMIT $3"; err != nil || counted.SQL != want {
+	if want := "WITH matched AS (SELECT 1 AS one FROM audit_events WHERE occurred_at >= $1 AND occurred_at < $2 AND scope = 'workspace') SELECT count(*)::double precision AS doc_count, count(*)::double precision FROM matched LIMIT $3"; err != nil || counted.SQL != want {
 		t.Errorf("count alone = %s, %v", counted.SQL, err)
 	}
 	daily, err := mustParse(t, `{"aggs":{"h":{"date_histogram":{"calendar_interval":"day","time_zone":"utc"}}}}`).Aggregate(window)

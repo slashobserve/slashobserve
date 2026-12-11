@@ -49,6 +49,7 @@ type Service struct {
 	showAnswer   AnswerShower
 	hideAnswer   AnswerHider
 	answers      *answerReads
+	chats        ChatGate
 }
 
 func NewService(database *db.DB, access *folders.Access, dashboards *dashboards.Service, annotations *annotations.Service, observations *observations.Service, proposals *proposals.Service) *Service {
@@ -302,7 +303,7 @@ func (s *Service) replayed(ctx context.Context, by auth.Principal, sc scope, aut
 	if err != nil {
 		return written{}, err
 	}
-	row, err := s.db.Queries().GetMessageByClient(ctx, dbsqlc.GetMessageByClientParams{AuthorKind: cols.Kind, AuthorID: cols.ID, ClientID: clientID})
+	row, err := readMessageByClient(ctx, s.db.Queries(), cols.Kind, cols.ID, clientID)
 	if err != nil {
 		return written{}, threadLookup(err)
 	}
@@ -379,7 +380,7 @@ func (s *Service) reply(ctx context.Context, by auth.Principal, row dbsqlc.Threa
 		if err != nil {
 			return err
 		}
-		quotes, err := quotesOf(ctx, q, []dbsqlc.ThreadMessage{messageRow})
+		quotes, err := quotesOf(ctx, q, []threadMessage{messageRow})
 		if err != nil {
 			return err
 		}
@@ -408,7 +409,7 @@ func (s *Service) reply(ctx context.Context, by auth.Principal, row dbsqlc.Threa
 }
 
 func (s *Service) Edit(ctx context.Context, by auth.Principal, messageID pgtype.UUID, body string) (Thread, Message, bool, error) {
-	messageRow, err := s.db.Queries().GetMessage(ctx, messageID)
+	messageRow, err := readMessage(ctx, s.db.Queries(), messageID)
 	if err != nil {
 		return Thread{}, Message{}, false, threadLookup(err)
 	}
@@ -434,7 +435,7 @@ func (s *Service) Edit(ctx context.Context, by auth.Principal, messageID pgtype.
 			return err
 		}
 		var err error
-		if messageRow, err = q.GetMessage(ctx, messageID); err != nil {
+		if messageRow, err = readMessage(ctx, q, messageID); err != nil {
 			return threadLookup(err)
 		}
 		if messageRow.Body == cleaned {
@@ -468,8 +469,31 @@ func (s *Service) Edit(ctx context.Context, by auth.Principal, messageID pgtype.
 	return thread, message, changed, err
 }
 
-func writtenBy(message dbsqlc.ThreadMessage, by auth.Principal) bool {
+func writtenBy(message threadMessage, by auth.Principal) bool {
 	return !message.RunID.Valid && message.AuthorKind == string(by.Kind) && message.AuthorID.String() == by.ID
+}
+
+func (s *Service) resolveParams(ctx context.Context, by auth.Principal, row dbsqlc.Thread, sc scope) (dbsqlc.SetThreadStatusParams, error) {
+	params := dbsqlc.SetThreadStatusParams{ID: row.ID, Status: StatusResolved}
+	if isTopLevel(row) {
+		return params, ErrTopLevel
+	}
+	started, err := s.startedBy(ctx, s.db.Queries(), by, row.ID)
+	if err != nil {
+		return params, err
+	}
+	if !slices.Contains(allowedActions(StatusOpen, sc.rights(started), false), string(ActionResolve)) {
+		return params, ErrNotStarter
+	}
+	resolver, err := actorOf(ctx, by).Columns()
+	if err != nil {
+		return params, err
+	}
+	params.ResolvedByKind = pgtype.Text{String: resolver.Kind, Valid: true}
+	params.ResolvedByID = resolver.ID
+	params.ResolvedByName = pgtype.Text{String: resolver.Name, Valid: true}
+	params.ResolvedOrigin, params.ResolvedOriginClient = resolver.Origin, resolver.Client
+	return params, nil
 }
 
 func (s *Service) SetStatus(ctx context.Context, by auth.Principal, id pgtype.UUID, status string, resolvedByVersion *int) (Thread, bool, error) {
@@ -480,25 +504,11 @@ func (s *Service) SetStatus(ctx context.Context, by auth.Principal, id pgtype.UU
 	if err != nil {
 		return Thread{}, false, err
 	}
-	if status == StatusResolved {
-		started, err := s.startedBy(ctx, s.db.Queries(), by, row.ID)
-		if err != nil {
-			return Thread{}, false, err
-		}
-		if !slices.Contains(allowedActions(StatusOpen, sc.rights(started)), string(ActionResolve)) {
-			return Thread{}, false, ErrNotStarter
-		}
-	}
 	params := dbsqlc.SetThreadStatusParams{ID: row.ID, Status: status}
 	if status == StatusResolved {
-		resolver, err := actorOf(ctx, by).Columns()
-		if err != nil {
+		if params, err = s.resolveParams(ctx, by, row, sc); err != nil {
 			return Thread{}, false, err
 		}
-		params.ResolvedByKind = pgtype.Text{String: resolver.Kind, Valid: true}
-		params.ResolvedByID = resolver.ID
-		params.ResolvedByName = pgtype.Text{String: resolver.Name, Valid: true}
-		params.ResolvedOrigin, params.ResolvedOriginClient = resolver.Origin, resolver.Client
 	}
 	if resolvedByVersion != nil {
 		if err := s.checkResolvedByVersion(ctx, row, *resolvedByVersion); err != nil {
@@ -534,8 +544,8 @@ func (s *Service) SetStatus(ctx context.Context, by auth.Principal, id pgtype.UU
 	return thread, changed, err
 }
 
-func listParams(in ListQuery) (dbsqlc.ListThreadMessagesParams, error) {
-	params := dbsqlc.ListThreadMessagesParams{RowLimit: httpapi.Int32(in.Limit + 1)}
+func listParams(in ListQuery) (dbsqlc.ListThreadMessageIDsParams, error) {
+	params := dbsqlc.ListThreadMessageIDsParams{RowLimit: httpapi.Int32(in.Limit + 1)}
 	switch in.Target.Kind {
 	case KindDashboard:
 		params.DashboardID = in.Target.ID
@@ -580,7 +590,7 @@ func (s *Service) List(ctx context.Context, by auth.Principal, in ListQuery) (Pa
 	if err != nil {
 		return Page{}, err
 	}
-	rows, err := s.db.Queries().ListThreadMessages(ctx, params)
+	rows, err := readThreadMessages(ctx, s.db.Queries(), params)
 	if err != nil {
 		return Page{}, fmt.Errorf("list thread messages: %w", err)
 	}
@@ -634,9 +644,9 @@ type pageData struct {
 	answers  map[pgtype.UUID]Answer
 }
 
-func (s *Service) pageDataOf(ctx context.Context, by auth.Principal, sc scope, rows []dbsqlc.ListThreadMessagesRow) (pageData, error) {
+func (s *Service) pageDataOf(ctx context.Context, by auth.Principal, sc scope, rows []listedMessage) (pageData, error) {
 	ids := make([]pgtype.UUID, len(rows))
-	messageRows := make([]dbsqlc.ThreadMessage, len(rows))
+	messageRows := make([]threadMessage, len(rows))
 	for i, r := range rows {
 		ids[i] = r.ThreadMessage.ID
 		messageRows[i] = r.ThreadMessage
@@ -693,7 +703,7 @@ func (s *Service) latestRevisions(ctx context.Context, commentIDs []string) (map
 }
 
 func (s *Service) ReadMessage(ctx context.Context, by auth.Principal, id pgtype.UUID) (Message, error) {
-	row, err := s.db.Queries().GetMessage(ctx, id)
+	row, err := readMessage(ctx, s.db.Queries(), id)
 	if err != nil {
 		return Message{}, threadLookup(err)
 	}
@@ -799,8 +809,8 @@ func (r messageRefs) lock(ctx context.Context, q *dbsqlc.Queries, target Target,
 	return nil
 }
 
-func (s *Service) presentMessage(ctx context.Context, row dbsqlc.ThreadMessage, mentions []Mention, reader auth.Principal, sc scope) (Message, error) {
-	quotes, err := quotesOf(ctx, s.db.Queries(), []dbsqlc.ThreadMessage{row})
+func (s *Service) presentMessage(ctx context.Context, row threadMessage, mentions []Mention, reader auth.Principal, sc scope) (Message, error) {
+	quotes, err := quotesOf(ctx, s.db.Queries(), []threadMessage{row})
 	if err != nil {
 		return Message{}, err
 	}
@@ -812,7 +822,7 @@ func (s *Service) presentMessage(ctx context.Context, row dbsqlc.ThreadMessage, 
 	return message, nil
 }
 
-func quotesOf(ctx context.Context, q *dbsqlc.Queries, rows []dbsqlc.ThreadMessage) (map[pgtype.UUID]*ReplyTo, error) {
+func quotesOf(ctx context.Context, q *dbsqlc.Queries, rows []threadMessage) (map[pgtype.UUID]*ReplyTo, error) {
 	var ids []pgtype.UUID
 	for _, r := range rows {
 		if r.ReplyToID.Valid {
@@ -893,14 +903,14 @@ func (s *Service) MarkRead(ctx context.Context, by auth.Principal, id pgtype.UUI
 }
 
 func (s *Service) startedBy(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, threadID pgtype.UUID) (bool, error) {
-	first, err := q.GetMessage(ctx, threadID)
+	first, err := readMessage(ctx, q, threadID)
 	if err != nil {
 		return false, threadLookup(err)
 	}
 	return ownMessage(first, by), nil
 }
 
-func threadIDsOf(rows []dbsqlc.ListThreadMessagesRow) []pgtype.UUID {
+func threadIDsOf(rows []listedMessage) []pgtype.UUID {
 	ids := make([]pgtype.UUID, 0, len(rows))
 	for _, r := range rows {
 		ids = append(ids, r.Thread.ID)
@@ -908,8 +918,8 @@ func threadIDsOf(rows []dbsqlc.ListThreadMessagesRow) []pgtype.UUID {
 	return ids
 }
 
-func (s *Service) startedAmong(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, rows []dbsqlc.ListThreadMessagesRow) (map[pgtype.UUID]bool, error) {
-	firsts, err := q.ListMessagesByID(ctx, threadIDsOf(rows))
+func (s *Service) startedAmong(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, rows []listedMessage) (map[pgtype.UUID]bool, error) {
+	firsts, err := readMessages(ctx, q, threadIDsOf(rows))
 	if err != nil {
 		return nil, fmt.Errorf("list the first messages of threads: %w", err)
 	}
@@ -1057,6 +1067,9 @@ func (s *Service) recordMentions(ctx context.Context, q *dbsqlc.Queries, by auth
 			}
 			m.Name = cmp.Or(capName(name), m.Name)
 			params.AgentGrantID, params.Name = m.GrantID, m.Name
+			if err := mentionedAgent(ctx, q, revisions.AssignGrant, m.GrantID); err != nil {
+				return nil, err
+			}
 		case mentionServiceAccount:
 			name, err := q.MentionableServiceAccount(ctx, m.ServiceAccountID)
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -1067,6 +1080,9 @@ func (s *Service) recordMentions(ctx context.Context, q *dbsqlc.Queries, by auth
 			}
 			m.Name = capName(name)
 			params.AgentServiceAccountID, params.Name = m.ServiceAccountID, m.Name
+			if err := mentionedAgent(ctx, q, revisions.AssignServiceAccount, m.ServiceAccountID); err != nil {
+				return nil, err
+			}
 		default:
 			name, ok := names[m.UserID]
 			if !ok {
@@ -1088,6 +1104,13 @@ func (s *Service) recordMentions(ctx context.Context, q *dbsqlc.Queries, by auth
 	}
 	sortMentions(recorded)
 	return recorded, nil
+}
+
+func mentionedAgent(ctx context.Context, q *dbsqlc.Queries, kind revisions.AssigneeKind, id pgtype.UUID) error {
+	if _, err := revisions.AgentOf(ctx, q, revisions.Assignee{Kind: kind, ID: id}); err != nil {
+		return fmt.Errorf("give the mentioned agent a row: %w", err)
+	}
+	return nil
 }
 
 func nameAmong(mentions []Mention, user pgtype.UUID) (string, bool) {
@@ -1155,7 +1178,7 @@ func (s *Service) mentionsByMessage(ctx context.Context, q *dbsqlc.Queries, mess
 	}
 	byMessage := make(map[pgtype.UUID][]Mention, len(messageIDs))
 	for _, r := range rows {
-		byMessage[r.MessageID] = append(byMessage[r.MessageID], Mention{UserID: r.UserID, Agent: r.Agent.String, GrantID: r.AgentGrantID, ServiceAccountID: r.AgentServiceAccountID, Name: r.Name})
+		byMessage[r.MessageID] = append(byMessage[r.MessageID], Mention{UserID: r.UserID, Agent: r.Agent, GrantID: r.AgentGrantID, ServiceAccountID: r.AgentServiceAccountID, Name: r.Name})
 	}
 	for _, mentions := range byMessage {
 		sortMentions(mentions)

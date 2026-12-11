@@ -19,3 +19,73 @@ FROM messages m WHERE m.id = @id;
 -- name: GetWakeFiring :one
 SELECT f.trigger_kind, f.fired_at, f.summary, f.hop
 FROM agent_trigger_firings f WHERE f.id = @id;
+
+-- name: ListThreadLayerMessages :many
+SELECT m.id, m.kind, m.author_name, m.created_at, m.body,
+       coalesce((SELECT string_agg(r.emoji || ' ' || r.n, ', ' ORDER BY r.n DESC, r.emoji)
+                 FROM (SELECT x.emoji, count(*) AS n FROM message_reactions x WHERE x.message_id = m.id GROUP BY x.emoji) r), '')::text AS reactions,
+       (count(*) OVER ())::int AS total
+FROM messages m
+WHERE m.conversation_id = @conversation_id::uuid AND m.thread_id = @thread_id::uuid AND m.state = 'sent'
+  AND m.id IS DISTINCT FROM sqlc.narg('cause_id')::uuid AND m.created_at <= @before::timestamptz
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT @most::int;
+
+-- name: GetChatLayerRoot :one
+SELECT m.id, m.kind, m.author_name, m.created_at, m.body,
+       coalesce((SELECT string_agg(r.emoji || ' ' || r.n, ', ' ORDER BY r.n DESC, r.emoji)
+                 FROM (SELECT x.emoji, count(*) AS n FROM message_reactions x WHERE x.message_id = m.id GROUP BY x.emoji) r), '')::text AS reactions
+FROM messages m
+WHERE m.conversation_id = @conversation_id::uuid AND m.id = @id::uuid AND m.thread_id IS NULL AND m.state = 'sent';
+
+-- name: ListChatLayerDigests :many
+SELECT m.id, m.digest
+FROM messages m
+WHERE m.conversation_id = @conversation_id::uuid AND m.thread_id IS NULL AND m.digest IS NOT NULL AND m.state = 'sent'
+  AND m.id <> @thread_id::uuid AND m.created_at <= @before::timestamptz
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT @most::int;
+
+-- name: ListChatLayerMessages :many
+SELECT m.id, m.kind, m.author_name, m.created_at, m.body,
+       coalesce((SELECT string_agg(r.emoji || ' ' || r.n, ', ' ORDER BY r.n DESC, r.emoji)
+                 FROM (SELECT x.emoji, count(*) AS n FROM message_reactions x WHERE x.message_id = m.id GROUP BY x.emoji) r), '')::text AS reactions
+FROM messages m
+WHERE m.conversation_id = @conversation_id::uuid AND m.thread_id IS NULL AND m.state = 'sent' AND m.kind IN ('message', 'run')
+  AND m.id IS DISTINCT FROM sqlc.narg('cause_id')::uuid AND m.created_at <= @before::timestamptz
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT @most::int;
+
+-- name: GetSiblingChat :one
+SELECT h.subject_kind, s.id AS shared_id
+FROM conversations h
+LEFT JOIN conversations s ON s.visibility = 'shared' AND s.subject_kind = h.subject_kind
+  AND coalesce(s.dashboard_id, s.observation_id, s.proposal_id, s.agent_id) = coalesce(h.dashboard_id, h.observation_id, h.proposal_id, h.agent_id)
+WHERE h.id = @id::uuid;
+
+-- name: ListOpenThreadDigests :many
+SELECT m.id, m.body, m.digest
+FROM messages m
+WHERE m.conversation_id = @conversation_id::uuid AND m.thread_id IS NULL AND m.state = 'sent' AND m.resolved_at IS NULL
+  AND (m.last_reply_at IS NOT NULL OR m.digest IS NOT NULL)
+  AND m.id IS DISTINCT FROM sqlc.narg('thread_id')::uuid AND m.created_at <= @before::timestamptz
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT @most::int;
+
+-- name: ListWakeDigests :many
+SELECT m.id, m.body, m.digest, m.created_at
+FROM messages m
+WHERE m.conversation_id = @conversation_id::uuid AND m.thread_id IS NULL AND m.kind = 'wake' AND m.state = 'sent'
+  AND m.id IS DISTINCT FROM sqlc.narg('thread_id')::uuid AND m.created_at <= @before::timestamptz
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT @most::int;
+
+-- name: ListTriggerWakeDigests :many
+SELECT m.id, m.body, m.digest
+FROM agent_trigger_firings f
+JOIN messages m ON m.id = f.message_id
+WHERE f.trigger_id = @trigger_id::uuid AND f.message_id IS NOT NULL AND f.fired_at <= @before::timestamptz
+  AND m.conversation_id = @conversation_id::uuid AND m.thread_id IS NULL AND m.state = 'sent'
+  AND m.id IS DISTINCT FROM sqlc.narg('thread_id')::uuid AND (m.created_at, m.id) < (@before::timestamptz, @before_id::uuid)
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT @most::int;

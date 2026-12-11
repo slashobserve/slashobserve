@@ -11,7 +11,10 @@ import (
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/clientgone"
+	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/forbidden"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
+	"github.com/slashobserve/slashobserve/internal/lifecycle"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/studio"
 )
@@ -79,9 +82,11 @@ func (h *Handler) draft(c *gin.Context) {
 }
 
 type draftAgentRequest struct {
-	Request  string            `json:"request"`
-	Previous *tools.AgentDraft `json:"previous"`
-	BuildNew bool              `json:"build_new"`
+	Request     string            `json:"request"`
+	Previous    *tools.AgentDraft `json:"previous"`
+	BuildNew    bool              `json:"build_new"`
+	AgentID     string            `json:"agent_id"`
+	BaseVersion *int              `json:"base_version"`
 }
 
 func (h *Handler) draftAgent(c *gin.Context) {
@@ -89,7 +94,7 @@ func (h *Handler) draftAgent(c *gin.Context) {
 	if !httpapi.DecodeBody(c, &body, maxAgentBodyBytes) {
 		return
 	}
-	result, err := h.drafter.DraftAgent(c.Request.Context(), tools.AgentDraftInput{Request: body.Request, Previous: body.Previous, BuildNew: body.BuildNew})
+	result, err := h.drafter.DraftAgent(c.Request.Context(), tools.AgentDraftInput{Request: body.Request, Previous: body.Previous, BuildNew: body.BuildNew, AgentID: body.AgentID, BaseVersion: body.BaseVersion})
 	if err != nil {
 		h.failAgent(c, err)
 		return
@@ -103,9 +108,22 @@ func (h *Handler) failAgent(c *gin.Context, err error) {
 	}
 	var cannot *tools.CannotDraft
 	var invalid *studio.InvalidInputError
+	var refusal *lifecycle.Refusal
 	switch {
 	case errors.As(err, &cannot):
 		c.AbortWithStatusJSON(http.StatusUnprocessableEntity, cannotTranslateJSON{Error: cannot.Reason, Code: tools.CodeCannotDraft, Reason: cannot.Reason})
+		return
+	case errors.Is(err, studio.ErrNotFound):
+		httpapi.AbortError(c, http.StatusNotFound, "not_found", studio.ErrNotFound.Error())
+		return
+	case errors.As(err, &refusal):
+		lifecycle.AbortRefusal(c, refusal)
+		return
+	case errors.Is(err, folders.ErrForbidden):
+		c.AbortWithStatusJSON(http.StatusForbidden, forbidden.BodyOf(err))
+		return
+	case errors.As(err, &invalid) && invalid.Code == studio.CodeVersionConflict:
+		httpapi.AbortError(c, http.StatusConflict, invalid.Code, invalid.Message)
 		return
 	case errors.As(err, &invalid):
 		httpapi.AbortError(c, http.StatusUnprocessableEntity, invalid.Code, invalid.Message)

@@ -3,13 +3,17 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { agentKeys } from "@/api/keys"
 import { componentSchemas } from "@/api/schema.zod.gen"
-import { fixture } from "@/test/api-fixtures"
+import { fixture, type Partially } from "@/test/api-fixtures"
 import { must } from "@/test/must"
 import { pageOf } from "@/test/paged"
-import { asRole, problem, renderApp, type Routes } from "@/test/web-app"
+import { ada, asRole, problem, renderApp, type Routes } from "@/test/web-app"
+
+import type { AgentListItem } from "./queries"
 
 const grantId = "0a1b2c3d-0000-4000-8000-0000000000a1"
 const accountId = "0a1b2c3d-0000-4000-8000-0000000000b1"
+const savedId = "0a1b2c3d-0000-4000-8000-0000000000c1"
+const a2aId = "0a1b2c3d-0000-4000-8000-0000000000c2"
 
 const stats = {
   runs: 4,
@@ -19,15 +23,111 @@ const stats = {
   median_queue_wait_seconds: 30,
 }
 
+const observeAgent = {
+  enabled: true,
+  provider: "anthropic",
+  model: "claude-opus",
+  scope: "workspace" as const,
+  last_7_days: stats,
+}
+
+function row(patch: Partially<AgentListItem>): AgentListItem {
+  return fixture(componentSchemas.AgentListItem, patch)
+}
+
+const owner = { kind: "user" as const, id: ada.id, name: "Ada Lovelace" }
+
+const rows = [
+  row({
+    id: "observe",
+    kind: "builtin",
+    name: "Observer",
+    state: "active",
+    last_run: {
+      id: "r1",
+      state: "succeeded",
+      result_kind: "answer",
+      investigation: false,
+      created_at: "2026-12-10T10:00:00Z",
+    },
+    month_cost_usd: 0.5,
+  }),
+  row({
+    id: savedId,
+    kind: "saved",
+    name: "Checkout watcher",
+    state: "active",
+    owner,
+    triggers: [
+      {
+        kind: "schedule",
+        event: null,
+        rule: null,
+        schedule: { interval_seconds: 3600 },
+      },
+    ],
+    trigger_count: 3,
+    monthly_cap_usd: 40,
+    month_cost_usd: 12.4,
+    last_run: {
+      id: "r2",
+      state: "running",
+      result_kind: "none",
+      investigation: true,
+      created_at: "2026-12-10T10:00:00Z",
+    },
+  }),
+  row({
+    id: grantId,
+    kind: "mcp",
+    name: "Claude Code",
+    state: "active",
+    owner,
+    grant_id: grantId,
+    connected_at: "2026-12-02T10:00:00Z",
+    presence: "listening",
+  }),
+  row({
+    id: accountId,
+    kind: "service_account",
+    name: "ci-bot",
+    state: "active",
+    service_account_id: accountId,
+    role: "editor",
+  }),
+  row({
+    id: a2aId,
+    kind: "a2a",
+    name: "Triage bot",
+    state: "unreachable",
+    owner,
+    endpoint_host: "agents.example.com",
+    write_mode: "propose",
+  }),
+]
+
 const overview = fixture(componentSchemas.AgentsOverview, {
-  observe_agent: {
-    enabled: true,
-    provider: "anthropic",
-    model: "claude-opus",
-    scope: "workspace",
-    last_7_days: stats,
-  },
+  agents: rows,
+  total_count: rows.length,
+  observe_agent: observeAgent,
 })
+
+const savedAgents = pageOf("saved_agents", [
+  fixture(componentSchemas.SavedAgent, {
+    id: savedId,
+    name: "Checkout watcher",
+    owner,
+    state: "active",
+    allowed_actions: ["update", "pause", "run", "delete"],
+  }),
+  fixture(componentSchemas.SavedAgent, {
+    id: a2aId,
+    name: "Triage bot",
+    owner,
+    state: "unreachable",
+    allowed_actions: ["update", "delete"],
+  }),
+])
 
 const connectedList = fixture(componentSchemas.AgentConnectedList, {
   connected: [
@@ -78,6 +178,7 @@ function agentsApp(
     principal: role,
     routes: {
       "GET /agents": overview,
+      "GET /saved-agents": savedAgents,
       "GET /agents/connected": connectedList,
       "GET /agents/service-accounts": accountsList,
       "GET /instance": fixture(componentSchemas.Instance, {
@@ -88,10 +189,15 @@ function agentsApp(
   })
 }
 
-function accountsHeader() {
+function listed(agents: AgentListItem[], total = agents.length) {
+  return { ...overview, agents, total_count: total }
+}
+
+function cellOf(grid: HTMLElement, name: string) {
   return must(
-    screen.getByRole("heading", { name: "Service accounts that take runs" })
-      .parentElement ?? undefined
+    within(grid)
+      .getByText(name, { selector: "a, span" })
+      .closest<HTMLElement>("[role=row]") ?? undefined
   )
 }
 
@@ -99,146 +205,331 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("Agents page", () => {
-  it("shows Observer, connected agents and service accounts on their tabs", async () => {
-    const { user } = agentsApp("/agents?tab=observe")
+describe("Agent Studio list", () => {
+  it("lists every agent with its kind, owner, state, last run and month", async () => {
+    const { user, calls } = agentsApp("/agents", {
+      [`POST /saved-agents/${savedId}/run`]: { run_id: "r9", state: "queued" },
+    })
+    const grid = await screen.findByRole("grid", { name: "Agents" })
     expect(
-      await screen.findByRole("link", { name: "Observer" })
+      within(grid).getByRole("link", { name: "Observer" })
     ).toHaveAttribute("href", "/agents/observe")
-    expect(screen.getByText("On")).toBeInTheDocument()
-    expect(screen.getByText("anthropic claude-opus")).toBeInTheDocument()
-    expect(screen.getAllByText("$0.50").length).toBeGreaterThan(0)
-    await user.click(screen.getByRole("tab", { name: "Connected agents" }))
-    const connected = await screen.findByRole("grid", {
-      name: "Connected agents",
-    })
     expect(
-      within(connected).getByRole("link", { name: "Claude Code" })
+      within(grid).getByRole("link", { name: "Checkout watcher" })
+    ).toHaveAttribute("href", `/agents/saved/${savedId}`)
+    expect(
+      within(grid).getByRole("link", { name: "Claude Code" })
     ).toHaveAttribute("href", `/agents/grant-${grantId}`)
-    expect(within(connected).getByText("Listening")).toBeInTheDocument()
+    expect(within(grid).getByRole("link", { name: "ci-bot" })).toHaveAttribute(
+      "href",
+      `/agents/sa-${accountId}`
+    )
     expect(
-      within(connected).getByRole("link", {
-        name: "Manage Claude Code in Preferences",
-      })
-    ).toHaveAttribute("href", "/preferences#connected-agents")
-    await user.click(screen.getByRole("tab", { name: "Service accounts" }))
-    const accounts = await screen.findByRole("grid", {
-      name: "Service accounts that take runs",
-    })
+      within(grid).getByRole("link", { name: "Triage bot" })
+    ).toHaveAttribute("href", `/agents/saved/${a2aId}`)
+
+    const observer = cellOf(grid, "Observer")
+    expect(within(observer).getByText("Built in")).toBeInTheDocument()
+    expect(within(observer).getByText("Workspace")).toBeInTheDocument()
     expect(
-      within(accounts).getByRole("link", { name: "ci-bot" })
-    ).toHaveAttribute("href", `/agents/sa-${accountId}`)
-    expect(within(accounts).getByText("Never seen")).toBeInTheDocument()
-    expect(
-      within(accountsHeader()).getByRole("link", { name: "API keys" })
+      within(observer).getByText("Answers chats, comments and mentions")
     ).toBeInTheDocument()
+    expect(within(observer).getByText("Answer")).toBeInTheDocument()
+    expect(within(observer).getByText("No cap")).toBeInTheDocument()
+
+    const watcher = cellOf(grid, "Checkout watcher")
+    expect(within(watcher).getByText("Every hour")).toBeInTheDocument()
+    expect(within(watcher).getByText("+2 more")).toBeInTheDocument()
+    expect(within(watcher).getByText("Running")).toBeInTheDocument()
+    expect(within(watcher).getByText("Investigating")).toBeInTheDocument()
+    expect(within(watcher).getByText("$12.40")).toBeInTheDocument()
+    expect(within(watcher).getByText("of $40.00")).toBeInTheDocument()
+
+    expect(
+      within(cellOf(grid, "Claude Code")).getByText("Connected 2 Dec")
+    ).toBeInTheDocument()
+    expect(
+      within(cellOf(grid, "ci-bot")).getByText("Takes runs, role Editor")
+    ).toBeInTheDocument()
+    const triage = cellOf(grid, "Triage bot")
+    expect(
+      within(triage).getByText("agents.example.com · proposes")
+    ).toBeInTheDocument()
+    expect(within(triage).getByText("Unreachable")).toBeInTheDocument()
+
+    expect(
+      within(grid).getAllByRole("button", { name: /Run .* now/ })
+    ).toHaveLength(1)
+    await user.click(
+      within(grid).getByRole("button", { name: "Run Checkout watcher now" })
+    )
+    await waitFor(() => {
+      expect(calls("POST", `/saved-agents/${savedId}/run`)).toHaveLength(1)
+    })
     expect(document.title).toBe("Agent Studio - SlashObserve")
   })
 
-  it("says when no model is set and no agent is connected", async () => {
-    const { user } = agentsApp(
-      "/agents?tab=observe",
-      {
-        "GET /agents": {
-          ...overview,
-          observe_agent: {
-            ...overview.observe_agent,
-            enabled: false,
-            model: null,
-          },
-        },
-        "GET /agents/connected": pageOf("connected", []),
-        "GET /agents/service-accounts": pageOf("service_accounts", []),
-      },
-      asRole("viewer")
+  it("searches and filters the list through the address", async () => {
+    const { user, router, calls } = agentsApp("/agents", {
+      "GET /agents": (request: { search: URLSearchParams }) =>
+        request.search.get("kind") === "a2a" ? listed([]) : overview,
+    })
+    await screen.findByRole("grid", { name: "Agents" })
+    await user.type(
+      screen.getByRole("searchbox", { name: "Search agents" }),
+      "watch"
     )
-    expect(await screen.findByText("No model configured")).toBeInTheDocument()
-    expect(screen.getByText("Off")).toBeInTheDocument()
-    await user.click(screen.getByRole("tab", { name: "Connected agents" }))
+    await waitFor(() => {
+      expect(calls("GET", "/agents").at(-1)?.search.get("q")).toBe("watch")
+    })
+    await user.click(screen.getByRole("combobox", { name: "Owner" }))
+    await user.click(await screen.findByRole("option", { name: "Owner: you" }))
+    await waitFor(() => {
+      expect(calls("GET", "/agents").at(-1)?.search.get("owner")).toBe(ada.id)
+    })
+    await user.click(screen.getByRole("combobox", { name: "Kind" }))
+    await user.click(await screen.findByRole("option", { name: "Kind: A2A" }))
     expect(
-      await screen.findByText("No connected agents yet.")
+      await screen.findByText("No agents match these filters.")
     ).toBeInTheDocument()
-    await user.click(screen.getByRole("tab", { name: "Service accounts" }))
-    expect(
-      await screen.findByText("No service accounts take runs.")
-    ).toBeInTheDocument()
-    expect(
-      within(accountsHeader()).queryByRole("link", { name: "API keys" })
-    ).not.toBeInTheDocument()
-  })
-
-  it("changes a connected agent's mode", async () => {
-    const { user, calls } = agentsApp("/agents?tab=connected", {
-      [`PATCH /me/grants/${grantId}`]: fixture(
-        componentSchemas.ConnectedAgent,
-        {
-          id: grantId,
-          mode: "propose",
-        }
-      ),
+    expect(router.state.location.search).toMatchObject({
+      q: "watch",
+      owner: "me",
+      kind: "a2a",
     })
     await user.click(
-      await screen.findByRole("combobox", { name: "Mode for Claude Code" })
+      must(screen.getAllByRole("button", { name: "Clear filters" })[0])
     )
-    await user.click(await screen.findByRole("option", { name: /Propose/ }))
     await waitFor(() => {
-      expect(calls("PATCH", `/me/grants/${grantId}`)[0]?.body).toEqual({
-        mode: "propose",
+      expect(router.state.location.search).toEqual({})
+    })
+    expect(
+      await screen.findByRole("grid", { name: "Agents" })
+    ).toBeInTheDocument()
+  })
+
+  it("reads the filters from the address", async () => {
+    const { calls } = agentsApp("/agents?state=unreachable&q=%20triage%20")
+    await screen.findByRole("grid", { name: "Agents" })
+    const sent = must(calls("GET", "/agents")[0]).search
+    expect(sent.get("state")).toBe("unreachable")
+    expect(sent.get("q")).toBe("triage")
+    expect(screen.getByRole("combobox", { name: "State" })).toHaveTextContent(
+      "State: Unreachable"
+    )
+  })
+
+  it("pages the agents through the address and the pager", async () => {
+    const { user, router, calls } = agentsApp("/agents", {
+      "GET /agents": (request: { search: URLSearchParams }) =>
+        listed(
+          [
+            row({
+              id: "a",
+              kind: "saved",
+              name:
+                request.search.get("offset") === "0"
+                  ? "First agent"
+                  : "Next agent",
+            }),
+          ],
+          120
+        ),
+    })
+    expect(await screen.findByText("First agent")).toBeInTheDocument()
+    expect(screen.getByText(/1-50 of 120 agents/)).toBeInTheDocument()
+    expect(calls("GET", "/agents")[0]?.search.get("limit")).toBe("50")
+    await user.click(screen.getByRole("link", { name: "Page 2" }))
+    expect(await screen.findByText("Next agent")).toBeInTheDocument()
+    expect(router.state.location.search).toMatchObject({ page: "2" })
+    expect(screen.getByText(/51-100 of 120 agents/)).toBeInTheDocument()
+  })
+
+  it("offers each row's actions in its menu", async () => {
+    const { user, calls } = agentsApp("/agents", {
+      [`POST /saved-agents/${savedId}/pause`]: savedAgents.saved_agents[0],
+    })
+    const grid = await screen.findByRole("grid", { name: "Agents" })
+    await user.click(
+      within(grid).getByRole("button", { name: "More for Checkout watcher" })
+    )
+    const menu = await screen.findByRole("menu")
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent)
+    ).toEqual(["Open", "Edit", "Pause"])
+    await user.click(within(menu).getByRole("menuitem", { name: "Pause" }))
+    await waitFor(() => {
+      expect(calls("POST", `/saved-agents/${savedId}/pause`)).toHaveLength(1)
+    })
+    await user.click(
+      within(grid).getByRole("button", { name: "More for Claude Code" })
+    )
+    expect(
+      await screen.findByRole("menuitem", { name: "Manage in Preferences" })
+    ).toHaveAttribute("href", "/preferences#connected-agents")
+    await user.keyboard("{Escape}")
+    await user.click(
+      within(grid).getByRole("button", { name: "More for ci-bot" })
+    )
+    expect(
+      await screen.findByRole("menuitem", { name: "API keys" })
+    ).toHaveAttribute("href", "/keys")
+  })
+
+  it("shows an Admin Pause all and offers an Editor none", async () => {
+    const admin = agentsApp("/agents", {
+      "POST /saved-agents/pause-all": { changed: 1 },
+    })
+    await screen.findByRole("grid", { name: "Agents" })
+    await admin.user.click(screen.getByRole("button", { name: "Pause all" }))
+    await waitFor(() => {
+      expect(admin.calls("POST", "/saved-agents/pause-all")).toHaveLength(1)
+    })
+    admin.unmount()
+    agentsApp("/agents", {}, asRole("editor"))
+    await screen.findByRole("grid", { name: "Agents" })
+    expect(screen.queryByRole("button", { name: "Pause all" })).toBeNull()
+    expect(
+      within(screen.getByRole("grid", { name: "Agents" })).queryByRole(
+        "button",
+        { name: "More for ci-bot" }
+      )
+    ).toBeInTheDocument()
+  })
+
+  it("tells everyone when an Admin paused the agents and lets only an Admin resume them", async () => {
+    const held = pageOf("saved_agents", [
+      fixture(componentSchemas.SavedAgent, {
+        id: savedId,
+        name: "Checkout watcher",
+        state: "paused_admin",
+        state_changed_at: "2026-12-04T10:00:00Z",
+        allowed_actions: ["update", "delete"],
+      }),
+    ])
+    const admin = agentsApp("/agents", {
+      "GET /saved-agents": held,
+      "POST /saved-agents/resume-all": { changed: 1 },
+    })
+    expect(
+      await screen.findByText(/1 saved agent is paused by an Admin since/)
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Pause all" })).toBeNull()
+    await admin.user.click(screen.getByRole("button", { name: "Resume all" }))
+    await waitFor(() => {
+      expect(admin.calls("POST", "/saved-agents/resume-all")).toHaveLength(1)
+    })
+    admin.unmount()
+    agentsApp("/agents", { "GET /saved-agents": held }, asRole("editor"))
+    await screen.findByText(/paused by an Admin since/)
+    expect(screen.queryByRole("button", { name: "Resume all" })).toBeNull()
+  })
+
+  it("shows an Editor the empty Studio while only Observer is listed", async () => {
+    const { user, calls, router } = agentsApp(
+      "/agents",
+      {
+        "GET /agents": listed([must(rows[0])]),
+        "GET /agent": fixture(componentSchemas.AgentInfo, { available: true }),
+      },
+      asRole("editor")
+    )
+    expect(
+      await screen.findByText("What should your first agent watch?")
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("grid", { name: "Agents" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "New agent" })).toBeNull()
+    expect(screen.getByRole("link", { name: "Observer" })).toHaveAttribute(
+      "href",
+      "/agents/observe"
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: "Check cart health every night at 02:00",
       })
+    )
+    const field = await screen.findByLabelText("Describe the agent")
+    expect(field).toHaveValue("Check cart health every night at 02:00")
+    expect(field).toHaveFocus()
+    await user.click(screen.getByRole("button", { name: "Draft the agent" }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/agents/new")
     })
     await waitFor(() => {
-      expect(calls("GET", "/agents/connected").length).toBeGreaterThan(1)
+      expect(calls("POST", "/saved-agents/draft")).toHaveLength(1)
+    })
+    expect(calls("POST", "/saved-agents/draft")[0]?.body).toMatchObject({
+      request: "Check cart health every night at 02:00",
     })
   })
 
-  it("pages the connected agents and the service accounts by offset", async () => {
-    const { user, calls } = agentsApp("/agents?tab=connected", {
-      "GET /agents/connected": (request: { search: URLSearchParams }) => ({
-        ...connectedList,
-        total_count: 120,
-        connected: [
-          {
-            ...must(connectedList.connected[0]),
-            client_name:
-              request.search.get("offset") === "0"
-                ? "First agent"
-                : "Next agent",
+  it("keeps the list for a Viewer, a filter and a second page", async () => {
+    const viewer = agentsApp(
+      "/agents",
+      { "GET /agents": listed([must(rows[0])]) },
+      asRole("viewer")
+    )
+    await screen.findByRole("grid", { name: "Agents" })
+    expect(screen.queryByText("What should your first agent watch?")).toBeNull()
+    expect(screen.queryByRole("link", { name: "New agent" })).toBeNull()
+    viewer.unmount()
+    agentsApp(
+      "/agents?kind=builtin",
+      { "GET /agents": listed([must(rows[0])]) },
+      asRole("editor")
+    )
+    await screen.findByRole("grid", { name: "Agents" })
+    expect(screen.getByRole("link", { name: "New agent" })).toHaveAttribute(
+      "href",
+      "/agents/new"
+    )
+  })
+
+  it("keeps the list on a second page", async () => {
+    agentsApp(
+      "/agents?page=2",
+      { "GET /agents": listed([must(rows[0])], 51) },
+      asRole("editor")
+    )
+    await screen.findByRole("grid", { name: "Agents" })
+    expect(screen.queryByText("What should your first agent watch?")).toBeNull()
+  })
+
+  it("keeps a held agent's state while a run of it is still going", async () => {
+    agentsApp("/agents", {
+      "GET /agents": listed([
+        row({
+          id: savedId,
+          kind: "saved",
+          name: "Checkout watcher",
+          state: "paused_budget",
+          last_run: {
+            id: "r2",
+            state: "running",
+            result_kind: "none",
+            investigation: false,
+            created_at: "2026-12-10T10:00:00Z",
           },
-        ],
-      }),
-      "GET /agents/service-accounts": (request: {
-        search: URLSearchParams
-      }) => ({
-        ...accountsList,
-        total_count: 120,
-        service_accounts: [
-          {
-            ...must(accountsList.service_accounts[0]),
-            name:
-              request.search.get("offset") === "0" ? "first-bot" : "next-bot",
-          },
-        ],
-      }),
+        }),
+      ]),
     })
-    expect(await screen.findByText("First agent")).toBeInTheDocument()
-    expect(screen.getByText("1-50 of 120 connected agents")).toBeInTheDocument()
-    expect(calls("GET", "/agents/connected")[0]?.search.get("limit")).toBe("50")
-    await user.click(screen.getByRole("button", { name: "Next page" }))
-    expect(await screen.findByText("Next agent")).toBeInTheDocument()
+    const grid = await screen.findByRole("grid", { name: "Agents" })
+    const watcher = cellOf(grid, "Checkout watcher")
     expect(
-      screen.getByText("51-100 of 120 connected agents")
+      within(watcher).getByText("Paused: budget spent")
     ).toBeInTheDocument()
-    await user.click(screen.getByRole("tab", { name: "Service accounts" }))
-    expect(await screen.findByText("first-bot")).toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Next page" }))
-    expect(await screen.findByText("next-bot")).toBeInTheDocument()
-    expect(
-      screen.getByText("51-100 of 120 service accounts")
-    ).toBeInTheDocument()
+    expect(within(watcher).getAllByText("Running")).toHaveLength(1)
+  })
+
+  it("says when there are no agents", async () => {
+    agentsApp("/agents", { "GET /agents": listed([]) }, asRole("viewer"))
+    expect(await screen.findByText("No agents")).toBeInTheDocument()
   })
 
   it("tells a service account the page is for people", async () => {
-    agentsApp("/agents?tab=observe", {
+    agentsApp("/agents", {
       "GET /agents": problem(403, "user_session_required", "People only"),
     })
     expect(
@@ -247,7 +538,7 @@ describe("Agents page", () => {
   })
 
   it("offers a retry when the agents cannot be loaded", async () => {
-    agentsApp("/agents?tab=observe", {
+    agentsApp("/agents", {
       "GET /agents": problem(500, "internal", "Down"),
     })
     expect(
@@ -256,17 +547,14 @@ describe("Agents page", () => {
   })
 
   it("opens the connect panel with the client command and closes it", async () => {
-    const { user, router } = agentsApp("/agents?tab=connected")
+    const { user, router } = agentsApp("/agents")
     await user.click(
       await screen.findByRole("button", { name: "Connect an agent" })
     )
     const panel = await screen.findByRole("complementary", {
       name: "Connect an agent",
     })
-    expect(router.state.location.search).toEqual({
-      tab: "connected",
-      connect: "1",
-    })
+    expect(router.state.location.search).toEqual({ connect: "1" })
     expect(
       await within(panel).findByText(
         "claude mcp add --transport http slashobserve https://observe.example.com/mcp"
@@ -277,22 +565,7 @@ describe("Agents page", () => {
     ).toBeInTheDocument()
     await user.click(within(panel).getByRole("button", { name: /Close/ }))
     await waitFor(() => {
-      expect(router.state.location.search).toEqual({ tab: "connected" })
-    })
-  })
-
-  it("opens the connect panel from the empty connected list", async () => {
-    const { user, router } = agentsApp("/agents?tab=connected", {
-      "GET /agents/connected": pageOf("connected", []),
-    })
-    await screen.findByText("No connected agents yet.")
-    const buttons = screen.getAllByRole("button", { name: "Connect an agent" })
-    await user.click(must(buttons.at(-1)))
-    await waitFor(() => {
-      expect(router.state.location.search).toEqual({
-        tab: "connected",
-        connect: "1",
-      })
+      expect(router.state.location.search).toEqual({})
     })
   })
 
@@ -305,9 +578,11 @@ describe("Agents page", () => {
     ).toBeInTheDocument()
   })
 
-  it("refreshes the connected agents table when the connect panel sees a new connection", async () => {
+  it("refreshes the list when the connect panel sees a new connection", async () => {
     let connected = connectedList.connected
-    const { queryClient } = agentsApp("/agents?tab=connected&connect=1", {
+    let agents = rows
+    const { queryClient } = agentsApp("/agents?connect=1", {
+      "GET /agents": () => listed(agents),
       "GET /agents/connected": () => ({
         ...connectedList,
         connected,
@@ -318,8 +593,8 @@ describe("Agents page", () => {
       name: "Connect an agent",
     })
     await within(panel).findByText("Waiting for Claude Code to connect")
-    const table = await screen.findByRole("grid", { name: "Connected agents" })
-    expect(within(table).queryByText("Cursor")).not.toBeInTheDocument()
+    const grid = await screen.findByRole("grid", { name: "Agents" })
+    expect(within(grid).queryByText("Cursor")).not.toBeInTheDocument()
     connected = [
       ...connectedList.connected,
       {
@@ -328,20 +603,22 @@ describe("Agents page", () => {
         client_name: "Cursor",
       },
     ]
+    agents = [...rows, row({ id: "g2", kind: "mcp", name: "Cursor" })]
     await act(() =>
       queryClient.invalidateQueries({ queryKey: agentKeys.connectedEvery() })
     )
     expect(
       await within(panel).findByText("Connected: Cursor")
     ).toBeInTheDocument()
-    expect(await within(table).findByText("Cursor")).toBeInTheDocument()
+    expect(await within(grid).findByText("Cursor")).toBeInTheDocument()
   })
 
-  it("names a client as soon as it connects", async () => {
+  it("names a client as soon as it connects and keeps the filters when done", async () => {
     let connected = connectedList.connected
-    const { user, router, queryClient } = agentsApp("/agents?connect=1", {
-      "GET /agents/connected": () => ({ ...connectedList, connected }),
-    })
+    const { user, router, queryClient } = agentsApp(
+      "/agents?kind=mcp&connect=1",
+      { "GET /agents/connected": () => ({ ...connectedList, connected }) }
+    )
     const panel = await screen.findByRole("complementary", {
       name: "Connect an agent",
     })
@@ -360,12 +637,12 @@ describe("Agents page", () => {
     ).toBeInTheDocument()
     await user.click(within(panel).getByRole("button", { name: "Done" }))
     await waitFor(() => {
-      expect(router.state.location.search).toEqual({ tab: "connected" })
+      expect(router.state.location.search).toEqual({ kind: "mcp" })
     })
   })
 })
 
-describe("Agents page with the built-in agent off", () => {
+describe("Agent Studio with the built-in agent off", () => {
   const off = {
     "GET /me": fixture(componentSchemas.Me, {
       ...asRole("admin"),
@@ -374,25 +651,41 @@ describe("Agents page with the built-in agent off", () => {
     }),
   }
 
-  it("opens on Connected agents and offers no Saved agents or Observer tab", async () => {
-    agentsApp("/agents", off)
+  it("lists the agents but links no saved agent and offers no New agent or Run now", async () => {
+    agentsApp("/agents", {
+      ...off,
+      "GET /saved-agents": pageOf("saved_agents", [
+        fixture(componentSchemas.SavedAgent, {
+          id: savedId,
+          name: "Checkout watcher",
+          state: "paused_admin",
+          allowed_actions: ["update", "delete"],
+        }),
+      ]),
+    })
+    const grid = await screen.findByRole("grid", { name: "Agents" })
     expect(
-      await screen.findByRole("grid", { name: "Connected agents" })
+      within(grid).getByRole("link", { name: "Claude Code" })
     ).toBeInTheDocument()
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
-      "Connected agents",
-      "Service accounts",
-    ])
+    expect(within(grid).getByText("Checkout watcher")).toBeInTheDocument()
+    expect(
+      within(grid).queryByRole("link", { name: "Checkout watcher" })
+    ).not.toBeInTheDocument()
+    expect(
+      within(grid).queryByRole("button", { name: /Run .* now/ })
+    ).not.toBeInTheDocument()
     expect(
       screen.queryByRole("link", { name: "New agent" })
     ).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Pause all" })).toBeNull()
+    expect(screen.queryByText(/paused by an Admin/)).toBeNull()
+    expect(screen.queryByRole("button", { name: "Resume all" })).toBeNull()
   })
 
-  it("shows Connected agents when the address asks for Observer", async () => {
-    agentsApp("/agents?tab=observe", off)
-    expect(
-      await screen.findByRole("grid", { name: "Connected agents" })
-    ).toBeInTheDocument()
+  it("keeps the list while only Observer is listed", async () => {
+    agentsApp("/agents", { ...off, "GET /agents": listed([must(rows[0])]) })
+    await screen.findByRole("grid", { name: "Agents" })
+    expect(screen.queryByText("What should your first agent watch?")).toBeNull()
   })
 
   it.each(["/agents/new", "/agents/saved/s1", "/agents/saved/s1/edit"])(
@@ -403,14 +696,14 @@ describe("Agents page with the built-in agent off", () => {
         expect(router.state.location.pathname).toBe("/agents")
       })
       expect(
-        await screen.findByRole("grid", { name: "Connected agents" })
+        await screen.findByRole("grid", { name: "Agents" })
       ).toBeInTheDocument()
     }
   )
 
   it("keeps the saved-agent pages when the built-in agent is on", async () => {
     const { router } = agentsApp("/agents/new")
-    await screen.findByRole("heading", { name: "New agent" })
+    await screen.findByRole("heading", { name: "New agent", level: 1 })
     expect(router.state.location.pathname).toBe("/agents/new")
   })
 })
@@ -431,6 +724,7 @@ describe("Agent page", () => {
       await screen.findByRole("heading", { name: "Observer", level: 1 })
     ).toBeInTheDocument()
     expect(screen.getByText("Runs for anyone who asks")).toBeInTheDocument()
+    expect(screen.getByText("anthropic claude-opus")).toBeInTheDocument()
     expect(screen.getByText("Last 7 days, everyone")).toBeInTheDocument()
     expect(
       await screen.findByRole("link", { name: "Why is checkout slow?" })
@@ -448,6 +742,41 @@ describe("Agent page", () => {
     ).toHaveAttribute("href", "/o/o1")
     expect(calls("GET", "/agents/runs")[0]?.search.get("kind")).toBe("builtin")
     expect(calls("GET", "/agents/runs")[0]?.search.has("id")).toBe(false)
+  })
+
+  it("says when Observer has no model", async () => {
+    agentsApp("/agents/observe", {
+      "GET /agents": {
+        ...overview,
+        observe_agent: { ...observeAgent, enabled: false, model: null },
+      },
+      "GET /agents/runs": { scope: "you", items: [], next_cursor: null },
+    })
+    expect(await screen.findByText("No model configured")).toBeInTheDocument()
+    expect(screen.getByText("Off")).toBeInTheDocument()
+  })
+
+  it("changes a connected agent's mode and reads the agents again", async () => {
+    const { user, calls } = agentsApp(`/agents/grant-${grantId}`, {
+      "GET /agents/runs": { scope: "you", items: [], next_cursor: null },
+      [`PATCH /me/grants/${grantId}`]: fixture(
+        componentSchemas.ConnectedAgent,
+        { id: grantId, mode: "propose" }
+      ),
+    })
+    await user.click(
+      await screen.findByRole("combobox", { name: "Mode for Claude Code" })
+    )
+    const before = calls("GET", "/agents/connected").length
+    await user.click(await screen.findByRole("option", { name: /Propose/ }))
+    await waitFor(() => {
+      expect(calls("PATCH", `/me/grants/${grantId}`)[0]?.body).toEqual({
+        mode: "propose",
+      })
+    })
+    await waitFor(() => {
+      expect(calls("GET", "/agents/connected").length).toBeGreaterThan(before)
+    })
   })
 
   it("shows a connected agent with its mode, writes and runs", async () => {

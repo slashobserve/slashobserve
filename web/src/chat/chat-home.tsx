@@ -10,6 +10,7 @@ import { StartSignals } from "@/bench/start-signals"
 import { agentZone } from "@/lib/time"
 import { useNarrow } from "@/lib/use-narrow"
 
+import { ComposerDock } from "@/components/composer-dock"
 import { Composer } from "@/conversation/composer"
 import { ungated } from "@/conversation/delivery"
 import { useComposer } from "@/conversation/use-composer"
@@ -32,6 +33,7 @@ type Props = {
   notice?: ReactNode
   railCovered?: boolean
   onUncoverRail?: () => void
+  scopeEnd?: ReactNode
   children?: ReactNode
 }
 
@@ -97,6 +99,7 @@ export function ChatHome({
   notice,
   railCovered = false,
   onUncoverRail,
+  scopeEnd,
   children,
 }: Props) {
   const { principal } = useRouteContext({ from: "/_authed" })
@@ -144,6 +147,7 @@ export function ChatHome({
             onChange={setScope}
             editable={!noDatasource}
             admin={principal.role === "admin"}
+            {...(scopeEnd === undefined ? {} : { end: scopeEnd })}
           />
         </div>
         <div className="flex flex-col gap-1.5 pt-[38px] narrow:pt-3">
@@ -174,7 +178,7 @@ export function ChatHome({
         {agentReady ? <DashboardsSection /> : null}
         <SavedPrompts />
       </div>
-      <div className="sticky -bottom-7 w-full max-w-[820px] bg-background pt-2 pb-2.5 narrow:-mx-4 narrow:w-[calc(100%+2rem)] narrow:max-w-none narrow:border-t narrow:px-4">
+      <ComposerDock>
         {unaskable === undefined ? null : (
           <p className="pb-1.5 text-center text-xs text-muted-foreground">
             You cannot ask about {unaskable.title}, because you cannot comment
@@ -192,7 +196,7 @@ export function ChatHome({
             void navigate({ ...askLink(initialPrompt ?? ""), replace: true })
           }
         />
-      </div>
+      </ComposerDock>
     </div>
   )
 }

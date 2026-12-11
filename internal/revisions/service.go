@@ -135,7 +135,7 @@ func (s *Service) enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParam
 	if !p.DashboardID.Valid {
 		return Run{}, fmt.Errorf("enqueue agent request: dashboard id is required")
 	}
-	slot, err := takeChat(ctx, q, p.By, p.chat, chatSubject{dashboard: p.DashboardID})
+	slot, err := takeChat(ctx, s.conversations, q, p.By, p.chat, chatSubject{dashboard: p.DashboardID})
 	if err != nil {
 		return Run{}, err
 	}
@@ -285,7 +285,7 @@ func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth
 	if err != nil {
 		return Run{}, err
 	}
-	slot, err := takeChat(ctx, q, by, turn.chat, chatSubject{})
+	slot, err := takeChat(ctx, s.conversations, q, by, turn.chat, chatSubject{})
 	if err != nil {
 		return Run{}, err
 	}
@@ -391,12 +391,12 @@ func (s *Service) EnqueueAssignedInvestigate(ctx context.Context, q *dbsqlc.Quer
 	return s.enqueueInvestigate(ctx, q, p)
 }
 
-func takeInvestigateChat(ctx context.Context, q *dbsqlc.Queries, p InvestigateParams, requesterID pgtype.UUID) (chatSlot, error) {
+func takeInvestigateChat(ctx context.Context, conversations Conversations, q *dbsqlc.Queries, p InvestigateParams, requesterID pgtype.UUID) (chatSlot, error) {
 	subject := chatSubject{dashboard: p.DashboardID}
 	if p.ObservationID.Valid {
 		subject = chatSubject{observation: p.ObservationID}
 	}
-	slot, err := takeChat(ctx, q, p.By, p.chat, subject)
+	slot, err := takeChat(ctx, conversations, q, p.By, p.chat, subject)
 	if err != nil {
 		return chatSlot{}, err
 	}
@@ -413,7 +413,7 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 	if err != nil {
 		return Run{}, fmt.Errorf("requester id: %w", err)
 	}
-	slot, err := takeInvestigateChat(ctx, q, p, requesterID)
+	slot, err := takeInvestigateChat(ctx, s.conversations, q, p, requesterID)
 	if err != nil {
 		return Run{}, err
 	}

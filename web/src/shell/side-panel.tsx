@@ -23,7 +23,9 @@ type Props = {
   kind?: string
   initialWidth?: number
   description?: string | undefined
-  onClose: () => void
+  controls?: ReactNode
+  onClose?: () => void
+  takesFocus?: boolean
   closeDisabled?: boolean
   hidden?: boolean
   footer?: ReactNode
@@ -46,7 +48,9 @@ function PanelCard({
   kind = "side-panel",
   initialWidth = rightPanelWidth,
   description,
+  controls,
   onClose,
+  takesFocus = true,
   closeDisabled = false,
   hidden,
   footer,
@@ -62,6 +66,7 @@ function PanelCard({
   const titleRef = titleRefProp ?? ownTitleRef
 
   useEffect(() => {
+    if (!takesFocus) return
     const previous = document.activeElement
     const triggerElement = trigger?.current
     ;(initialFocus?.current ?? titleRef.current)?.focus()
@@ -82,10 +87,10 @@ function PanelCard({
           : triggerElement
       target?.focus()
     }
-  }, [initialFocus, trigger, titleRef])
+  }, [initialFocus, trigger, titleRef, takesFocus])
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
-    if (event.key !== "Escape" || closeDisabled) return
+    if (event.key !== "Escape" || closeDisabled || !onClose) return
     if (!(event.target instanceof Node)) return
     if (!asideRef.current?.contains(event.target)) return
     onClose()
@@ -114,6 +119,7 @@ function PanelCard({
           headingRef={titleRef}
           title={title}
           description={description}
+          controls={controls}
           onClose={onClose}
           closeLabel="Close"
           closeDisabled={closeDisabled}

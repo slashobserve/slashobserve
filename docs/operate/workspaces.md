@@ -227,7 +227,7 @@ The routes return these errors:
 
 ### Audit events
 
-These events go to the install's own audit table, `install_audit_events`, and not to any workspace's trail; see [Audit trail](audit.md#install-events).
+These events go to the install's own trail, rows of `audit_events` with no workspace, and not to any workspace's trail; see [Audit trail](audit.md#install-events).
 An install Admin reads them with `observe audit search --install` and `observe audit show --install`.
 The following table lists the actions:
 

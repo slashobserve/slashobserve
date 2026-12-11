@@ -28,6 +28,7 @@ type StartRequest struct {
 	ObservationID *string        `json:"observation_id"`
 	ChatID        *string        `json:"chat_id"`
 	NewChat       *bool          `json:"new_chat"`
+	ThreadID      *string        `json:"thread_id"`
 	ClientID      *string        `json:"client_id"`
 	Anchor        *anchor.Anchor `json:"anchor"`
 	BlockID       *string        `json:"block_id"`
@@ -79,6 +80,10 @@ type turnInput struct {
 }
 
 func (s *Service) Start(ctx context.Context, by auth.Principal, req StartRequest) (Started, error) {
+	ctx, err := s.inNamedThread(ctx, &req)
+	if err != nil {
+		return Started{}, err
+	}
 	if err := s.inheritChatScope(ctx, by, &req); err != nil {
 		return Started{}, err
 	}

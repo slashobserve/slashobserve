@@ -18,7 +18,14 @@ func TestASavedAgentRunAnswersInAThreadUnderItsWakeOrRunNowMessage(t *testing.T)
 		return got
 	}
 
-	ran := id(w.want(w.ada, "POST", "/saved-agents/"+agent+"/run", nil, 202), "run_id")
+	if got := w.one(`SELECT count(*)::text FROM conversations c WHERE c.subject_kind = 'agent' AND c.visibility = 'shared' AND c.agent_id = $1`, agent); got != "1" {
+		t.Errorf("a new agent has %v shared chats, want 1", got)
+	}
+	started := w.want(w.ada, "POST", "/saved-agents/"+agent+"/run", nil, 202)
+	ran := id(started, "run_id")
+	if got := w.one(`SELECT concat_ws('|', r.conversation_id, r.thread_id) FROM runs r WHERE r.id = $1`, ran); got != started["chat_id"].(string)+"|"+started["thread_id"].(string) {
+		t.Errorf("Run now answered chat %v and thread %v, want %v", started["chat_id"], started["thread_id"], got)
+	}
 	if got := placed(ran); got != "agent|shared|t|system|Ada|Run now by Ada|t|t" {
 		t.Errorf("Run now is placed %s, want a thread under a system message by Ada in the agent's shared chat", got)
 	}
@@ -41,6 +48,9 @@ func TestASavedAgentRunAnswersInAThreadUnderItsWakeOrRunNowMessage(t *testing.T)
 	}
 	if woke == nil {
 		t.Fatal("no wake woke the agent")
+	}
+	if got := w.one(`SELECT r.thread_id::text FROM runs r WHERE r.id = $1`, woke["run_id"]); got != woke["thread_id"] {
+		t.Errorf("the wake lists thread %v, want its run's thread %v", woke["thread_id"], got)
 	}
 	if got := placed(woke["run_id"]); got != "agent|shared|t|wake|Checkout watcher|"+woke["summary"].(string)+"|t|t" {
 		t.Errorf("a woken run is placed %s, want a thread under a wake message with the firing's summary", got)

@@ -284,8 +284,8 @@ func TestARuleTriggerWakesOncePerEpisodeAndClosesItsSection(t *testing.T) {
 		t.Fatalf("wakes %+v, want one resolved", got)
 	}
 	text = e.scalar(`SELECT body->>'markdown' FROM observation_blocks WHERE observation_id = $1::uuid`, agent.ObservationID)
-	if !strings.Contains(text, "Back to ok") {
-		t.Errorf("episode section %q, want it closed", text)
+	if run := "](/c/" + got[0].RunID + ")"; !strings.Contains(text, "Back to ok") || got[0].RunID == "" || !strings.Contains(text, run) {
+		t.Errorf("episode section %q, want it closed and linking %s", text, run)
 	}
 	if n := e.scalar(`SELECT count(*)::text FROM observation_blocks WHERE observation_id = $1::uuid`, agent.ObservationID); n != "1" {
 		t.Errorf("%s sections, want the one episode in the same block", n)
