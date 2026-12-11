@@ -88,7 +88,7 @@ func TestAnAuditEventIsInstallScopedIfAndOnlyIfItHasNoWorkspace(t *testing.T) {
 	}
 }
 
-func TestInstallAuditRowsAreReadOnlyOnTheOwnerPath(t *testing.T) {
+func TestAWorkspaceWritesInstallAuditRowsButOnlyTheOwnerPathReadsThem(t *testing.T) {
 	t.Parallel()
 	raw, d := oneConnection(t, "")
 	if !enforced(t, d) {
@@ -110,17 +110,30 @@ func TestInstallAuditRowsAreReadOnlyOnTheOwnerPath(t *testing.T) {
 	if err := scoped.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action = 'server.start'`).Scan(&n); err != nil || n != 1 {
 		t.Errorf("a workspace reads %d of its own audit rows, %v, want 1", n, err)
 	}
-	_, err := scoped.Exec(ctx, insertInstallAudit)
-	var pgErr *pgconn.PgError
-	if !errors.As(err, &pgErr) || pgErr.Code != insufficientPrivilege {
-		t.Errorf("a workspace inserting an install row = %v, want a row-level security refusal", err)
+	if _, err := scoped.Exec(ctx, insertInstallAudit); err != nil {
+		t.Errorf("a workspace's transaction recording an install event = %v", err)
+	}
+	if err := scoped.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action = 'login.refused'`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("a workspace reads %d install rows after writing one, %v, want none", n, err)
+	}
+	for _, refused := range []string{
+		`INSERT INTO audit_events (workspace_id, scope, id, occurred_at, category, action, outcome, actor_kind, initiator, origin, server_id, server_version)
+		VALUES (gen_random_uuid(), 'workspace', gen_random_uuid(), now(), 'auth', 'login.refused', 'denied', 'anonymous', 'person', 'api', 's1', 'v1')`,
+		`INSERT INTO audit_events (workspace_id, scope, id, occurred_at, category, action, outcome, actor_kind, initiator, origin, server_id, server_version)
+		VALUES (gen_random_uuid(), 'install', gen_random_uuid(), now(), 'auth', 'login.refused', 'denied', 'anonymous', 'person', 'api', 's1', 'v1')`,
+	} {
+		_, err := scoped.Exec(ctx, refused)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != insufficientPrivilege {
+			t.Errorf("a workspace inserting a row of another workspace = %v, want a row-level security refusal", err)
+		}
 	}
 	tag, err := scoped.Exec(ctx, `UPDATE audit_events SET reason = 'x' WHERE action = 'login.refused'`)
 	if err != nil || tag.RowsAffected() != 0 {
 		t.Errorf("a workspace updated install rows: %v, %v", tag, err)
 	}
-	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM audit_events WHERE scope = 'install'`); n != 1 {
-		t.Errorf("the owner path reads %d install rows after the refusals, want 1", n)
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM audit_events WHERE scope = 'install' AND reason IS NULL`); n != 2 {
+		t.Errorf("the owner path reads %d unchanged install rows, want 2", n)
 	}
 }
 
