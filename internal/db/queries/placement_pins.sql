@@ -1,6 +1,6 @@
 -- name: ChatReadableBy :one
 SELECT EXISTS (
-  SELECT 1 FROM chats c
+  SELECT 1 FROM chat_rows c
   WHERE c.id = @chat_id AND c.archived_at IS NULL
     AND (@admin::bool OR (c.owner_kind = 'user' AND c.owner_id = @user_id))
 )::bool;
@@ -8,7 +8,7 @@ SELECT EXISTS (
 -- name: PinnableEvidence :one
 SELECT EXISTS (
   SELECT 1 FROM run_rows r
-  JOIN chats c ON c.id = r.chat_id
+  JOIN chat_rows c ON c.id = r.chat_id
   JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL
   JOIN runs t ON t.id = r.id
   WHERE r.id = @agent_request_id AND c.id = @chat_id AND c.archived_at IS NULL

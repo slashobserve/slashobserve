@@ -85,6 +85,7 @@ func newPathWorld(t *testing.T, multi bool, home func(*http.Request) (string, bo
 		})},
 		Mounts: []Mount{
 			{Path: "/mcp", Handler: http.HandlerFunc(mount), InWorkspace: true},
+			{Path: "/rpc/v1/*rest", Handler: http.HandlerFunc(mount), InWorkspace: true},
 			{Path: "/metrics", Handler: http.HandlerFunc(mount)},
 			{Path: "/oauth/token", Handler: http.HandlerFunc(mount)},
 			{Path: "/edition/:id", Handler: http.HandlerFunc(mount)},
@@ -120,6 +121,12 @@ func TestAWorkspaceBaseServesOnlyTheAPIMCPAndWebPages(t *testing.T) {
 	}
 	if got := p.last(); !got.isNamed || got.named.Slug != "payments" || got.in != p.payments || got.path != "/mcp" {
 		t.Errorf("the MCP mount under a base saw %+v", got)
+	}
+	if rec := serve(p.h, http.MethodGet, "/w/payments/rpc/v1/tasks/1"); rec.Code != http.StatusOK {
+		t.Errorf("/w/payments/rpc/v1/tasks/1 = %d", rec.Code)
+	}
+	if got := p.last(); got.in != p.payments || got.path != "/rpc/v1/tasks/1" {
+		t.Errorf("a wildcard mount under a base saw %+v", got)
 	}
 	for _, target := range []string{"/w/payments/d/abc", "/w/payments/", "/w/payments"} {
 		if rec := serve(p.h, http.MethodGet, target); rec.Code == http.StatusNotFound {

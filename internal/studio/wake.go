@@ -277,13 +277,9 @@ func episodeText(agent, summary, runID string, firedAt time.Time, end *episodeEn
 }
 
 func (s *Service) recordFiring(ctx context.Context, owner auth.Principal, row dbsqlc.Agent, c Cause, params dbsqlc.InsertAgentTriggerFiringParams, runMessage pgtype.UUID, now time.Time) (dbsqlc.AgentTriggerFiring, error) {
-	recipients, err := s.store.db.Queries().AgentTriggerRecipients(ctx, dbsqlc.AgentTriggerRecipientsParams{UserIds: row.TellUserIds, TeamIds: row.TellTeamIds})
+	notify, err := s.toldOfWake(ctx, row, params.Outcome)
 	if err != nil {
-		return dbsqlc.AgentTriggerFiring{}, fmt.Errorf("find who to tell about a wake: %w", err)
-	}
-	notify := make([]string, len(recipients))
-	for i, r := range recipients {
-		notify[i] = r.String()
+		return dbsqlc.AgentTriggerFiring{}, err
 	}
 	observation := s.observationForRecord(ctx, owner, row)
 	who := owner
@@ -319,6 +315,21 @@ func (s *Service) recordFiring(ctx context.Context, owner auth.Principal, row db
 		return dbsqlc.AgentTriggerFiring{}, fmt.Errorf("record a wake of a saved agent: %w", err)
 	}
 	return firing, nil
+}
+
+func (s *Service) toldOfWake(ctx context.Context, row dbsqlc.Agent, outcome string) ([]string, error) {
+	if outcome == OutcomeWoke {
+		return []string{}, nil
+	}
+	recipients, err := s.store.db.Queries().AgentTriggerRecipients(ctx, dbsqlc.AgentTriggerRecipientsParams{UserIds: row.TellUserIds, TeamIds: row.TellTeamIds})
+	if err != nil {
+		return nil, fmt.Errorf("find who to tell about a wake: %w", err)
+	}
+	notify := make([]string, len(recipients))
+	for i, r := range recipients {
+		notify[i] = r.String()
+	}
+	return notify, nil
 }
 
 func (s *Service) observationForRecord(ctx context.Context, owner auth.Principal, row dbsqlc.Agent) pgtype.UUID {

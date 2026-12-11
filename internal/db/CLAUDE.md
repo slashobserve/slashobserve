@@ -52,6 +52,7 @@
 - A function an index reaches that calls another function declares `SET search_path FROM CURRENT`, because index maintenance and `pg_restore` run with a `pg_catalog`-only path (`TestEveryFunctionAnIndexReachesThatCallsAnotherDeclaresItsSearchPath`).
 - Every `*_search_vector` function declares `COST 1000`, or the planner evaluates it on every version before joining to the latest (`TestEverySearchVectorFunctionDeclaresCost1000`).
 - `search_vector` joins its six parts with a one-lexeme gap, so a phrase never matches across two parts.
+- `SearchWorkspace` finds a comment in `messages` through `messages_search_idx`: only a sent message of a shared conversation whose dashboard or observation the caller may read, or whose thread root names a readable annotation in `refs.anchor.annotation_id`; a private chat, a queued message and an answer-anchored thread are never found (`TestSearchFindsAMessageOnlyInASharedConversationOfASubjectTheCallerMayRead`).
 
 ## Query terms
 

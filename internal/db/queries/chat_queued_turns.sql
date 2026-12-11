@@ -9,7 +9,7 @@ INSERT INTO messages (conversation_id, thread_id, kind, state, author_kind, auth
 SELECT c.id, sqlc.narg('thread_id')::uuid, 'message', 'queued', c.owner_kind, c.owner_id, @requested_by_name::text, sqlc.narg('origin')::text, @prompt::text,
   jsonb_build_object('run_kind', @kind::text) || CASE WHEN sqlc.narg('context')::jsonb IS NOT NULL THEN jsonb_build_object('objects', sqlc.narg('context')::jsonb) ELSE '{}'::jsonb END,
   sqlc.narg('model')::text, sqlc.narg('effort')::text, gen_random_uuid()::text
-FROM chats c WHERE c.id = @chat_id
+FROM chat_rows c WHERE c.id = @chat_id
 ON CONFLICT (conversation_id, (COALESCE(thread_id, conversation_id))) WHERE state = 'queued' DO UPDATE
 SET body = EXCLUDED.body, refs = EXCLUDED.refs, author_name = EXCLUDED.author_name, origin = EXCLUDED.origin, model = EXCLUDED.model, effort = EXCLUDED.effort, edited_at = clock_timestamp()
 WHERE messages.due_at IS NULL AND messages.starting_until IS NULL
@@ -91,4 +91,7 @@ FROM turn
 RETURNING id;
 
 -- name: TouchQueuedChat :exec
-UPDATE chats SET last_turn_at = clock_timestamp() WHERE id = @id;
+WITH conversation AS (
+  UPDATE conversations SET last_message_at = clock_timestamp() WHERE conversations.id = @id
+)
+UPDATE chats SET last_turn_at = clock_timestamp() WHERE chats.id = @id;

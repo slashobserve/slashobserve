@@ -59,9 +59,10 @@ const (
 	ReasonAccessRequest    Reason = "access_request"
 	ReasonDatasourceAccess Reason = "datasource_access"
 	ReasonSavedAgentWake   Reason = "saved_agent_wake"
+	ReasonSavedAgentFound  Reason = "saved_agent_finding"
 )
 
-var Reasons = []Reason{ReasonProposal, ReasonRequestedBlock, ReasonMention, ReasonReply, ReasonRunFailed, ReasonRepaired, ReasonProposalClosed, ReasonAccessRequest, ReasonDatasourceAccess, ReasonSavedAgentWake}
+var Reasons = []Reason{ReasonProposal, ReasonRequestedBlock, ReasonMention, ReasonReply, ReasonRunFailed, ReasonRepaired, ReasonProposalClosed, ReasonAccessRequest, ReasonDatasourceAccess, ReasonSavedAgentWake, ReasonSavedAgentFound}
 
 const (
 	UnreadCap = 100

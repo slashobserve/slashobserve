@@ -52,6 +52,8 @@ func TestAQueuedTurnInAThreadWaitsForThatThreadAndStartsInIt(t *testing.T) {
 	w.want(ada, http.MethodDelete, path+"?thread_id="+root, nil, http.StatusNotFound)
 	w.want(ada, http.MethodPut, path, map[string]any{"prompt": "Then compare in the thread", "thread_id": root}, http.StatusOK)
 	w.want(grace, http.MethodPut, path, map[string]any{"prompt": "x", "thread_id": root}, http.StatusNotFound)
+	w.want(grace, http.MethodPut, path, map[string]any{"prompt": "x", "thread_id": "nope"}, http.StatusNotFound)
+	w.want(grace, http.MethodDelete, path+"?thread_id=nope", nil, http.StatusNotFound)
 
 	w.endNext(t)
 	if n, err := w.svc.StartDueQueuedTurns(t.Context()); err != nil || n != 1 {

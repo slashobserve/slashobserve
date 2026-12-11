@@ -7,6 +7,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
 type namedThreadKey struct{}
@@ -69,4 +73,22 @@ func (s *Service) threadOfChat(ctx context.Context, chat pgtype.UUID, raw *strin
 		return pgtype.UUID{}, refused("thread_id is not a thread of this chat")
 	}
 	return thread, nil
+}
+
+func (s *Service) queuedThread(ctx context.Context, by auth.Principal, chat pgtype.UUID, raw *string) (pgtype.UUID, error) {
+	if raw == nil {
+		return pgtype.UUID{}, nil
+	}
+	ownerID, err := db.ParseUUID(by.ID)
+	if err != nil {
+		return pgtype.UUID{}, fmt.Errorf("chat owner id: %w", err)
+	}
+	q := s.db.Queries()
+	if _, err := q.GetOwnChatForQueue(ctx, dbsqlc.GetOwnChatForQueueParams{ID: chat, OwnerKind: string(by.Kind), OwnerID: ownerID}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return pgtype.UUID{}, chatRefusal(ctx, q, by, chat)
+		}
+		return pgtype.UUID{}, fmt.Errorf("get chat to queue in: %w", err)
+	}
+	return s.threadOfChat(ctx, chat, raw)
 }

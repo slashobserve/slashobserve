@@ -166,7 +166,7 @@ func (s *Service) withChatSubject(ctx context.Context, id pgtype.UUID, by auth.P
 }
 
 func (s *Service) QueueTurn(ctx context.Context, by auth.Principal, id pgtype.UUID, in QueueTurnInput) (int, error) {
-	thread, err := s.threadOfChat(ctx, id, in.ThreadID)
+	thread, err := s.queuedThread(ctx, by, id, in.ThreadID)
 	if err != nil {
 		return 0, err
 	}
@@ -215,7 +215,7 @@ func (s *Service) QueueTurn(ctx context.Context, by auth.Principal, id pgtype.UU
 }
 
 func (s *Service) RemoveQueuedTurn(ctx context.Context, by auth.Principal, id pgtype.UUID, threadID *string) error {
-	thread, err := s.threadOfChat(ctx, id, threadID)
+	thread, err := s.queuedThread(ctx, by, id, threadID)
 	if err != nil {
 		return err
 	}

@@ -344,7 +344,10 @@ func (q *Queries) RemoveChatQueuedTurn(ctx context.Context, arg RemoveChatQueued
 }
 
 const touchQueuedChat = `-- name: TouchQueuedChat :exec
-UPDATE chats SET last_turn_at = clock_timestamp() WHERE id = $1
+WITH conversation AS (
+  UPDATE conversations SET last_message_at = clock_timestamp() WHERE conversations.id = $1
+)
+UPDATE chats SET last_turn_at = clock_timestamp() WHERE chats.id = $1
 `
 
 func (q *Queries) TouchQueuedChat(ctx context.Context, id pgtype.UUID) error {
@@ -357,7 +360,7 @@ INSERT INTO messages (conversation_id, thread_id, kind, state, author_kind, auth
 SELECT c.id, $1::uuid, 'message', 'queued', c.owner_kind, c.owner_id, $2::text, $3::text, $4::text,
   jsonb_build_object('run_kind', $5::text) || CASE WHEN $6::jsonb IS NOT NULL THEN jsonb_build_object('objects', $6::jsonb) ELSE '{}'::jsonb END,
   $7::text, $8::text, gen_random_uuid()::text
-FROM chats c WHERE c.id = $9
+FROM chat_rows c WHERE c.id = $9
 ON CONFLICT (conversation_id, (COALESCE(thread_id, conversation_id))) WHERE state = 'queued' DO UPDATE
 SET body = EXCLUDED.body, refs = EXCLUDED.refs, author_name = EXCLUDED.author_name, origin = EXCLUDED.origin, model = EXCLUDED.model, effort = EXCLUDED.effort, edited_at = clock_timestamp()
 WHERE messages.due_at IS NULL AND messages.starting_until IS NULL

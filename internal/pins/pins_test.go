@@ -255,7 +255,7 @@ func TestAPinThatCannotBeMadeSaysWhy(t *testing.T) {
 	e.d.Exec(t, `ALTER TABLE folders RENAME TO gone_folders`)
 	wantBody(t, e.do("Pat", http.MethodPost, path, pin("e1", dash)), 500, internal)
 	wantBody(t, e.do("Pat", http.MethodGet, path, ""), 500, internal)
-	e.d.Exec(t, `ALTER TABLE chats RENAME TO gone_chats`)
+	e.d.Exec(t, `ALTER VIEW chat_rows RENAME TO gone_chat_rows`)
 	wantBody(t, e.do("Pat", http.MethodGet, path, ""), 500, internal)
 }
 

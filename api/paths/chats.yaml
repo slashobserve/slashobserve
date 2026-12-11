@@ -183,7 +183,10 @@ chats-id-messages:
       Writing there needs Comment on the subject, and a subject you cannot read answers 404.
       `thread_id` names the root message of one of the chat's threads; any other id answers 422 `invalid_thread`.
       `kind` is refused in a shared chat, and `block_id` and `reply_to_id` in a private one, with 422 `field_not_allowed`; `to` has no effect in a private chat, where every message goes to its responder.
-      A saved agent's chat holds only its wakes and runs and answers 422 `chat_not_postable`.
+      In a saved agent's chat a message at the top level is a question for Observer: it runs as the person who posts, with the agent's instructions and scope as its definition, counts against Observer and not the agent's budget, answers inline in the chat and adds nothing to the person's Chats list.
+      The agent's owner, Admins and anyone who can read the agent's observation can post there, and the run needs Comment on that observation; anyone else gets 404.
+      `to` everyone, `thread_id`, `kind`, `block_id` and `reply_to_id` are refused there, and an A2A agent's chat answers 422 `chat_not_postable`.
+      With the built-in agent off the post is refused as a private chat's is, with `agent_unavailable`, and stores nothing.
       The body rules, mentions, `client_id`, `time_zone`, `model`, `effort` and `context` are those of `POST /threads/{thread_id}/messages`.
       The post is recorded as that route records it: a run queued in a private chat as `run.queue`, a shared chat's message as `thread.open` or `thread.message`.
     requestBody:
