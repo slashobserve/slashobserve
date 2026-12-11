@@ -66,6 +66,13 @@ function listItem(patch: Record<string, unknown> = {}) {
     presence: null,
     last_seen_at: null,
     updated_at: "2026-12-10T10:00:00Z",
+    monthly_cap_usd: 50,
+    triggers: [],
+    trigger_count: 0,
+    role: "editor",
+    endpoint_host: "agent.example",
+    write_mode: "propose",
+    connected_at: null,
     ...patch,
   })
 }

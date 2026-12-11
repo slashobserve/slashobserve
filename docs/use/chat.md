@@ -984,6 +984,8 @@ The earlier turns are read when a turn starts running, so a follow-up sent while
 These fields and routes control a chat in the API:
 
 - `POST /observe` takes `chat_id` to ask the next turn of one of your chats.
+- `thread_id`, the id of a top-level message of one of your chats, asks in that message's thread and defaults `chat_id` to its chat.
+  A `chat_id` of another chat, `new_chat`, or an id that is not a top-level message of a chat answers 400 `invalid_request`.
 - `kind` `revise` with `dashboard_id` changes that dashboard; an `ask`, the default, only answers about it.
 - Every request carries its `chat_id`, the id of the chat's first request.
 - Without `chat_id` a new chat starts, except a `revise` on a dashboard, which joins your latest chat on that dashboard unless `new_chat` is true.

@@ -1532,7 +1532,7 @@ components:
     AgentListItem:
       type: object
       additionalProperties: false
-      required: [id, kind, name, state, owner, last_run, month_cost_usd, month_unpriced_runs, presence, last_seen_at, updated_at]
+      required: [id, kind, name, state, owner, last_run, month_cost_usd, month_unpriced_runs, monthly_cap_usd, triggers, trigger_count, role, endpoint_host, write_mode, connected_at, presence, last_seen_at, updated_at]
       properties:
         id:
           type: string
@@ -1565,7 +1565,7 @@ components:
           type: object
           additionalProperties: false
           nullable: true
-          required: [id, state, created_at]
+          required: [id, state, result_kind, investigation, created_at]
           description: The newest run of the agent, left out when there is none. For Observer it is the newest run a person or a mention started, the caller's own unless they are an Admin, and for a service account it is shown to an Admin only.
           properties:
             id:
@@ -1573,6 +1573,11 @@ components:
               format: uuid
             state:
               $ref: "#/components/schemas/RunState"
+            result_kind:
+              $ref: "#/components/schemas/RunResultKind"
+            investigation:
+              type: boolean
+              description: True when the run is an investigation.
             created_at:
               type: string
               format: date-time
@@ -1583,6 +1588,39 @@ components:
         month_unpriced_runs:
           type: integer
           description: How many finished runs of the month have no recorded cost, not counted in `month_cost_usd`.
+        monthly_cap_usd:
+          type: number
+          nullable: true
+          description: The monthly budget of a saved or A2A agent; null for the other kinds, which have no cap.
+        triggers:
+          type: array
+          maxItems: 3
+          description: The first three switched-on triggers of a saved or A2A agent, oldest first; empty for the other kinds.
+          items:
+            $ref: "#/components/schemas/AgentListTrigger"
+        trigger_count:
+          type: integer
+          minimum: 0
+          description: How many switched-on triggers the agent has; 0 for kinds without triggers.
+        role:
+          type: string
+          enum: [admin, editor, commenter, viewer]
+          nullable: true
+          description: The role an A2A agent acts with, or a service account's role shown to an Admin only; null otherwise.
+        endpoint_host:
+          type: string
+          nullable: true
+          description: The host of an A2A agent's endpoint; null for the other kinds.
+        write_mode:
+          type: string
+          enum: [direct, propose]
+          nullable: true
+          description: Whether an A2A agent's writes are direct or proposed; null for the other kinds.
+        connected_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the person connected an `mcp` agent; null for the other kinds.
         presence:
           type: string
           enum: [working, listening, offline]
@@ -1596,6 +1634,26 @@ components:
         updated_at:
           type: string
           format: date-time
+    AgentListTrigger:
+      type: object
+      additionalProperties: false
+      required: [kind, event, rule, schedule]
+      properties:
+        kind:
+          type: string
+          enum: [event, rule, schedule]
+        event:
+          allOf:
+            - $ref: "#/components/schemas/SavedAgentEventFilter"
+          nullable: true
+        rule:
+          allOf:
+            - $ref: "#/components/schemas/SavedAgentRuleFilter"
+          nullable: true
+        schedule:
+          allOf:
+            - $ref: "#/components/schemas/SavedAgentScheduleFilter"
+          nullable: true
     AgentConnectedList:
       type: object
       additionalProperties: false

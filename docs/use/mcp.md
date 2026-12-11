@@ -1829,6 +1829,7 @@ Follow it with `get_run`.
   - `dashboard_id`, with `base_version` for a revise.
   - `observation_id`.
   - `chat_id`, one of your chats from `list_chats` whose next turn the run is.
+  - `thread_id`, a top-level message of one of your chats, to answer in its thread; `chat_id` defaults to its chat, and one naming another chat is refused.
   - `anchor`, the spot on the dashboard or observation the prompt is about, shaped as `list_threads` shows it.
   - `block_id`, a block of `observation_id`: the one the anchor sits on, or without an anchor the whole block the prompt is about.
   - `client_id`, `new_chat`, `applies_finding_id` and `as_of`.
@@ -1857,7 +1858,7 @@ Follow it with `get_run`.
   While a run applying it is queued or running, or after it succeeded, the call returns your run with `replayed: true`, or answers `already_applied` for someone else's.
 - Every run is a turn of a chat.
   Without `chat_id` a new chat starts, and a revise joins your latest chat on that dashboard unless `new_chat` is true.
-  `new_chat` always starts a new chat and is refused with `chat_id`.
+  `new_chat` always starts a new chat and is refused with `chat_id` or `thread_id`.
 - Send a new `client_id` (a UUID) with each question.
   A resend with the same one answers with the run it started and `replayed: true`, and one with another prompt answers `client_id_reused`.
   Without `client_id` every call queues another run, so read `get_run` or `list_activity` before asking again.
