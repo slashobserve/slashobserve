@@ -526,6 +526,21 @@ func TestDeleteKeepsTheObservationAndNeedsTheOwnerOrAnAdmin(t *testing.T) {
 	}
 }
 
+func TestOpeningADeletedAgentsConversationIsNotFoundAndLeavesNoConversation(t *testing.T) {
+	e := newEnv(t)
+	id := e.id(e.create("Ed", basic("a")))
+	if err := e.service.Delete(t.Context(), e.people["Ed"], id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.service.conversationOf(t.Context(), id); !errors.Is(err, ErrNotFound) {
+		t.Errorf("conversationOf a deleted agent = %v, want not found", err)
+	}
+	var chats int
+	if err := e.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM conversations WHERE subject_kind = 'agent'`).Scan(&chats); err != nil || chats != 0 {
+		t.Errorf("a conversation was opened for a deleted agent: %d %v", chats, err)
+	}
+}
+
 func TestDeletingTheObservationLeavesTheAgentWithout(t *testing.T) {
 	e := newEnv(t)
 	a := e.create("Ed", basic("a"))

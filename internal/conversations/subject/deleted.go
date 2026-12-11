@@ -20,15 +20,11 @@ type Deletion struct {
 	annotation pgtype.UUID
 }
 
-// Deleting is called before a dashboard, observation or saved agent is deleted and Done after it, in the same
-// transaction. It deletes the subject's shared conversations (a dashboard's proposals' too) with their messages,
-// reactions and read marks before the subject's delete cascades away the anchored messages and unlinks the rest.
-// Private chats about the subject stay.
-func Deleting(ctx context.Context, q *dbsqlc.Queries, kind Kind, id pgtype.UUID) (Deletion, error) {
+func Deleting(ctx context.Context, q *dbsqlc.Queries, kind Kind, id pgtype.UUID) error {
 	if _, err := q.DeleteSharedConversationsOfSubject(ctx, dbsqlc.DeleteSharedConversationsOfSubjectParams{SubjectKind: string(kind), SubjectID: id}); err != nil {
-		return Deletion{}, fmt.Errorf("delete the conversations of the deleted subject: %w", err)
+		return fmt.Errorf("delete the conversations of the deleted subject: %w", err)
 	}
-	return Deletion{}, nil
+	return nil
 }
 
 // DeletingAnnotation is Deleting for an annotation, whose threads live in its dashboard's conversation (or

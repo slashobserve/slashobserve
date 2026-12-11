@@ -15,15 +15,11 @@ func TestADeletedSubjectDeletesItsSharedConversationsBeforeItGoes(t *testing.T) 
 	for _, kind := range []subject.Kind{subject.Dashboard, subject.Observation, subject.Agent} {
 		r := &recorder{}
 		q := dbsqlc.New(r)
-		d, err := subject.Deleting(t.Context(), q, kind, id(1))
-		if err != nil {
+		if err := subject.Deleting(t.Context(), q, kind, id(1)); err != nil {
 			t.Fatal(err)
 		}
 		if len(r.execs) != 1 || !strings.HasPrefix(r.execs[0], "-- name: DeleteSharedConversationsOfSubject") {
 			t.Errorf("%s ran %q before its delete", kind, r.execs)
-		}
-		if err := d.Done(t.Context(), q); err != nil || len(r.execs) != 1 {
-			t.Errorf("%s done = %v, ran %q after its delete", kind, err, r.execs[1:])
 		}
 	}
 }
@@ -77,7 +73,7 @@ func TestADeletionReportsAFailedReadOrWrite(t *testing.T) {
 	if _, err := subject.DeletingAnnotation(t.Context(), dbsqlc.New(&recorder{broken: true}), id(1)); err == nil {
 		t.Error("a failed read was not reported")
 	}
-	if _, err := subject.Deleting(t.Context(), dbsqlc.New(&recorder{execFails: true}), subject.Dashboard, id(1)); err == nil {
+	if err := subject.Deleting(t.Context(), dbsqlc.New(&recorder{execFails: true}), subject.Dashboard, id(1)); err == nil {
 		t.Error("a failed delete was not reported")
 	}
 	r := &recorder{execFails: true}
