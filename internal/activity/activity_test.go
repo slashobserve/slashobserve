@@ -223,8 +223,11 @@ func TestEveryActivityTypeRecordsADeclaredAuditAction(t *testing.T) {
 		if _, declared := audit.Lookup(action); !declared {
 			t.Errorf("%s maps to %s, which the audit catalog does not declare", typ, action)
 		}
-		if !strings.HasPrefix(string(action), targetKind(typ)+".") {
-			t.Errorf("%s maps to %s outside its target kind", typ, action)
+		if family, _, _ := strings.Cut(typ, "."); !strings.HasPrefix(string(action), family+".") {
+			t.Errorf("%s maps to %s outside its own family", typ, action)
+		}
+		if kind := targetKind(typ); kind != "run" && !strings.HasPrefix(typ, kind+".") {
+			t.Errorf("%s targets %s", typ, kind)
 		}
 		if IsAdminType(typ) != slices.Contains(adminTypes, typ) || !Known(typ) {
 			t.Errorf("%s is misclassified", typ)
@@ -1309,5 +1312,15 @@ func TestTheTimeOfAPositionIsItsRowsAndAPrunedRowHasNone(t *testing.T) {
 	cancel()
 	if _, _, err := e.store.CreatedAt(canceled, head); err == nil {
 		t.Error("CreatedAt on a canceled context returned no error")
+	}
+}
+
+func TestASavedAnswerNamesItsRunAndEveryOtherTypeItsOwnKind(t *testing.T) {
+	t.Parallel()
+	if got := targetKind(TypeFindingCreated); got != "run" {
+		t.Errorf("finding.created targets %s, want run", got)
+	}
+	if got := targetKind(TypeFindingPinned); got != "finding" {
+		t.Errorf("finding.pinned targets %s, want finding", got)
 	}
 }

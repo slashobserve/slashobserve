@@ -39,6 +39,9 @@ describe("tool phases", () => {
     })
     expect(offersWrite([spec("pin_observation", false)])).toBe(true)
     expect(offersWrite([spec("save_answer", false)])).toBe(false)
+    expect(offersWrite([spec("react", false), spec("unreact", false)])).toBe(
+      false
+    )
     expect(offersWrite([spec("list_metrics"), spec("x", true)])).toBe(false)
   })
 })

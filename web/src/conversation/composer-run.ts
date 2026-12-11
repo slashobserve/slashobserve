@@ -56,7 +56,7 @@ export function followUpPlaceholder(input: {
       ? `Investigate something on ${dashboard}`
       : "Describe what to investigate"
   }
-  if (input.afterFinding) return "Ask about this finding"
+  if (input.afterFinding) return "Ask about this answer"
   if (input.about === "dashboard") return `Ask about ${dashboard}`
   if (input.about === "observation") return "Ask about this observation"
   if (input.replaying) return "Ask inside the replay window"

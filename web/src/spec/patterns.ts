@@ -1,4 +1,4 @@
-const slashed = /^\/(.*?)\/(g?i?m?y?s?)$/
+const slashed = /^\/(.*?)\/([dgimsuvy]*)$/
 
 export function compileAnchoredPattern(pattern: string): RegExp | null {
   try {
@@ -13,8 +13,9 @@ export function compileNamePattern(pattern: string): RegExp | null {
   const match = slashed.exec(pattern)
   if (!match) return null
   const [, source = "", flags = ""] = match
+  const kept = new Set(flags.replace(/[gy]/g, ""))
   try {
-    return new RegExp(source, flags.replace(/[gy]/g, ""))
+    return new RegExp(source, [...kept].join(""))
   } catch {
     return null
   }

@@ -15,6 +15,18 @@ SELECT EXISTS (
   WHERE observation_id = @observation_id AND run_id = @run_id AND kind = 'text'
 );
 
+-- name: HeldAnswerEvidence :many
+SELECT a.evidence
+FROM run_answers a
+JOIN observation_blocks b ON b.observation_id = a.observation_id AND b.run_id = a.run_id
+  AND b.kind = 'run' AND b.state = 'live' AND coalesce(b.body -> 'cites', '[]'::jsonb) IN ('[]'::jsonb, 'null'::jsonb)
+WHERE a.observation_id = @observation_id
+  AND NOT EXISTS (
+    SELECT 1 FROM observation_blocks t
+    WHERE t.observation_id = a.observation_id AND t.run_id = a.run_id AND t.kind = 'text'
+  )
+ORDER BY b.position;
+
 -- name: RunBlockOfRun :one
 SELECT * FROM observation_blocks
 WHERE observation_id = @observation_id AND run_id = @run_id AND kind = 'run'

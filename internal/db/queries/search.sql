@@ -18,6 +18,17 @@ visible_observations AS NOT MATERIALIZED (
   FROM observations o
   WHERE o.folder_id = ANY(@folders::uuid[])
 ),
+held_answers AS NOT MATERIALIZED (
+  SELECT f.observation_id, b.position, f.title, f.markdown, f.root_cause_component
+  FROM run_answers f
+  JOIN observation_blocks b ON b.observation_id = f.observation_id AND b.run_id = f.run_id
+    AND b.kind = 'run' AND b.state = 'live' AND coalesce(b.body -> 'cites', '[]'::jsonb) IN ('[]'::jsonb, 'null'::jsonb)
+  WHERE f.observation_id IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM observation_blocks t
+      WHERE t.observation_id = f.observation_id AND t.run_id = f.run_id AND t.kind = 'text'
+    )
+),
 observation_matches AS NOT MATERIALIZED (
   SELECT o.id AS observation_id,
     ts_rank_cd(observation_search_vector(o.title, o.summary), search_query(@words::text, sqlc.narg('prefix')::text), 1) AS rank
@@ -45,6 +56,13 @@ observation_matches AS NOT MATERIALIZED (
       WHERE b.observation_id = f.observation_id AND b.run_id = f.agent_request_id AND b.kind = 'text' AND b.state = 'live'
     )
     AND search_vector(f.root_cause_component, '', '', '') @@ search_query(@words::text, sqlc.narg('prefix')::text)
+  UNION ALL
+  SELECT h.observation_id,
+    ts_rank_cd(search_vector(coalesce(h.root_cause_component, ''), '', h.title || E'\n\n' || h.markdown, ''), search_query(@words::text, sqlc.narg('prefix')::text), 1) AS rank
+  FROM held_answers h
+  JOIN visible_observations vo ON vo.id = h.observation_id
+  WHERE 'observation' = ANY(@kinds::text[])
+    AND search_vector(coalesce(h.root_cause_component, ''), '', h.title || E'\n\n' || h.markdown, '') @@ search_query(@words::text, sqlc.narg('prefix')::text)
 ),
 hits AS (
   (SELECT 'dashboard'::text AS kind, v.dashboard_id AS id, d.updated_at AS changed_at, d.folder_id AS folder_id,
@@ -77,18 +95,24 @@ hits AS (
     LIMIT @row_window::integer)
   UNION ALL
   (SELECT 'comment'::text AS kind, m.id AS id, coalesce(m.edited_at, m.created_at) AS changed_at,
-      coalesce(vd.folder_id, va.folder_id, vo.folder_id) AS folder_id,
-      CASE WHEN t.dashboard_id IS NOT NULL THEN 'dashboard' WHEN t.observation_id IS NOT NULL THEN 'observation' ELSE 'annotation' END AS subject_kind,
-      coalesce(t.dashboard_id, t.annotation_id, t.observation_id) AS subject_id,
+      coalesce(va.folder_id, vd.folder_id, vo.folder_id) AS folder_id,
+      CASE WHEN va.id IS NOT NULL THEN 'annotation' WHEN vd.id IS NOT NULL THEN 'dashboard' ELSE 'observation' END AS subject_kind,
+      coalesce(va.id, vd.id, vo.id) AS subject_id,
       ts_rank_cd(message_search_vector(m.body), search_query(@words::text, sqlc.narg('prefix')::text), 1)
         * search_recency(coalesce(m.edited_at, m.created_at), @as_of::timestamptz) AS score
-    FROM thread_messages m
-    JOIN threads t ON t.id = m.thread_id
-    LEFT JOIN visible_dashboards vd ON vd.id = t.dashboard_id
-    LEFT JOIN visible_annotations va ON va.id = t.annotation_id
-    LEFT JOIN visible_observations vo ON vo.id = t.observation_id
+    FROM messages m
+    JOIN conversations c ON c.id = m.conversation_id AND c.visibility = 'shared'
+    LEFT JOIN messages root ON root.id = m.thread_id
+    CROSS JOIN LATERAL (SELECT
+      (coalesce(root.refs, m.refs) #>> '{anchor,annotation_id}')::uuid AS annotation_id,
+      coalesce(root.refs, m.refs) #>> '{anchor,kind}' AS anchor_kind) anchored
+    LEFT JOIN visible_annotations va ON va.id = anchored.annotation_id
+    LEFT JOIN visible_dashboards vd ON anchored.annotation_id IS NULL AND c.subject_kind = 'dashboard' AND vd.id = c.dashboard_id
+    LEFT JOIN visible_observations vo ON anchored.annotation_id IS NULL AND c.subject_kind = 'observation' AND vo.id = c.observation_id
     WHERE 'comment' = ANY(@kinds::text[])
       AND message_search_vector(m.body) @@ search_query(@words::text, sqlc.narg('prefix')::text)
+      AND m.kind IN ('message', 'run') AND m.state = 'sent'
+      AND anchored.anchor_kind IS DISTINCT FROM 'answer'
       AND (vd.id IS NOT NULL OR va.id IS NOT NULL OR vo.id IS NOT NULL)
     ORDER BY score DESC, changed_at DESC, id
     LIMIT @row_window::integer)
@@ -124,14 +148,21 @@ SELECT p.kind, p.id, p.score::float8 AS score, p.changed_at, p.folder_id, fo.tit
       WHEN 'annotation' THEN sa.text
       WHEN 'comment' THEN message_search_text(m.body)
       WHEN 'observation' THEN concat_ws(E'\n', so.summary, (
-        SELECT string_agg(b.body ->> 'markdown', E'\n' ORDER BY b.position)
-        FROM observation_blocks b
-        WHERE b.observation_id = so.id AND b.kind = 'text' AND b.state = 'live'))
+        SELECT string_agg(x.markdown, E'\n' ORDER BY x.position)
+        FROM (
+          SELECT b.position, b.body ->> 'markdown' AS markdown
+          FROM observation_blocks b
+          WHERE b.observation_id = so.id AND b.kind = 'text' AND b.state = 'live'
+          UNION ALL
+          SELECT h.position, h.title || E'\n\n' || h.markdown
+          FROM held_answers h
+          WHERE h.observation_id = so.id
+        ) x))
       ELSE coalesce(ss.query, '')
     END, chr(2) || chr(3), ''),
     search_query(@words::text, sqlc.narg('prefix')::text),
     'StartSel=' || chr(2) || ', StopSel=' || chr(3) || ', MaxWords=24, MinWords=8, MaxFragments=2, FragmentDelimiter=" ... "')::text AS headline,
-  m.thread_id AS thread_id,
+  message_thread_id(m.id, m.conversation_id, m.thread_id)::uuid AS thread_id,
   ad.id AS annotation_dashboard_id,
   ad.title AS annotation_dashboard_title,
   sa.time_from AS annotation_time_from,
@@ -150,5 +181,5 @@ LEFT JOIN annotations sa ON p.subject_kind = 'annotation' AND sa.id = p.subject_
 LEFT JOIN dashboards ad ON ad.id = sa.dashboard_id
 LEFT JOIN observations so ON p.subject_kind = 'observation' AND so.id = p.subject_id
 LEFT JOIN saved_searches ss ON p.subject_kind = 'saved_search' AND ss.id = p.subject_id
-LEFT JOIN thread_messages m ON p.kind = 'comment' AND m.id = p.id
+LEFT JOIN messages m ON p.kind = 'comment' AND m.id = p.id
 ORDER BY p.score DESC, p.changed_at DESC, p.kind, p.id;

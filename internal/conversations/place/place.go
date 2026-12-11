@@ -85,7 +85,7 @@ func byKind(r Request) (Place, error) {
 	switch {
 	case r.Kind == KindInvestigate, r.Kind == KindBuild, r.Kind == KindRevise, r.Intent == IntentApply:
 		return rootedAt(r.MessageID)
-	case r.Kind == KindAsk && r.Visibility == Private:
+	case r.Kind == KindAsk:
 		return Place{}, nil
 	}
 	return Place{}, ErrNoRule

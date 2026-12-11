@@ -139,11 +139,22 @@ func (s *stack) toolGolden(name, token, tool string, args map[string]any) {
 	if brief, ok := r.value["brief"].(map[string]any); ok && brief["guide"] != nil {
 		brief["guide"] = "<the authoring guide>"
 	}
+	maskTheRunsChat(r.value)
 	raw, err := json.Marshal(r.value)
 	if err != nil {
 		s.t.Fatal(err)
 	}
 	s.golden(name, raw)
+}
+
+func maskTheRunsChat(answer map[string]any) {
+	brief, _ := answer["brief"].(map[string]any)
+	input, _ := brief["run_input"].(map[string]any)
+	run, _ := input["run"].(map[string]any)
+	place, _ := run["place"].(map[string]any)
+	if place != nil && place["chat_id"] != nil {
+		place["chat_id"] = "<the run's chat>"
+	}
 }
 
 func (w *fixtureWorld) idOf(sql string, args ...any) string {

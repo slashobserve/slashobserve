@@ -233,6 +233,7 @@ var catalog = map[Action]Spec{
 	"chat.scope":                  change(CategoryConversation),
 	"chat.queue_turn":             change(CategoryConversation, messageKeys),
 	"chat.unqueue_turn":           change(CategoryConversation),
+	"message.post":                change(CategoryConversation, messageKeys),
 	"run.share":                   change(CategoryConversation, []string{"finding_id", "on_the_page"}),
 	"run.withdraw":                change(CategoryConversation, []string{"finding_id"}),
 	"finding.apply":               change(CategoryConversation, []string{"run_id"}),
@@ -252,6 +253,9 @@ var catalog = map[Action]Spec{
 	"run.update":      change(CategoryAgent),
 	"run.archive":     change(CategoryAgent),
 	"agent.tool_call": access(CategoryAgent),
+	"a2a.task_start":  change(CategoryAgent, []string{"skill", "context_id"}),
+	"a2a.task_cancel": change(CategoryAgent, []string{"context_id"}),
+	"a2a.push_config": change(CategoryAgent, []string{"host", "deleted"}),
 	"mcp_source.call": access(CategoryAgent, callKeys),
 
 	"query.run": access(CategoryQuery, streamKeys, windowKeys, queryKeys),

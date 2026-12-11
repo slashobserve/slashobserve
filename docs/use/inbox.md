@@ -202,7 +202,7 @@ On a `run_failed` item, `target_title` is the dashboard or observation that the 
 `chat_id` and `thread_id` are null on an item that did not happen in a chat, and `thread_id` is also null for a run in a chat's main line.
 Both are null when the chat is private to someone else.
 
-The rest of an item carries no comment, message, or finding text, as in the log.
+The rest of an item carries no comment, message, or answer text, as in the log.
 
 ### Done and the unread filter
 

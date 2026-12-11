@@ -222,6 +222,9 @@ func IsAdminType(t string) bool { return slices.Contains(adminTypes, t) }
 func Known(t string) bool { return slices.Contains(knownTypes, t) }
 
 func targetKind(t string) string {
+	if t == TypeFindingCreated {
+		return "run"
+	}
 	kind, _, _ := strings.Cut(t, ".")
 	return kind
 }

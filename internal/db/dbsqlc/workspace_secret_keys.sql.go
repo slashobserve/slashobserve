@@ -128,6 +128,35 @@ func (q *Queries) ListSealedA2AAgentSecrets(ctx context.Context) ([]ListSealedA2
 	return items, nil
 }
 
+const listSealedA2APushConfigs = `-- name: ListSealedA2APushConfigs :many
+SELECT id, push_config FROM runs WHERE push_config IS NOT NULL ORDER BY id FOR UPDATE
+`
+
+type ListSealedA2APushConfigsRow struct {
+	ID         pgtype.UUID
+	PushConfig []byte
+}
+
+func (q *Queries) ListSealedA2APushConfigs(ctx context.Context) ([]ListSealedA2APushConfigsRow, error) {
+	rows, err := q.db.Query(ctx, listSealedA2APushConfigs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSealedA2APushConfigsRow
+	for rows.Next() {
+		var i ListSealedA2APushConfigsRow
+		if err := rows.Scan(&i.ID, &i.PushConfig); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSealedDatasourceSecrets = `-- name: ListSealedDatasourceSecrets :many
 SELECT id, secrets FROM datasources WHERE secrets IS NOT NULL AND kind = $1 ORDER BY id FOR UPDATE
 `
@@ -253,6 +282,20 @@ type ResealA2AAgentSecretParams struct {
 
 func (q *Queries) ResealA2AAgentSecret(ctx context.Context, arg ResealA2AAgentSecretParams) error {
 	_, err := q.db.Exec(ctx, resealA2AAgentSecret, arg.Secret, arg.ID)
+	return err
+}
+
+const resealA2APushConfig = `-- name: ResealA2APushConfig :exec
+UPDATE runs SET push_config = $1 WHERE id = $2
+`
+
+type ResealA2APushConfigParams struct {
+	PushConfig []byte
+	ID         pgtype.UUID
+}
+
+func (q *Queries) ResealA2APushConfig(ctx context.Context, arg ResealA2APushConfigParams) error {
+	_, err := q.db.Exec(ctx, resealA2APushConfig, arg.PushConfig, arg.ID)
 	return err
 }
 

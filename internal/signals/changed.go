@@ -9,10 +9,12 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/google/uuid"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/ttlcache"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -127,6 +129,7 @@ var readers = map[string]readFunc{
 var typePreference = []string{"prometheus", "clickhouse", "tempo", "elasticsearch", "opensearch"}
 
 type readingKey struct {
+	workspace  uuid.UUID
 	datasource string
 	window     time.Duration
 	asOf       int64
@@ -248,7 +251,8 @@ func (s *Service) reading(ctx context.Context, in datasource.Instance, window ti
 	if !ok {
 		return Reading{}, errUnsupported
 	}
-	key := readingKey{datasource: in.UID, window: window, asOf: pinned(ctx)}
+	ws, _ := workspace.From(ctx)
+	key := readingKey{workspace: ws.ID, datasource: in.UID, window: window, asOf: pinned(ctx)}
 	if cached, _, hit := s.caches.read.Get(key); hit {
 		return cached, nil
 	}

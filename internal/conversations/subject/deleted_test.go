@@ -10,51 +10,56 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
-func TestADeletedSubjectForgetsItsThreadsInItsConversation(t *testing.T) {
+func TestADeletedSubjectDeletesItsSharedConversationsBeforeItGoes(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []subject.Kind{subject.Dashboard, subject.Observation, subject.Agent} {
+		r := &recorder{}
+		q := dbsqlc.New(r)
+		if err := subject.Deleting(t.Context(), q, kind, id(1)); err != nil {
+			t.Fatal(err)
+		}
+		if len(r.execs) != 1 || !strings.HasPrefix(r.execs[0], "-- name: DeleteSharedConversationsOfSubject") {
+			t.Errorf("%s ran %q before its delete", kind, r.execs)
+		}
+	}
+}
+
+func TestADeletedAnnotationDropsItsMessagesFromAConversationThatStays(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name  string
-		start func(*dbsqlc.Queries) (subject.Deletion, error)
-		kind  subject.Kind
-		id    pgtype.UUID
-		want  string
+		name      string
+		dashboard pgtype.UUID
+		kind      subject.Kind
 	}{
-		{"a dashboard keeps its messages", func(q *dbsqlc.Queries) (subject.Deletion, error) {
-			return subject.Deleting(t.Context(), q, subject.Dashboard, id(1))
-		}, subject.Dashboard, id(1), "-- name: DeleteMapOfDeletedThreads"},
-		{"an annotation drops its messages", func(q *dbsqlc.Queries) (subject.Deletion, error) {
-			return subject.DeletingAnnotation(t.Context(), q, id(1))
-		}, subject.Dashboard, id(1), "-- name: DeleteMessagesOfDeletedThreads"},
-		{"an annotation off any dashboard is Home's", func(q *dbsqlc.Queries) (subject.Deletion, error) {
-			return subject.DeletingAnnotation(t.Context(), q, pgtype.UUID{})
-		}, subject.Home, pgtype.UUID{}, "-- name: DeleteMessagesOfDeletedThreads"},
+		{"on a dashboard", id(1), subject.Dashboard},
+		{"off any dashboard, Home's", pgtype.UUID{}, subject.Home},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			r := &recorder{}
 			q := dbsqlc.New(r)
-			d, err := tc.start(q)
+			d, err := subject.DeletingAnnotation(t.Context(), q, tc.dashboard)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if err := d.Done(t.Context(), q); err != nil {
 				t.Fatal(err)
 			}
-			if len(r.args) != 1 || r.args[0][0] != string(tc.kind) || r.args[0][1] != tc.id {
-				t.Errorf("looked up %v, want %s %v", r.args, tc.kind, tc.id)
+			if len(r.args) != 1 || r.args[0][0] != string(tc.kind) || r.args[0][1] != tc.dashboard {
+				t.Errorf("looked up %v, want %s %v", r.args, tc.kind, tc.dashboard)
 			}
-			if len(r.execs) != 1 || !strings.HasPrefix(r.execs[0], tc.want) {
-				t.Errorf("ran %q, want %s", r.execs, tc.want)
+			if len(r.execs) != 1 || !strings.HasPrefix(r.execs[0], "-- name: DeleteMessagesOfDeletedThreads") {
+				t.Errorf("ran %q", r.execs)
 			}
 		})
 	}
 }
 
-func TestASubjectWithNoConversationHasNothingToForget(t *testing.T) {
+func TestAnAnnotationWithNoConversationHasNothingToForget(t *testing.T) {
 	t.Parallel()
 	r := &recorder{missing: "conversations"}
 	q := dbsqlc.New(r)
-	d, err := subject.Deleting(t.Context(), q, subject.Observation, id(1))
+	d, err := subject.DeletingAnnotation(t.Context(), q, id(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,12 +70,15 @@ func TestASubjectWithNoConversationHasNothingToForget(t *testing.T) {
 
 func TestADeletionReportsAFailedReadOrWrite(t *testing.T) {
 	t.Parallel()
-	if _, err := subject.Deleting(t.Context(), dbsqlc.New(&recorder{broken: true}), subject.Dashboard, id(1)); err == nil {
+	if _, err := subject.DeletingAnnotation(t.Context(), dbsqlc.New(&recorder{broken: true}), id(1)); err == nil {
 		t.Error("a failed read was not reported")
+	}
+	if err := subject.Deleting(t.Context(), dbsqlc.New(&recorder{execFails: true}), subject.Dashboard, id(1)); err == nil {
+		t.Error("a failed delete was not reported")
 	}
 	r := &recorder{execFails: true}
 	q := dbsqlc.New(r)
-	d, err := subject.Deleting(t.Context(), q, subject.Dashboard, id(1))
+	d, err := subject.DeletingAnnotation(t.Context(), q, id(1))
 	if err != nil {
 		t.Fatal(err)
 	}

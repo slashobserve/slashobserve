@@ -1,5 +1,5 @@
 import { isRecord } from "./narrow"
-import { isSave } from "./phase"
+import { isReaction, isSave } from "./phase"
 import type { ToolCall, ToolResult, ToolSpec } from "./session/types"
 
 export type Made = { tool: string; title: string; url: string }
@@ -33,6 +33,7 @@ export function madeBy(
     if (
       spec?.readOnly !== false ||
       isSave(call.name) ||
+      isReaction(call.name) ||
       result === undefined ||
       result.isError
     ) {

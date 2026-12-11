@@ -97,6 +97,13 @@ Webhooks also follow these rules:
 - Webhook requests send a signature header and the event, but no cookies or other credentials.
 - The server never logs the address, a header, the body, or the receiver's answer.
 
+## A2A push notifications
+
+An outside agent that hands a task over [A2A](../use/a2a.md) can ask for a post to its own address when the task ends.
+The post follows the webhook rules: `https` on port 443, a public address, and a domain on the allowlist.
+A push config never adds its domain to the allowlist, and a post to a domain that isn't allowed is dropped.
+The server never logs the address, a header, the body, or the receiver's answer.
+
 ## MCP sources
 
 An [MCP source](mcp-sources.md) is an MCP server that an Admin registers for the agent.
@@ -139,7 +146,7 @@ Panels use these routes, where `IMAGE_ADDRESS` and `FILE_ADDRESS` are the addres
 - The image route also loads each tile of a geomap panel.
 
 Markdown that an agent wrote never calls the image route.
-A finding, a chat answer, a text block that a run, an MCP client, or a service-account key added or edited, and that text in a published RCA revision show each image as a link to its address instead.
+An answer, a chat answer, a text block that a run, an MCP client, or a service-account key added or edited, and that text in a published RCA revision show each image as a link to its address instead.
 
 Only signed-in people can call these routes, not service-account keys, and the address must be an https address on an allowed domain.
 A site that redirects to a content network needs that network's domain on the allowlist too, because the server checks each redirect hop.
@@ -271,5 +278,6 @@ The server records changes as follows:
 
 - [Models and providers](models-and-providers.md) and [MCP sources](mcp-sources.md) add domains when you save them.
 - [Webhooks](../use/webhooks.md) post to a domain on the list.
+- [A2A](../use/a2a.md#get-a-push-notification-when-a-task-ends) push notifications post to a domain on the list.
 - [Security model](security-model.md#outbound-requests-and-the-browser) lists the limits of these checks.
 - [Configuration](../reference/configuration.md#outbound-access) lists `SLASHOBSERVE_OUTBOUND_DOMAINS`.
