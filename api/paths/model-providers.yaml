@@ -6,7 +6,7 @@ model-providers-list:
       cli: [observe models providers list]
     summary: List the server's own model provider and the workspace's model providers.
     description: >-
-      With `SLASHOBSERVE_BUILTIN_AGENT=off` it answers 404 `agent_off`.
+      With `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`.
       Only Admins can call this endpoint, signed in or with an Admin service-account key.
       `environment` is the provider the server is configured with through `SLASHOBSERVE_LLM_*`, shown read only; it is the default provider of every workspace, is not stored, and is null when none is configured.
       `providers` are the providers an Admin added to this workspace, oldest first.
@@ -34,7 +34,7 @@ model-providers-list:
       cli: [observe models providers add]
     summary: Add a model provider to the workspace.
     description: >-
-      With `SLASHOBSERVE_BUILTIN_AGENT=off` it answers 404 `agent_off`.
+      With `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`.
       Only Admins can call this endpoint.
       The provider's models then appear in `GET /models` as `<provider uid>/<model>`, after the server's own, and runs and saved agents can pick them.
       `models` is optional: the models typed here are always offered, and the provider's own list, fetched by the built-in agent right after the save, adds the rest.
@@ -101,7 +101,7 @@ model-providers-id:
       cli: [observe models providers edit]
     summary: Change a model provider's label, base URL, key, models or default effort.
     description: >-
-      With `SLASHOBSERVE_BUILTIN_AGENT=off` it answers 404 `agent_off`.
+      With `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`.
       Only Admins can call this endpoint.
       The kind never changes.
       Omit `api_key` to keep the stored key, send a new one to replace it, or send an empty string to clear it, which only an `openai_compatible` provider allows.
@@ -156,7 +156,7 @@ model-providers-id:
       cli: [observe models providers remove]
     summary: Remove a model provider.
     description: >-
-      With `SLASHOBSERVE_BUILTIN_AGENT=off` it answers 404 `agent_off`.
+      With `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`.
       Only Admins can call this endpoint.
       A provider that a saved agent, a queued run or a queued chat turn names is refused with 409 `provider_in_use`; change those to another model first.
       Runs that already finished keep showing the model they ran on.
@@ -188,7 +188,7 @@ model-providers-refresh:
       cli: [observe models providers refresh]
     summary: Fetch every provider's model list now.
     description: >-
-      With `SLASHOBSERVE_BUILTIN_AGENT=off` it answers 404 `agent_off`.
+      With `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`.
       Only Admins can call this endpoint.
       The built-in agent lists the models of the server's own provider and of every provider in the workspace with `GET /v1/models`, which is never a generation, and the server keeps each list with the time it was fetched.
       The lists are also fetched after a provider is saved, once when the server starts with the agent up, and every 6 hours.
@@ -230,7 +230,7 @@ model-providers-hidden-models:
     x-audit: { action: model_provider.update, target: { kind: model_provider, id: path.id } }
     summary: Choose which of a provider's fetched models the composer does not offer.
     description: >-
-      With `SLASHOBSERVE_BUILTIN_AGENT=off` it answers 404 `agent_off`.
+      With `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`.
       Only Admins can call this endpoint.
       The list replaces the provider's hidden models; send an empty list to show them all.
       A hidden model stays hidden through later fetches, and it is not offered in `GET /models`.

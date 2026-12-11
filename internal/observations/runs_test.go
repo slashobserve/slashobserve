@@ -13,6 +13,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 	"github.com/slashobserve/slashobserve/internal/observations"
@@ -448,6 +449,7 @@ func TestTheObservationShowsItsThreadAndAnsweredFindings(t *testing.T) {
 	run := w.run(t, ed, nil, "why")
 	w.db.Exec(t, `INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name, observation_id, confidence, impact)
 		VALUES ('00000000-0000-0000-0000-000000000001', $1, $1, 'f', 'm', now() - interval '1 hour', now(), 'user', $2, 'ed', $3, 'high', 'checkout down')`, run, ed.ID, o.ID)
+	w.db.Exec(t, dbtest.AnswersOfFindings)
 	w.db.Exec(t, `INSERT INTO observation_blocks (workspace_id, observation_id, kind, state, position, width, body, created_by_kind, created_by_id, created_by_name, run_id)
 		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'text', 'live', 0, 'full', '{"markdown":"answer"}', 'user', $2, 'ed', $3)`, o.ID, ed.ID, run)
 	rec := w.api.do(t, "ed", http.MethodGet, "/api/v1/observations/"+o.ID, "")

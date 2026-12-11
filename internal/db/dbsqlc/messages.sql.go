@@ -130,7 +130,8 @@ VALUES ($1, $2, 'message', 'sent', $3::text, $4::uuid, $5::text, $6::text,
   $7::text, $8::text, $9::text, $10::jsonb, $11::text)
 ON CONFLICT ON CONSTRAINT messages_client_key DO UPDATE
 SET state = 'sent', body = EXCLUDED.body, refs = EXCLUDED.refs, author_name = EXCLUDED.author_name, author_email = EXCLUDED.author_email,
-  origin = EXCLUDED.origin, origin_client = EXCLUDED.origin_client, due_at = NULL, starting_until = NULL, created_at = clock_timestamp()
+  origin = EXCLUDED.origin, origin_client = EXCLUDED.origin_client, due_at = NULL, starting_until = NULL, created_at = clock_timestamp(),
+  edited_at = NULL, start_attempts = 0, model = NULL, effort = NULL
 WHERE messages.state = 'queued' AND messages.conversation_id = EXCLUDED.conversation_id
 RETURNING id
 `

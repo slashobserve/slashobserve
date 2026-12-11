@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"strings"
 
@@ -28,6 +29,7 @@ type savedAgentListOptions struct {
 	kind  string
 	owner string
 	state string
+	q     string
 }
 
 type savedAgentFlags struct {
@@ -48,10 +50,11 @@ type savedAgentFlags struct {
 }
 
 type savedAgentRow struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	State string `json:"state"`
-	Owner struct {
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	State       string  `json:"state"`
+	StateReason *string `json:"state_reason"`
+	Owner       struct {
 		Name string `json:"name"`
 	} `json:"owner"`
 	Model         *string  `json:"model"`
@@ -121,7 +124,7 @@ func (a *app) agentsCommand() *cobra.Command {
 
 func (a *app) agentsListCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "list [--kind " + agentKindList + "] [--owner <id>] [--state active|paused|paused_budget|paused_admin|stopped_lost_access|unreachable]",
+		Use:   "list [--q <text>] [--kind " + agentKindList + "] [--owner <id>] [--state active|paused|paused_budget|paused_admin|stopped_lost_access|unreachable]",
 		Short: "List every agent you can see: Observer, saved, connected and A2A agents and service accounts",
 		Long:  "list shows one row per agent with its kind, owner, state, last run and this month's cost.\nA cost of `unknown` means finished runs exist and none has a recorded cost; the count of runs without one follows it.",
 		Args:  noArgs,
@@ -131,32 +134,44 @@ func (a *app) agentsListCommand() *cobra.Command {
 	cmd.Flags().StringVar(&a.agentList.kind, "kind", "", "only agents of this kind: "+agentKindList)
 	cmd.Flags().StringVar(&a.agentList.owner, "owner", "", "only agents this person or service account owns, by id")
 	cmd.Flags().StringVar(&a.agentList.state, "state", "", "only agents in this state: "+savedAgentStateList)
+	cmd.Flags().StringVar(&a.agentList.q, "q", "", "only agents whose name contains this text, ignoring case")
 	return cmd
 }
 
-func (a *app) runAgentsList(cmd *cobra.Command, _ []string) error {
-	if err := a.agentList.check(); err != nil {
-		return err
+func (o *savedAgentListOptions) listQuery() (url.Values, error) {
+	if err := o.check(); err != nil {
+		return nil, err
 	}
-	query := a.agentList.query()
-	if kind := a.agentList.kind; kind != "" {
+	query := o.query()
+	if o.q != "" {
+		query.Set("q", o.q)
+	}
+	if kind := o.kind; kind != "" {
 		if !containsString(agentKinds, kind) {
-			return usagef("--kind must be %s, not %q", agentKindList, text(kind))
+			return nil, usagef("--kind must be %s, not %q", agentKindList, text(kind))
 		}
 		query.Set("kind", kind)
 	}
-	if owner := a.agentList.owner; owner != "" {
+	if owner := o.owner; owner != "" {
 		id, err := parseID(owner)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		query.Set("owner", id)
 	}
-	if state := a.agentList.state; state != "" {
+	if state := o.state; state != "" {
 		if !containsString(savedAgentStates, state) {
-			return usagef("--state must be %s, not %q", savedAgentStateList, text(state))
+			return nil, usagef("--state must be %s, not %q", savedAgentStateList, text(state))
 		}
 		query.Set("state", state)
+	}
+	return query, nil
+}
+
+func (a *app) runAgentsList(cmd *cobra.Command, _ []string) error {
+	query, err := a.agentList.listQuery()
+	if err != nil {
+		return err
 	}
 	c, err := a.newClient()
 	if err != nil {
@@ -230,7 +245,7 @@ func (a *app) runAgentsGet(cmd *cobra.Command, args []string) error {
 	}
 	out := a.output()
 	return render(out, data, func(s savedAgentRow) error {
-		out.line("%s  %s  %s", text(s.ID), text(s.Name), text(s.State))
+		out.line("%s  %s  %s%s", text(s.ID), text(s.Name), text(s.State), reasonSuffix(s.StateReason))
 		out.line("owner: %s", text(s.Owner.Name))
 		out.line("instructions: %s", text(s.Instructions))
 		out.line("datasources: %s", listOrAll(s.Datasources))
@@ -582,4 +597,11 @@ func (a *app) runAgentsDelete(cmd *cobra.Command, args []string) error {
 		a.output().confirm("Deleted saved agent %s", text(id))
 	}
 	return nil
+}
+
+func reasonSuffix(reason *string) string {
+	if reason == nil {
+		return ""
+	}
+	return " (" + text(*reason) + ")"
 }

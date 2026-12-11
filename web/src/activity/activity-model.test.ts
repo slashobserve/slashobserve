@@ -406,24 +406,16 @@ describe("activity store", () => {
     })
   })
 
-  it("counts openings, clamps widths and keeps drafts and targets per dashboard", () => {
+  it("counts openings and keeps drafts and targets per dashboard", () => {
     const store = useActivityStore.getState()
     store.setOpen(true)
     store.setOpen(false)
     store.setOpen(true)
-    store.setWidth(10)
-    store.setEditWidth(5000)
-    store.setChatWidth(Number.NaN)
-    store.setPanelWidth(500)
     store.setDraft("d1", "hello")
     store.setTarget("d1", "p1")
     expect(useActivityStore.getState()).toMatchObject({
       open: true,
       openings: 2,
-      width: 320,
-      editWidth: 1040,
-      chatWidth: 400,
-      panelWidth: 500,
       drafts: { d1: "hello" },
       targets: { d1: "p1" },
     })
@@ -443,26 +435,20 @@ describe("activity store", () => {
     expect(useActivityStore.getState().chats).toEqual({})
   })
 
-  it("restores saved widths within bounds and ignores what is not a number", async () => {
+  it("restores whether the card is open and ignores what is not saved state", async () => {
     localStorage.setItem(
       "slashobserve-activity",
-      JSON.stringify({
-        state: { open: false, width: 9999, editWidth: "wide", chatWidth: 500 },
-        version: 0,
-      })
+      JSON.stringify({ state: { open: false, width: 9999 }, version: 0 })
     )
     await useActivityStore.persist.rehydrate()
-    expect(useActivityStore.getState()).toMatchObject({
-      open: false,
-      width: 640,
-      chatWidth: 500,
-    })
+    expect(useActivityStore.getState().open).toBe(false)
+    expect(useActivityStore.getState()).not.toHaveProperty("width")
     localStorage.setItem(
       "slashobserve-activity",
       JSON.stringify({ state: "junk", version: 0 })
     )
     await useActivityStore.persist.rehydrate()
-    expect(useActivityStore.getState().chatWidth).toBe(500)
+    expect(useActivityStore.getState().open).toBe(false)
   })
 
   it("empties a draft once the comment it holds is posted, even after the composer is gone", async () => {

@@ -177,6 +177,10 @@ func TestAThreadOnALaterVersionCannotBeResolvedByAnEarlierOne(t *testing.T) {
 	rec := w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/resolve", `{"version":1}`)
 
 	wantError(t, rec, http.StatusUnprocessableEntity, "invalid_version", "resolved_by_version must be at least the version the thread is on (2)")
+	rec = w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/resolve", `{"version":0}`)
+	wantError(t, rec, http.StatusUnprocessableEntity, "invalid_version", "resolved_by_version must be a positive 32-bit integer")
+	rec = w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/resolve", `{"version":9}`)
+	wantError(t, rec, http.StatusUnprocessableEntity, "unknown_version", "")
 
 	on := w.open(t, "ed", `{"target":"annotation:`+w.annotation(t, ed, board).String()+`","body":"On the note"}`)
 	rec = w.api.do(t, "ed", "POST", "/api/v1/threads/"+on.Thread.ID+"/resolve", `{"version":1}`)

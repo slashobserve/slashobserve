@@ -118,10 +118,10 @@ const builtinSpendSince = `-- name: BuiltinSpendSince :one
 SELECT (
   coalesce((SELECT sum((f.usage ->> 'cost_usd')::float8) FROM runs f
     LEFT JOIN agents a ON a.id = f.agent_id
-    WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND f.usage IS NOT NULL AND f.finished_at >= $1), 0)
+    WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol IS DISTINCT FROM 'a2a' AND f.usage IS NOT NULL AND f.finished_at >= $1), 0)
   + coalesce((SELECT sum((r.session -> 'live' ->> 'cost_usd')::float8) FROM runs r
     LEFT JOIN agents a ON a.id = r.agent_id
-    WHERE r.state IN ('running', 'canceling') AND a.grant_id IS NULL AND a.service_account_id IS NULL AND r.usage IS NULL
+    WHERE r.state IN ('running', 'canceling') AND a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol IS DISTINCT FROM 'a2a' AND r.usage IS NULL
       AND (r.session ->> 'attempt')::integer = r.attempt), 0)
 )::float8 AS cost_usd
 `
@@ -136,7 +136,7 @@ func (q *Queries) BuiltinSpendSince(ctx context.Context, since pgtype.Timestampt
 const chatTurnsBefore = `-- name: ChatTurnsBefore :many
 SELECT r.id, r.prompt, r.result_version, f.markdown AS answer, v.summary AS version_summary
 FROM run_rows r
-LEFT JOIN findings f ON f.agent_request_id = r.id
+LEFT JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL
 LEFT JOIN dashboard_versions v ON v.run_id = r.id
 WHERE r.chat_id = $1 AND r.state = 'succeeded'
   AND (r.created_at, r.id) < (SELECT b.created_at, b.id FROM runs b WHERE b.id = $2)
@@ -199,7 +199,7 @@ WITH running AS (
     AND NOT run_saved(r.id)
     AND r.attempt < $2::integer
     AND CASE $3::text
-      WHEN 'builtin' THEN r.agent_id IS NULL OR EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id IS NULL AND a.service_account_id IS NULL)
+      WHEN 'builtin' THEN r.agent_id IS NULL OR EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol = 'mcp')
       WHEN 'grant' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id = $4::uuid)
       WHEN 'service_account' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.service_account_id = $4::uuid)
       ELSE false END
@@ -352,7 +352,7 @@ func (q *Queries) CountActiveSuggestRequestsBy(ctx context.Context, requestedByI
 const countBuiltinRunsStartedSince = `-- name: CountBuiltinRunsStartedSince :one
 SELECT count(*)::bigint FROM runs r
 LEFT JOIN agents a ON a.id = r.agent_id
-WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND r.started_at >= $1 AND r.origin <> 'system'
+WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol IS DISTINCT FROM 'a2a' AND r.started_at >= $1 AND r.origin <> 'system'
   AND coalesce(r.failure_code, '') NOT IN ('daily_run_limit', 'daily_spend_limit', 'daily_spend_unread')
 `
 
@@ -390,8 +390,8 @@ WHERE r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND ($3::uuid IS NULL OR r.subject_observation_id = $3::uuid OR r.observation_id = $3::uuid)
   AND ($4::boolean IS NULL OR (r.pinned_at IS NOT NULL) = $4::boolean)
   AND ($5::text IS NULL OR r.title ILIKE $5::text OR r.prompt ILIKE $5::text OR EXISTS (
-    SELECT 1 FROM findings sf
-    WHERE sf.agent_request_id = r.id AND sf.markdown ILIKE $5::text
+    SELECT 1 FROM run_answers sf
+    WHERE sf.run_id = r.id AND sf.agent_request_id IS NOT NULL AND sf.markdown ILIKE $5::text
       AND CASE WHEN sf.observation_id IS NULL
         THEN sf.dashboard_id IS NULL OR EXISTS (SELECT 1 FROM dashboards sd WHERE sd.id = sf.dashboard_id AND sd.folder_id = ANY($6::uuid[]))
         ELSE EXISTS (SELECT 1 FROM observations so WHERE so.id = sf.observation_id AND so.folder_id = ANY($6::uuid[]))
@@ -440,8 +440,8 @@ WHERE r.requested_by_kind = $1 AND r.requested_by_id = $2 AND r.intent <> 'sugge
   AND (NOT $6::boolean OR r.anchor IS NOT NULL)
   AND ($7::boolean IS NULL OR (r.pinned_at IS NOT NULL) = $7::boolean)
   AND ($8::text IS NULL OR r.title ILIKE $8::text OR r.prompt ILIKE $8::text OR EXISTS (
-    SELECT 1 FROM findings sf
-    WHERE sf.agent_request_id = r.id AND sf.markdown ILIKE $8::text
+    SELECT 1 FROM run_answers sf
+    WHERE sf.run_id = r.id AND sf.agent_request_id IS NOT NULL AND sf.markdown ILIKE $8::text
       AND CASE WHEN sf.observation_id IS NULL
         THEN sf.dashboard_id IS NULL OR EXISTS (SELECT 1 FROM dashboards sd WHERE sd.id = sf.dashboard_id AND sd.folder_id = ANY($9::uuid[]))
         ELSE EXISTS (SELECT 1 FROM observations so WHERE so.id = sf.observation_id AND so.folder_id = ANY($9::uuid[]))
@@ -789,7 +789,7 @@ func (q *Queries) GetRun(ctx context.Context, id pgtype.UUID) (RunRow, error) {
 
 const getRunApplyingFinding = `-- name: GetRunApplyingFinding :one
 SELECT id, workspace_id, dashboard_id, comment_id, status, state, attempts, check_failures, lease_until, result_version, result_kind, build_saved_at, committed_kind, committed_version, committed_dashboard_id, error, failure_code, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, run_usage, draft, suggestion, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, conclude_requested_at, continues_id, retries_id, rerun_of, applies_finding_id, title, pinned_at, archived_at, trigger, assigned_kind, assigned_id, claim_epoch, observation_id, thread_message_id, thread_context, thread_replied_at, thread_reply_abandoned_at, chat_id, client_id, intent, kind, investigation, read_restricted, model, effort, input, prompt, conversation_id, message_id, agent_id, applies_run_id, run_kind, run_origin, subject_observation_id, base_version, anchor, has_finding, thread_id FROM run_rows
-WHERE applies_run_id = (SELECT coalesce(f.agent_request_id, f.id) FROM findings f WHERE f.id = $1)
+WHERE applies_run_id = (SELECT f.run_id FROM run_answers f WHERE f.id = $1)
   AND state IN ('queued', 'running', 'canceling', 'succeeded')
 `
 
@@ -1738,7 +1738,7 @@ FROM run_rows r
 LEFT JOIN chats ch ON ch.id = r.chat_id
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY($1::uuid[])
 LEFT JOIN observations o ON o.id = r.observation_id AND o.folder_id = ANY($1::uuid[])
-LEFT JOIN findings f ON f.agent_request_id = r.id AND o.id IS NOT NULL
+LEFT JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL AND o.id IS NOT NULL
 WHERE r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND r.archived_at IS NULL
   AND ($2::uuid IS NULL OR r.dashboard_id = $2::uuid)
@@ -1746,8 +1746,8 @@ WHERE r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND ($4::uuid IS NULL OR r.subject_observation_id = $4::uuid OR r.observation_id = $4::uuid)
   AND ($5::boolean IS NULL OR (r.pinned_at IS NOT NULL) = $5::boolean)
   AND ($6::text IS NULL OR r.title ILIKE $6::text OR r.prompt ILIKE $6::text OR EXISTS (
-    SELECT 1 FROM findings sf
-    WHERE sf.agent_request_id = r.id AND sf.markdown ILIKE $6::text
+    SELECT 1 FROM run_answers sf
+    WHERE sf.run_id = r.id AND sf.agent_request_id IS NOT NULL AND sf.markdown ILIKE $6::text
       AND CASE WHEN sf.observation_id IS NULL
         THEN sf.dashboard_id IS NULL OR EXISTS (SELECT 1 FROM dashboards sd WHERE sd.id = sf.dashboard_id AND sd.folder_id = ANY($1::uuid[]))
         ELSE EXISTS (SELECT 1 FROM observations so WHERE so.id = sf.observation_id AND so.folder_id = ANY($1::uuid[]))
@@ -2017,7 +2017,7 @@ FROM run_rows r
 LEFT JOIN chats ch ON ch.id = r.chat_id
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY($1::uuid[])
 LEFT JOIN observations o ON o.id = r.observation_id AND o.folder_id = ANY($1::uuid[])
-LEFT JOIN findings f ON f.agent_request_id = r.id AND o.id IS NOT NULL
+LEFT JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL AND o.id IS NOT NULL
 WHERE r.requested_by_kind = $2 AND r.requested_by_id = $3 AND r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND r.archived_at IS NULL
   AND ($4::uuid IS NULL OR r.dashboard_id = $4::uuid)
@@ -2026,8 +2026,8 @@ WHERE r.requested_by_kind = $2 AND r.requested_by_id = $3 AND r.intent <> 'sugge
   AND (NOT $7::boolean OR r.anchor IS NOT NULL)
   AND ($8::boolean IS NULL OR (r.pinned_at IS NOT NULL) = $8::boolean)
   AND ($9::text IS NULL OR r.title ILIKE $9::text OR r.prompt ILIKE $9::text OR EXISTS (
-    SELECT 1 FROM findings sf
-    WHERE sf.agent_request_id = r.id AND sf.markdown ILIKE $9::text
+    SELECT 1 FROM run_answers sf
+    WHERE sf.run_id = r.id AND sf.agent_request_id IS NOT NULL AND sf.markdown ILIKE $9::text
       AND CASE WHEN sf.observation_id IS NULL
         THEN sf.dashboard_id IS NULL OR EXISTS (SELECT 1 FROM dashboards sd WHERE sd.id = sf.dashboard_id AND sd.folder_id = ANY($1::uuid[]))
         ELSE EXISTS (SELECT 1 FROM observations so WHERE so.id = sf.observation_id AND so.folder_id = ANY($1::uuid[]))
@@ -2224,6 +2224,7 @@ SELECT r.id FROM runs r
 WHERE r.state IN ('queued', 'running', 'canceling') AND r.state = ANY($1::text[])
   AND r.cancel_requested_at IS NOT NULL
   AND (r.state = 'queued' OR r.lease_until IS NULL OR r.lease_until < clock_timestamp())
+ORDER BY r.id
 FOR NO KEY UPDATE OF r
 `
 
@@ -2251,6 +2252,7 @@ const lockExhaustedRuns = `-- name: LockExhaustedRuns :many
 SELECT r.id FROM runs r
 WHERE r.state IN ('running', 'canceling') AND r.state = ANY($1::text[])
   AND r.lease_until < clock_timestamp() AND (r.attempt >= $2::integer OR run_saved(r.id))
+ORDER BY r.id
 FOR NO KEY UPDATE OF r
 `
 
@@ -2315,6 +2317,39 @@ func (q *Queries) LockHeldRunToSettle(ctx context.Context, arg LockHeldRunToSett
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const lockQueuedBuiltInRuns = `-- name: LockQueuedBuiltInRuns :many
+SELECT r.id, (r.cancel_requested_at IS NOT NULL)::boolean AS cancel_requested FROM runs r
+WHERE r.state = 'queued'
+  AND (r.agent_id IS NULL OR EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol = 'mcp'))
+ORDER BY r.id
+FOR NO KEY UPDATE OF r
+`
+
+type LockQueuedBuiltInRunsRow struct {
+	ID              pgtype.UUID
+	CancelRequested bool
+}
+
+func (q *Queries) LockQueuedBuiltInRuns(ctx context.Context) ([]LockQueuedBuiltInRunsRow, error) {
+	rows, err := q.db.Query(ctx, lockQueuedBuiltInRuns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockQueuedBuiltInRunsRow
+	for rows.Next() {
+		var i LockQueuedBuiltInRunsRow
+		if err := rows.Scan(&i.ID, &i.CancelRequested); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockRun = `-- name: LockRun :one
@@ -2391,10 +2426,11 @@ const lockUnclaimedRuns = `-- name: LockUnclaimedRuns :many
 SELECT r.id FROM runs r
 WHERE r.state IN ('queued', 'running', 'canceling')
   AND r.state = ANY($1::text[])
-  AND EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND (a.grant_id IS NOT NULL OR a.service_account_id IS NOT NULL))
+  AND EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND (a.grant_id IS NOT NULL OR a.service_account_id IS NOT NULL OR a.protocol <> 'mcp'))
   AND r.cancel_requested_at IS NULL
   AND (r.state = 'queued' OR r.lease_until < clock_timestamp())
   AND greatest(r.created_at, coalesce(r.lease_until, r.created_at)) < clock_timestamp() - make_interval(secs => $2::double precision)
+ORDER BY r.id
 FOR NO KEY UPDATE OF r
 `
 
@@ -2441,6 +2477,20 @@ func (q *Queries) ObserverAgent(ctx context.Context) (pgtype.UUID, error) {
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const putChatTurnInThread = `-- name: PutChatTurnInThread :exec
+UPDATE messages SET thread_id = $1::uuid WHERE id = $2::uuid AND thread_id IS NULL
+`
+
+type PutChatTurnInThreadParams struct {
+	ThreadID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) PutChatTurnInThread(ctx context.Context, arg PutChatTurnInThreadParams) error {
+	_, err := q.db.Exec(ctx, putChatTurnInThread, arg.ThreadID, arg.ID)
+	return err
 }
 
 const releaseRun = `-- name: ReleaseRun :one
@@ -2570,7 +2620,7 @@ func (q *Queries) RunHasProposal(ctx context.Context, id pgtype.UUID) (bool, err
 
 const runInheritsReadRestricted = `-- name: RunInheritsReadRestricted :one
 SELECT (EXISTS (SELECT 1 FROM thread_messages asked JOIN thread_messages m ON m.thread_id = asked.thread_id WHERE asked.id = r.thread_message_id AND run_answer_kept_with_admins(m.run_id, ARRAY[r.dashboard_id, r.observation_id, r.subject_observation_id]))
-  OR EXISTS (SELECT 1 FROM findings f WHERE f.id = r.applies_finding_id AND run_answer_kept_with_admins(f.agent_request_id, ARRAY[r.dashboard_id, r.observation_id, r.subject_observation_id]))
+  OR EXISTS (SELECT 1 FROM run_answers f WHERE f.id = r.applies_finding_id AND run_answer_kept_with_admins(f.agent_request_id, ARRAY[r.dashboard_id, r.observation_id, r.subject_observation_id]))
   OR COALESCE(run_answer_kept_with_admins(r.continues_id, ARRAY[r.dashboard_id, r.observation_id, r.subject_observation_id]), false))::boolean
 FROM run_rows r WHERE r.id = $1
 `
@@ -2583,7 +2633,7 @@ func (q *Queries) RunInheritsReadRestricted(ctx context.Context, id pgtype.UUID)
 }
 
 const runOfFinding = `-- name: RunOfFinding :one
-SELECT coalesce(f.agent_request_id, f.id)::uuid AS run_id FROM findings f WHERE f.id = $1
+SELECT f.run_id::uuid AS run_id FROM run_answers f WHERE f.id = $1
 `
 
 func (q *Queries) RunOfFinding(ctx context.Context, findingID pgtype.UUID) (pgtype.UUID, error) {
@@ -2753,7 +2803,7 @@ SET state = 'succeeded',
   finished_at = clock_timestamp()
 WHERE runs.id = $2 AND runs.state = ANY($3::text[]) AND runs.claim_epoch = $4
   AND runs.intent <> 'suggest'
-  AND EXISTS (SELECT 1 FROM findings f WHERE f.agent_request_id = runs.id)
+  AND EXISTS (SELECT 1 FROM run_answers f WHERE f.run_id = runs.id AND f.agent_request_id IS NOT NULL)
 RETURNING id
 `
 

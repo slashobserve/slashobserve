@@ -66,13 +66,12 @@ type Sent struct {
 }
 
 type Asks struct {
-	service      *Service
-	queue        *revisions.Service
-	builtinAgent bool
+	service *Service
+	queue   *revisions.Service
 }
 
-func NewAsks(service *Service, queue *revisions.Service, builtinAgent bool) *Asks {
-	return &Asks{service: service, queue: queue, builtinAgent: builtinAgent}
+func NewAsks(service *Service, queue *revisions.Service) *Asks {
+	return &Asks{service: service, queue: queue}
 }
 
 func (a *Asks) Open(ctx context.Context, by auth.Principal, in OpenInput, to To) (Sent, error) {
@@ -134,7 +133,7 @@ func (a *Asks) newAsk(ctx context.Context, by auth.Principal, sc scope, to To) *
 }
 
 func (r *ask) precheck(state threadAgent, body string) error {
-	recipient, err := recipientOf(state, body, r.to, r.asks.builtinAgent)
+	recipient, err := recipientOf(state, body, r.to, r.asks.queue.BuiltIn(r.ctx))
 	if err != nil || recipient.Agent == nil {
 		return err
 	}
@@ -252,7 +251,7 @@ func (r *ask) hook(q *dbsqlc.Queries, thread Thread, message Message) error {
 
 func (r *ask) startOrRefuse(q *dbsqlc.Queries, thread Thread, message Message) error {
 	state := thread.recipientState()
-	recipient, err := recipientOf(state, message.Body, r.to, r.asks.builtinAgent)
+	recipient, err := recipientOf(state, message.Body, r.to, r.asks.queue.BuiltIn(r.ctx))
 	if err != nil {
 		return err
 	}

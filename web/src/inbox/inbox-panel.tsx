@@ -12,7 +12,6 @@ import {
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import { useActivityStore, usePanelLayout } from "@/activity/activity-store"
 import { ApiError, sentence, loadProblemText } from "@/api/errors"
 import type { InboxFilter, InboxView } from "@/api/keys"
 import { DockHeader } from "@/components/dock/dock-header"
@@ -120,8 +119,6 @@ function InboxCard() {
   const titleRef = useRef<HTMLHeadingElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const sentinel = useRef<HTMLDivElement>(null)
-  const layout = usePanelLayout()
-  const setPanelWidth = useActivityStore((state) => state.setPanelWidth)
   const { view, filter, setView, setFilter, close } = useInboxPanelStore()
   const [target] = useState(() => useInboxPanelStore.getState().item)
   const queryClient = useQueryClient()
@@ -364,10 +361,8 @@ function InboxCard() {
       isInbox
       labelledBy={titleId}
       onKeyDown={onKeyDown}
-      width={layout.width}
-      bounds={layout.bounds}
-      onWidthChange={setPanelWidth}
-      stacked={layout.stacked}
+      size={{ kind: "inbox", name: "the inbox" }}
+      stacked="container"
     >
       <DockHeader
         headingId={titleId}

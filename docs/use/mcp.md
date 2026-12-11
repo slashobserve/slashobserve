@@ -361,10 +361,10 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 - Search: `search_workspace` runs the workspace [search](search.md), and `find_existing` checks whether a dashboard or observation already covers a request before you build one.
 - Saved searches: `save_search`, `list_saved_searches` and `update_saved_search`.
 - Objects: `describe` reads the card of one dashboard, panel, observation, block, proposal, answer, saved search, datasource, service or saved agent; see [`describe`](#describe).
-- Agents: `list_agents` lists every agent you can see, with its kind, owner, state, last run and this month's spend, and takes `kind`, `owner` and `state` filters.
+- Agents: `list_agents` lists every agent you can see, with its kind, owner, state, last run and this month's spend, and takes `kind`, `owner`, `state` and `q` (text in the name) filters.
 - Saved agents: `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent` manage the agents of the [Agent Studio](studio.md), and `create_saved_agent` can take a `triggers` list that is saved with the agent in one step; deleting one is for the web app, the API and the CLI.
 - Describe: `draft_agent` drafts a saved agent from a plain request and saves nothing; see [`draft_agent`](#draft_agent).
-- Agent triggers: `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger` and `list_agent_wakes` manage what wakes a saved agent (`backtest_agent_trigger` also tests a trigger for an agent that is not saved yet, when sent `datasource_uids` and `cost_cap_usd` in place of `id`) and show when a wake was refused; deleting a trigger is for the web app, the API and the CLI.
+- Agent triggers: `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger` and `list_agent_wakes` manage what wakes a saved agent (`backtest_agent_trigger` replays the last 7 days or `window_seconds`, up to 30 days, and also tests a trigger for an agent that is not saved yet, when sent `datasource_uids` and `cost_cap_usd` in place of `id`) and show when a wake was refused; deleting a trigger is for the web app, the API and the CLI.
 - Agent versions: `list_agent_versions` lists the changes made to a saved agent's definition, newest first, each with who made it, the fields that changed and the whole definition before and after; it takes `id`, `limit` and `cursor`, and answers `next_cursor` and `total_count`. A version too long for one answer keeps only its changed fields in `before` and `after`, and then a clipped `instructions` with `truncated` true; the API route has the full text.
   A new trigger starts paused on a server with a real model provider.
 - Annotations: `list_annotations`, `create_annotation` and `update_annotation`; see [annotations](annotations.md).
@@ -720,6 +720,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `publish_rca` | Viewer |
 | `query_instant` | Viewer |
 | `query_range` | Viewer |
+| `read_chat` | Viewer |
 | `recheck_datasource` | Viewer |
 | `release_run` | Viewer |
 | `rename_folder` | Viewer |
@@ -1487,7 +1488,7 @@ Saves a logs, trace or metrics search with a title, so people can open it from t
 
 #### `draft_agent`
 
-Turns a plain request, such as "tell me when checkout errors pass 2%", into the draft of a saved agent, as **Describe** in the [Agent Studio](studio.md#describe) does, and saves nothing.
+Turns a plain request, such as "tell me when checkout errors pass 2%", into the draft of a saved agent, as **New agent** in the [Agent Studio](studio.md#describe) does, and saves nothing.
 It needs an Editor, and a run cannot call it, because a run's cost is counted once for the run and `draft_agent` makes model calls outside it.
 
 - The draft has a `number`, a `name`, `instructions`, `datasource_uids`, `folder_ids`, `tools`, `triggers` as real rules, `cost_cap_usd` and `monthly_cap_usd`, who it `acts_as` and what it `writes_to`.
@@ -1501,6 +1502,11 @@ It needs an Editor, and a run cannot call it, because a run's cost is counted on
   The draft then carries `build_new: true`, so a revision of it skips the check too, and drafting writes nothing to the audit trail.
   `create_saved_agent` takes `build_new` and records the choice once, in the `saved_agent.create` event.
   The check runs after the model has drafted, because only the draft shows the rule, so it costs one model call.
+- Send `agent_id` to draft a change to a saved agent you may edit, with the request as the change.
+  The first draft starts from the agent, skips the check for agents that watch the same rule, and has a `change`: the `agent_id`, the `base_version` it starts from, the `fields` that move, the `add_triggers` and the ids in `remove_triggers`.
+  A revision sends that draft as `previous`, which carries the agent and its version.
+  When the agent has moved past `base_version`, the tool answers `version_conflict`.
+  A trigger whose filter or cooldown changes is removed and added again, so it starts over, and a request that changes nothing answers `cannot_draft`.
 - It spends at most two of this server's model calls, counts with `draft_query` toward the hourly limit, and stops after 60 seconds.
 - A request it cannot turn into an agent returns the tool error `cannot_draft` with the reason.
   A server with no model returns `agent_unavailable`.
@@ -1829,6 +1835,7 @@ Follow it with `get_run`.
   - `dashboard_id`, with `base_version` for a revise.
   - `observation_id`.
   - `chat_id`, one of your chats from `list_chats` whose next turn the run is.
+  - `thread_id`, a top-level message of one of your chats, to answer in its thread; `chat_id` defaults to its chat, and one naming another chat is refused.
   - `anchor`, the spot on the dashboard or observation the prompt is about, shaped as `list_threads` shows it.
   - `block_id`, a block of `observation_id`: the one the anchor sits on, or without an anchor the whole block the prompt is about.
   - `client_id`, `new_chat`, `applies_finding_id` and `as_of`.
@@ -1857,7 +1864,7 @@ Follow it with `get_run`.
   While a run applying it is queued or running, or after it succeeded, the call returns your run with `replayed: true`, or answers `already_applied` for someone else's.
 - Every run is a turn of a chat.
   Without `chat_id` a new chat starts, and a revise joins your latest chat on that dashboard unless `new_chat` is true.
-  `new_chat` always starts a new chat and is refused with `chat_id`.
+  `new_chat` always starts a new chat and is refused with `chat_id` or `thread_id`.
 - Send a new `client_id` (a UUID) with each question.
   A resend with the same one answers with the run it started and `replayed: true`, and one with another prompt answers `client_id_reused`.
   Without `client_id` every call queues another run, so read `get_run` or `list_activity` before asking again.
@@ -1972,6 +1979,16 @@ When the turns do not all fit it answers `truncated: true` and a `next_offset` t
 - An Admin reads another person's chat read only, with `owner` and `read_only` saying so.
 - An Admin who passes another person's `chat_id` to `start_run` gets `chat_read_only`, not `not_found`.
 - Archiving a chat is left to people, with `observe chats archive` or `DELETE /api/v1/chats/{id}`.
+
+#### `read_chat`
+
+Reads one chat as its messages, newest first, as `GET /api/v1/chats/{id}/messages` does.
+
+- The same people read it as `get_chat`: its owner, or an Admin read only, when `read_only` is true.
+- A page has 50 messages by default and at most 200, and pages back with `next_cursor`; `total_count` counts every top-level message.
+- A thread's replies are left out; a message's `thread` gives how many replies it has, when the last came, whether it was resolved and its digest.
+- `run` is the run that wrote the message, else the latest run the message started, with its `kind` and `state`.
+- Each message has its `context`, the objects it was sent with.
 
 #### `set_chat_scope`
 

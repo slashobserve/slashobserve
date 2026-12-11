@@ -281,6 +281,8 @@ paths:
     $ref: "./paths/chats.yaml#/chats"
   /chats/{id}:
     $ref: "./paths/chats.yaml#/chats-id"
+  /chats/{id}/messages:
+    $ref: "./paths/chats.yaml#/chats-id-messages"
   /chats/{id}/queued-turn:
     $ref: "./paths/chats.yaml#/chats-id-queued-turn"
   /chats/{id}/scope:
@@ -323,14 +325,6 @@ paths:
     $ref: "./paths/observe.yaml#/observe-id-build-panels-panel-id-data"
   /observe/{id}/build/variables/{name}/values:
     $ref: "./paths/observe.yaml#/observe-id-build-variables-name-values"
-  /findings:
-    $ref: "./paths/findings.yaml#/findings"
-  /findings/{id}:
-    $ref: "./paths/findings.yaml#/findings-id"
-  /findings/{id}/dashboard:
-    $ref: "./paths/findings.yaml#/findings-id-dashboard"
-  /findings/{id}/panels/{panel_id}/data:
-    $ref: "./paths/findings.yaml#/findings-id-panels-panel-id-data"
   /observations:
     $ref: "./paths/observations.yaml#/observations"
   /observations/{id}:
@@ -399,6 +393,8 @@ paths:
     $ref: "./paths/saved-agent-triggers.yaml#/saved-agents-id-triggers-trigger-id"
   /saved-agents/{id}/wakes:
     $ref: "./paths/saved-agent-triggers.yaml#/saved-agents-id-wakes"
+  /saved-agents/{id}/threads:
+    $ref: "./paths/saved-agent-triggers.yaml#/saved-agents-id-threads"
   /saved-searches:
     $ref: "./paths/saved-searches.yaml#/saved-searches"
   /saved-searches/{id}:
@@ -838,7 +834,7 @@ components:
           description: Present and true when the caller may manage the whole install - its workspaces, people and limits - in multi-workspace mode, or is a workspace Admin in single mode.
         builtin_agent:
           type: boolean
-          description: False when the server runs with `SLASHOBSERVE_BUILTIN_AGENT=off`; the built-in agent, its models and its providers are then not available, and clients hide them.
+          description: False when the server runs with `SLASHOBSERVE_BUILTIN_AGENT=off` or an Admin turned the built-in agent off for the workspace; the built-in agent, its models and its providers are then not available, and clients hide them.
         studio:
           type: boolean
           description: False when Agent Studio is not available on this server; clients hide it. Today it follows `builtin_agent`.
@@ -943,7 +939,7 @@ components:
     ServiceAccount:
       type: object
       additionalProperties: false
-      required: [id, name, description, created_by, created_at, role, provisioned, takes_runs, presence, last_seen_at]
+      required: [id, name, description, created_by, created_at, role, provisioned, takes_runs, takes_a2a_tasks, presence, last_seen_at]
       properties:
         id:
           type: string
@@ -963,10 +959,13 @@ components:
           $ref: "#/components/schemas/Role"
         provisioned:
           type: boolean
-          description: The account comes from the server's service-accounts file (`SLASHOBSERVE_SERVICE_ACCOUNTS_FILE`); its role, description, `takes_runs` and file key change only there.
+          description: The account comes from the server's service-accounts file (`SLASHOBSERVE_SERVICE_ACCOUNTS_FILE`); its role, description, `takes_runs`, `takes_a2a_tasks` and file key change only there.
         takes_runs:
           type: boolean
           description: It may claim runs assigned to it with claim_run. Admins turn it on; an account from the service-accounts file takes it from `takesRuns`.
+        takes_a2a_tasks:
+          type: boolean
+          description: Its keys may hand tasks to the built-in agent over A2A. Admins turn it on; an account from the service-accounts file takes it from `takesA2ATasks`.
         presence:
           type: string
           enum: [working, listening, offline]
@@ -1012,6 +1011,8 @@ components:
         role:
           $ref: "#/components/schemas/Role"
         takes_runs:
+          type: boolean
+        takes_a2a_tasks:
           type: boolean
     ServiceAccountKey:
       type: object
@@ -1535,7 +1536,7 @@ components:
     AgentListItem:
       type: object
       additionalProperties: false
-      required: [id, kind, name, state, owner, last_run, month_cost_usd, month_unpriced_runs, presence, last_seen_at, updated_at]
+      required: [id, kind, name, state, owner, last_run, month_cost_usd, month_unpriced_runs, monthly_cap_usd, triggers, trigger_count, role, endpoint_host, write_mode, connected_at, grant_id, service_account_id, presence, last_seen_at, updated_at]
       properties:
         id:
           type: string
@@ -1568,7 +1569,7 @@ components:
           type: object
           additionalProperties: false
           nullable: true
-          required: [id, state, created_at]
+          required: [id, state, result_kind, investigation, created_at]
           description: The newest run of the agent, left out when there is none. For Observer it is the newest run a person or a mention started, the caller's own unless they are an Admin, and for a service account it is shown to an Admin only.
           properties:
             id:
@@ -1576,6 +1577,11 @@ components:
               format: uuid
             state:
               $ref: "#/components/schemas/RunState"
+            result_kind:
+              $ref: "#/components/schemas/RunResultKind"
+            investigation:
+              type: boolean
+              description: True when the run is an investigation.
             created_at:
               type: string
               format: date-time
@@ -1586,6 +1592,49 @@ components:
         month_unpriced_runs:
           type: integer
           description: How many finished runs of the month have no recorded cost, not counted in `month_cost_usd`.
+        monthly_cap_usd:
+          type: number
+          nullable: true
+          description: The monthly budget of a saved or A2A agent; null for the other kinds, which have no cap.
+        triggers:
+          type: array
+          maxItems: 3
+          description: The first three switched-on triggers of a saved or A2A agent, oldest first; empty for the other kinds.
+          items:
+            $ref: "#/components/schemas/AgentListTrigger"
+        trigger_count:
+          type: integer
+          minimum: 0
+          description: How many switched-on triggers the agent has; 0 for kinds without triggers.
+        role:
+          type: string
+          enum: [admin, editor, commenter, viewer]
+          nullable: true
+          description: The role an A2A agent acts with, or a service account's role shown to an Admin only; null otherwise.
+        endpoint_host:
+          type: string
+          nullable: true
+          description: The host of an A2A agent's endpoint; null for the other kinds.
+        write_mode:
+          type: string
+          enum: [direct, propose]
+          nullable: true
+          description: Whether an A2A agent's writes are direct or proposed; null for the other kinds.
+        connected_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the person connected an `mcp` agent; null for the other kinds.
+        grant_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: An `mcp` agent's connection, the id `GET /agents/connected` lists; null for the other kinds.
+        service_account_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: A `service_account` agent's service account, the id `GET /agents/service-accounts` lists; null for the other kinds.
         presence:
           type: string
           enum: [working, listening, offline]
@@ -1599,6 +1648,26 @@ components:
         updated_at:
           type: string
           format: date-time
+    AgentListTrigger:
+      type: object
+      additionalProperties: false
+      required: [kind, event, rule, schedule]
+      properties:
+        kind:
+          type: string
+          enum: [event, rule, schedule]
+        event:
+          allOf:
+            - $ref: "#/components/schemas/SavedAgentEventFilter"
+          nullable: true
+        rule:
+          allOf:
+            - $ref: "#/components/schemas/SavedAgentRuleFilter"
+          nullable: true
+        schedule:
+          allOf:
+            - $ref: "#/components/schemas/SavedAgentScheduleFilter"
+          nullable: true
     AgentConnectedList:
       type: object
       additionalProperties: false
@@ -5632,7 +5701,7 @@ components:
         failure_code:
           type: string
           nullable: true
-          description: "Why the suggestion failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_auth`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `daily_spend_limit`, `daily_spend_unread` or `daily_run_limit`. Clients must tolerate codes they do not know."
+          description: "Why the suggestion failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_auth`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_off`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `daily_spend_limit`, `daily_spend_unread` or `daily_run_limit`. Clients must tolerate codes they do not know."
         usage:
           nullable: true
           allOf:
@@ -6607,7 +6676,7 @@ components:
         failure_code:
           type: string
           nullable: true
-          description: "Why the request failed, as one code, set when the status is `failed` and null otherwise; `daily_spend_limit` means the built-in agent had reached `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` for the UTC day when the request was first claimed, so it ended at once with no steps; `daily_spend_unread` means the server could not read today's cost then, so it ended the same way; `daily_run_limit` means the workspace had already started as many built-in runs that UTC day as its agent runs limit allows, so it ended the same way. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_auth`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `call_ceiling`, `daily_spend_limit`, `daily_spend_unread`, `daily_run_limit` or `too_many_requests`; `too_many_requests` means a question its owner queued in a chat (`PUT /chats/{id}/queued-turn`) reached a cap of `POST /observe` when it started, so it ended at once with no steps. Clients must tolerate codes they do not know."
+          description: "Why the request failed, as one code, set when the status is `failed` and null otherwise; `daily_spend_limit` means the built-in agent had reached `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` for the UTC day when the request was first claimed, so it ended at once with no steps; `daily_spend_unread` means the server could not read today's cost then, so it ended the same way; `daily_run_limit` means the workspace had already started as many built-in runs that UTC day as its agent runs limit allows, so it ended the same way. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_auth`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_off`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `call_ceiling`, `daily_spend_limit`, `daily_spend_unread`, `daily_run_limit` or `too_many_requests`; `too_many_requests` means a question its owner queued in a chat (`PUT /chats/{id}/queued-turn`) reached a cap of `POST /observe` when it started, so it ended at once with no steps. Clients must tolerate codes they do not know."
         model:
           type: string
           nullable: true
@@ -7220,6 +7289,151 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AgentRequest"
+    ChatMessages:
+      type: object
+      additionalProperties: false
+      required: [chat_id, read_only, messages, next_cursor, total_count]
+      properties:
+        chat_id:
+          type: string
+          format: uuid
+        read_only:
+          type: boolean
+          description: True when the caller reads someone else's chat as an Admin.
+        messages:
+          type: array
+          description: The chat's top-level messages, newest first; a thread's replies are not listed.
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
+    ChatMessage:
+      type: object
+      additionalProperties: false
+      required: [id, kind, body, actor, created_at, edited_at, context, run, thread]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          description: "`message` for a person's or agent's message, `run` for a reply a run wrote, `wake` for what woke a saved agent and `system` for a note from SlashObserve."
+        body:
+          type: string
+        actor:
+          $ref: "#/components/schemas/Actor"
+        created_at:
+          type: string
+          format: date-time
+        edited_at:
+          type: string
+          format: date-time
+          nullable: true
+        context:
+          type: array
+          description: The objects the message was sent with.
+          items:
+            $ref: "#/components/schemas/ContextRef"
+        run:
+          allOf:
+            - $ref: "#/components/schemas/ChatMessageRun"
+          nullable: true
+          description: The run that wrote the message, else the latest run it started.
+        thread:
+          allOf:
+            - $ref: "#/components/schemas/ChatMessageThread"
+          nullable: true
+          description: The thread under the message, when it has replies, a digest or was resolved.
+    ChatMessageRun:
+      type: object
+      additionalProperties: false
+      required: [id, kind, state]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        state:
+          type: string
+    ChatMessageThread:
+      type: object
+      additionalProperties: false
+      required: [replies, last_reply_at, resolved_at, digest]
+      properties:
+        replies:
+          type: integer
+        last_reply_at:
+          type: string
+          format: date-time
+          nullable: true
+        resolved_at:
+          type: string
+          format: date-time
+          nullable: true
+        digest:
+          allOf:
+            - $ref: "#/components/schemas/ThreadDigest"
+          nullable: true
+    ThreadDigest:
+      type: object
+      additionalProperties: false
+      required: [v, root]
+      description: A short summary of a thread for its chat, kept as the thread changes.
+      properties:
+        v:
+          type: integer
+        root:
+          type: string
+        run:
+          type: object
+          additionalProperties: false
+          required: [id, state, result_kind]
+          properties:
+            id:
+              type: string
+            state:
+              type: string
+            result_kind:
+              type: string
+        answer:
+          type: object
+          additionalProperties: false
+          properties:
+            title:
+              type: string
+            leading_cause:
+              type: string
+        proposal:
+          type: object
+          additionalProperties: false
+          required: [title]
+          properties:
+            title:
+              type: string
+        refs:
+          type: array
+          items:
+            $ref: "#/components/schemas/ThreadDigestRef"
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/ThreadDigestRef"
+        resolved:
+          type: boolean
+    ThreadDigestRef:
+      type: object
+      additionalProperties: false
+      required: [kind, id]
+      properties:
+        kind:
+          type: string
+        id:
+          type: string
+        parent:
+          type: string
     RequestSummary:
       type: object
       additionalProperties: false
@@ -8345,7 +8559,7 @@ components:
             $ref: "#/components/schemas/FindingEvidenceWindow"
           description: >-
             The window of each `evidence` panel, in the same order: the panel's own window when the agent gave it one, else the finding's `from` and `to`.
-            `GET /findings/{id}/panels/{panel_id}/data` reads a panel in this window when the request sends no `from` and `to`.
+            `GET /observe/{id}/answer/panels/{panel_id}/data` reads a panel in this window when the request sends no `from` and `to`.
         claims:
           type: array
           maxItems: 8
@@ -8589,7 +8803,7 @@ components:
     SavedAgent:
       type: object
       additionalProperties: false
-      required: [id, name, owner, instructions, datasource_uids, folder_ids, tools, tell, model, effort, activation, cost_cap_usd, monthly_cap_usd, spent_this_month_usd, state, state_changed_at, observation_id, version, allowed_actions, runs, created_at, updated_at, protocol, a2a]
+      required: [id, name, owner, instructions, datasource_uids, folder_ids, tools, tell, model, effort, activation, cost_cap_usd, monthly_cap_usd, spent_this_month_usd, state, state_reason, state_changed_at, observation_id, version, allowed_actions, runs, created_at, updated_at, protocol, a2a]
       properties:
         id:
           type: string
@@ -8664,6 +8878,11 @@ components:
         state:
           type: string
           enum: [active, paused, paused_budget, paused_admin, stopped_lost_access, unreachable]
+        state_reason:
+          type: string
+          nullable: true
+          enum: [builtin_agent_off]
+          description: "`builtin_agent_off` while the built-in agent is off for the workspace: the agent then reads as `paused_admin`, no trigger wakes it and Run now is refused. Nothing is stored, so turning the built-in agent back on returns the agent to the state it was in. Null otherwise."
         state_changed_at:
           type: string
           format: date-time
@@ -9087,7 +9306,7 @@ components:
     SavedAgentStarted:
       type: object
       additionalProperties: false
-      required: [run_id, state]
+      required: [run_id, state, chat_id, thread_id]
       properties:
         run_id:
           type: string
@@ -9096,6 +9315,14 @@ components:
         state:
           type: string
           enum: [queued, running, canceling, succeeded, failed, canceled]
+        chat_id:
+          type: string
+          format: uuid
+          description: The agent's shared chat, where the run answers.
+        thread_id:
+          type: string
+          format: uuid
+          description: The thread the run answers in, rooted at the "Run now by" message.
     SavedAgentTool:
       type: object
       additionalProperties: false
@@ -9196,7 +9423,7 @@ components:
     SavedAgentWake:
       type: object
       additionalProperties: false
-      required: [id, trigger_id, trigger_kind, fired_at, resolved_at, outcome, reason, reason_text, summary, run_id, hop]
+      required: [id, trigger_id, trigger_kind, fired_at, resolved_at, outcome, reason, reason_text, summary, run_id, thread_id, hop]
       properties:
         id:
           type: string
@@ -9220,7 +9447,7 @@ components:
         reason:
           type: string
           nullable: true
-          description: Why a wake was refused, a code such as `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access`, `unreachable`, `budget_spent`, `model_unpriced`, `cooldown`, `duplicate`, `hop_limit`, `start_failed` or `a2a_runs_not_dispatched`; null when it woke.
+          description: Why a wake was refused, a code such as `paused`, `paused_budget`, `paused_admin`, `stopped_lost_access`, `unreachable`, `budget_spent`, `model_unpriced`, `cooldown`, `duplicate`, `hop_limit`, `builtin_agent_off`, `start_failed` or `a2a_runs_not_dispatched`; null when it woke.
         reason_text:
           type: string
           nullable: true
@@ -9232,6 +9459,11 @@ components:
           type: string
           format: uuid
           nullable: true
+        thread_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The thread in the agent's shared chat, rooted at the wake message; null for a refused wake, which posts nothing, and for a wake from before chats that has no message.
         hop:
           type: integer
           minimum: 0
@@ -9245,6 +9477,92 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SavedAgentWake"
+        next_cursor:
+          type: string
+          nullable: true
+    SavedAgentRunThread:
+      type: object
+      additionalProperties: false
+      required: [kind, thread_id, firing_id, root_kind, at, text, by, trigger_id, trigger_kind, reason, reason_text, run, finding, replies]
+      properties:
+        kind:
+          type: string
+          enum: [thread, not_woken]
+          description: "`thread` is a wake or Run now with its run in a thread of the agent's chat; `not_woken` is a refused wake, which posts nothing in the chat."
+        thread_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The thread's root message. Null for `not_woken`.
+        firing_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The refused wake, as in the wake list. Null for `thread`.
+        root_kind:
+          type: string
+          enum: [wake, system]
+          description: "`wake` for a trigger, `system` for Run now."
+        at:
+          type: string
+          format: date-time
+        text:
+          type: string
+          description: The root message, such as the trigger's summary or "Run now by" and the person's name, or the refused wake's summary.
+        by:
+          type: string
+          nullable: true
+          description: Who posted the root message. Null for `not_woken`.
+        trigger_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The trigger that woke the agent. Null for Run now.
+        trigger_kind:
+          type: string
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+          description: Why a `not_woken` wake was refused, as in the wake list.
+        reason_text:
+          type: string
+          nullable: true
+        run:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [id, state]
+          description: The thread's latest run; a retry answers in the same thread.
+          properties:
+            id:
+              type: string
+              format: uuid
+            state:
+              type: string
+        finding:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [title, no_incident]
+          description: The run's finding. `no_incident` true means it found nothing wrong.
+          properties:
+            title:
+              type: string
+            no_incident:
+              type: boolean
+        replies:
+          type: integer
+          description: Messages in the thread under its root.
+    SavedAgentRunThreads:
+      type: object
+      additionalProperties: false
+      required: [threads, next_cursor]
+      properties:
+        threads:
+          type: array
+          items:
+            $ref: "#/components/schemas/SavedAgentRunThread"
         next_cursor:
           type: string
           nullable: true
@@ -9395,7 +9713,7 @@ components:
           description: True when the datasource held no span metrics for a rule.
         series:
           type: array
-          description: The rule's series at 5 minute steps; empty for other kinds.
+          description: The rule's series at 5 minute steps, coarser for a window over 7 days; empty for other kinds.
           items:
             type: object
             additionalProperties: false
@@ -9575,18 +9893,6 @@ components:
           type: string
           minLength: 1
           maxLength: 64
-    FindingList:
-      type: object
-      additionalProperties: false
-      required: [findings, next_cursor]
-      properties:
-        findings:
-          type: array
-          items:
-            $ref: "#/components/schemas/Finding"
-        next_cursor:
-          type: string
-          nullable: true
     ImportRequest:
       type: object
       additionalProperties: false
@@ -10652,7 +10958,7 @@ components:
             properties:
               key:
                 type: string
-                enum: [activity_retention, agent_run_timeout, agent_run_max_cost_usd, agent_daily_max_cost_usd, agent_run_max_model_calls]
+                enum: [activity_retention, agent_run_timeout, agent_run_max_cost_usd, agent_daily_max_cost_usd, agent_run_max_model_calls, builtin_agent]
               value:
                 type: string
                 description: The effective value, written as the environment writes it.
@@ -11613,6 +11919,42 @@ components:
         build_new:
           type: boolean
           description: Draft a new agent even when a saved agent already has the same rule on the same datasources. The draft then carries `build_new`, and so do its revisions.
+        agent_id:
+          type: string
+          format: uuid
+          description: A saved agent the caller may edit; the request then drafts a change to it.
+        base_version:
+          type: integer
+          minimum: 1
+          description: With `agent_id`, the agent's version the change starts from.
+    SavedAgentChange:
+      type: object
+      additionalProperties: false
+      required: [agent_id, base_version, fields, add_triggers, remove_triggers]
+      properties:
+        agent_id:
+          type: string
+          format: uuid
+        base_version:
+          type: integer
+          minimum: 1
+          description: The agent's version the change was drafted from; applying it to a later version answers `version_conflict`.
+        fields:
+          type: array
+          items:
+            type: string
+            enum: [name, instructions, datasources, folders, tools, budget, triggers]
+          description: What the change moves on the agent.
+        add_triggers:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreateSavedAgentTriggerRequest"
+        remove_triggers:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Ids of the agent's triggers the change takes away.
     SavedAgentDraft:
       type: object
       additionalProperties: false
@@ -11673,12 +12015,14 @@ components:
           items:
             type: string
             enum: [name, instructions, datasources, folders, tools, triggers, budget]
-          description: What this draft changed from `previous`; empty for the first draft.
+          description: What this draft changed from `previous`; empty for the first draft of a new agent, and for the first draft of a change what it changed from the agent.
         left_out:
           type: array
           items:
             type: string
           description: Picks the caller cannot use, which were dropped, such as `datasource loki`.
+        change:
+          $ref: "#/components/schemas/SavedAgentChange"
     ExistingSavedAgent:
       type: object
       additionalProperties: false
@@ -13087,14 +13431,6 @@ components:
               minimum: 0
         continue_note:
           type: string
-  headers:
-    Deprecation:
-      description: >-
-        The date the operation was deprecated as an RFC 9745 structured date (`@1794355200`, 2026-11-11T00:00:00Z).
-        Findings are observations now, and the finding operations are removed in the release after this one.
-      required: true
-      schema:
-        type: string
   responses:
     ObservationInvalid:
       description: >-
@@ -13165,13 +13501,13 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     AgentOffOrWorkspaceNotFound:
-      description: The built-in agent is switched off on this server (`agent_off`, `SLASHOBSERVE_BUILTIN_AGENT=off`), or the workspace the path names does not exist, is not served, or the caller is not a member of it; the last three are never told apart.
+      description: The built-in agent is switched off on this server or in this workspace (`agent_off`), or the workspace the path names does not exist, is not served, or the caller is not a member of it; the last three are never told apart.
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
     AgentOffOrNotFound:
-      description: The built-in agent is switched off on this server (`agent_off`, `SLASHOBSERVE_BUILTIN_AGENT=off`), or the resource does not exist or the caller cannot see it; those two are never told apart.
+      description: The built-in agent is switched off on this server or in this workspace (`agent_off`), or the resource does not exist or the caller cannot see it; those two are never told apart.
       content:
         application/json:
           schema:

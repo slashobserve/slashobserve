@@ -101,16 +101,16 @@ func TestRuleTextNamesTheSignalAndTheValue(t *testing.T) {
 		t.Errorf("number %q", got)
 	}
 	resolved := t0.Add(14 * time.Minute)
-	text := episodeText("Checkout watcher", "error_rate for checkout above 5 (now 12.3)", t0, &episodeEnd{at: resolved})
-	for _, part := range []string{"## Checkout watcher: error_rate for checkout above 5 (now 12.3)", "Fired at 2026-12-06 12:00 UTC.", "Back to ok at 2026-12-06 12:14 UTC, after 14m0s."} {
+	text := episodeText("Checkout watcher", "error_rate for checkout above 5 (now 12.3)", "r1", t0, &episodeEnd{at: resolved})
+	for _, part := range []string{"## Checkout watcher: error_rate for checkout above 5 (now 12.3)", "Fired at 2026-12-06 12:00 UTC. [Open the run](/c/r1)", "Back to ok at 2026-12-06 12:14 UTC, after 14m0s."} {
 		if !strings.Contains(text, part) {
 			t.Errorf("episode text %q lacks %q", text, part)
 		}
 	}
-	if open := episodeText("A", "s", t0, nil); strings.Contains(open, "Back to ok") {
+	if open := episodeText("A", "s", "", t0, nil); strings.Contains(open, "Back to ok") || strings.Contains(open, "Open the run") {
 		t.Errorf("an open episode says it is back to ok: %q", open)
 	}
-	stopped := episodeText("A", "s", t0, &episodeEnd{at: resolved, cause: resumedWhileFiring})
+	stopped := episodeText("A", "s", "", t0, &episodeEnd{at: resolved, cause: resumedWhileFiring})
 	if strings.Contains(stopped, "Back to ok") || !strings.Contains(stopped, "Closed at 2026-12-06 12:14 UTC, after 14m0s: the trigger was resumed while its rule was still firing.") {
 		t.Errorf("an episode closed by a resume says %q", stopped)
 	}

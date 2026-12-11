@@ -678,9 +678,9 @@ func TestInMultiModeAnInstallAdminReachesSomeoneWhoIsOnlyInAnotherWorkspace(t *t
 	}
 }
 
-func (e env) auditActions(table string) string {
+func (e env) auditActions(scope string) string {
 	e.t.Helper()
-	return e.one(`SELECT coalesce(string_agg(action, ',' ORDER BY occurred_at, seq), '') FROM ` + table + ` WHERE action LIKE 'user.%'`)
+	return e.one(`SELECT coalesce(string_agg(action, ',' ORDER BY occurred_at, seq), '') FROM audit_events WHERE scope = '` + scope + `' AND action LIKE 'user.%'`)
 }
 
 func (e env) changeAcrossWorkspaces(in workspace.Workspace, by auth.Principal, person string) {
@@ -726,10 +726,10 @@ func TestInMultiModeAPersonChangeAtTheRootIsAnInstallAuditEventOnly(t *testing.T
 	if got := e.activity(); len(got) != 0 {
 		t.Errorf("a change at the root wrote workspace activity %v", got)
 	}
-	if got := e.auditActions("install_audit_events"); got != personChanges {
+	if got := e.auditActions("install"); got != personChanges {
 		t.Errorf("install audit = %q, want %q", got, personChanges)
 	}
-	if got := e.auditActions("audit_events"); got != "" {
+	if got := e.auditActions("workspace"); got != "" {
 		t.Errorf("a workspace's audit trail holds %q", got)
 	}
 }
@@ -746,10 +746,10 @@ func TestInSingleModeAPersonChangeStaysInTheWorkspaceLog(t *testing.T) {
 	if got := e.one(`SELECT string_agg(DISTINCT workspace_id::text, ',') FROM activity`); got != workspace.DefaultID {
 		t.Errorf("activity recorded in %s, want the default workspace", got)
 	}
-	if got := e.auditActions("audit_events"); got != personChanges {
+	if got := e.auditActions("workspace"); got != personChanges {
 		t.Errorf("workspace audit = %q, want %q", got, personChanges)
 	}
-	if got := e.auditActions("install_audit_events"); got != "" {
+	if got := e.auditActions("install"); got != "" {
 		t.Errorf("single mode wrote install audit %q", got)
 	}
 }

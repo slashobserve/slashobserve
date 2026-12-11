@@ -10,6 +10,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 )
 
 func (w *world) finding(run Run, change any) pgtype.UUID {
@@ -21,6 +22,7 @@ func (w *world) finding(run Run, change any) pgtype.UUID {
 	if err != nil {
 		w.t.Fatal(err)
 	}
+	w.d.Exec(w.t, dbtest.AnswersOfFindings)
 	return id
 }
 
@@ -122,7 +124,7 @@ func TestAnAnswersSuggestedChangeIsAppliedOnceAsARevision(t *testing.T) {
 	}
 
 	next := w.ask(ada, "And the database?")
-	w.d.Exec(t, `UPDATE runs SET conversation_id = $1 WHERE id = $2`, run.ChatID, mustUUID(t, next))
+	w.d.Exec(t, `UPDATE runs SET conversation_id = $1, thread_id = NULL WHERE id = $2`, run.ChatID, mustUUID(t, next))
 	w.want(ada, http.MethodPost, "/observe/"+applied["id"].(string)+"/cancel", nil, http.StatusOK)
 	w.want(grace, http.MethodPost, "/observe/"+started.ID.String()+"/cancel", nil, http.StatusOK)
 	held := w.claim(builtin)

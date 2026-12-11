@@ -246,6 +246,14 @@ func (c *client) post(ctx context.Context, path string, payload any) ([]byte, er
 	return c.send(ctx, http.MethodPost, path, payload)
 }
 
+func (c *client) postWithQuery(ctx context.Context, path string, query url.Values, payload any) ([]byte, error) {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("encode the request: %w", err)
+	}
+	return c.do(ctx, http.MethodPost, path, query, data)
+}
+
 func (c *client) patch(ctx context.Context, path string, payload any) ([]byte, error) {
 	return c.send(ctx, http.MethodPatch, path, payload)
 }

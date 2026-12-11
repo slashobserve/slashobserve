@@ -148,7 +148,7 @@ SELECT g.id, g.client_id, c.name AS client_name, c.redirect_uris AS client_redir
 FROM oauth_grants g
 JOIN oauth_clients c ON c.id = g.client_id
 JOIN users u ON u.id = g.user_id
-LEFT JOIN agent_workers w ON w.id = 'grant:' || g.id::text
+LEFT JOIN presence w ON w.kind = 'worker' AND w.id = 'grant:' || g.id::text
 WHERE g.user_id = @user_id
   AND (@include_ended::boolean OR oauth_grant_live(g))
   AND (sqlc.narg('before_created')::timestamptz IS NULL
@@ -180,7 +180,7 @@ SELECT g.id, g.client_id, c.name AS client_name, c.redirect_uris AS client_redir
 FROM g
 JOIN oauth_clients c ON c.id = g.client_id
 JOIN users u ON u.id = g.user_id
-LEFT JOIN agent_workers w ON w.id = 'grant:' || g.id::text;
+LEFT JOIN presence w ON w.kind = 'worker' AND w.id = 'grant:' || g.id::text;
 
 -- name: ListOAuthGrants :many
 SELECT g.id, g.client_id, c.name AS client_name, c.redirect_uris AS client_redirect_uris,
@@ -196,7 +196,7 @@ SELECT g.id, g.client_id, c.name AS client_name, c.redirect_uris AS client_redir
 FROM oauth_grants g
 JOIN oauth_clients c ON c.id = g.client_id
 JOIN users u ON u.id = g.user_id
-LEFT JOIN agent_workers w ON w.id = 'grant:' || g.id::text
+LEFT JOIN presence w ON w.kind = 'worker' AND w.id = 'grant:' || g.id::text
 WHERE (@include_ended::boolean OR oauth_grant_live(g))
   AND (sqlc.narg('before_created')::timestamptz IS NULL
        OR (g.created_at, g.id) < (sqlc.narg('before_created')::timestamptz, sqlc.narg('before_id')::uuid))

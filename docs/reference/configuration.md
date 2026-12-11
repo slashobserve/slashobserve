@@ -34,6 +34,7 @@ These are the workspace settings:
 | `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` | Workspace | Once for each attempt of a run, when its session opens. | Spend a run |
 | `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` | Workspace | The first claim of each built-in run, against that workspace's spend. | Spend a day |
 | `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` | Workspace | Each run offered to the built-in agent. | Model calls |
+| `SLASHOBSERVE_BUILTIN_AGENT` | Install | Every request, with the workspace's own `builtin_agent` setting: the agent is on where both are `on`. `off` here locks every workspace's setting to `off`, and `on` is never stored for a workspace. | Observer and saved agents |
 | `SLASHOBSERVE_OUTBOUND_DOMAINS` | Workspace | Locks the allowed domains of every workspace to this list. Unset, each workspace keeps its own list of [allowed domains](../operate/outbound-access.md). | Outbound access |
 
 A setting you give in the environment shows on the page as read-only with `Set by the server's environment`, and the API refuses to change it.
@@ -76,7 +77,7 @@ These variables set the listen address, the database, logging and the workspace 
 | `SLASHOBSERVE_TRUSTED_PROXIES` | unset | Addresses and ranges of the proxies in front of the server. |
 | `SLASHOBSERVE_METRICS` | `true` | `true` serves `/metrics` without sign-in; `false` removes the route. |
 | `SLASHOBSERVE_WORKSPACES` | `single` | `single` serves the first workspace only and refuses to start while another exists; `multi` serves every active workspace, each under its own base `/w/<slug>`, and mounts the install Admin routes; see [Workspaces](../concepts/workspaces.md), [Run several workspaces](../operate/workspaces.md) and [API behavior](api-behavior.md#call-a-workspaces-api). |
-| `SLASHOBSERVE_BUILTIN_AGENT` | `on` | `on` or `off`. `off` removes the built-in agent from the install; see [Turn the built-in agent off](../connect/llm-providers.md#turn-the-built-in-agent-off). |
+| `SLASHOBSERVE_BUILTIN_AGENT` | `on` | `on` or `off`. `off` removes the built-in agent from the install and locks each workspace's `builtin_agent` setting to `off`; `on` leaves it to each workspace's Admins. See [Turn the built-in agent off](../connect/llm-providers.md#turn-the-built-in-agent-off). |
 
 `SLASHOBSERVE_LOG_LEVEL` and `SLASHOBSERVE_LOG_FORMAT` ignore case, but `SLASHOBSERVE_METRICS` and the other true-or-false settings accept only lowercase `true` or `false`.
 Requests to `/healthz`, `/readyz` and `/metrics` are logged at `debug` only.

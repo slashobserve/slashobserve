@@ -68,13 +68,14 @@ var (
 	linkKeys          = []string{"object", "title", "prefix", "expires_at"}
 	accessKeys        = []string{"object", "title", "general", "requested_by"}
 	dsAccessKeys      = []string{"uid", "name", "requested_by"}
-	accountKeys       = []string{"name", "role", "takes_runs", "key_id", "key_name", "expires_at"}
+	accountKeys       = []string{"name", "role", "takes_runs", "takes_a2a_tasks", "key_id", "key_name", "expires_at"}
 	personKeys        = []string{"name", "email", "role", "from_role", "to_role", "manual", "source", "sessions", "grants"}
 	webhookKeys       = []string{"name", "host", "event_types", "changes", "url_changed"}
 	grantKeys         = []string{"client", "person_id", "person_name", "mode", "reason"}
 	domainKeys        = []string{"domain"}
 	settingsKeys      = []string{"changed", "reset", "limits_changed"}
 	renameKeys        = []string{"name"}
+	moduleKeys        = []string{"enabled"}
 	lifecycleKeys     = []string{"slug", "name", "rows"}
 	modelProviderKeys = []string{"uid", "kind", "label", "host", "models", "changes", "key_changed"}
 	grafanaKeys       = []string{"name", "host", "changes", "token_changed"}
@@ -86,7 +87,7 @@ var (
 	callKeys          = []string{"host", "private", "tool", "arguments", "truncated"}
 	sharingKeys       = []string{"admins_only", "admins_only_before"}
 	gapKeys           = []string{"lost"}
-	pruneKeys         = []string{"partitions", "before", "install_events"}
+	pruneKeys         = []string{"partitions", "before"}
 	readKeys          = []string{"form", "since", "until", "query", "row_count"}
 	searchKeys        = []string{"view", "field"}
 	exportKeys        = []string{"format", "truncated"}
@@ -278,6 +279,7 @@ var catalog = map[Action]Spec{
 	"model_provider.delete":              change(CategoryAdmin, modelProviderKeys),
 	"workspace.settings_update":          change(CategoryAdmin, settingsKeys),
 	"workspace.rename":                   change(CategoryAdmin, renameKeys),
+	"agent_module.toggle":                change(CategoryAdmin, moduleKeys),
 	"workspace.create":                   change(CategoryAdmin, lifecycleKeys),
 	"workspace.suspend":                  change(CategoryAdmin, lifecycleKeys),
 	"workspace.resume":                   change(CategoryAdmin, lifecycleKeys),

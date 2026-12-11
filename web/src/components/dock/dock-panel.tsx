@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -11,8 +12,15 @@ import { useViewportWidth } from "@/activity/activity-store"
 import { closeInboxIfOpen, useInboxPanelOpen } from "@/inbox/inbox-panel-store"
 import { cn } from "@/lib/utils"
 
-import { isNarrow, type WidthBounds } from "./card-width"
+import { clampWidth, isNarrow } from "./card-width"
 import { panelLeft, panelShown } from "./open-panels"
+import {
+  dashboardColumnMin,
+  sizeBounds,
+  useAreaWidth,
+  usePanelWidth,
+  type PanelSize,
+} from "./panel-width"
 import { ResizeHandle } from "./resize-handle"
 
 type DockStacking = boolean | "container" | "sheet"
@@ -21,9 +29,7 @@ type Props = {
   panelKey: string
   labelledBy: string
   id?: string
-  width: number
-  bounds: WidthBounds
-  onWidthChange: (width: number) => void
+  size: PanelSize
   stacked: DockStacking
   hidden?: boolean | undefined
   isInbox?: boolean
@@ -50,9 +56,7 @@ export function DockPanel({
   panelKey,
   labelledBy,
   id,
-  width,
-  bounds,
-  onWidthChange,
+  size,
   stacked,
   hidden,
   isInbox = false,
@@ -74,7 +78,24 @@ export function DockPanel({
     if (panelShown(panelKey)) closeInboxIfOpen()
     return () => panelLeft(panelKey, unmounting.current)
   }, [shown, panelKey])
-  const narrow = isNarrow(useViewportWidth())
+  const [frame, setFrame] = useState<HTMLElement | null>(null)
+  const attach = useCallback(
+    (node: HTMLElement | null) => {
+      setFrame(node)
+      if (typeof ref === "function") ref(node)
+      else if (ref) ref.current = node
+    },
+    [ref]
+  )
+  const viewport = useViewportWidth()
+  const bounds = sizeBounds(
+    size,
+    useAreaWidth(frame),
+    stacked === "container" ? dashboardColumnMin : 0
+  )
+  const remembered = usePanelWidth(size.kind, bounds)
+  const width = clampWidth(remembered.width, bounds, viewport)
+  const narrow = isNarrow(viewport)
   const [peek, setPeek] = useState(false)
   const mode =
     narrow || stacked === "sheet"
@@ -88,7 +109,7 @@ export function DockPanel({
 
   return (
     <aside
-      ref={ref}
+      ref={attach}
       id={id}
       hidden={hidden || yieldsToInbox}
       aria-labelledby={labelledBy}
@@ -116,7 +137,9 @@ export function DockPanel({
         <ResizeHandle
           width={width}
           bounds={bounds}
-          onChange={onWidthChange}
+          onChange={remembered.setWidth}
+          storageKey={remembered.storageKey}
+          label={`Resize ${size.name}`}
           className={mode === "container" ? "@max-[1000px]:hidden" : undefined}
         />
       ) : null}

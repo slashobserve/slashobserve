@@ -166,6 +166,7 @@ observe:
       Every request you start here is a turn of a chat, which you and Admins can read and nobody else sees.
       With `chat_id` the request is the next turn of that chat of yours (404 `not_found` when it is someone else's, archived or unknown, and 403 `chat_read_only` for an Admin who can read it, because only its owner asks in it), and the chat must be about the same dashboard or observation as the request, or about none on both sides (400 `invalid_request`).
       Without `chat_id` a new chat starts under the request's own id, except a `revise`, which joins your most recent live chat on that dashboard when there is one; `new_chat` true always starts a new chat and excludes `chat_id` (400 `invalid_request`).
+      `thread_id` names a top-level message of a chat, and the request is posted and answered in that message's thread rather than wherever the chat would place it; `chat_id` defaults to that message's chat and must name it when sent, the same checks as `chat_id` then apply, and `thread_id` with `new_chat`, or one that is not a top-level message of a chat, answers 400 `invalid_request`.
       The agent is given the earlier questions and answers of the chat (the last six turns, at most 8000 characters), read when the turn starts running, and the turns of one chat run one at a time in the order they were sent; a queued turn with a stop requested does not hold the next one back.
       `client_id` is a UUID the client picks once per message so a resend starts nothing new: a second request of yours with the same `client_id` answers 200 with `replayed` true and the request the first one started, and one with another prompt or another `chat_id` answers 422 `client_id_reused`.
       `anchor` points the turn at one spot on the dashboard or observation it is about, and needs `dashboard_id` or `observation_id`; `block_id` names a block of `observation_id` the turn is about, needs `observation_id`, and must be a block of that observation (404 `not_found`); with `anchor` it is the block the anchor sits on, under an anchor of a kind that can sit on a block, which `variable` cannot (400 `invalid_request`), and without it the turn is about the whole block.
@@ -256,6 +257,10 @@ observe:
               new_chat:
                 type: boolean
                 description: Start a new chat even when a `revise` would join your latest chat on that dashboard; not with `chat_id`.
+              thread_id:
+                type: string
+                format: uuid
+                description: A top-level message of a chat of yours; the request answers in that message's thread, and `chat_id` defaults to its chat. Not with `new_chat`.
               observation_id:
                 type: string
                 format: uuid
@@ -370,7 +375,7 @@ observe-id:
       An Admin also reads a request on a dashboard it cannot see.
       `read_only` is true when the caller reads the request only as an Admin or as a reader of the thread its answer is shared in: `allowed_actions` is then empty and every write route answers as it does today.
       Clients poll it once a second until the status is `succeeded` or `failed`.
-      Every read of a request, its requester's included, is recorded as `run.view` with the owner's id as `owner_id`, once per reader and request in 10 minutes across this route, its build, `get_run`, a dashboard revision, a suggestion and an unsaved answer under `GET /findings/{id}`; a refused read is recorded every time.
+      Every read of a request, its requester's included, is recorded as `run.view` with the owner's id as `owner_id`, once per reader and request in 10 minutes across this route, its build, `get_run`, a dashboard revision, a suggestion and an unsaved answer under `GET /observe/{id}/answer`; a refused read is recorded every time.
       After a shutdown release the re-claimed run reuses its attempt number and keeps the steps already recorded, so a client detects a restarted run by each step's `at`, not by `attempt` alone.
       `build` reports the progress of the dashboard the agent is assembling for the request, without its Spec, to everyone who can see the request; it is null when there is no build.
       A `failed` request keeps its build for 7 days after it finished; `build_saved_at` is set once the requester saved it as a version.

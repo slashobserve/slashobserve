@@ -1270,6 +1270,49 @@ type Run struct {
 	ThreadID            pgtype.UUID
 }
 
+type RunAnswer struct {
+	ID                 pgtype.UUID
+	AgentRequestID     pgtype.UUID
+	DashboardID        pgtype.UUID
+	Title              string
+	Markdown           string
+	Evidence           []byte
+	TimeFrom           pgtype.Timestamptz
+	TimeTo             pgtype.Timestamptz
+	CreatedByKind      string
+	CreatedByID        pgtype.UUID
+	CreatedByName      string
+	AnnotationID       pgtype.UUID
+	CreatedAt          pgtype.Timestamptz
+	Origin             pgtype.Text
+	OriginClient       pgtype.Text
+	ObservationID      pgtype.UUID
+	AskDashboardID     pgtype.UUID
+	SuggestedChange    pgtype.Text
+	ObserveWorthy      bool
+	AsOf               pgtype.Timestamptz
+	RootCauseComponent pgtype.Text
+	RootCauseKind      pgtype.Text
+	RootCauseSummary   pgtype.Text
+	Onset              pgtype.Timestamptz
+	Impact             pgtype.Text
+	Confidence         pgtype.Text
+	RuledOut           []string
+	NextSteps          []string
+	NoIncident         pgtype.Bool
+	Unverified         []byte
+	Causes             []byte
+	KeptAt             pgtype.Timestamptz
+	Claims             []byte
+	EvidenceWindows    []byte
+	Coverage           []byte
+	Hypotheses         []byte
+	Existing           []byte
+	WorkspaceID        pgtype.UUID
+	AnswerID           pgtype.UUID
+	RunID              pgtype.UUID
+}
+
 type RunEvent struct {
 	WorkspaceID pgtype.UUID
 	RunID       pgtype.UUID
@@ -1425,15 +1468,16 @@ type ServerInstance struct {
 }
 
 type ServiceAccount struct {
-	ID          pgtype.UUID
-	Name        string
-	Description string
-	CreatedBy   pgtype.UUID
-	CreatedAt   pgtype.Timestamptz
-	Role        string
-	Provisioned bool
-	TakesRuns   bool
-	WorkspaceID pgtype.UUID
+	ID            pgtype.UUID
+	Name          string
+	Description   string
+	CreatedBy     pgtype.UUID
+	CreatedAt     pgtype.Timestamptz
+	Role          string
+	Provisioned   bool
+	TakesRuns     bool
+	WorkspaceID   pgtype.UUID
+	TakesA2aTasks bool
 }
 
 type ServiceAccountKey struct {

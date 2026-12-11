@@ -38,7 +38,7 @@ type ApplyParams struct {
 
 func (s *Service) EnqueueApply(ctx context.Context, q *dbsqlc.Queries, p ApplyParams) (Run, error) {
 	assignee := assigneeOf(p.Answered)
-	if assignee.builtin() && !s.Available() {
+	if assignee.builtin() && !s.BuiltIn(ctx) {
 		return Run{}, ErrUnavailable
 	}
 	if err := checkAssignee(ctx, q, assignee, p.By); err != nil {
@@ -122,10 +122,10 @@ func (s *Service) answerSuggesting(ctx context.Context, by auth.Principal, id pg
 		return Run{}, pgtype.Text{}, pgtype.UUID{}, ErrFindingNotFound
 	case err != nil:
 		return Run{}, pgtype.Text{}, pgtype.UUID{}, fmt.Errorf("read finding: %w", err)
-	case !found.Finding.AgentRequestID.Valid:
+	case !found.RunAnswer.AgentRequestID.Valid:
 		return Run{}, pgtype.Text{}, pgtype.UUID{}, ErrFindingNotFound
 	}
-	answered, err := s.GetObserve(ctx, found.Finding.AgentRequestID, by)
+	answered, err := s.GetObserve(ctx, found.RunAnswer.AgentRequestID, by)
 	if err == nil {
 		err = s.checkVisible(ctx, answered.DashboardID, by)
 	}
@@ -135,7 +135,7 @@ func (s *Service) answerSuggesting(ctx context.Context, by auth.Principal, id pg
 	case err != nil:
 		return Run{}, pgtype.Text{}, pgtype.UUID{}, err
 	}
-	return answered, found.Finding.SuggestedChange, found.Finding.ID, nil
+	return answered, found.RunAnswer.SuggestedChange, found.RunAnswer.ID, nil
 }
 
 func (s *Service) applyingRun(ctx context.Context, by auth.Principal, findingID pgtype.UUID) (Started, bool, error) {

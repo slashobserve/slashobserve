@@ -91,17 +91,28 @@ saved-agents-id-triggers-backtest:
       schema:
         type: string
         format: uuid
+    - name: window_seconds
+      in: query
+      required: false
+      description: How far back to replay, from 3600 (1 hour) to 2592000 (30 days). Default 604800 (7 days).
+      schema:
+        type: integer
+        minimum: 3600
+        maximum: 2592000
   post:
     operationId: backtestSavedAgentTrigger
     x-audit: { none: "read only; nothing is saved" }
     x-surfaces:
       mcp: [backtest_agent_trigger]
       cli: [observe agents triggers backtest]
-    summary: Replay a draft trigger over the last 7 days.
+    summary: Replay a draft trigger over a past window.
     description: >-
       Takes the body of a new trigger and saves nothing.
-      A rule reads one bounded series of the last 7 days as the owner and replays its hold time and cooldown over it; an event trigger counts the matching events the owner can see (up to 1000, then `truncated`); a schedule is counted from its interval.
+      It replays the last `window_seconds`, 7 days unless given.
+      A rule reads one bounded series of that window as the owner and replays its hold time and cooldown over it; an event trigger counts the matching events the owner can see (up to 1000, then `truncated`); a schedule is counted from its interval.
       `would_wake` is what the cooldown would have allowed.
+      `from` is the start of the window, or where a rule's series starts when it starts later, as when the datasource keeps less than the window, or the oldest event counted when the count is `truncated`.
+      A rule over more than 7 days reads coarser steps, so the series stays within 2100 points.
       `estimated_spend_usd` is the average cost of the agent's last runs times `would_wake`, null when it has no priced run yet, and `upper_bound_spend_usd` is `would_wake` times the agent's per-run cost cap.
       Open to the owner and Admins.
     requestBody:
@@ -264,16 +275,77 @@ saved-agents-id-wakes:
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
+saved-agents-id-threads:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  get:
+    operationId: listSavedAgentRunThreads
+    x-audit: { none: "read; lists are not recorded" }
+    summary: List a saved agent's runs as the threads of its chat, with refused wakes.
+    description: >-
+      Newest first, for the agent page's Runs tab.
+      Each wake and each Run now posts a root message in the agent's shared chat, and its run answers in a thread under it; a `thread` entry is that thread with its latest run, the run's finding and the number of replies.
+      A refused wake posts nothing in the chat and is listed as `not_woken`, with its reason.
+      `show` narrows the list: `findings` keeps threads whose run ended with a finding that reports something, `quiet` keeps threads whose run succeeded with nothing to report, and `not_woken` keeps refused wakes.
+      Anyone who can view the agent can read the list.
+    parameters:
+      - name: show
+        in: query
+        schema:
+          type: string
+          enum: [all, findings, quiet, not_woken]
+          default: all
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: cursor
+        in: query
+        description: The `next_cursor` of the previous page.
+        schema:
+          type: string
+    responses:
+      "200":
+        description: One page of threads and refused wakes.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgentRunThreads"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
 saved-agents-backtest:
+  parameters:
+    - name: window_seconds
+      in: query
+      required: false
+      description: How far back to replay, from 3600 (1 hour) to 2592000 (30 days). Default 604800 (7 days).
+      schema:
+        type: integer
+        minimum: 3600
+        maximum: 2592000
   post:
     operationId: backtestDraftSavedAgentTrigger
     x-audit: { none: "read only; nothing is saved" }
     x-surfaces:
       mcp: [backtest_agent_trigger]
       cli: [observe agents triggers backtest]
-    summary: Replay a trigger of an agent that is not saved yet over the last 7 days.
+    summary: Replay a trigger of an agent that is not saved yet over a past window.
     description: >-
-      The same replay as a saved agent's trigger backtest, for a draft that has no agent yet.
+      The same replay as a saved agent's trigger backtest, for a draft that has no agent yet, over the same `window_seconds`.
       Takes the draft's trigger, the datasources the draft reads and its per-run budget, and saves nothing and starts no run.
       A rule must name one of the given datasources.
       The caller is the owner: the reads are made as the caller, who must be able to create saved agents.

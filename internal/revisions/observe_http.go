@@ -255,7 +255,7 @@ func (h *ObserveHandler) Register(api auth.Routes) {
 }
 
 func (h *ObserveHandler) getAgent(c *gin.Context) {
-	info := agentInfoJSON{Available: h.service.Available(), Models: []string{}}
+	info := agentInfoJSON{Available: h.service.BuiltIn(c.Request.Context()), Models: []string{}}
 	if info.Available {
 		models, err := h.service.CatalogueFor(c.Request.Context())
 		if err != nil {

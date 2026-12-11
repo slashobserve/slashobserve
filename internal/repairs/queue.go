@@ -35,7 +35,7 @@ type Batch struct {
 }
 
 func (q *Queue) Begin(ctx context.Context, by auth.Principal, plan Planner) (*Batch, error) {
-	if !q.revisions.Available() {
+	if !q.revisions.BuiltIn(ctx) {
 		return nil, revisions.ErrUnavailable
 	}
 	levels, err := q.access.Levels(ctx, by)

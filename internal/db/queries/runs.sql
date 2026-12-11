@@ -58,11 +58,11 @@ SELECT id FROM agents WHERE builtin AND owner_id IS NULL;
 
 -- name: GetRunApplyingFinding :one
 SELECT * FROM run_rows
-WHERE applies_run_id = (SELECT coalesce(f.agent_request_id, f.id) FROM findings f WHERE f.id = @finding_id)
+WHERE applies_run_id = (SELECT f.run_id FROM run_answers f WHERE f.id = @finding_id)
   AND state IN ('queued', 'running', 'canceling', 'succeeded');
 
 -- name: RunOfFinding :one
-SELECT coalesce(f.agent_request_id, f.id)::uuid AS run_id FROM findings f WHERE f.id = @finding_id;
+SELECT f.run_id::uuid AS run_id FROM run_answers f WHERE f.id = @finding_id;
 
 -- name: ClaimRun :one
 WITH running AS (
@@ -79,7 +79,7 @@ WITH running AS (
     AND NOT run_saved(r.id)
     AND r.attempt < @max_attempts::integer
     AND CASE @assigned_kind::text
-      WHEN 'builtin' THEN r.agent_id IS NULL OR EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id IS NULL AND a.service_account_id IS NULL)
+      WHEN 'builtin' THEN r.agent_id IS NULL OR EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol = 'mcp')
       WHEN 'grant' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id = sqlc.narg('assigned_id')::uuid)
       WHEN 'service_account' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.service_account_id = sqlc.narg('assigned_id')::uuid)
       ELSE false END
@@ -132,6 +132,7 @@ RETURNING id;
 SELECT r.id FROM runs r
 WHERE r.state IN ('running', 'canceling') AND r.state = ANY(@from_states::text[])
   AND r.lease_until < clock_timestamp() AND (r.attempt >= @max_attempts::integer OR run_saved(r.id))
+ORDER BY r.id
 FOR NO KEY UPDATE OF r;
 
 -- name: LockCanceledRuns :many
@@ -139,6 +140,7 @@ SELECT r.id FROM runs r
 WHERE r.state IN ('queued', 'running', 'canceling') AND r.state = ANY(@from_states::text[])
   AND r.cancel_requested_at IS NOT NULL
   AND (r.state = 'queued' OR r.lease_until IS NULL OR r.lease_until < clock_timestamp())
+ORDER BY r.id
 FOR NO KEY UPDATE OF r;
 
 -- name: LockHeldRunToSettle :one
@@ -150,10 +152,18 @@ FOR NO KEY UPDATE OF r;
 SELECT r.id FROM runs r
 WHERE r.state IN ('queued', 'running', 'canceling')
   AND r.state = ANY(@from_states::text[])
-  AND EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND (a.grant_id IS NOT NULL OR a.service_account_id IS NOT NULL))
+  AND EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND (a.grant_id IS NOT NULL OR a.service_account_id IS NOT NULL OR a.protocol <> 'mcp'))
   AND r.cancel_requested_at IS NULL
   AND (r.state = 'queued' OR r.lease_until < clock_timestamp())
   AND greatest(r.created_at, coalesce(r.lease_until, r.created_at)) < clock_timestamp() - make_interval(secs => @unclaimed_seconds::double precision)
+ORDER BY r.id
+FOR NO KEY UPDATE OF r;
+
+-- name: LockQueuedBuiltInRuns :many
+SELECT r.id, (r.cancel_requested_at IS NOT NULL)::boolean AS cancel_requested FROM runs r
+WHERE r.state = 'queued'
+  AND (r.agent_id IS NULL OR EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol = 'mcp'))
+ORDER BY r.id
 FOR NO KEY UPDATE OF r;
 
 -- name: EndRuns :many
@@ -338,7 +348,7 @@ FROM run_rows r
 LEFT JOIN chats ch ON ch.id = r.chat_id
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY(sqlc.arg('folders')::uuid[])
 LEFT JOIN observations o ON o.id = r.observation_id AND o.folder_id = ANY(sqlc.arg('folders')::uuid[])
-LEFT JOIN findings f ON f.agent_request_id = r.id AND o.id IS NOT NULL
+LEFT JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL AND o.id IS NOT NULL
 WHERE r.requested_by_kind = @requested_by_kind AND r.requested_by_id = @requested_by_id AND r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND r.archived_at IS NULL
   AND (sqlc.narg('dashboard_id')::uuid IS NULL OR r.dashboard_id = sqlc.narg('dashboard_id')::uuid)
@@ -347,8 +357,8 @@ WHERE r.requested_by_kind = @requested_by_kind AND r.requested_by_id = @requeste
   AND (NOT sqlc.arg('anchored')::boolean OR r.anchor IS NOT NULL)
   AND (sqlc.narg('pinned')::boolean IS NULL OR (r.pinned_at IS NOT NULL) = sqlc.narg('pinned')::boolean)
   AND (sqlc.narg('pattern')::text IS NULL OR r.title ILIKE sqlc.narg('pattern')::text OR r.prompt ILIKE sqlc.narg('pattern')::text OR EXISTS (
-    SELECT 1 FROM findings sf
-    WHERE sf.agent_request_id = r.id AND sf.markdown ILIKE sqlc.narg('pattern')::text
+    SELECT 1 FROM run_answers sf
+    WHERE sf.run_id = r.id AND sf.agent_request_id IS NOT NULL AND sf.markdown ILIKE sqlc.narg('pattern')::text
       AND CASE WHEN sf.observation_id IS NULL
         THEN sf.dashboard_id IS NULL OR EXISTS (SELECT 1 FROM dashboards sd WHERE sd.id = sf.dashboard_id AND sd.folder_id = ANY(sqlc.arg('folders')::uuid[]))
         ELSE EXISTS (SELECT 1 FROM observations so WHERE so.id = sf.observation_id AND so.folder_id = ANY(sqlc.arg('folders')::uuid[]))
@@ -377,7 +387,7 @@ FROM run_rows r
 LEFT JOIN chats ch ON ch.id = r.chat_id
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY(sqlc.arg('folders')::uuid[])
 LEFT JOIN observations o ON o.id = r.observation_id AND o.folder_id = ANY(sqlc.arg('folders')::uuid[])
-LEFT JOIN findings f ON f.agent_request_id = r.id AND o.id IS NOT NULL
+LEFT JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL AND o.id IS NOT NULL
 WHERE r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND r.archived_at IS NULL
   AND (sqlc.narg('dashboard_id')::uuid IS NULL OR r.dashboard_id = sqlc.narg('dashboard_id')::uuid)
@@ -385,8 +395,8 @@ WHERE r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND (sqlc.narg('observation_id')::uuid IS NULL OR r.subject_observation_id = sqlc.narg('observation_id')::uuid OR r.observation_id = sqlc.narg('observation_id')::uuid)
   AND (sqlc.narg('pinned')::boolean IS NULL OR (r.pinned_at IS NOT NULL) = sqlc.narg('pinned')::boolean)
   AND (sqlc.narg('pattern')::text IS NULL OR r.title ILIKE sqlc.narg('pattern')::text OR r.prompt ILIKE sqlc.narg('pattern')::text OR EXISTS (
-    SELECT 1 FROM findings sf
-    WHERE sf.agent_request_id = r.id AND sf.markdown ILIKE sqlc.narg('pattern')::text
+    SELECT 1 FROM run_answers sf
+    WHERE sf.run_id = r.id AND sf.agent_request_id IS NOT NULL AND sf.markdown ILIKE sqlc.narg('pattern')::text
       AND CASE WHEN sf.observation_id IS NULL
         THEN sf.dashboard_id IS NULL OR EXISTS (SELECT 1 FROM dashboards sd WHERE sd.id = sf.dashboard_id AND sd.folder_id = ANY(sqlc.arg('folders')::uuid[]))
         ELSE EXISTS (SELECT 1 FROM observations so WHERE so.id = sf.observation_id AND so.folder_id = ANY(sqlc.arg('folders')::uuid[]))
@@ -408,8 +418,8 @@ WHERE r.requested_by_kind = @requested_by_kind AND r.requested_by_id = @requeste
   AND (NOT sqlc.arg('anchored')::boolean OR r.anchor IS NOT NULL)
   AND (sqlc.narg('pinned')::boolean IS NULL OR (r.pinned_at IS NOT NULL) = sqlc.narg('pinned')::boolean)
   AND (sqlc.narg('pattern')::text IS NULL OR r.title ILIKE sqlc.narg('pattern')::text OR r.prompt ILIKE sqlc.narg('pattern')::text OR EXISTS (
-    SELECT 1 FROM findings sf
-    WHERE sf.agent_request_id = r.id AND sf.markdown ILIKE sqlc.narg('pattern')::text
+    SELECT 1 FROM run_answers sf
+    WHERE sf.run_id = r.id AND sf.agent_request_id IS NOT NULL AND sf.markdown ILIKE sqlc.narg('pattern')::text
       AND CASE WHEN sf.observation_id IS NULL
         THEN sf.dashboard_id IS NULL OR EXISTS (SELECT 1 FROM dashboards sd WHERE sd.id = sf.dashboard_id AND sd.folder_id = ANY(sqlc.arg('folders')::uuid[]))
         ELSE EXISTS (SELECT 1 FROM observations so WHERE so.id = sf.observation_id AND so.folder_id = ANY(sqlc.arg('folders')::uuid[]))
@@ -426,8 +436,8 @@ WHERE r.intent <> 'suggest' AND r.run_origin <> 'system'
   AND (sqlc.narg('observation_id')::uuid IS NULL OR r.subject_observation_id = sqlc.narg('observation_id')::uuid OR r.observation_id = sqlc.narg('observation_id')::uuid)
   AND (sqlc.narg('pinned')::boolean IS NULL OR (r.pinned_at IS NOT NULL) = sqlc.narg('pinned')::boolean)
   AND (sqlc.narg('pattern')::text IS NULL OR r.title ILIKE sqlc.narg('pattern')::text OR r.prompt ILIKE sqlc.narg('pattern')::text OR EXISTS (
-    SELECT 1 FROM findings sf
-    WHERE sf.agent_request_id = r.id AND sf.markdown ILIKE sqlc.narg('pattern')::text
+    SELECT 1 FROM run_answers sf
+    WHERE sf.run_id = r.id AND sf.agent_request_id IS NOT NULL AND sf.markdown ILIKE sqlc.narg('pattern')::text
       AND CASE WHEN sf.observation_id IS NULL
         THEN sf.dashboard_id IS NULL OR EXISTS (SELECT 1 FROM dashboards sd WHERE sd.id = sf.dashboard_id AND sd.folder_id = ANY(sqlc.arg('folders')::uuid[]))
         ELSE EXISTS (SELECT 1 FROM observations so WHERE so.id = sf.observation_id AND so.folder_id = ANY(sqlc.arg('folders')::uuid[]))
@@ -487,7 +497,7 @@ SET state = 'succeeded',
   finished_at = clock_timestamp()
 WHERE runs.id = @id AND runs.state = ANY(@from_states::text[]) AND runs.claim_epoch = @claim_epoch
   AND runs.intent <> 'suggest'
-  AND EXISTS (SELECT 1 FROM findings f WHERE f.agent_request_id = runs.id)
+  AND EXISTS (SELECT 1 FROM run_answers f WHERE f.run_id = runs.id AND f.agent_request_id IS NOT NULL)
 RETURNING id;
 
 -- name: RunHasProposal :one
@@ -594,7 +604,7 @@ SELECT a.workspace_id, a.id, a.last_event_seq, 'note', '{"thread_reply": "abando
 -- name: ChatTurnsBefore :many
 SELECT r.id, r.prompt, r.result_version, f.markdown AS answer, v.summary AS version_summary
 FROM run_rows r
-LEFT JOIN findings f ON f.agent_request_id = r.id
+LEFT JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL
 LEFT JOIN dashboard_versions v ON v.run_id = r.id
 WHERE r.chat_id = @chat_id AND r.state = 'succeeded'
   AND (r.created_at, r.id) < (SELECT b.created_at, b.id FROM runs b WHERE b.id = @before_id)
@@ -617,17 +627,17 @@ LIMIT 50;
 SELECT (
   coalesce((SELECT sum((f.usage ->> 'cost_usd')::float8) FROM runs f
     LEFT JOIN agents a ON a.id = f.agent_id
-    WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND f.usage IS NOT NULL AND f.finished_at >= @since), 0)
+    WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol IS DISTINCT FROM 'a2a' AND f.usage IS NOT NULL AND f.finished_at >= @since), 0)
   + coalesce((SELECT sum((r.session -> 'live' ->> 'cost_usd')::float8) FROM runs r
     LEFT JOIN agents a ON a.id = r.agent_id
-    WHERE r.state IN ('running', 'canceling') AND a.grant_id IS NULL AND a.service_account_id IS NULL AND r.usage IS NULL
+    WHERE r.state IN ('running', 'canceling') AND a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol IS DISTINCT FROM 'a2a' AND r.usage IS NULL
       AND (r.session ->> 'attempt')::integer = r.attempt), 0)
 )::float8 AS cost_usd;
 
 -- name: CountBuiltinRunsStartedSince :one
 SELECT count(*)::bigint FROM runs r
 LEFT JOIN agents a ON a.id = r.agent_id
-WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND r.started_at >= @since AND r.origin <> 'system'
+WHERE a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol IS DISTINCT FROM 'a2a' AND r.started_at >= @since AND r.origin <> 'system'
   AND coalesce(r.failure_code, '') NOT IN ('daily_run_limit', 'daily_spend_limit', 'daily_spend_unread');
 
 -- name: ListSavedAgentRuns :many
@@ -739,10 +749,13 @@ UPDATE runs SET read_restricted = true WHERE id = @id AND NOT read_restricted;
 
 -- name: RunInheritsReadRestricted :one
 SELECT (EXISTS (SELECT 1 FROM thread_messages asked JOIN thread_messages m ON m.thread_id = asked.thread_id WHERE asked.id = r.thread_message_id AND run_answer_kept_with_admins(m.run_id, ARRAY[r.dashboard_id, r.observation_id, r.subject_observation_id]))
-  OR EXISTS (SELECT 1 FROM findings f WHERE f.id = r.applies_finding_id AND run_answer_kept_with_admins(f.agent_request_id, ARRAY[r.dashboard_id, r.observation_id, r.subject_observation_id]))
+  OR EXISTS (SELECT 1 FROM run_answers f WHERE f.id = r.applies_finding_id AND run_answer_kept_with_admins(f.agent_request_id, ARRAY[r.dashboard_id, r.observation_id, r.subject_observation_id]))
   OR COALESCE(run_answer_kept_with_admins(r.continues_id, ARRAY[r.dashboard_id, r.observation_id, r.subject_observation_id]), false))::boolean
 FROM run_rows r WHERE r.id = @id;
 
 -- name: TurnsKeptWithAdminsFrom :one
 SELECT EXISTS (SELECT 1 FROM unnest(@turn_ids::uuid[]) AS t(id) WHERE run_answer_kept_with_admins(t.id, ARRAY[r.dashboard_id, r.observation_id, r.subject_observation_id]))::boolean
 FROM run_rows r WHERE r.id = @id;
+
+-- name: PutChatTurnInThread :exec
+UPDATE messages SET thread_id = @thread_id::uuid WHERE id = @id::uuid AND thread_id IS NULL;

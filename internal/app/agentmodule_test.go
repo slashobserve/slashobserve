@@ -135,3 +135,32 @@ func TestTheModuleIsOnWhenTheConfigSaysSo(t *testing.T) {
 		t.Error("the module does not follow Config.BuiltinAgent")
 	}
 }
+
+func TestModuleRoutesAndTheCapabilityFollowTheWorkspaceWhileTheInstallIsOn(t *testing.T) {
+	t.Parallel()
+	module := paths(func(api auth.Routes) {
+		api.GET("/model-providers", auth.RoleViewer, func(c *gin.Context) { c.String(http.StatusOK, "providers") })
+		api.GET("/models", auth.RoleViewer, func(c *gin.Context) { c.String(http.StatusOK, "models") })
+	})
+	for _, tc := range []struct {
+		name          string
+		on, workspace bool
+		enabled       bool
+		status        int
+	}{
+		{"on in both", true, true, true, http.StatusOK},
+		{"workspace off", true, false, false, http.StatusNotFound},
+		{"install off", false, true, false, http.StatusNotFound},
+	} {
+		m := agentModule{on: tc.on, workspaceOn: func(context.Context) bool { return tc.workspace }}
+		if got := m.enabled(t.Context()); got != tc.enabled {
+			t.Errorf("%s: enabled = %v", tc.name, got)
+		}
+		if status, body := requestRoute(t, m.routes(module), http.MethodGet, "/model-providers"); status != tc.status || (tc.status == http.StatusNotFound && !strings.Contains(body, `"code":"agent_off"`)) {
+			t.Errorf("%s: providers %d %s", tc.name, status, body)
+		}
+		if status, _ := requestRoute(t, m.modelListRoute(module), http.MethodGet, "/models"); status != tc.status {
+			t.Errorf("%s: models %d", tc.name, status)
+		}
+	}
+}

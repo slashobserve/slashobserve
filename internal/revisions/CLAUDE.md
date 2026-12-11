@@ -14,6 +14,8 @@ It takes builds through its `Builds` interface (`buildStore` in `internal/app/ap
 
 - A run's `state` changes only through `RunMachine` moves, and each queue query is fenced by `RunMachine.From(action)`.
 - Every claim names a `Claimant` and takes only rows of its assignee under the claim lock, which is per workspace (`workspace.LockKey`).
+- A run is the built-in agent's when it has no agent, or its agent has no grant, no service account and protocol `mcp`; the built-in claim, the module-off refusal and the daily limits say all three, and the sweep expires an unclaimed run whose agent has a grant, a service account or protocol `a2a` (`TestARunAssignedToAnA2AAgentIsNeverTreatedAsABuiltInRun`).
+  `assigned_kind` in `run_rows` still reads `builtin` for an A2A run until a migration changes it.
 - `Service.admit` is the one place a claimed run is checked.
 - The daily checks (`spend.go`) run only in `admit`, at a built-in run's first claim (`checksDailySpend`), because a release would skip them at the next claim.
   The daily spend limit is checked first, against `BuiltinSpendSince` from midnight UTC: the cost of finished built-in runs plus each running one's live session cost (`runs.session->'live'`, current attempt); over it the run fails with `daily_spend_limit` and no steps.
@@ -98,10 +100,10 @@ It takes builds through its `Builds` interface (`buildStore` in `internal/app/ap
 ## Ending
 
 - `Service.recordEnded` is the one place a terminal move records its activity and calls `Conversations.RunEnded`, inside a savepoint.
-- A chat holds at most one queued turn (`chat_queued_turns`, keyed by `chat_id`), written only by `queued.go`; `recordEnded` marks it due in the ending transaction once no turn of the chat is queued or running, and kicks this server's `RunQueuedTurns`, whose claim waits on that row lock.
+- A chat holds at most one queued turn, a `messages` row with state `queued` and no thread (`messages_queued_key`), its prompt in `body`, its kind in `refs.run_kind` and its context in `refs.objects`, written only by `queued.go`; `chat_queued_turns` is no longer written or read; `recordEnded` marks it due in the ending transaction once no turn of the chat is queued or running, and kicks this server's `RunQueuedTurns`, whose claim waits on that row lock.
   The kick carries the ending run's workspace and starts the turn in it; the loop's periodic pass runs once in each served workspace (`scheduler.PerWorkspace`).
-  Every server also polls `ClaimDueChatQueuedTurns` (also a turn whose chat has no active run, for a queue that raced the end) under a `starting_until` lease, and starts it through `Start` as the chat's owner with the row's `client_id`, so a start retried after a crash replays instead of adding a turn.
-  A refusal `queuedRefusalOf` names becomes a failed turn (`InsertRefusedChatTurn`) in the transaction that deletes the queued row; any other error retries until `MaxQueuedTurnAttempts`, then fails the turn `internal`.
+  Every server also polls `ClaimDueChatQueuedTurns` (also a turn whose chat has no active run, for a queue that raced the end) under a `starting_until` lease, and starts it through `Start` as the chat's owner with the row's `client_id`, which turns the queued message into the sent turn, so a start retried after a crash replays instead of adding a turn.
+  A refusal `queuedRefusalOf` names becomes a failed turn (`InsertRefusedChatTurn`), which turns the queued message, locked by `HasQueuedChatTurn`, into the sent turn and clears its queued-only fields, as a started turn's `InsertChatTurnMessage` does; any other error retries until `MaxQueuedTurnAttempts`, then fails the turn `internal`.
   Once due or claimed it no longer changes (409 `queued_turn_starting`), and archiving the chat deletes it.
 - `sweep` retries missing thread replies for `ReplyRetryFor` (`ListRunsAwaitingReply`); a run counts as replied once its reply is a `thread_messages` row with its `run_id`, and an abandoned reply is a `note` event.
 - No run resolves a thread, and without an LLM provider comments do not enqueue, so turning an agent on never replays old comments.

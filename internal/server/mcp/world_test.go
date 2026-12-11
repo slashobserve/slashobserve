@@ -160,6 +160,7 @@ type options struct {
 	noMetaURL bool
 	audit     bool
 	served    []workspace.Workspace
+	builtin   func(context.Context) bool
 }
 
 // The recorder is process wide, so only a test that does not run in parallel installs it.
@@ -223,6 +224,7 @@ func newWorld(t *testing.T, o options) *world {
 	cl := claims.New(claims.Config{DB: d.DB, Runs: runs, Listen: d.Listen, Served: served, Links: links.NewBase(publicURL, nil, false), InstanceID: instanceID, Logger: logger})
 	sess := &sessions{Service: runsession.New(runsession.Config{DB: d.DB, Runs: runs, Claims: cl, Builds: dash, Dashboards: dash, Statuses: registry, Datasources: registry, Steps: cl, Logger: logger})}
 	deps := tools.Deps{Datasources: registry, Runner: runner, Dashboards: dash, Proposals: props, Folders: access, Activity: activity.NewStore(d.DB, access), Claims: cl, RunSessions: sess.Service, PublicLinks: public.New(d.DB, access, dash, registry, links.NewBase(publicURL, nil, false), logger), Links: links.NewBase(publicURL, nil, false), Logger: logger}
+	deps.BuiltinAgent = o.builtin
 	if o.noRunner {
 		deps.Runner = nil
 	}

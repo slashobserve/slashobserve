@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 	"sync"
 	"testing"
 
@@ -43,10 +42,7 @@ func TestReadingAnAnswerFollowsWhoAskedAndWhereItIsKept(t *testing.T) {
 		{"an unknown id", "vi", unknownID, 404, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rec := w.api.do(t, tc.as, "GET", "/api/v1/findings/"+tc.id)
-			if rec.Header().Get("Deprecation") != "@1794355200" {
-				t.Errorf("Deprecation = %q", rec.Header().Get("Deprecation"))
-			}
+			rec := w.api.do(t, tc.as, "GET", "/api/v1/observe/"+tc.id+"/answer")
 			if tc.status == 404 {
 				wantError(t, rec, 404, "not_found", "finding not found")
 				return
@@ -65,7 +61,7 @@ func TestAnUnsavedAnswerHasNoFolderAndGrantsNothingButReading(t *testing.T) {
 	vi := w.user(t, "vi", auth.RoleViewer)
 	f := w.save(t, vi, answers.SaveInput{AgentRequestID: w.chatRun(t, vi), Evidence: evidence(t, 1)})
 
-	got := decode[envelope](t, w.api.do(t, "vi", "GET", "/api/v1/findings/"+f.ID))
+	got := decode[envelope](t, w.api.do(t, "vi", "GET", "/api/v1/observe/"+f.ID+"/answer"))
 
 	if got.Folder != nil || len(got.Permissions) != 4 || got.Permissions["edit"] || got.Permissions["comment"] || got.Permissions["manage"] || got.Permissions["create"] {
 		t.Errorf("folder %v permissions %v", got.Folder, got.Permissions)
@@ -86,7 +82,7 @@ func TestASavedAnswerReadsItsFolderAndPermissionsFromItsObservation(t *testing.T
 	shop := foldertest.Open(t, w.db, "Shop")
 	f := w.save(t, ed, answers.SaveInput{FolderID: shop})
 
-	got := decode[envelope](t, w.api.do(t, "ed", "GET", "/api/v1/findings/"+f.ID))
+	got := decode[envelope](t, w.api.do(t, "ed", "GET", "/api/v1/observe/"+f.ID+"/answer"))
 
 	if got.Folder == nil || (*got.Folder)["title"] != "Shop" || !got.Permissions["edit"] {
 		t.Errorf("folder %v permissions %v", got.Folder, got.Permissions)
@@ -104,18 +100,18 @@ func TestAnAnswerAskedOnADashboardNamesItOnlyWhileTheReaderCanViewIt(t *testing.
 	board := w.dashboard(t, admin, foldertest.Restricted(t, w.db, "SRE", "sre"), "Payments")
 	f := w.save(t, vi, answers.SaveInput{AgentRequestID: w.chatRun(t, vi), AskDashboardID: board})
 
-	got := decode[envelope](t, w.api.do(t, "vi", "GET", "/api/v1/findings/"+f.ID))
+	got := decode[envelope](t, w.api.do(t, "vi", "GET", "/api/v1/observe/"+f.ID+"/answer"))
 	if ask, _ := got.Finding["ask_on"].(map[string]any); ask["dashboard_id"] != board.String() || ask["title"] != "Payments" {
 		t.Fatalf("ask_on = %v", got.Finding["ask_on"])
 	}
 
 	foldertest.Move(t, w.db, board, foldertest.Restricted(t, w.db, "DB", "dba"))
 
-	got = decode[envelope](t, w.api.do(t, "vi", "GET", "/api/v1/findings/"+f.ID))
+	got = decode[envelope](t, w.api.do(t, "vi", "GET", "/api/v1/observe/"+f.ID+"/answer"))
 	if got.Finding["ask_on"] != nil {
 		t.Errorf("ask_on = %v, want null once the dashboard is hidden", got.Finding["ask_on"])
 	}
-	if got := decode[envelope](t, w.api.do(t, "admin", "GET", "/api/v1/findings/"+f.ID)); got.Finding["ask_on"] == nil {
+	if got := decode[envelope](t, w.api.do(t, "admin", "GET", "/api/v1/observe/"+f.ID+"/answer")); got.Finding["ask_on"] == nil {
 		t.Error("an admin lost ask_on")
 	}
 }
@@ -136,7 +132,7 @@ func TestAnAnswerThatPointsToWhatExistsShowsItAsItIsNowAndOnlyToWhoCanView(t *te
 	}})
 	existing := func(as string) []any {
 		t.Helper()
-		got := decode[envelope](t, w.api.do(t, as, "GET", "/api/v1/findings/"+f.ID))
+		got := decode[envelope](t, w.api.do(t, as, "GET", "/api/v1/observe/"+f.ID+"/answer"))
 		list, _ := got.Finding["existing"].([]any)
 		return list
 	}
@@ -179,7 +175,7 @@ func TestAnAnswerStillLoadsWhenItsExistingMatchesCannotBeResolved(t *testing.T) 
 	f := w.save(t, ed, answers.SaveInput{AgentRequestID: w.chatRun(t, ed), Existing: []answers.ExistingItem{{Kind: search.KindDashboard, ID: shared.String(), Grade: search.GradeSame}}})
 	w.svc.ResolveExistingWith(failingResolver{})
 
-	got := decode[envelope](t, w.api.do(t, "ed", "GET", "/api/v1/findings/"+f.ID))
+	got := decode[envelope](t, w.api.do(t, "ed", "GET", "/api/v1/observe/"+f.ID+"/answer"))
 	if list, _ := got.Finding["existing"].([]any); got.Finding["id"] != f.ID || len(list) != 0 {
 		t.Errorf("finding = %v", got.Finding)
 	}
@@ -193,10 +189,10 @@ func TestAnUnsavedAnswerOnADashboardIsReadOnlyWhileTheRequesterCanViewIt(t *test
 	board := w.dashboard(t, admin, foldertest.Restricted(t, w.db, "SRE", "sre"), "Payments")
 	f := w.save(t, ed, answers.SaveInput{AgentRequestID: w.run(t, ed, board), DashboardID: board})
 
-	wantStatus(t, w.api.do(t, "ed", "GET", "/api/v1/findings/"+f.ID), 200)
+	wantStatus(t, w.api.do(t, "ed", "GET", "/api/v1/observe/"+f.ID+"/answer"), 200)
 	foldertest.Move(t, w.db, board, foldertest.Restricted(t, w.db, "DB", "dba"))
 
-	wantError(t, w.api.do(t, "ed", "GET", "/api/v1/findings/"+f.ID), 404, "not_found", "finding not found")
+	wantError(t, w.api.do(t, "ed", "GET", "/api/v1/observe/"+f.ID+"/answer"), 404, "not_found", "finding not found")
 	if got, found, err := w.svc.ForRequest(ctxAs(t, ed), ed, id(t, f.AgentRequestID)); err != nil || found || got.ID != "" {
 		t.Errorf("ForRequest = %+v %v %v, want not found", got, found, err)
 	}
@@ -214,7 +210,7 @@ func TestAnAnswerSharedInAThreadIsReadByThoseWhoReadTheThread(t *testing.T) {
 	message := w.uuid(t, `INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name, run_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'see', 'user', $2, 'vi', $3) RETURNING id`, thread, vi.ID, run)
 	w.exec(t, `UPDATE runs SET input = input || jsonb_build_object('thread_message_id', $1::uuid) WHERE id = $2`, message, run)
 
-	wantStatus(t, w.api.do(t, "reader", "GET", "/api/v1/findings/"+f.ID), 404)
+	wantStatus(t, w.api.do(t, "reader", "GET", "/api/v1/observe/"+f.ID+"/answer"), 404)
 
 	var mu sync.Mutex
 	var asked []pgtype.UUID
@@ -228,9 +224,9 @@ func TestAnAnswerSharedInAThreadIsReadByThoseWhoReadTheThread(t *testing.T) {
 		return nil
 	})
 
-	wantStatus(t, w.api.do(t, "reader", "GET", "/api/v1/findings/"+f.ID), 200)
+	wantStatus(t, w.api.do(t, "reader", "GET", "/api/v1/observe/"+f.ID+"/answer"), 200)
 	w.user(t, "stranger", auth.RoleViewer)
-	wantStatus(t, w.api.do(t, "stranger", "GET", "/api/v1/findings/"+f.ID), 404)
+	wantStatus(t, w.api.do(t, "stranger", "GET", "/api/v1/observe/"+f.ID+"/answer"), 404)
 	mu.Lock()
 	defer mu.Unlock()
 	if len(asked) != 2 || asked[0] != message {
@@ -245,8 +241,8 @@ func TestASavedAnswerWhoseObservationIsHiddenStaysReadableThroughItsThread(t *te
 	reader := w.user(t, "reader", auth.RoleViewer)
 	run := w.run(t, admin, nil)
 	hidden := w.observation(t, admin, foldertest.AdminsOnly(t, w.db, "Admins"), "Hidden")
-	w.exec(t, `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body)
-		SELECT workspace_id, id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $2), 'block', 'observation', $1, '{}' FROM runs WHERE id = $2`, hidden, run)
+	w.exec(t, `WITH n AS (UPDATE runs SET last_output_seq = last_output_seq + 1 WHERE id = $2 RETURNING workspace_id, id, last_output_seq)
+		INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body) SELECT workspace_id, id, last_output_seq, 'block', 'observation', $1, '{}' FROM n`, hidden, run)
 	f := w.save(t, admin, answers.SaveInput{AgentRequestID: run})
 	thread := w.uuid(t, `INSERT INTO threads (workspace_id, observation_id) VALUES ('00000000-0000-0000-0000-000000000001', $1) RETURNING id`, hidden)
 	message := w.uuid(t, `INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name, run_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'see', 'user', $2, 'admin', $3) RETURNING id`, thread, admin.ID, run)
@@ -311,7 +307,7 @@ func TestDatasourceNamesComeFromTheReaderOnEveryRead(t *testing.T) {
 		return map[string]string{"prom": "Prometheus", "tempo": "Tempo", "other": "Other"}
 	})
 
-	got := decode[envelope](t, w.api.do(t, "ed", "GET", "/api/v1/findings/"+f.ID)).Finding
+	got := decode[envelope](t, w.api.do(t, "ed", "GET", "/api/v1/observe/"+f.ID+"/answer")).Finding
 
 	checked, _ := got["checked_datasources"].([]any)
 	if len(checked) != 2 || checked[0].(map[string]any)["name"] != "Prometheus" || checked[1].(map[string]any)["name"] != nil {
@@ -321,86 +317,8 @@ func TestDatasourceNamesComeFromTheReaderOnEveryRead(t *testing.T) {
 	if len(notChecked) != 1 || notChecked[0].(map[string]any)["datasource_name"] != "Tempo" || notChecked[0].(map[string]any)["name"] != "tempo" {
 		t.Errorf("not_checked = %v", got["not_checked"])
 	}
-	if n := w.count(t, `SELECT count(*) FROM findings WHERE coverage::text LIKE '%Prometheus%'`); n != 0 {
+	if n := w.count(t, `SELECT count(*) FROM run_answers WHERE coverage::text LIKE '%Prometheus%'`); n != 0 {
 		t.Error("a datasource name was stored")
-	}
-
-	list := decode[map[string][]map[string]any](t, w.api.do(t, "ed", "GET", "/api/v1/findings"))
-	if c := list["findings"][0]["checked_datasources"].([]any); c[0].(map[string]any)["name"] != "Prometheus" {
-		t.Errorf("listed checked_datasources = %v", c)
-	}
-}
-
-func TestListingAnswersFiltersByPlaceAndPages(t *testing.T) {
-	t.Parallel()
-	w := newWorld(t)
-	ed := w.user(t, "ed", auth.RoleEditor)
-	w.user(t, "vi", auth.RoleViewer)
-	shop := foldertest.Open(t, w.db, "Shop")
-	board := w.dashboard(t, ed, w.general, "Board")
-	w.save(t, ed, answers.SaveInput{DashboardID: board, Title: "On board"})
-	w.save(t, ed, answers.SaveInput{FolderID: shop, Title: "In shop"})
-	w.save(t, ed, answers.SaveInput{FolderID: w.general, Title: "In general"})
-	w.save(t, ed, answers.SaveInput{AgentRequestID: w.chatRun(t, ed), Title: "Unsaved"})
-	titles := func(rec map[string]any) string {
-		var out []string
-		for _, f := range rec["findings"].([]any) {
-			out = append(out, f.(map[string]any)["title"].(string))
-		}
-		return strings.Join(out, ",")
-	}
-	for _, tc := range []struct {
-		name, as, query, want string
-	}{
-		{"by the caller", "ed", "", "In general,In shop,On board"},
-		{"by another caller", "vi", "", ""},
-		{"on a dashboard", "vi", "?dashboard_id=" + board.String(), "On board"},
-		{"in a folder", "vi", "?folder_id=" + shop.String(), "In shop"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			rec := w.api.do(t, tc.as, "GET", "/api/v1/findings"+tc.query)
-			wantStatus(t, rec, 200)
-			if got := titles(decode[map[string]any](t, rec)); got != tc.want {
-				t.Errorf("titles = %q, want %q", got, tc.want)
-			}
-		})
-	}
-
-	first := decode[map[string]any](t, w.api.do(t, "ed", "GET", "/api/v1/findings?limit=2"))
-	next, _ := first["next_cursor"].(string)
-	if titles(first) != "In general,In shop" || next == "" {
-		t.Fatalf("first page = %v", first)
-	}
-	second := decode[map[string]any](t, w.api.do(t, "ed", "GET", "/api/v1/findings?limit=2&cursor="+next))
-	if titles(second) != "On board" || second["next_cursor"] != nil {
-		t.Errorf("second page = %v", second)
-	}
-}
-
-func TestListingAnswersRefusesBadParametersAndHiddenPlaces(t *testing.T) {
-	t.Parallel()
-	w := newWorld(t)
-	admin := w.user(t, "admin", auth.RoleAdmin)
-	w.user(t, "vi", auth.RoleViewer)
-	secret := foldertest.Restricted(t, w.db, "Secret", "sre")
-	hidden := w.dashboard(t, admin, secret, "Hidden")
-	for _, tc := range []struct {
-		name, query string
-		status      int
-		code, msg   string
-	}{
-		{"a bad dashboard id", "?dashboard_id=x", 400, "invalid_request", "dashboard_id must be a UUID"},
-		{"a bad folder id", "?folder_id=x", 400, "invalid_request", "folder_id must be a UUID"},
-		{"both places", "?dashboard_id=" + hidden.String() + "&folder_id=" + secret.String(), 400, "invalid_request", answers.ErrPlacement.Error()},
-		{"a bad cursor", "?cursor=nope", 400, "invalid_request", "cursor is not valid"},
-		{"a bad limit", "?limit=0", 400, "invalid_request", ""},
-		{"a hidden dashboard", "?dashboard_id=" + hidden.String(), 404, "not_found", "finding not found"},
-		{"a hidden folder", "?folder_id=" + secret.String(), 404, "not_found", "finding not found"},
-		{"an unknown folder", "?folder_id=" + unknownID, 404, "not_found", "finding not found"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			wantError(t, w.api.do(t, "vi", "GET", "/api/v1/findings"+tc.query), tc.status, tc.code, tc.msg)
-		})
 	}
 }
 
@@ -411,7 +329,7 @@ func TestSavingAnAnswerAsADashboardMakesOneFromItsEvidence(t *testing.T) {
 	run := w.chatRun(t, ed)
 	f := w.save(t, ed, answers.SaveInput{AgentRequestID: run, Title: "Checkout errors", Markdown: "## Pods ran out of memory\n\nmore", Evidence: evidence(t, 2)})
 
-	rec := w.api.do(t, "ed", "POST", "/api/v1/findings/"+f.ID+"/dashboard")
+	rec := w.api.do(t, "ed", "POST", "/api/v1/observe/"+f.ID+"/answer/dashboard")
 
 	wantStatus(t, rec, http.StatusCreated)
 	got := decode[map[string]any](t, rec)
@@ -447,7 +365,7 @@ func TestSavingAnAnswerAsADashboardNeedsEvidenceAndTheRequester(t *testing.T) {
 		{"a bad id", "vi", "nope", 400, "invalid_request", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			wantError(t, w.api.do(t, tc.as, "POST", "/api/v1/findings/"+tc.id+"/dashboard"), tc.status, tc.code, tc.msg)
+			wantError(t, w.api.do(t, tc.as, "POST", "/api/v1/observe/"+tc.id+"/answer/dashboard"), tc.status, tc.code, tc.msg)
 		})
 	}
 	if n := w.count(t, `SELECT count(*) FROM dashboards`); n != 0 {
@@ -462,7 +380,7 @@ func TestAnyReaderOfASavedAnswerMakesADashboardFromIt(t *testing.T) {
 	w.user(t, "other", auth.RoleEditor)
 	f := w.save(t, ed, answers.SaveInput{FolderID: w.general, Evidence: evidence(t, 1)})
 
-	wantStatus(t, w.api.do(t, "other", "POST", "/api/v1/findings/"+f.ID+"/dashboard"), http.StatusCreated)
+	wantStatus(t, w.api.do(t, "other", "POST", "/api/v1/observe/"+f.ID+"/answer/dashboard"), http.StatusCreated)
 }
 
 func TestAFailingStoreAnswersInternalAndLogsNoText(t *testing.T) {
@@ -470,10 +388,9 @@ func TestAFailingStoreAnswersInternalAndLogsNoText(t *testing.T) {
 	w := newWorld(t)
 	ed := w.user(t, "ed", auth.RoleEditor)
 	f := w.save(t, ed, answers.SaveInput{FolderID: w.general})
-	w.exec(t, `ALTER TABLE findings RENAME TO findings_gone`)
+	w.exec(t, `ALTER VIEW run_answers RENAME TO answers_gone`)
 
-	wantError(t, w.api.do(t, "ed", "GET", "/api/v1/findings/"+f.ID), 500, "internal", "internal error")
-	wantError(t, w.api.do(t, "ed", "GET", "/api/v1/findings"), 500, "internal", "internal error")
+	wantError(t, w.api.do(t, "ed", "GET", "/api/v1/observe/"+f.ID+"/answer"), 500, "internal", "internal error")
 
 	record := w.logs.Find(t, "get finding")
 	w.logs.AssertSafeFailure(t, record, "internal", "does not exist")
@@ -493,18 +410,29 @@ func TestAnAnswerIsNamedByItsRunAndAnOldFindingIdStillReadsIt(t *testing.T) {
 		t.Fatalf("ID %q RowID %q, want the run %q and a row id of its own", f.ID, f.RowID, run)
 	}
 
-	for _, path := range []string{"/api/v1/observe/" + run + "/answer", "/api/v1/findings/" + run, "/api/v1/findings/" + f.RowID} {
+	for _, path := range []string{"/api/v1/observe/" + run + "/answer", "/api/v1/observe/" + f.RowID + "/answer"} {
 		rec := w.api.do(t, "ed", "GET", path)
 		wantStatus(t, rec, http.StatusOK)
 		if got := decode[envelope](t, rec).Finding["id"]; got != run {
 			t.Errorf("GET %s answered id %v, want the run %s", path, got, run)
 		}
 	}
-	if got := w.api.do(t, "ed", "GET", "/api/v1/observe/"+run+"/answer").Header().Get("Deprecation"); got != "" {
-		t.Errorf("the run route is deprecated: %q", got)
-	}
-	if got := w.api.do(t, "ed", "GET", "/api/v1/findings/"+run).Header().Get("Deprecation"); got == "" {
-		t.Error("the finding route is not deprecated")
+}
+
+func TestTheFindingsRoutesAreGone(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	run := w.chatRun(t, ed)
+	f := w.save(t, ed, answers.SaveInput{AgentRequestID: run, Evidence: evidence(t, 1)})
+	for _, tc := range []struct{ method, path string }{
+		{"GET", "/api/v1/findings"},
+		{"GET", "/api/v1/findings/" + f.ID},
+		{"GET", "/api/v1/findings/" + f.RowID},
+		{"POST", "/api/v1/findings/" + f.ID + "/dashboard"},
+		{"GET", "/api/v1/findings/" + f.ID + "/panels/E1/data"},
+	} {
+		wantStatus(t, w.api.do(t, "ed", tc.method, tc.path), http.StatusNotFound)
 	}
 }
 
@@ -516,7 +444,7 @@ func TestAnAnswerWithoutARunKeepsItsOwnIdAndARunWithoutAnAnswerIsNotFound(t *tes
 	if f.ID != f.RowID {
 		t.Fatalf("ID %q RowID %q, want one id", f.ID, f.RowID)
 	}
-	wantStatus(t, w.api.do(t, "ed", "GET", "/api/v1/findings/"+f.ID), http.StatusOK)
+	wantStatus(t, w.api.do(t, "ed", "GET", "/api/v1/observe/"+f.ID+"/answer"), http.StatusOK)
 
 	wantError(t, w.api.do(t, "ed", "GET", "/api/v1/observe/"+w.chatRun(t, ed).String()+"/answer"), http.StatusNotFound, "not_found", "finding not found")
 }
@@ -531,7 +459,7 @@ func TestAnAnswerBecomesADashboardThroughItsRun(t *testing.T) {
 	rec := w.api.do(t, "ed", "POST", "/api/v1/observe/"+run.String()+"/answer/dashboard")
 
 	wantStatus(t, rec, http.StatusCreated)
-	if rec.Header().Get("Deprecation") != "" || decode[map[string]any](t, rec)["dashboard"].(map[string]any)["title"] != "Checkout errors" {
-		t.Errorf("deprecation %q body %s", rec.Header().Get("Deprecation"), rec.Body.String())
+	if decode[map[string]any](t, rec)["dashboard"].(map[string]any)["title"] != "Checkout errors" {
+		t.Errorf("body %s", rec.Body.String())
 	}
 }

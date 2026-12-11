@@ -2,6 +2,8 @@
 
 Saved agents, moved only through `Machine`, and the trigger engine.
 
+- With the built-in agent off for the workspace (`Config.BuiltIn`), `Wake` and Run now refuse with `builtin_agent_off` before any other check, and `EvaluateTriggers` wakes nothing but moves event cursors and schedule due times past the time spent off, so nothing is replayed when it comes back on.
+  Saved agents read as `paused_admin` with `state_reason` `builtin_agent_off` while it is off; the stored state is never written (`TestSavedAgentsReadAsAdminPausedWithTheirReasonWhileTheBuiltInAgentIsOffAndRunNowIsRefused`, `TestTheTriggerJobSkipsAWorkspaceWithTheBuiltInAgentOffAndReplaysNothingWhenItIsBackOn`).
 - `Wake` is the one function that starts a run for a trigger: it starts a saved agent's run as its owner, through the path of Run now, after the checks of owner access, scope, agent state, budget, cooldown, duplicates and the hop limit of 3 (`TestAWakeFollowsTheBrakesInOrder`).
   An agent inside a run never starts one (`TestToolsLeftOutOfRuns`), and its own writes never wake itself (`TestAnEventCauseDropsSelfTriggersAndCarriesTheHop`).
 - A wake that finds the agent paused, Admin-paused, over budget or stopped, and a Run now that finds it paused, over budget or stopped, is refused with that reason (`paused_budget`, `paused_admin`), recorded in the activity log and told to its Tell list, never dropped quietly (`TestARefusedWakeIsRecordedToldAndRateLimited`).
@@ -12,3 +14,5 @@ Saved agents, moved only through `Machine`, and the trigger engine.
   A refetched card that sends a kept credential to another host (`a2a.Card.CredentialHosts`) is refused with `a2a_secret_needed` (`sameCredentialHosts`); no MCP tool changes, pauses or resumes an A2A agent or adds or changes its triggers (`refuseA2A` in `internal/agent/tools`).
   `updateA2A` fetches the card before taking the row lock and merges the patch again onto the locked row, fetching once more only when the card URL, `allow_private` or auth kind it needs differs (`cardFor`); each change is a version (`recordVersion`) whose `Definition.A2A` shows `secret_set`, never the secret.
 - `TriggersStartPaused` makes a new trigger start `paused` whenever the model provider is not `replay`, so a real provider never runs from a trigger until a person turns it on (`TestARealProviderRefusesATriggerCreatedActiveAndSaysWhoTurnsItOn`).
+- `Apply` takes a drafted change (a field patch, triggers to add and to remove) with the version it was drafted from and makes it one version under the agent's row lock, or refuses it with 409 `version_conflict` when the agent has moved on (`TestAStaleChangeIsRefusedAndChangesNothing`).
+  It runs the checks of `Update`, `CreateTrigger` and `DeleteTrigger`, checks new rules against the datasources of the same change, and refuses a change that takes away a datasource a kept rule reads (`TestANewRuleIsCheckedAgainstTheDatasourcesOfTheSameChange`).

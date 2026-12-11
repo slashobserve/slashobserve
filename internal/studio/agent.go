@@ -86,6 +86,7 @@ type Agent struct {
 	MonthlyCapUSD  float64
 	SpentUSD       float64
 	State          State
+	StateReason    string
 	StateChangedAt time.Time
 	ObservationID  string
 	Version        int
@@ -157,6 +158,8 @@ type Run struct {
 }
 
 type Started struct {
-	RunID string
-	State revisions.State
+	RunID    string
+	State    revisions.State
+	ChatID   string
+	ThreadID string
 }

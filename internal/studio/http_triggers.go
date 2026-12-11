@@ -2,6 +2,8 @@ package studio
 
 import (
 	"net/http"
+	"slices"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -51,6 +53,7 @@ type FiringJSON struct {
 	ReasonText  *string `json:"reason_text"`
 	Summary     string  `json:"summary"`
 	RunID       *string `json:"run_id"`
+	ThreadID    *string `json:"thread_id"`
 	Hop         int     `json:"hop"`
 }
 
@@ -158,7 +161,7 @@ func FiringJSONOf(f Firing) FiringJSON {
 	out := FiringJSON{
 		ID: f.ID, TriggerID: f.TriggerID, TriggerKind: f.TriggerKind, FiredAt: httpapi.FormatTime(f.FiredAt),
 		ResolvedAt: httpapi.FormatOptionalTime(f.ResolvedAt), Outcome: f.Outcome, Summary: f.Summary,
-		RunID: httpapi.OptionalString(f.RunID), Hop: f.Hop,
+		RunID: httpapi.OptionalString(f.RunID), ThreadID: httpapi.OptionalString(f.ThreadID), Hop: f.Hop,
 	}
 	if f.Reason != "" {
 		text := ReasonText(f.Reason)
@@ -218,6 +221,7 @@ func (h *Handler) registerTriggers(api auth.Routes) {
 	api.PATCH("/saved-agents/:id/triggers/:trigger_id", auth.RoleViewer, h.updateTrigger)
 	api.DELETE("/saved-agents/:id/triggers/:trigger_id", auth.RoleViewer, h.removeTrigger)
 	api.GET("/saved-agents/:id/wakes", auth.RoleViewer, h.wakes)
+	api.GET("/saved-agents/:id/threads", auth.RoleViewer, h.runThreads)
 }
 
 func (h *Handler) listTriggers(c *gin.Context) {
@@ -260,11 +264,15 @@ func (h *Handler) backtest(c *gin.Context) {
 	if !ok {
 		return
 	}
+	window, ok := windowParam(c)
+	if !ok {
+		return
+	}
 	var req TriggerRequest
 	if !httpapi.DecodeBody(c, &req, maxBodyBytes) {
 		return
 	}
-	result, err := h.service.Backtest(c.Request.Context(), httpapi.Caller(c), id, req.Input())
+	result, err := h.service.Backtest(c.Request.Context(), httpapi.Caller(c), id, req.Input(), window)
 	if err != nil {
 		h.fail(c, "backtest trigger of a saved agent", err)
 		return
@@ -282,12 +290,31 @@ func (r DraftBacktestRequest) Input() DraftBacktestInput {
 	return DraftBacktestInput{Trigger: r.Trigger.Input(), DatasourceUIDs: r.DatasourceUIDs, CostCapUSD: r.CostCapUSD}
 }
 
+func windowParam(c *gin.Context) (time.Duration, bool) {
+	raw, present := c.GetQuery("window_seconds")
+	if !present {
+		return 0, true
+	}
+	window, ok := BacktestWindowOf(raw)
+	if !ok {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", WindowProblem)
+		return 0, false
+	}
+	return window, true
+}
+
 func (h *Handler) backtestDraft(c *gin.Context) {
+	window, ok := windowParam(c)
+	if !ok {
+		return
+	}
 	var req DraftBacktestRequest
 	if !httpapi.DecodeBody(c, &req, maxBodyBytes) {
 		return
 	}
-	result, err := h.service.BacktestDraft(c.Request.Context(), httpapi.Caller(c), req.Input())
+	in := req.Input()
+	in.Window = window
+	result, err := h.service.BacktestDraft(c.Request.Context(), httpapi.Caller(c), in)
 	if err != nil {
 		h.fail(c, "backtest trigger of a draft saved agent", err)
 		return
@@ -365,4 +392,84 @@ func triggerParams(c *gin.Context) (agent, trigger pgtype.UUID, ok bool) {
 	}
 	trigger, ok = httpapi.UUIDParam(c, "trigger_id")
 	return agent, trigger, ok
+}
+
+type runThreadJSON struct {
+	Kind        string             `json:"kind"`
+	ThreadID    *string            `json:"thread_id"`
+	FiringID    *string            `json:"firing_id"`
+	RootKind    string             `json:"root_kind"`
+	At          string             `json:"at"`
+	Text        string             `json:"text"`
+	By          *string            `json:"by"`
+	TriggerID   *string            `json:"trigger_id"`
+	TriggerKind *string            `json:"trigger_kind"`
+	Reason      *string            `json:"reason"`
+	ReasonText  *string            `json:"reason_text"`
+	Run         *threadRunJSON     `json:"run"`
+	Finding     *threadFindingJSON `json:"finding"`
+	Replies     int                `json:"replies"`
+}
+
+type threadRunJSON struct {
+	ID    string `json:"id"`
+	State string `json:"state"`
+}
+
+type threadFindingJSON struct {
+	Title      string `json:"title"`
+	NoIncident bool   `json:"no_incident"`
+}
+
+type runThreadsJSON struct {
+	Threads    []runThreadJSON `json:"threads"`
+	NextCursor *string         `json:"next_cursor"`
+}
+
+func runThreadJSONOf(t RunThread) runThreadJSON {
+	out := runThreadJSON{
+		Kind: t.Kind, ThreadID: httpapi.OptionalString(t.ThreadID), FiringID: httpapi.OptionalString(t.FiringID), RootKind: t.RootKind,
+		At: httpapi.FormatTime(t.At), Text: t.Text, By: httpapi.OptionalString(t.By),
+		TriggerID: httpapi.OptionalString(t.TriggerID), TriggerKind: httpapi.OptionalString(t.TriggerKind), Replies: t.Replies,
+	}
+	if t.Reason != "" {
+		text := ReasonText(t.Reason)
+		out.Reason, out.ReasonText = &t.Reason, &text
+	}
+	if t.RunID != "" {
+		out.Run = &threadRunJSON{ID: t.RunID, State: t.RunState}
+	}
+	if f := t.Finding; f != nil {
+		out.Finding = &threadFindingJSON{Title: f.Title, NoIncident: f.NoIncident}
+	}
+	return out
+}
+
+func (h *Handler) runThreads(c *gin.Context) {
+	id, ok := httpapi.UUIDParam(c, "id")
+	if !ok {
+		return
+	}
+	limit, ok := httpapi.LimitParam(c, defaultLimit, maxRunThreads)
+	if !ok {
+		return
+	}
+	show := c.DefaultQuery("show", ShowAll)
+	if !slices.Contains(Shows, show) {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "show must be one of all, findings, quiet or not_woken")
+		return
+	}
+	found, next, err := h.service.RunThreads(c.Request.Context(), httpapi.Caller(c), id, show, c.Query("cursor"), limit)
+	if err != nil {
+		h.fail(c, "list the runs of a saved agent", err)
+		return
+	}
+	body := runThreadsJSON{Threads: make([]runThreadJSON, len(found))}
+	for i, t := range found {
+		body.Threads[i] = runThreadJSONOf(t)
+	}
+	if next != "" {
+		body.NextCursor = &next
+	}
+	c.JSON(http.StatusOK, body)
 }

@@ -12,10 +12,10 @@ import (
 )
 
 const getFinding = `-- name: GetFinding :one
-SELECT f.id, f.agent_request_id, f.dashboard_id, f.title, f.markdown, f.evidence, f.time_from, f.time_to, f.created_by_kind, f.created_by_id, f.created_by_name, f.annotation_id, f.created_at, f.origin, f.origin_client, f.folder_id, f.observation_id, f.ask_dashboard_id, f.suggested_change, f.observe_worthy, f.as_of, f.root_cause_component, f.root_cause_kind, f.root_cause_summary, f.onset, f.impact, f.confidence, f.ruled_out, f.next_steps, f.no_incident, f.unverified, f.causes, f.kept_at, f.claims, f.evidence_windows, f.coverage, f.hypotheses, f.existing, f.workspace_id, f.answer_id, o.folder_id AS observation_folder_id, (r.input #>> '{window,to}')::timestamptz AS request_to,
+SELECT f.id, f.agent_request_id, f.dashboard_id, f.title, f.markdown, f.evidence, f.time_from, f.time_to, f.created_by_kind, f.created_by_id, f.created_by_name, f.annotation_id, f.created_at, f.origin, f.origin_client, f.observation_id, f.ask_dashboard_id, f.suggested_change, f.observe_worthy, f.as_of, f.root_cause_component, f.root_cause_kind, f.root_cause_summary, f.onset, f.impact, f.confidence, f.ruled_out, f.next_steps, f.no_incident, f.unverified, f.causes, f.kept_at, f.claims, f.evidence_windows, f.coverage, f.hypotheses, f.existing, f.workspace_id, f.answer_id, f.run_id, o.folder_id AS observation_folder_id, (r.input #>> '{window,to}')::timestamptz AS request_to,
   r.requested_by_kind AS requested_by_kind, r.requested_by_id AS requested_by_id, ask.title AS ask_dashboard_title,
   r.thread_message_id AS request_thread_message_id, COALESCE(run_answer_kept_with_admins(r.id, '{}'), false)::boolean AS kept_with_admins
-FROM findings f
+FROM run_answers f
 LEFT JOIN observations o ON o.id = f.observation_id
 LEFT JOIN run_rows r ON r.id = f.agent_request_id
 LEFT JOIN dashboards ask ON ask.id = f.ask_dashboard_id
@@ -23,7 +23,7 @@ WHERE f.id = $1 OR f.answer_id = $1
 `
 
 type GetFindingRow struct {
-	Finding                Finding
+	RunAnswer              RunAnswer
 	ObservationFolderID    pgtype.UUID
 	RequestTo              pgtype.Timestamptz
 	RequestedByKind        pgtype.Text
@@ -37,46 +37,46 @@ func (q *Queries) GetFinding(ctx context.Context, id pgtype.UUID) (GetFindingRow
 	row := q.db.QueryRow(ctx, getFinding, id)
 	var i GetFindingRow
 	err := row.Scan(
-		&i.Finding.ID,
-		&i.Finding.AgentRequestID,
-		&i.Finding.DashboardID,
-		&i.Finding.Title,
-		&i.Finding.Markdown,
-		&i.Finding.Evidence,
-		&i.Finding.TimeFrom,
-		&i.Finding.TimeTo,
-		&i.Finding.CreatedByKind,
-		&i.Finding.CreatedByID,
-		&i.Finding.CreatedByName,
-		&i.Finding.AnnotationID,
-		&i.Finding.CreatedAt,
-		&i.Finding.Origin,
-		&i.Finding.OriginClient,
-		&i.Finding.FolderID,
-		&i.Finding.ObservationID,
-		&i.Finding.AskDashboardID,
-		&i.Finding.SuggestedChange,
-		&i.Finding.ObserveWorthy,
-		&i.Finding.AsOf,
-		&i.Finding.RootCauseComponent,
-		&i.Finding.RootCauseKind,
-		&i.Finding.RootCauseSummary,
-		&i.Finding.Onset,
-		&i.Finding.Impact,
-		&i.Finding.Confidence,
-		&i.Finding.RuledOut,
-		&i.Finding.NextSteps,
-		&i.Finding.NoIncident,
-		&i.Finding.Unverified,
-		&i.Finding.Causes,
-		&i.Finding.KeptAt,
-		&i.Finding.Claims,
-		&i.Finding.EvidenceWindows,
-		&i.Finding.Coverage,
-		&i.Finding.Hypotheses,
-		&i.Finding.Existing,
-		&i.Finding.WorkspaceID,
-		&i.Finding.AnswerID,
+		&i.RunAnswer.ID,
+		&i.RunAnswer.AgentRequestID,
+		&i.RunAnswer.DashboardID,
+		&i.RunAnswer.Title,
+		&i.RunAnswer.Markdown,
+		&i.RunAnswer.Evidence,
+		&i.RunAnswer.TimeFrom,
+		&i.RunAnswer.TimeTo,
+		&i.RunAnswer.CreatedByKind,
+		&i.RunAnswer.CreatedByID,
+		&i.RunAnswer.CreatedByName,
+		&i.RunAnswer.AnnotationID,
+		&i.RunAnswer.CreatedAt,
+		&i.RunAnswer.Origin,
+		&i.RunAnswer.OriginClient,
+		&i.RunAnswer.ObservationID,
+		&i.RunAnswer.AskDashboardID,
+		&i.RunAnswer.SuggestedChange,
+		&i.RunAnswer.ObserveWorthy,
+		&i.RunAnswer.AsOf,
+		&i.RunAnswer.RootCauseComponent,
+		&i.RunAnswer.RootCauseKind,
+		&i.RunAnswer.RootCauseSummary,
+		&i.RunAnswer.Onset,
+		&i.RunAnswer.Impact,
+		&i.RunAnswer.Confidence,
+		&i.RunAnswer.RuledOut,
+		&i.RunAnswer.NextSteps,
+		&i.RunAnswer.NoIncident,
+		&i.RunAnswer.Unverified,
+		&i.RunAnswer.Causes,
+		&i.RunAnswer.KeptAt,
+		&i.RunAnswer.Claims,
+		&i.RunAnswer.EvidenceWindows,
+		&i.RunAnswer.Coverage,
+		&i.RunAnswer.Hypotheses,
+		&i.RunAnswer.Existing,
+		&i.RunAnswer.WorkspaceID,
+		&i.RunAnswer.AnswerID,
+		&i.RunAnswer.RunID,
 		&i.ObservationFolderID,
 		&i.RequestTo,
 		&i.RequestedByKind,
@@ -89,18 +89,18 @@ func (q *Queries) GetFinding(ctx context.Context, id pgtype.UUID) (GetFindingRow
 }
 
 const getFindingByAgentRequest = `-- name: GetFindingByAgentRequest :one
-SELECT f.id, f.agent_request_id, f.dashboard_id, f.title, f.markdown, f.evidence, f.time_from, f.time_to, f.created_by_kind, f.created_by_id, f.created_by_name, f.annotation_id, f.created_at, f.origin, f.origin_client, f.folder_id, f.observation_id, f.ask_dashboard_id, f.suggested_change, f.observe_worthy, f.as_of, f.root_cause_component, f.root_cause_kind, f.root_cause_summary, f.onset, f.impact, f.confidence, f.ruled_out, f.next_steps, f.no_incident, f.unverified, f.causes, f.kept_at, f.claims, f.evidence_windows, f.coverage, f.hypotheses, f.existing, f.workspace_id, f.answer_id, o.folder_id AS observation_folder_id,
+SELECT f.id, f.agent_request_id, f.dashboard_id, f.title, f.markdown, f.evidence, f.time_from, f.time_to, f.created_by_kind, f.created_by_id, f.created_by_name, f.annotation_id, f.created_at, f.origin, f.origin_client, f.observation_id, f.ask_dashboard_id, f.suggested_change, f.observe_worthy, f.as_of, f.root_cause_component, f.root_cause_kind, f.root_cause_summary, f.onset, f.impact, f.confidence, f.ruled_out, f.next_steps, f.no_incident, f.unverified, f.causes, f.kept_at, f.claims, f.evidence_windows, f.coverage, f.hypotheses, f.existing, f.workspace_id, f.answer_id, f.run_id, o.folder_id AS observation_folder_id,
   r.requested_by_kind AS requested_by_kind, r.requested_by_id AS requested_by_id, ask.title AS ask_dashboard_title,
   r.thread_message_id AS request_thread_message_id, run_answer_kept_with_admins(r.id, '{}')::boolean AS kept_with_admins
-FROM findings f
+FROM run_answers f
 LEFT JOIN observations o ON o.id = f.observation_id
 JOIN run_rows r ON r.id = f.agent_request_id
 LEFT JOIN dashboards ask ON ask.id = f.ask_dashboard_id
-WHERE f.agent_request_id = $1
+WHERE f.run_id = $1 AND f.agent_request_id IS NOT NULL
 `
 
 type GetFindingByAgentRequestRow struct {
-	Finding                Finding
+	RunAnswer              RunAnswer
 	ObservationFolderID    pgtype.UUID
 	RequestedByKind        string
 	RequestedByID          pgtype.UUID
@@ -113,46 +113,46 @@ func (q *Queries) GetFindingByAgentRequest(ctx context.Context, agentRequestID p
 	row := q.db.QueryRow(ctx, getFindingByAgentRequest, agentRequestID)
 	var i GetFindingByAgentRequestRow
 	err := row.Scan(
-		&i.Finding.ID,
-		&i.Finding.AgentRequestID,
-		&i.Finding.DashboardID,
-		&i.Finding.Title,
-		&i.Finding.Markdown,
-		&i.Finding.Evidence,
-		&i.Finding.TimeFrom,
-		&i.Finding.TimeTo,
-		&i.Finding.CreatedByKind,
-		&i.Finding.CreatedByID,
-		&i.Finding.CreatedByName,
-		&i.Finding.AnnotationID,
-		&i.Finding.CreatedAt,
-		&i.Finding.Origin,
-		&i.Finding.OriginClient,
-		&i.Finding.FolderID,
-		&i.Finding.ObservationID,
-		&i.Finding.AskDashboardID,
-		&i.Finding.SuggestedChange,
-		&i.Finding.ObserveWorthy,
-		&i.Finding.AsOf,
-		&i.Finding.RootCauseComponent,
-		&i.Finding.RootCauseKind,
-		&i.Finding.RootCauseSummary,
-		&i.Finding.Onset,
-		&i.Finding.Impact,
-		&i.Finding.Confidence,
-		&i.Finding.RuledOut,
-		&i.Finding.NextSteps,
-		&i.Finding.NoIncident,
-		&i.Finding.Unverified,
-		&i.Finding.Causes,
-		&i.Finding.KeptAt,
-		&i.Finding.Claims,
-		&i.Finding.EvidenceWindows,
-		&i.Finding.Coverage,
-		&i.Finding.Hypotheses,
-		&i.Finding.Existing,
-		&i.Finding.WorkspaceID,
-		&i.Finding.AnswerID,
+		&i.RunAnswer.ID,
+		&i.RunAnswer.AgentRequestID,
+		&i.RunAnswer.DashboardID,
+		&i.RunAnswer.Title,
+		&i.RunAnswer.Markdown,
+		&i.RunAnswer.Evidence,
+		&i.RunAnswer.TimeFrom,
+		&i.RunAnswer.TimeTo,
+		&i.RunAnswer.CreatedByKind,
+		&i.RunAnswer.CreatedByID,
+		&i.RunAnswer.CreatedByName,
+		&i.RunAnswer.AnnotationID,
+		&i.RunAnswer.CreatedAt,
+		&i.RunAnswer.Origin,
+		&i.RunAnswer.OriginClient,
+		&i.RunAnswer.ObservationID,
+		&i.RunAnswer.AskDashboardID,
+		&i.RunAnswer.SuggestedChange,
+		&i.RunAnswer.ObserveWorthy,
+		&i.RunAnswer.AsOf,
+		&i.RunAnswer.RootCauseComponent,
+		&i.RunAnswer.RootCauseKind,
+		&i.RunAnswer.RootCauseSummary,
+		&i.RunAnswer.Onset,
+		&i.RunAnswer.Impact,
+		&i.RunAnswer.Confidence,
+		&i.RunAnswer.RuledOut,
+		&i.RunAnswer.NextSteps,
+		&i.RunAnswer.NoIncident,
+		&i.RunAnswer.Unverified,
+		&i.RunAnswer.Causes,
+		&i.RunAnswer.KeptAt,
+		&i.RunAnswer.Claims,
+		&i.RunAnswer.EvidenceWindows,
+		&i.RunAnswer.Coverage,
+		&i.RunAnswer.Hypotheses,
+		&i.RunAnswer.Existing,
+		&i.RunAnswer.WorkspaceID,
+		&i.RunAnswer.AnswerID,
+		&i.RunAnswer.RunID,
 		&i.ObservationFolderID,
 		&i.RequestedByKind,
 		&i.RequestedByID,
@@ -164,18 +164,49 @@ func (q *Queries) GetFindingByAgentRequest(ctx context.Context, agentRequestID p
 }
 
 const insertFinding = `-- name: InsertFinding :one
-INSERT INTO findings (id, answer_id, agent_request_id, dashboard_id, ask_dashboard_id, observation_id, title, markdown, evidence, time_from, time_to,
-  created_by_kind, created_by_id, created_by_name, origin, origin_client, suggested_change, observe_worthy, as_of,
-  root_cause_component, root_cause_kind, root_cause_summary, onset, impact, confidence, ruled_out, next_steps, no_incident, unverified, causes, claims, evidence_windows, coverage, hypotheses, existing, kept_at)
-SELECT n.id, coalesce($1::uuid, n.id), $1::uuid, $2::uuid, $3::uuid, $4::uuid,
-  $5, $6, $7::jsonb, $8, $9, $10, $11, $12,
-  $13::text, $14::text, $15::text, $16, $17::timestamptz,
-  $18::text, $19::text, $20::text, $21::timestamptz,
-  $22::text, $23::text, $24::text[], $25::text[], $26::boolean, $27::jsonb, $28::jsonb, $29::jsonb, $30::jsonb, $31::jsonb, $32::jsonb, $33::jsonb,
-  CASE WHEN $4::uuid IS NOT NULL THEN clock_timestamp() END
-FROM (SELECT coalesce($34::uuid, gen_random_uuid()) AS id) n
-ON CONFLICT (agent_request_id) WHERE agent_request_id IS NOT NULL DO NOTHING
-RETURNING id, agent_request_id, dashboard_id, title, markdown, evidence, time_from, time_to, created_by_kind, created_by_id, created_by_name, annotation_id, created_at, origin, origin_client, folder_id, observation_id, ask_dashboard_id, suggested_change, observe_worthy, as_of, root_cause_component, root_cause_kind, root_cause_summary, onset, impact, confidence, ruled_out, next_steps, no_incident, unverified, causes, kept_at, claims, evidence_windows, coverage, hypotheses, existing, workspace_id, answer_id
+WITH made AS (
+  INSERT INTO findings (id, answer_id, agent_request_id, dashboard_id, ask_dashboard_id, observation_id, title, markdown, evidence, time_from, time_to,
+    created_by_kind, created_by_id, created_by_name, origin, origin_client, suggested_change, observe_worthy, as_of,
+    root_cause_component, root_cause_kind, root_cause_summary, onset, impact, confidence, ruled_out, next_steps, no_incident, unverified, causes, claims, evidence_windows, coverage, hypotheses, existing, kept_at)
+  SELECT n.id, coalesce($1::uuid, n.id), $1::uuid, $2::uuid, $3::uuid, $4::uuid,
+    $5, $6, $7::jsonb, $8, $9, $10, $11, $12,
+    $13::text, $14::text, $15::text, $16, $17::timestamptz,
+    $18::text, $19::text, $20::text, $21::timestamptz,
+    $22::text, $23::text, $24::text[], $25::text[], $26::boolean, $27::jsonb, $28::jsonb, $29::jsonb, $30::jsonb, $31::jsonb, $32::jsonb, $33::jsonb,
+    CASE WHEN $4::uuid IS NOT NULL THEN clock_timestamp() END
+  FROM (SELECT coalesce($34::uuid, gen_random_uuid()) AS id) n
+  ON CONFLICT (agent_request_id) WHERE agent_request_id IS NOT NULL DO NOTHING
+    RETURNING id, agent_request_id, dashboard_id, title, markdown, evidence, time_from, time_to, created_by_kind, created_by_id, created_by_name, annotation_id, created_at, origin, origin_client, folder_id, observation_id, ask_dashboard_id, suggested_change, observe_worthy, as_of, root_cause_component, root_cause_kind, root_cause_summary, onset, impact, confidence, ruled_out, next_steps, no_incident, unverified, causes, kept_at, claims, evidence_windows, coverage, hypotheses, existing, workspace_id, answer_id
+), system_run AS (
+  INSERT INTO runs (id, kind, intent, title, agent_id, requested_by_kind, requested_by_id, requested_by_name, origin, state,
+      dashboard_id, input, created_at, started_at, finished_at, last_output_seq)
+  SELECT m.id, 'ask', 'ask', left(m.title, 120), (SELECT a.id FROM agents a WHERE a.builtin AND a.owner_id IS NULL),
+      m.created_by_kind, m.created_by_id, m.created_by_name, 'system', 'succeeded', m.dashboard_id,
+      jsonb_strip_nulls(jsonb_build_object(
+          'anchor', CASE WHEN m.annotation_id IS NOT NULL THEN jsonb_build_object('annotation_id', m.annotation_id) END,
+          'ask_dashboard_id', m.ask_dashboard_id,
+          'subject_observation_id', m.observation_id,
+          'origin', m.origin,
+          'origin_client', m.origin_client)),
+      m.created_at, m.created_at, m.created_at, 1
+  FROM made m
+  WHERE m.agent_request_id IS NULL
+  RETURNING id, last_output_seq
+), next AS (
+  UPDATE runs r SET last_output_seq = r.last_output_seq + 1
+  FROM made m
+  WHERE r.id = m.agent_request_id
+  RETURNING r.id, r.last_output_seq
+), answer AS (
+  INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, body, created_at)
+  SELECT n.id, n.last_output_seq, 'answer', CASE WHEN m.observation_id IS NOT NULL THEN 'observation' END, m.observation_id,
+    (SELECT jsonb_object_agg(e.key, e.value) FROM jsonb_each(to_jsonb(m) - ARRAY['id', 'agent_request_id', 'workspace_id', 'observation_id', 'created_at']) e
+      WHERE e.value <> 'null'::jsonb) || jsonb_build_object('finding_id', m.id),
+    m.created_at
+  FROM made m
+  JOIN (SELECT id, last_output_seq FROM system_run UNION ALL SELECT id, last_output_seq FROM next) n ON n.id = coalesce(m.agent_request_id, m.id)
+)
+SELECT m.id, m.answer_id, m.agent_request_id, m.dashboard_id, m.observation_id, m.title FROM made m
 `
 
 type InsertFindingParams struct {
@@ -215,7 +246,16 @@ type InsertFindingParams struct {
 	ID                 pgtype.UUID
 }
 
-func (q *Queries) InsertFinding(ctx context.Context, arg InsertFindingParams) (Finding, error) {
+type InsertFindingRow struct {
+	ID             pgtype.UUID
+	AnswerID       pgtype.UUID
+	AgentRequestID pgtype.UUID
+	DashboardID    pgtype.UUID
+	ObservationID  pgtype.UUID
+	Title          string
+}
+
+func (q *Queries) InsertFinding(ctx context.Context, arg InsertFindingParams) (InsertFindingRow, error) {
 	row := q.db.QueryRow(ctx, insertFinding,
 		arg.AgentRequestID,
 		arg.DashboardID,
@@ -252,76 +292,27 @@ func (q *Queries) InsertFinding(ctx context.Context, arg InsertFindingParams) (F
 		arg.Existing,
 		arg.ID,
 	)
-	var i Finding
+	var i InsertFindingRow
 	err := row.Scan(
 		&i.ID,
+		&i.AnswerID,
 		&i.AgentRequestID,
 		&i.DashboardID,
-		&i.Title,
-		&i.Markdown,
-		&i.Evidence,
-		&i.TimeFrom,
-		&i.TimeTo,
-		&i.CreatedByKind,
-		&i.CreatedByID,
-		&i.CreatedByName,
-		&i.AnnotationID,
-		&i.CreatedAt,
-		&i.Origin,
-		&i.OriginClient,
-		&i.FolderID,
 		&i.ObservationID,
-		&i.AskDashboardID,
-		&i.SuggestedChange,
-		&i.ObserveWorthy,
-		&i.AsOf,
-		&i.RootCauseComponent,
-		&i.RootCauseKind,
-		&i.RootCauseSummary,
-		&i.Onset,
-		&i.Impact,
-		&i.Confidence,
-		&i.RuledOut,
-		&i.NextSteps,
-		&i.NoIncident,
-		&i.Unverified,
-		&i.Causes,
-		&i.KeptAt,
-		&i.Claims,
-		&i.EvidenceWindows,
-		&i.Coverage,
-		&i.Hypotheses,
-		&i.Existing,
-		&i.WorkspaceID,
-		&i.AnswerID,
+		&i.Title,
 	)
 	return i, err
 }
 
-const insertFindingSystemRun = `-- name: InsertFindingSystemRun :exec
-INSERT INTO runs (id, kind, intent, title, agent_id, requested_by_kind, requested_by_id, requested_by_name, origin, state,
-    dashboard_id, input, created_at, started_at, finished_at)
-SELECT f.id, 'ask', 'ask', left(f.title, 120), (SELECT a.id FROM agents a WHERE a.builtin AND a.owner_id IS NULL),
-    f.created_by_kind, f.created_by_id, f.created_by_name, 'system', 'succeeded', f.dashboard_id,
-    jsonb_strip_nulls(jsonb_build_object(
-        'anchor', CASE WHEN f.annotation_id IS NOT NULL THEN jsonb_build_object('annotation_id', f.annotation_id) END,
-        'ask_dashboard_id', f.ask_dashboard_id,
-        'subject_observation_id', f.observation_id,
-        'origin', f.origin,
-        'origin_client', f.origin_client)),
-    f.created_at, f.created_at, f.created_at
-FROM findings f
-WHERE f.id = $1 AND f.agent_request_id IS NULL
-`
-
-func (q *Queries) InsertFindingSystemRun(ctx context.Context, findingID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, insertFindingSystemRun, findingID)
-	return err
-}
-
 const keepFindingInObservation = `-- name: KeepFindingInObservation :exec
-UPDATE findings SET observation_id = $1, kept_at = clock_timestamp()
-WHERE id = $2 AND (observation_id IS NULL OR observation_id = $1) AND kept_at IS NULL
+WITH kept AS (
+  UPDATE run_outputs o SET ref_kind = 'observation', ref_id = $1, body = o.body || jsonb_build_object('kept_at', clock_timestamp())
+  WHERE o.kind = 'answer' AND (o.body ->> 'finding_id')::uuid = $2::uuid AND (o.ref_id IS NULL OR o.ref_id = $1) AND NOT o.body ? 'kept_at'
+  RETURNING (o.body ->> 'finding_id')::uuid AS id, (o.body ->> 'kept_at')::timestamptz AS kept_at
+)
+UPDATE findings f SET observation_id = $1, kept_at = k.kept_at
+FROM kept k
+WHERE f.id = k.id
 `
 
 type KeepFindingInObservationParams struct {
@@ -334,298 +325,8 @@ func (q *Queries) KeepFindingInObservation(ctx context.Context, arg KeepFindingI
 	return err
 }
 
-const listFindingsBy = `-- name: ListFindingsBy :many
-SELECT f.id, f.agent_request_id, f.dashboard_id, f.title, f.markdown, f.evidence, f.time_from, f.time_to, f.created_by_kind, f.created_by_id, f.created_by_name, f.annotation_id, f.created_at, f.origin, f.origin_client, f.folder_id, f.observation_id, f.ask_dashboard_id, f.suggested_change, f.observe_worthy, f.as_of, f.root_cause_component, f.root_cause_kind, f.root_cause_summary, f.onset, f.impact, f.confidence, f.ruled_out, f.next_steps, f.no_incident, f.unverified, f.causes, f.kept_at, f.claims, f.evidence_windows, f.coverage, f.hypotheses, f.existing, f.workspace_id, f.answer_id, o.folder_id AS observation_folder_id, COALESCE(run_answer_kept_with_admins(r.id, '{}'), false)::boolean AS kept_with_admins
-FROM findings f
-JOIN observations o ON o.id = f.observation_id
-LEFT JOIN run_rows r ON r.id = f.agent_request_id
-WHERE f.created_by_kind = $1 AND f.created_by_id = $2
-  AND o.folder_id = ANY($3::uuid[])
-  AND ($4::timestamptz IS NULL
-    OR (f.created_at, f.id) < ($4::timestamptz, $5::uuid))
-ORDER BY f.created_at DESC, f.id DESC
-LIMIT $6
-`
-
-type ListFindingsByParams struct {
-	CreatedByKind   string
-	CreatedByID     pgtype.UUID
-	Folders         []pgtype.UUID
-	CursorCreatedAt pgtype.Timestamptz
-	CursorID        pgtype.UUID
-	RowLimit        int32
-}
-
-type ListFindingsByRow struct {
-	Finding             Finding
-	ObservationFolderID pgtype.UUID
-	KeptWithAdmins      bool
-}
-
-func (q *Queries) ListFindingsBy(ctx context.Context, arg ListFindingsByParams) ([]ListFindingsByRow, error) {
-	rows, err := q.db.Query(ctx, listFindingsBy,
-		arg.CreatedByKind,
-		arg.CreatedByID,
-		arg.Folders,
-		arg.CursorCreatedAt,
-		arg.CursorID,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListFindingsByRow
-	for rows.Next() {
-		var i ListFindingsByRow
-		if err := rows.Scan(
-			&i.Finding.ID,
-			&i.Finding.AgentRequestID,
-			&i.Finding.DashboardID,
-			&i.Finding.Title,
-			&i.Finding.Markdown,
-			&i.Finding.Evidence,
-			&i.Finding.TimeFrom,
-			&i.Finding.TimeTo,
-			&i.Finding.CreatedByKind,
-			&i.Finding.CreatedByID,
-			&i.Finding.CreatedByName,
-			&i.Finding.AnnotationID,
-			&i.Finding.CreatedAt,
-			&i.Finding.Origin,
-			&i.Finding.OriginClient,
-			&i.Finding.FolderID,
-			&i.Finding.ObservationID,
-			&i.Finding.AskDashboardID,
-			&i.Finding.SuggestedChange,
-			&i.Finding.ObserveWorthy,
-			&i.Finding.AsOf,
-			&i.Finding.RootCauseComponent,
-			&i.Finding.RootCauseKind,
-			&i.Finding.RootCauseSummary,
-			&i.Finding.Onset,
-			&i.Finding.Impact,
-			&i.Finding.Confidence,
-			&i.Finding.RuledOut,
-			&i.Finding.NextSteps,
-			&i.Finding.NoIncident,
-			&i.Finding.Unverified,
-			&i.Finding.Causes,
-			&i.Finding.KeptAt,
-			&i.Finding.Claims,
-			&i.Finding.EvidenceWindows,
-			&i.Finding.Coverage,
-			&i.Finding.Hypotheses,
-			&i.Finding.Existing,
-			&i.Finding.WorkspaceID,
-			&i.Finding.AnswerID,
-			&i.ObservationFolderID,
-			&i.KeptWithAdmins,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listFindingsByDashboard = `-- name: ListFindingsByDashboard :many
-SELECT f.id, f.agent_request_id, f.dashboard_id, f.title, f.markdown, f.evidence, f.time_from, f.time_to, f.created_by_kind, f.created_by_id, f.created_by_name, f.annotation_id, f.created_at, f.origin, f.origin_client, f.folder_id, f.observation_id, f.ask_dashboard_id, f.suggested_change, f.observe_worthy, f.as_of, f.root_cause_component, f.root_cause_kind, f.root_cause_summary, f.onset, f.impact, f.confidence, f.ruled_out, f.next_steps, f.no_incident, f.unverified, f.causes, f.kept_at, f.claims, f.evidence_windows, f.coverage, f.hypotheses, f.existing, f.workspace_id, f.answer_id, o.folder_id AS observation_folder_id, COALESCE(run_answer_kept_with_admins(r.id, '{}'), false)::boolean AS kept_with_admins
-FROM findings f
-JOIN observations o ON o.id = f.observation_id
-LEFT JOIN run_rows r ON r.id = f.agent_request_id
-WHERE f.dashboard_id = $1
-  AND o.folder_id = ANY($2::uuid[])
-  AND ($3::timestamptz IS NULL
-    OR (f.created_at, f.id) < ($3::timestamptz, $4::uuid))
-ORDER BY f.created_at DESC, f.id DESC
-LIMIT $5
-`
-
-type ListFindingsByDashboardParams struct {
-	DashboardID     pgtype.UUID
-	Folders         []pgtype.UUID
-	CursorCreatedAt pgtype.Timestamptz
-	CursorID        pgtype.UUID
-	RowLimit        int32
-}
-
-type ListFindingsByDashboardRow struct {
-	Finding             Finding
-	ObservationFolderID pgtype.UUID
-	KeptWithAdmins      bool
-}
-
-func (q *Queries) ListFindingsByDashboard(ctx context.Context, arg ListFindingsByDashboardParams) ([]ListFindingsByDashboardRow, error) {
-	rows, err := q.db.Query(ctx, listFindingsByDashboard,
-		arg.DashboardID,
-		arg.Folders,
-		arg.CursorCreatedAt,
-		arg.CursorID,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListFindingsByDashboardRow
-	for rows.Next() {
-		var i ListFindingsByDashboardRow
-		if err := rows.Scan(
-			&i.Finding.ID,
-			&i.Finding.AgentRequestID,
-			&i.Finding.DashboardID,
-			&i.Finding.Title,
-			&i.Finding.Markdown,
-			&i.Finding.Evidence,
-			&i.Finding.TimeFrom,
-			&i.Finding.TimeTo,
-			&i.Finding.CreatedByKind,
-			&i.Finding.CreatedByID,
-			&i.Finding.CreatedByName,
-			&i.Finding.AnnotationID,
-			&i.Finding.CreatedAt,
-			&i.Finding.Origin,
-			&i.Finding.OriginClient,
-			&i.Finding.FolderID,
-			&i.Finding.ObservationID,
-			&i.Finding.AskDashboardID,
-			&i.Finding.SuggestedChange,
-			&i.Finding.ObserveWorthy,
-			&i.Finding.AsOf,
-			&i.Finding.RootCauseComponent,
-			&i.Finding.RootCauseKind,
-			&i.Finding.RootCauseSummary,
-			&i.Finding.Onset,
-			&i.Finding.Impact,
-			&i.Finding.Confidence,
-			&i.Finding.RuledOut,
-			&i.Finding.NextSteps,
-			&i.Finding.NoIncident,
-			&i.Finding.Unverified,
-			&i.Finding.Causes,
-			&i.Finding.KeptAt,
-			&i.Finding.Claims,
-			&i.Finding.EvidenceWindows,
-			&i.Finding.Coverage,
-			&i.Finding.Hypotheses,
-			&i.Finding.Existing,
-			&i.Finding.WorkspaceID,
-			&i.Finding.AnswerID,
-			&i.ObservationFolderID,
-			&i.KeptWithAdmins,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listFindingsInFolder = `-- name: ListFindingsInFolder :many
-SELECT f.id, f.agent_request_id, f.dashboard_id, f.title, f.markdown, f.evidence, f.time_from, f.time_to, f.created_by_kind, f.created_by_id, f.created_by_name, f.annotation_id, f.created_at, f.origin, f.origin_client, f.folder_id, f.observation_id, f.ask_dashboard_id, f.suggested_change, f.observe_worthy, f.as_of, f.root_cause_component, f.root_cause_kind, f.root_cause_summary, f.onset, f.impact, f.confidence, f.ruled_out, f.next_steps, f.no_incident, f.unverified, f.causes, f.kept_at, f.claims, f.evidence_windows, f.coverage, f.hypotheses, f.existing, f.workspace_id, f.answer_id, o.folder_id AS observation_folder_id, COALESCE(run_answer_kept_with_admins(r.id, '{}'), false)::boolean AS kept_with_admins
-FROM findings f
-JOIN observations o ON o.id = f.observation_id
-LEFT JOIN run_rows r ON r.id = f.agent_request_id
-WHERE o.folder_id = $1 AND f.dashboard_id IS NULL
-  AND o.folder_id = ANY($2::uuid[])
-  AND ($3::timestamptz IS NULL
-    OR (f.created_at, f.id) < ($3::timestamptz, $4::uuid))
-ORDER BY f.created_at DESC, f.id DESC
-LIMIT $5
-`
-
-type ListFindingsInFolderParams struct {
-	FolderID        pgtype.UUID
-	Folders         []pgtype.UUID
-	CursorCreatedAt pgtype.Timestamptz
-	CursorID        pgtype.UUID
-	RowLimit        int32
-}
-
-type ListFindingsInFolderRow struct {
-	Finding             Finding
-	ObservationFolderID pgtype.UUID
-	KeptWithAdmins      bool
-}
-
-func (q *Queries) ListFindingsInFolder(ctx context.Context, arg ListFindingsInFolderParams) ([]ListFindingsInFolderRow, error) {
-	rows, err := q.db.Query(ctx, listFindingsInFolder,
-		arg.FolderID,
-		arg.Folders,
-		arg.CursorCreatedAt,
-		arg.CursorID,
-		arg.RowLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListFindingsInFolderRow
-	for rows.Next() {
-		var i ListFindingsInFolderRow
-		if err := rows.Scan(
-			&i.Finding.ID,
-			&i.Finding.AgentRequestID,
-			&i.Finding.DashboardID,
-			&i.Finding.Title,
-			&i.Finding.Markdown,
-			&i.Finding.Evidence,
-			&i.Finding.TimeFrom,
-			&i.Finding.TimeTo,
-			&i.Finding.CreatedByKind,
-			&i.Finding.CreatedByID,
-			&i.Finding.CreatedByName,
-			&i.Finding.AnnotationID,
-			&i.Finding.CreatedAt,
-			&i.Finding.Origin,
-			&i.Finding.OriginClient,
-			&i.Finding.FolderID,
-			&i.Finding.ObservationID,
-			&i.Finding.AskDashboardID,
-			&i.Finding.SuggestedChange,
-			&i.Finding.ObserveWorthy,
-			&i.Finding.AsOf,
-			&i.Finding.RootCauseComponent,
-			&i.Finding.RootCauseKind,
-			&i.Finding.RootCauseSummary,
-			&i.Finding.Onset,
-			&i.Finding.Impact,
-			&i.Finding.Confidence,
-			&i.Finding.RuledOut,
-			&i.Finding.NextSteps,
-			&i.Finding.NoIncident,
-			&i.Finding.Unverified,
-			&i.Finding.Causes,
-			&i.Finding.KeptAt,
-			&i.Finding.Claims,
-			&i.Finding.EvidenceWindows,
-			&i.Finding.Coverage,
-			&i.Finding.Hypotheses,
-			&i.Finding.Existing,
-			&i.Finding.WorkspaceID,
-			&i.Finding.AnswerID,
-			&i.ObservationFolderID,
-			&i.KeptWithAdmins,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listObservationFindingFields = `-- name: ListObservationFindingFields :many
-SELECT f.id, f.agent_request_id, f.dashboard_id, f.title, f.markdown, f.evidence, f.time_from, f.time_to, f.created_by_kind, f.created_by_id, f.created_by_name, f.annotation_id, f.created_at, f.origin, f.origin_client, f.folder_id, f.observation_id, f.ask_dashboard_id, f.suggested_change, f.observe_worthy, f.as_of, f.root_cause_component, f.root_cause_kind, f.root_cause_summary, f.onset, f.impact, f.confidence, f.ruled_out, f.next_steps, f.no_incident, f.unverified, f.causes, f.kept_at, f.claims, f.evidence_windows, f.coverage, f.hypotheses, f.existing, f.workspace_id, f.answer_id FROM findings f
+SELECT f.id, f.agent_request_id, f.dashboard_id, f.title, f.markdown, f.evidence, f.time_from, f.time_to, f.created_by_kind, f.created_by_id, f.created_by_name, f.annotation_id, f.created_at, f.origin, f.origin_client, f.observation_id, f.ask_dashboard_id, f.suggested_change, f.observe_worthy, f.as_of, f.root_cause_component, f.root_cause_kind, f.root_cause_summary, f.onset, f.impact, f.confidence, f.ruled_out, f.next_steps, f.no_incident, f.unverified, f.causes, f.kept_at, f.claims, f.evidence_windows, f.coverage, f.hypotheses, f.existing, f.workspace_id, f.answer_id, f.run_id FROM run_answers f
 WHERE f.observation_id = $1
   AND f.agent_request_id IS NOT NULL
   AND EXISTS (
@@ -637,15 +338,15 @@ WHERE f.observation_id = $1
 ORDER BY f.created_at, f.id
 `
 
-func (q *Queries) ListObservationFindingFields(ctx context.Context, observationID pgtype.UUID) ([]Finding, error) {
+func (q *Queries) ListObservationFindingFields(ctx context.Context, observationID pgtype.UUID) ([]RunAnswer, error) {
 	rows, err := q.db.Query(ctx, listObservationFindingFields, observationID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Finding
+	var items []RunAnswer
 	for rows.Next() {
-		var i Finding
+		var i RunAnswer
 		if err := rows.Scan(
 			&i.ID,
 			&i.AgentRequestID,
@@ -662,7 +363,6 @@ func (q *Queries) ListObservationFindingFields(ctx context.Context, observationI
 			&i.CreatedAt,
 			&i.Origin,
 			&i.OriginClient,
-			&i.FolderID,
 			&i.ObservationID,
 			&i.AskDashboardID,
 			&i.SuggestedChange,
@@ -687,6 +387,7 @@ func (q *Queries) ListObservationFindingFields(ctx context.Context, observationI
 			&i.Existing,
 			&i.WorkspaceID,
 			&i.AnswerID,
+			&i.RunID,
 		); err != nil {
 			return nil, err
 		}
@@ -699,7 +400,10 @@ func (q *Queries) ListObservationFindingFields(ctx context.Context, observationI
 }
 
 const lockFinding = `-- name: LockFinding :one
-SELECT observation_id, kept_at FROM findings WHERE id = $1 FOR UPDATE
+SELECT o.ref_id AS observation_id, (o.body ->> 'kept_at')::timestamptz AS kept_at
+FROM run_outputs o
+WHERE o.kind = 'answer' AND (o.body ->> 'finding_id')::uuid = $1::uuid
+FOR UPDATE
 `
 
 type LockFindingRow struct {
@@ -734,7 +438,11 @@ func (q *Queries) MarkRunFindingCommitted(ctx context.Context, arg MarkRunFindin
 }
 
 const setFindingObservation = `-- name: SetFindingObservation :execrows
-UPDATE findings SET observation_id = $1 WHERE id = $2 AND observation_id IS NULL
+WITH mirror AS (
+  UPDATE findings SET observation_id = $1 WHERE id = $2 AND observation_id IS NULL
+)
+UPDATE run_outputs SET ref_kind = 'observation', ref_id = $1
+WHERE kind = 'answer' AND (body ->> 'finding_id')::uuid = $2::uuid AND ref_id IS NULL
 `
 
 type SetFindingObservationParams struct {
@@ -751,8 +459,13 @@ func (q *Queries) SetFindingObservation(ctx context.Context, arg SetFindingObser
 }
 
 const unsetFindingObservation = `-- name: UnsetFindingObservation :exec
-UPDATE findings SET observation_id = NULL
-WHERE agent_request_id = $1 AND observation_id = $2 AND kept_at IS NULL
+WITH mirror AS (
+  UPDATE findings SET observation_id = NULL
+  WHERE agent_request_id = $1 AND observation_id = $2 AND kept_at IS NULL
+)
+UPDATE run_outputs SET ref_kind = NULL, ref_id = NULL
+WHERE run_id = $1 AND kind = 'answer' AND ref_id = $2 AND NOT body ? 'kept_at'
+  AND run_id <> (body ->> 'finding_id')::uuid
 `
 
 type UnsetFindingObservationParams struct {

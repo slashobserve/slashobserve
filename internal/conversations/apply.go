@@ -90,7 +90,7 @@ func (a *Asks) suggestionIn(ctx context.Context, thread dbsqlc.Thread, findingID
 		return suggestion{}, ErrAnswerNotHere
 	case err != nil:
 		return suggestion{}, fmt.Errorf("read finding: %w", err)
-	case !found.Finding.AgentRequestID.Valid || !found.RequestThreadMessageID.Valid:
+	case !found.RunAnswer.AgentRequestID.Valid || !found.RequestThreadMessageID.Valid:
 		return suggestion{}, ErrAnswerNotHere
 	}
 	askedIn, err := getThreadOfMessage(ctx, q, found.RequestThreadMessageID)
@@ -101,14 +101,14 @@ func (a *Asks) suggestionIn(ctx context.Context, thread dbsqlc.Thread, findingID
 		return suggestion{}, fmt.Errorf("read the thread an answer was given in: %w", err)
 	case askedIn.ID != thread.ID:
 		return suggestion{}, ErrAnswerNotHere
-	case !found.Finding.SuggestedChange.Valid:
+	case !found.RunAnswer.SuggestedChange.Valid:
 		return suggestion{}, errNoSuggestedChange
 	}
-	answered, err := revisions.RunResult(q.GetRun(ctx, found.Finding.AgentRequestID))
+	answered, err := revisions.RunResult(q.GetRun(ctx, found.RunAnswer.AgentRequestID))
 	if err != nil {
 		return suggestion{}, fmt.Errorf("read the run that answered: %w", err)
 	}
-	return suggestion{finding: found.Finding.ID, answered: answered, change: withoutMentionSyntax(found.Finding.SuggestedChange.String)}, nil
+	return suggestion{finding: found.RunAnswer.ID, answered: answered, change: withoutMentionSyntax(found.RunAnswer.SuggestedChange.String)}, nil
 }
 
 func (ap *applying) hook(q *dbsqlc.Queries, thread Thread, message Message) error {
