@@ -83,7 +83,7 @@ function trigger(patch: Record<string, unknown> = {}) {
     },
     next_due_at: null,
     last_woke_at: "2026-12-04T10:00:00Z",
-    last_firing: wake(),
+    last_firing: wake({ resolved_at: "2026-12-04T10:30:00Z" }),
     created_at: "2026-12-01T10:00:00Z",
     updated_at: "2026-12-01T10:00:00Z",
     ...patch,
@@ -181,7 +181,7 @@ describe("Triggers on the saved agent page", () => {
     const rule = await rowOf("Error rate of checkout above 5% for 5 minutes")
     expect(rule.getByText(/^Rule/)).toBeInTheDocument()
     expect(rule.getByText("Firing")).toBeInTheDocument()
-    expect(rule.getByText(/^Woke/)).toBeInTheDocument()
+    expect(rule.getByText(/^Woke/)).toHaveTextContent(/back to normal/)
     expect(rule.getByText("quiet 30 minutes after a wake")).toBeInTheDocument()
     expect(rule.getByRole("switch", { name: /^On: / })).toBeChecked()
 

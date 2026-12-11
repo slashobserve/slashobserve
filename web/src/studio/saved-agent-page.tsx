@@ -262,7 +262,7 @@ function ScopedBody({ agent, tab, onTab }: { agent: SavedAgent } & TabProps) {
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
         <TabsContent value="runs">
-          {agent.runs === null ? null : <RunThreads agentId={agent.id} />}
+          <RunThreads agentId={agent.id} />
         </TabsContent>
         <TabsContent value="setup">
           <Setup agent={agent} />

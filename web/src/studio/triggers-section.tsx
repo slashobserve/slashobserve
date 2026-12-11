@@ -61,6 +61,11 @@ function LastFiring({ wake }: { wake: SavedAgentWake | null }) {
     <>
       {wake.outcome === "woke" ? "Woke" : "Not woken"}{" "}
       <RelativeTime iso={wake.fired_at} />
+      {wake.resolved_at === null ? null : (
+        <>
+          , back to normal <RelativeTime iso={wake.resolved_at} />
+        </>
+      )}
     </>
   )
 }

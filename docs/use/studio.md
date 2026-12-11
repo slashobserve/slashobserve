@@ -178,9 +178,9 @@ The default is 30 minutes, and none for a schedule.
 ### What a wake does
 
 A wake starts an ordinary run as the owner, the same as **Run now**.
-The run answers in a thread of the agent's shared chat, under a wake message that carries the wake's summary, and the wake history links that message.
+The run answers in a thread of the agent's shared chat, under a wake message that carries the wake's summary, and the **Runs** tab shows that thread.
 A refused wake posts nothing in the chat.
-The run's `trigger` reads the kind of the trigger that woke it (`schedule`, `event` or `rule`), where **Run now** reads `person`, and the trigger's wake history names the run.
+The run's `trigger` reads the kind of the trigger that woke it (`schedule`, `event` or `rule`), where **Run now** reads `person`, and the trigger's wake history (`GET /api/v1/saved-agents/{id}/wakes`) names the run.
 The server checks the following, in order:
 
 1. The built-in agent is on for the workspace (`builtin_agent_off`).
@@ -431,7 +431,8 @@ Anyone with the Editor role can save an agent.
 The owner and Admins can change, pause, resume, run, and delete the agent, and add, change, and delete its triggers.
 Admins can run another person's agent, and the run still starts as its owner.
 Only Admins can add, change, pause, resume and delete an A2A agent.
-Anyone who can view the agent's observation can read the agent, and only the owner and Admins see its last runs.
+Anyone who can view the agent's observation can read the agent and its **Runs** tab, which lists only the runs they can read.
+Only the owner and Admins get the agent's last runs in its `runs` field.
 
 ## See also
 

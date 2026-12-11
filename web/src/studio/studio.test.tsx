@@ -146,6 +146,29 @@ describe("Saved agent runs", () => {
     ])
   })
 
+  it("shows the runs to a viewer, who gets no runs on the agent", async () => {
+    app(
+      `/agents/saved/${agentId}`,
+      {
+        [`GET /saved-agents/${agentId}`]: savedAgent({
+          runs: null,
+          allowed_actions: [],
+        }),
+        [`GET ${threadsPath}`]: {
+          threads: [
+            runThread({
+              finding: { title: "Checkout is fine", no_incident: true },
+            }),
+          ],
+          next_cursor: null,
+        },
+      },
+      asRole("viewer")
+    )
+    const link = await screen.findByRole("link", { name: /Checkout is fine/ })
+    expect(link).toHaveTextContent("Nothing to report")
+  })
+
   it("filters the runs and says when a filter has none", async () => {
     const { user, calls } = app(`/agents/saved/${agentId}`, {
       [`GET /saved-agents/${agentId}`]: savedAgent({ runs: [] }),
@@ -156,6 +179,10 @@ describe("Saved agent runs", () => {
     })
     await screen.findByRole("link", { name: /Checkout errors are up/ })
     const filter = screen.getByRole("tablist", { name: "Show" })
+    await user.click(within(filter).getByRole("tab", { name: "Findings" }))
+    expect(
+      await screen.findByText("No run has reported a finding yet.")
+    ).toBeInTheDocument()
     await user.click(
       within(filter).getByRole("tab", { name: "Nothing to report" })
     )
@@ -168,7 +195,7 @@ describe("Saved agent runs", () => {
     ).toBeInTheDocument()
     expect(
       calls("GET", threadsPath).map((call) => call.search.get("show"))
-    ).toEqual(["all", "quiet", "not_woken"])
+    ).toEqual(["all", "findings", "quiet", "not_woken"])
   })
 
   it("says it has not run yet and lets the reader retry a failed load", async () => {

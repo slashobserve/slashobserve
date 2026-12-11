@@ -9,6 +9,7 @@ import { loadProblemText } from "@/api/errors"
 import { AuthorMark } from "@/components/author-mark"
 import { LoadProblem } from "@/components/load-problem"
 import { RelativeTime } from "@/components/relative-time"
+import { StatusLabel, type StatusTone } from "@/components/status-label"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -44,24 +45,25 @@ function isShow(value: unknown): value is RunThreadShow {
 type Run = NonNullable<RunThread["run"]>
 type Finding = RunThread["finding"]
 
-function statusText(run: Run, finding: Finding): string {
-  if (finding !== null)
-    return finding.no_incident ? "Nothing to report" : "Finding"
+function status(run: Run, finding: Finding): [StatusTone, string] {
+  if (finding !== null) {
+    return finding.no_incident
+      ? ["ok", "Nothing to report"]
+      : ["warning", "Finding"]
+  }
   switch (run.state) {
     case "queued":
-      return "Waiting to start"
+      return ["running", "Waiting to start"]
     case "running":
-      return "Running"
+      return ["running", "Running"]
     case "canceling":
-      return "Stopping"
-    case "succeeded":
-      return "Done"
+      return ["running", "Stopping"]
     case "failed":
-      return "Failed"
+      return ["critical", "Failed"]
     case "canceled":
-      return "Canceled"
+      return ["none", "Canceled"]
     default:
-      return run.state
+      return ["none", "Done"]
   }
 }
 
@@ -101,6 +103,11 @@ function AgentTile() {
   )
 }
 
+function ThreadStatus({ run, finding }: { run: Run; finding: Finding }) {
+  const [tone, text] = status(run, finding)
+  return <StatusLabel tone={tone}>{text}</StatusLabel>
+}
+
 function ThreadEntry({ thread }: { thread: RunThread }) {
   const woke = thread.root_kind === "wake"
   const by = thread.by ?? "Someone"
@@ -125,15 +132,7 @@ function ThreadEntry({ thread }: { thread: RunThread }) {
             params={{ requestId: thread.run.id }}
             className="flex flex-col gap-1 rounded-card border bg-card px-3 py-2.5 no-underline outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-              {thread.run.state === "running" ? (
-                <span
-                  aria-hidden="true"
-                  className="size-2 flex-none animate-pulse rounded-full bg-primary"
-                />
-              ) : null}
-              {statusText(thread.run, thread.finding)}
-            </span>
+            <ThreadStatus run={thread.run} finding={thread.finding} />
             <span className="text-sm font-medium wrap-anywhere">
               {headline(thread.run, thread.finding)}
             </span>
@@ -228,16 +227,17 @@ function ThreadList({
           size="sm"
           className="self-start"
           disabled={query.isFetchingNextPage}
+          focusableWhenDisabled
           onClick={() => void query.fetchNextPage()}
         >
           {query.isFetchingNextPage ? "Loading…" : "Show more"}
         </Button>
       ) : null}
-      {query.isError ? (
+      {query.isFetchNextPageError ? (
         <LoadProblem
           title="Could not load more runs"
           detail={loadProblemText(query.error)}
-          retrying={query.isFetching}
+          retrying={query.isFetchingNextPage}
           onRetry={() => void query.fetchNextPage()}
         />
       ) : null}
