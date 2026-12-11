@@ -19,7 +19,7 @@ Search before you build: search_workspace finds dashboards, observations, annota
 describe reads one object's card by its kind and id: its title, a short text, the objects it links to and the actions you may take on it.
 Call find_existing first in a run that builds a new dashboard or creates an observation, or the create is refused with check_existing_first.
 A dashboard or observation that already answers the ask is the answer: open it with get_dashboard or get_observation and say so.
-list_activity shows what changed recently and who changed it.
+list_activity shows what changed recently and who changed it, and whats_changed sums it up by object since a time.
 list_inbox shows what your person is asked to do: proposals to review, observation blocks waiting for them, mentions, replies and their runs that failed.
 It works only for a person's connection, never for a key.
 

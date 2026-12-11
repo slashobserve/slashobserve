@@ -338,7 +338,7 @@ function Setup({ agent }: { agent: SavedAgent }) {
           <Chips
             items={agent.tools}
             mono
-            none="Only save_answer, note_hypotheses, list_more_tools, react and unreact"
+            none="Only save_answer, note_hypotheses, list_more_tools, react, unreact and whats_changed"
           />
         </CardRow>
         <CardRow label="Tell">

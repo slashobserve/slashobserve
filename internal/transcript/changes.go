@@ -41,11 +41,7 @@ type Object struct {
 }
 
 func (s Summary) Text() string {
-	lines := make([]string, len(s.Groups))
-	for i, g := range s.Groups {
-		lines[i] = g.line()
-	}
-	return strings.Join(lines, "\n")
+	return strings.Join(s.Lines(), "\n")
 }
 
 type Scope struct {
@@ -55,15 +51,18 @@ type Scope struct {
 }
 
 func Changes(ctx context.Context, log *activity.Store, reader folders.Audience, scope Scope, from activity.Position, now time.Time, budget int) (Summary, error) {
-	audience := narrowed(reader, scope)
-	filter := activity.Filter{}
 	recent, err := onlyRecent(ctx, log, from, now)
 	if err != nil {
 		return Summary{}, err
 	}
+	filter := activity.Filter{}
 	if recent {
 		filter.Since = now.Add(-firstRunWindow)
 	}
+	return summarize(ctx, log, narrowed(reader, scope), filter, from, budget)
+}
+
+func summarize(ctx context.Context, log *activity.Store, audience folders.Audience, filter activity.Filter, from activity.Position, budget int) (Summary, error) {
 	var tally tally
 	tally.budget = budget
 	at := from
