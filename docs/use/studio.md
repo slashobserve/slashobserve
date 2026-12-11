@@ -248,7 +248,10 @@ The 409 names the state and the reason, whether the agent is paused, over its mo
 ## Add an A2A agent
 
 An Admin can add an outside agent that speaks A2A 1.0 from its agent card.
-Send `protocol: a2a` and `card_url` to `POST /api/v1/saved-agents`, or run `observe agents add --a2a <card url>`.
+In Agent Studio, choose **Connect an agent**, then **A2A agent**, and enter the card URL, the sign-in, the role and what happens to its changes.
+After **Add agent**, the panel shows the card the server read: its name, interface and skills.
+The **A2A agents** tab lists them with their state, and an agent's page shows its connection; **Edit** there changes it, rotates its secret or reads its card again.
+From the API, send `protocol: a2a` and `card_url` to `POST /api/v1/saved-agents`, or run `observe agents add --a2a <card url>`.
 The card URL can be the card itself or the agent's base URL, where the server reads `/.well-known/agent-card.json`.
 
 The server fetches the card through the outbound domain allowlist and keeps the first interface over `JSONRPC` or `HTTP+JSON`.
