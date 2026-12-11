@@ -91,7 +91,7 @@ ORDER BY m.created_at DESC, m.id DESC
 LIMIT @most::int;
 
 -- name: GetTranscriptSubject :one
-SELECT c.subject_kind, coalesce(c.dashboard_id, c.observation_id, c.proposal_id, c.agent_id) AS subject_id
+SELECT c.subject_kind, c.visibility, coalesce(c.dashboard_id, c.observation_id, c.proposal_id, c.agent_id) AS subject_id
 FROM conversations c WHERE c.id = @id::uuid;
 
 -- name: GetAgentBookmark :one

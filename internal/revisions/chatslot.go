@@ -65,7 +65,7 @@ type chatSubject struct {
 	dashboard, observation pgtype.UUID
 }
 
-func (c chatSubject) of(row dbsqlc.Chat) bool {
+func (c chatSubject) of(row dbsqlc.ChatRow) bool {
 	return row.DashboardID == c.dashboard && row.ObservationID == c.observation
 }
 

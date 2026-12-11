@@ -116,6 +116,9 @@ func (a *Asks) postPrivate(ctx context.Context, by auth.Principal, chatID pgtype
 }
 
 func (a *Asks) postShared(ctx context.Context, by auth.Principal, chat dbsqlc.GetPostConversationRow, in PostInput) (Posted, error) {
+	if chat.AgentID.Valid {
+		return a.postAgentChat(ctx, by, chat, in)
+	}
 	target, ok := sharedTargetOf(chat)
 	if !ok {
 		return Posted{}, &InvalidInputError{Code: CodeChatNotPostable, Message: "messages are posted only in a dashboard's, observation's or proposal's shared chat"}

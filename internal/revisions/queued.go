@@ -514,6 +514,9 @@ func (s *Service) refuseQueuedTurn(ctx context.Context, turn queuedTurnRow, chat
 		if err := q.TouchQueuedChat(ctx, turn.ChatID); err != nil {
 			return fmt.Errorf("touch chat of refused turn: %w", err)
 		}
+		if err := notifyPlaced(ctx, q, runPlace{conversation: turn.ChatID, message: id}); err != nil {
+			return err
+		}
 		return recordRun(ctx, q, row, ActionFail)
 	})
 }

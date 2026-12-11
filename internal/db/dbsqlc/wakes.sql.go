@@ -196,6 +196,20 @@ func (q *Queries) ListSavedAgentRunThreads(ctx context.Context, arg ListSavedAge
 	return items, nil
 }
 
+const runReportedFinding = `-- name: RunReportedFinding :one
+SELECT f.title FROM findings f
+WHERE f.agent_request_id = $1::uuid AND f.no_incident IS NOT TRUE
+ORDER BY f.created_at DESC, f.id DESC
+LIMIT 1
+`
+
+func (q *Queries) RunReportedFinding(ctx context.Context, runID pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, runReportedFinding, runID)
+	var title string
+	err := row.Scan(&title)
+	return title, err
+}
+
 const touchConversation = `-- name: TouchConversation :exec
 UPDATE conversations SET last_message_at = greatest(last_message_at, clock_timestamp()) WHERE id = $1::uuid
 `
