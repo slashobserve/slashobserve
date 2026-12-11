@@ -204,7 +204,7 @@ A rule wake that the server refuses leaves the rule `pending` with the same star
 The next check then wakes the agent once it can run, if the rule is still past its threshold.
 Editing a rule or resuming a paused one ends its open episode, so a breach that carries on wakes the agent again.
 
-A rule wake also adds one section to the agent's observation, headed with the agent and what fired, and closes the section with when the rule came back to `ok`.
+A rule wake also adds one section to the agent's observation, headed with the agent and what fired, with a link to the run it started, and closes the section with when the rule came back to `ok`.
 If you resume the trigger or edit its rule while the rule is still firing, the section closes with that reason instead.
 The agent's finding follows in the same observation.
 When the agent's owner has lost access, the agent starts nothing: the server refuses the wake and moves the agent to `stopped_lost_access`.
