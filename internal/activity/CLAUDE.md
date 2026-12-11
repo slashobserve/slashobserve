@@ -14,5 +14,6 @@
 
 - The inbox reads the same log, not a second store.
 - The `inbox_reason` SQL function is the one place that decides why an event needs a person.
-- A `saved_agent.woke` or `saved_agent.wake_refused` row lists in `data.notify` who may get its item, and `inbox_reason` ANDs that with the reader's folder visibility, so a person on the Tell list who cannot view the agent's observation folder sees no item and no unread count (`TestATellRecipientWhoCannotViewTheAgentsFolderGetsNoItemAndNoCount` in `internal/studio`).
+- A `saved_agent.wake_refused` or `saved_agent.found` row lists in `data.notify` who may get its item (a `saved_agent.woke` row lists nobody; its run's finding tells instead), and `inbox_reason` ANDs that with the reader's folder visibility, so a person on the Tell list who cannot view the agent's observation folder sees no item and no unread count (`TestATellRecipientWhoCannotViewTheAgentsFolderGetsNoItemAndNoCount` and `TestAFindingIsToldOnlyToTellRecipientsWhoCanViewTheAgentsFolder` in `internal/studio`).
+- `saved_agent.found` is appended once, when a woken run first ends succeeded with a finding that reports something; a person's Continue of that run tells nobody, and the thread-reply sweep never appends it.
 - A person's `person_state` row of kind `inbox_cursor` holds one `(read_xid, read_seq)` per workspace and only moves forward; their `inbox_item` rows hold the per-item unread and done marks.

@@ -207,7 +207,8 @@ An agent never wakes itself.
 The server doesn't deliver events on the agent or on its own observation, or events that one of its own runs wrote, to its triggers.
 
 The server records every wake and every refused wake on the trigger's history and in the activity log.
-Each person on the Tell list who can view the agent's observation folder gets an Inbox item, with the reason when the server refused the wake.
+Each person on the Tell list who can view the agent's observation folder gets an Inbox item when the server refuses a wake, with the reason.
+A wake that woke the agent tells them only when its run ends with a finding that reports something; a run that finds nothing wrong, or saves no finding, tells nobody.
 The server records a refusal once for each trigger every 10 minutes or its cooldown, whichever is longer, so a stuck trigger doesn't fill the log.
 
 A rule wake that the server refuses leaves the rule `pending` with the same start.
