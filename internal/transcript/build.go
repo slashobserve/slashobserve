@@ -176,13 +176,31 @@ func (b *Builder) definition(ctx context.Context, q Reads, src Source, levels fo
 	for _, f := range levels.Folders() {
 		names = append(names, FolderName{Name: f.Title, AdminsOnly: f.AdminsOnly})
 	}
-	if !src.AgentID.Valid {
+	agent, err := definingAgent(ctx, q, src)
+	if err != nil {
+		return err
+	}
+	if !agent.Valid {
 		in.Layers.Definition, in.LeftOut.Definition = BuildDefinition(DefinitionInput{Kind: KindObserver, Name: "Observer", Reads: src.Requester.Name, Folders: names}, reader)
 		return nil
 	}
-	def, left, err := ReadDefinition(ctx, q, src.AgentID, src.Requester.Name, names, reader)
+	def, left, err := ReadDefinition(ctx, q, agent, src.Requester.Name, names, reader)
 	in.Layers.Definition, in.LeftOut.Definition = def, left
 	return err
+}
+
+func definingAgent(ctx context.Context, q Reads, src Source) (pgtype.UUID, error) {
+	if src.AgentID.Valid {
+		return src.AgentID, nil
+	}
+	row, err := q.GetTranscriptSubject(ctx, src.ConversationID)
+	if err != nil {
+		return pgtype.UUID{}, fmt.Errorf("read the run's subject: %w", err)
+	}
+	if row.SubjectKind == "agent" && row.Visibility == "shared" {
+		return row.SubjectID, nil
+	}
+	return pgtype.UUID{}, nil
 }
 
 func subjectRef(ctx context.Context, q Reads, conversation pgtype.UUID) (objects.Ref, error) {
@@ -228,7 +246,7 @@ func (b *Builder) changes(ctx context.Context, q Reads, src Source, levels folde
 	if b.Log == nil {
 		return nil
 	}
-	from, err := bookmark(ctx, q, src, in.Layers.Definition.Kind)
+	from, err := bookmark(ctx, q, src, bookmarkOwner(src, in.Layers.Definition.Kind))
 	if err != nil {
 		return err
 	}
@@ -264,6 +282,13 @@ func titledFolders(levels folders.Levels, reader objects.Reader, write []pgtype.
 		kept = append(kept, f.ID)
 	}
 	return kept
+}
+
+func bookmarkOwner(src Source, definition string) string {
+	if src.AgentID.Valid {
+		return definition
+	}
+	return KindObserver
 }
 
 func bookmark(ctx context.Context, q Reads, src Source, kind string) (activity.Position, error) {
