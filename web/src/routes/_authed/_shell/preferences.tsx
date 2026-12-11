@@ -17,7 +17,6 @@ function PreferencesPage() {
     <>
       <PageHeader
         title="Preferences"
-        about="Your own choices. Nothing here changes what anyone else sees."
       />
       <div className="flex max-w-[860px] flex-col gap-10">
         <div id="appearance" className="scroll-mt-4">

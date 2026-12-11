@@ -83,11 +83,6 @@ export function ChatsPage({ search, onSearch }: Props) {
     <>
       <PageHeader
         title="Chats"
-        about={
-          everyone
-            ? "Everyone's chats. Only Admins see this view."
-            : "Only you and Admins can see your chats."
-        }
         actions={newChat}
       />
       <FilterToolbar
