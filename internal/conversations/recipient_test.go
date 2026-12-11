@@ -368,7 +368,7 @@ func TestAResolvedA2AMentionAsksThatAgentWithoutTheBuiltInAgent(t *testing.T) {
 	if err != nil || got.Agent == nil || got.Agent.Kind != revisions.AssignA2A || got.Agent.ID != mustUUID(t, row) || got.Sticky != stickyFollow || got.Unavailable {
 		t.Errorf("recipient = %+v %v", got, err)
 	}
-	other := append(mentions, Mention{GrantID: mustUUID(t, "66666666-6666-4666-8666-666666666666")})
+	other := Mentions{mentions[0], {GrantID: mustUUID(t, "66666666-6666-4666-8666-666666666666")}}
 	if _, err := recipientOf(threadAgent{}, other, ToAuto, true); err == nil {
 		t.Error("an A2A agent and a grant were taken for one agent")
 	}
