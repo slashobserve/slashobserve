@@ -7,7 +7,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 )
 
-func TestMovingAnAnswerIntoAndOutOfAnObservationChangesOnlyItsRunOutput(t *testing.T) {
+func TestAnAnswerMovedIntoAnObservationKeepsItsFindingsRowAndItsThreadsWhenItsDashboardGoes(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.New(t)
 	w := seedTwoWorkspaces(t, raw, raw.DB)
@@ -22,37 +22,36 @@ func TestMovingAnAnswerIntoAndOutOfAnObservationChangesOnlyItsRunOutput(t *testi
 	finding := pgUUID(t, rawScalar[string](t, raw, `INSERT INTO findings (workspace_id, answer_id, agent_request_id, dashboard_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name)
 		VALUES ($1, $2, $2, $3, 'Cause', 'text', now() - interval '1 hour', now(), 'user', $4, 'Ada') RETURNING id::text`, w.aID, run.ID, board.ID, w.user))
 	raw.Exec(t, dbtest.AnswersOfFindings)
-	answer := func() string {
-		return rawScalar[string](t, raw, `SELECT coalesce(observation_id::text, '-') || '/' || (kept_at IS NOT NULL)::text FROM run_answers WHERE id = $1`, finding)
-	}
-	mirror := func() string {
-		return rawScalar[string](t, raw, `SELECT coalesce(observation_id::text, '-') || '/' || (kept_at IS NOT NULL)::text FROM findings WHERE id = $1`, finding)
+	raw.Exec(t, `INSERT INTO threads (workspace_id, finding_id) VALUES ($1, $2)`, w.aID, finding)
+	state := func(table string) string {
+		return rawScalar[string](t, raw, `SELECT coalesce(observation_id::text, '-') || '/' || (kept_at IS NOT NULL)::text FROM `+table+` WHERE id = $1`, finding)
 	}
 	observation := rawScalar[string](t, raw, `SELECT $1::uuid::text`, obs.ID)
-	attached, kept := observation+"/false", observation+"/true"
 
 	if n, err := q.SetFindingObservation(w.a, dbsqlc.SetFindingObservationParams{ID: finding, ObservationID: obs.ID}); err != nil || n != 1 {
 		t.Fatalf("attaching the answer = %d, %v", n, err)
 	}
-	if got := answer(); got != attached {
-		t.Errorf("answer after attaching = %s, want %s", got, attached)
+	if got, want := state("findings"), state("run_answers"); got != want || got != observation+"/false" {
+		t.Errorf("findings row after attaching = %s, answer = %s", got, want)
 	}
 	if n, err := q.UnsetFindingObservation(w.a, dbsqlc.UnsetFindingObservationParams{AgentRequestID: run.ID, ObservationID: obs.ID}); err != nil || n != 1 {
 		t.Fatalf("detaching the answer = %d, %v", n, err)
 	}
-	if got := answer(); got != "-/false" {
-		t.Errorf("answer after detaching = %s", got)
+	if got, want := state("findings"), state("run_answers"); got != want || got != "-/false" {
+		t.Errorf("findings row after detaching = %s, answer = %s", got, want)
 	}
 	if err := q.KeepFindingInObservation(w.a, dbsqlc.KeepFindingInObservationParams{ID: finding, ObservationID: obs.ID}); err != nil {
 		t.Fatal(err)
 	}
-	if got := answer(); got != kept {
-		t.Errorf("answer after keeping = %s, want %s", got, kept)
+	if got, want := state("findings"), state("run_answers"); got != want || got != observation+"/true" {
+		t.Errorf("findings row after keeping = %s, answer = %s", got, want)
 	}
-	if n, err := q.UnsetFindingObservation(w.a, dbsqlc.UnsetFindingObservationParams{AgentRequestID: run.ID, ObservationID: obs.ID}); err != nil || n != 0 {
-		t.Errorf("detaching a kept answer = %d, %v, want it to stay", n, err)
+
+	raw.Exec(t, `DELETE FROM dashboards WHERE id = $1`, board.ID)
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM findings WHERE id = $1`, finding); n != 1 {
+		t.Errorf("findings rows after the dashboard went = %d, want the kept answer to stay", n)
 	}
-	if got := mirror(); got != "-/false" {
-		t.Errorf("the findings row = %s, want it untouched", got)
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM threads WHERE finding_id = $1`, finding); n != 1 {
+		t.Errorf("threads of the kept answer after the dashboard went = %d, want its discussion to stay", n)
 	}
 }
