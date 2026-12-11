@@ -49,9 +49,6 @@ func insertPost(ctx context.Context, q *dbsqlc.Queries, post Post, p newRun, ori
 	}); err != nil {
 		return pgtype.UUID{}, pgtype.UUID{}, fmt.Errorf("post the run's message: %w", err)
 	}
-	if err := q.TouchConversation(ctx, post.ConversationID); err != nil {
-		return pgtype.UUID{}, pgtype.UUID{}, fmt.Errorf("touch the run's conversation: %w", err)
-	}
 	at, err := place.For(place.Request{
 		Kind: place.Kind(p.kind), Intent: place.Intent(p.intent), Origin: postOrigin(post, origin), Visibility: place.Shared,
 		ChatID: post.ConversationID.String(), MessageID: message.String(),

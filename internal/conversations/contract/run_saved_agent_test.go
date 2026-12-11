@@ -21,6 +21,12 @@ func TestASavedAgentRunAnswersInAThreadUnderItsWakeOrRunNowMessage(t *testing.T)
 	if got := placed(ran); got != "agent|shared|t|system|Ada|Run now by Ada|t|t" {
 		t.Errorf("Run now is placed %s, want a thread under a system message by Ada in the agent's shared chat", got)
 	}
+	c := w.claimBuiltIn(ran)
+	w.finish(w.harness, c, "failed", "The model gave up")
+	retried := runOf(w.want(w.ada, "POST", "/observe/"+ran+"/retry", nil, 202))
+	if got, want := w.one(`SELECT concat_ws('|', r.conversation_id, r.message_id, r.thread_id) FROM runs r WHERE r.id = $1`, retried["id"]), w.one(`SELECT concat_ws('|', r.conversation_id, r.message_id, r.thread_id) FROM runs r WHERE r.id = $1`, ran); got != want {
+		t.Errorf("the retry answers at %v, want the thread of the run it repeats, %v", got, want)
+	}
 
 	w.want(w.ada, "POST", "/saved-agents/"+agent+"/triggers", map[string]any{"kind": "event", "event": map[string]any{"types": []string{"dashboard.created"}, "folder_id": w.folder}}, 201)
 	w.dashboard(w.bea, "First")

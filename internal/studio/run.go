@@ -116,6 +116,11 @@ func (s *Service) queueRun(ctx context.Context, owner auth.Principal, row dbsqlc
 		run, err = s.Runs.Start(revisions.WithPost(revisions.WithAgent(ctx, scope), post), owner, requestFor(current, observation))
 		return err
 	})
+	if err == nil {
+		if err := s.store.db.Queries().TouchConversation(ctx, conversation); err != nil {
+			s.Logger.WarnContext(ctx, "saved agent chat was not marked as changed", slog.String("saved_agent_id", row.ID.String()), slog.Any("cause", err))
+		}
+	}
 	if !errors.Is(err, errOverBudget) {
 		return run, err
 	}

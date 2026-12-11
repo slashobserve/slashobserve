@@ -94,6 +94,8 @@ func insertRun(ctx context.Context, q *dbsqlc.Queries, p newRun) (Run, error) {
 		if message, thread, err = insertPost(ctx, q, post, p, origin); err != nil {
 			return Run{}, err
 		}
+	} else if !p.chat.Valid && p.thread.conversation.Valid {
+		conversation, message, thread = p.thread.conversation, p.thread.message, p.thread.id
 	}
 	if p.chat.Valid {
 		if message, err = insertChatTurn(ctx, q, id, p, requesterID); err != nil {

@@ -46,12 +46,16 @@ func placeChatTurn(ctx context.Context, q *dbsqlc.Queries, p newRun, origin stri
 }
 
 type priorThread struct {
-	id, chat pgtype.UUID
+	id, chat              pgtype.UUID
+	conversation, message pgtype.UUID
 }
 
 func againThread(row Run, by auth.Principal) priorThread {
-	if againChat(row, by).mode != sameChat {
-		return priorThread{}
+	switch {
+	case againChat(row, by).mode == sameChat:
+		return priorThread{id: row.ThreadID, chat: row.ChatID}
+	case !row.ChatID.Valid && row.ConversationID.Valid && row.ThreadID.Valid && row.MessageID.Valid:
+		return priorThread{id: row.ThreadID, conversation: row.ConversationID, message: row.MessageID}
 	}
-	return priorThread{id: row.ThreadID, chat: row.ChatID}
+	return priorThread{}
 }
