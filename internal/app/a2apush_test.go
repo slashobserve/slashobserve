@@ -13,6 +13,7 @@ import (
 	a2aserve "github.com/slashobserve/slashobserve/internal/a2a/serve"
 	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/egress/domains"
@@ -70,7 +71,7 @@ func TestAFinishedTasksPushIsDueOnceAndOneThatCanNeverBeSentIsDropped(t *testing
 	if err := ring.Ensure(ctx); err != nil {
 		t.Fatal(err)
 	}
-	runs := revisions.NewService(d.DB, logger, revisions.WithPrincipals(principals), revisions.WithAccess(access), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0))
+	runs := revisions.NewService(d.DB, logger, revisions.WithPrincipals(principals), revisions.WithAccess(access), revisions.WithBuiltInAgent(), revisions.WithConversations(conversations.NewRuns()), revisions.WithClaimSweepEvery(0))
 	tasks := a2aRuns{runs: runs, findings: findings, base: links.NewBase(public, nil, false), key: ring, logger: logger}
 	user, err := d.Queries().UpsertUser(ctx, dbsqlc.UpsertUserParams{OidcIssuer: "https://idp.example", OidcSubject: "ada", Email: "ada@example.com", Name: "Ada"})
 	if err != nil {
