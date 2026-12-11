@@ -13,7 +13,7 @@ import (
 
 const chatReadableBy = `-- name: ChatReadableBy :one
 SELECT EXISTS (
-  SELECT 1 FROM chats c
+  SELECT 1 FROM chat_rows c
   WHERE c.id = $1 AND c.archived_at IS NULL
     AND ($2::bool OR (c.owner_kind = 'user' AND c.owner_id = $3))
 )::bool
@@ -191,7 +191,7 @@ func (q *Queries) PinnableDashboardVersion(ctx context.Context, arg PinnableDash
 const pinnableEvidence = `-- name: PinnableEvidence :one
 SELECT EXISTS (
   SELECT 1 FROM run_rows r
-  JOIN chats c ON c.id = r.chat_id
+  JOIN chat_rows c ON c.id = r.chat_id
   JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL
   WHERE r.id = $1 AND c.id = $2 AND c.archived_at IS NULL
     AND c.owner_kind = 'user' AND c.owner_id = $3

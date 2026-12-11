@@ -275,6 +275,13 @@ describe("home helpers", () => {
       { reason: "saved_agent_wake", target: { kind: "saved_agent", id: "a" } },
       { kind: "link", label: "Open", to: { to: "/agents/saved/a" } },
     ],
+    [
+      {
+        reason: "saved_agent_finding",
+        target: { kind: "saved_agent", id: "a" },
+      },
+      { kind: "link", label: "Open", to: { to: "/agents/saved/a" } },
+    ],
     [{ reason: null }, null],
   ] as const)("offers the next step for %j", (partial, action) => {
     expect(needsYouAction(inboxItem(partial as Partially<InboxItem>))).toEqual(

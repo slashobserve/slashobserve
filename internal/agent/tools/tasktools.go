@@ -23,7 +23,7 @@ const (
 
 var taskBasics = []string{
 	nameListServices, nameListMetrics, nameListLabels, nameListLabelValues, nameSaveAnswer, nameNoteHypotheses,
-	nameListMCPSources, nameFindMCPTools, nameCallMCPTool, nameListMoreTools,
+	nameListMCPSources, nameFindMCPTools, nameCallMCPTool, nameListMoreTools, nameReact, nameUnreact,
 }
 
 var taskTools = map[route.Task][]string{

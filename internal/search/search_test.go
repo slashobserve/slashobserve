@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -146,6 +147,21 @@ VALUES ('00000000-0000-0000-0000-000000000001', $1, 1, jsonb_build_object('title
 	return id
 }
 
+const defaultWorkspace = "00000000-0000-0000-0000-000000000001"
+
+func (e *env) conversation(subjectKind, subject, visibility string) string {
+	return e.scalar(`INSERT INTO conversations (workspace_id, subject_kind, dashboard_id, observation_id, visibility, owner_kind, owner_id)
+VALUES ($1, $2::text, CASE WHEN $2::text = 'dashboard' THEN nullif($3::text, '')::uuid END, CASE WHEN $2::text = 'observation' THEN nullif($3::text, '')::uuid END, $4::text,
+  CASE WHEN $4::text = 'private' THEN 'user' END, CASE WHEN $4::text = 'private' THEN $5::uuid END) RETURNING id::text`,
+		defaultWorkspace, subjectKind, subject, visibility, e.people["Ed"].ID)
+}
+
+func (e *env) message(conversation, body, root, refs, state string) string {
+	return e.scalar(`INSERT INTO messages (workspace_id, conversation_id, thread_id, kind, state, body, refs, author_kind, author_id, author_name)
+VALUES ($1, $2, nullif($3::text, '')::uuid, 'message', $4::text, $5, $6::jsonb, 'user', gen_random_uuid(), 'Ed') RETURNING id::text`,
+		defaultWorkspace, conversation, root, state, body, refs)
+}
+
 func (e *env) search(as, query string) (int, listJSON, string) {
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/search?"+query, nil)
 	req.Header.Set("X-As", as)
@@ -166,8 +182,9 @@ func TestSearchFindsEachKindOnlyWhereTheCallerMayLook(t *testing.T) {
 	annotation := e.scalar(`INSERT INTO annotations (workspace_id, dashboard_id, time_from, text) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, E'checkout deploy\nsecond line') RETURNING id::text`, dash, at)
 	loose := e.scalar(`INSERT INTO annotations (workspace_id, time_from, time_to, text) VALUES ('00000000-0000-0000-0000-000000000001', $1::timestamptz, $1::timestamptz + interval '1 hour', 'checkout global') RETURNING id::text`, at)
 	observation := e.scalar(`INSERT INTO observations (workspace_id, folder_id, title, summary, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'Checkout outage', 'checkout failed', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
-	thread := e.scalar(`INSERT INTO threads (workspace_id, dashboard_id, dashboard_version) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1) RETURNING id::text`, dash)
-	comment := e.scalar(`INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'checkout is slow', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, thread)
+	conversation := e.conversation("dashboard", dash, "shared")
+	comment := e.message(conversation, "checkout is slow", "", "{}", "sent")
+	thread := e.scalar(`INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id, message_id) VALUES ($1, gen_random_uuid(), $2, $3) RETURNING thread_id::text`, defaultWorkspace, conversation, comment)
 	saved := e.scalar(`INSERT INTO saved_searches (workspace_id, kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
 VALUES ('00000000-0000-0000-0000-000000000001', 'logs', 'Checkout errors', 'loki', 'checkout', '{"columns":["msg"]}', 'now-1h', 'now', $1, 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
 
@@ -265,5 +282,87 @@ VALUES ('00000000-0000-0000-0000-000000000001', 'logs', 'Broken', 'loki', 'broke
 	e.d.Exec(t, `ALTER TABLE folders RENAME TO gone_folders`)
 	if code, _, _ := e.search("Ed", "q=cpu"); code != http.StatusInternalServerError {
 		t.Errorf("a failing level read: %d", code)
+	}
+}
+
+func TestSearchFindsAnAnswerHeldInARunBlock(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	general := e.scalar(`SELECT id::text FROM folders WHERE general`)
+	ed := e.people["Ed"].ID
+	observation := e.scalar(`INSERT INTO observations (workspace_id, folder_id, title, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'Monday', 'user', $2, 'Ed') RETURNING id::text`, general, ed)
+	run := e.scalar(`INSERT INTO runs (workspace_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin)
+VALUES ('00000000-0000-0000-0000-000000000001', 'ask', 'ask', '{"prompt":"why"}', 'user', $1, 'Ed', 'person') RETURNING id::text`, ed)
+	e.d.Exec(t, `INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name, observation_id, root_cause_component)
+VALUES ('00000000-0000-0000-0000-000000000001', $1, $1, 'Disk pressure', 'The ledger volume filled up.', now() - interval '1 hour', now(), 'user', $2, 'Ed', $3, 'ledgerdb')`, run, ed, observation)
+	e.d.Exec(t, dbtest.AnswersOfFindings)
+	block := e.scalar(`INSERT INTO observation_blocks (workspace_id, observation_id, kind, state, position, width, body, created_by_kind, created_by_id, created_by_name, run_id)
+VALUES ('00000000-0000-0000-0000-000000000001', $1, 'run', 'live', 0, 'full', jsonb_build_object('run_id', $3::text, 'cites', '[]'::jsonb), 'user', $2, 'Ed', $3::uuid) RETURNING id::text`, observation, ed, run)
+
+	for _, q := range []string{"volume", "ledgerdb", "pressure"} {
+		_, body, raw := e.search("Ed", "q="+q+"&kind=observation")
+		if len(body.Results) != 1 || body.Results[0].ID != observation {
+			t.Errorf("%s: %s", q, raw)
+		}
+	}
+	if _, body, raw := e.search("Ed", "q=volume&kind=observation"); len(body.Results) == 1 && !strings.Contains(fmt.Sprint(body.Results[0].Snippet), "volume") {
+		t.Errorf("snippet = %s", raw)
+	}
+
+	e.d.Exec(t, `UPDATE observation_blocks SET body = jsonb_set(body, '{cites}', '["x"]') WHERE id = $1`, block)
+	if _, body, raw := e.search("Ed", "q=volume&kind=observation"); len(body.Results) != 0 {
+		t.Errorf("a run block that cites blocks matched its answer: %s", raw)
+	}
+	e.d.Exec(t, `UPDATE observation_blocks SET body = jsonb_set(body, '{cites}', '[]') WHERE id = $1`, block)
+	e.d.Exec(t, `INSERT INTO observation_blocks (workspace_id, observation_id, kind, state, position, width, body, created_by_kind, created_by_id, created_by_name, run_id)
+VALUES ('00000000-0000-0000-0000-000000000001', $1, 'text', 'live', 1, 'full', '{"markdown":"copied"}', 'user', $2, 'Ed', $3)`, observation, ed, run)
+	if _, body, raw := e.search("Ed", "q=volume&kind=observation"); len(body.Results) != 0 {
+		t.Errorf("an answer the run copied matched twice: %s", raw)
+	}
+}
+
+func TestSearchFindsAMessageOnlyInASharedConversationOfASubjectTheCallerMayRead(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	general := e.scalar(`SELECT id::text FROM folders WHERE general`)
+	open := e.dashboard("Ledger Overview", "")
+	hidden := e.dashboard("Ledger Secret", foldertest.Restricted(t, e.d, "Hidden", "nobody").String())
+	observation := e.scalar(`INSERT INTO observations (workspace_id, folder_id, title, created_by_kind, created_by_id, created_by_name) VALUES ($1, $2, 'Ledger outage', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, defaultWorkspace, general)
+	at := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	note := e.scalar(`INSERT INTO annotations (workspace_id, dashboard_id, time_from, text) VALUES ($1, $2, $3, 'ledger note') RETURNING id::text`, defaultWorkspace, open, at)
+	hiddenNote := e.scalar(`INSERT INTO annotations (workspace_id, dashboard_id, time_from, text) VALUES ($1, $2, $3, 'hidden note') RETURNING id::text`, defaultWorkspace, hidden, at)
+
+	shared := e.conversation("dashboard", open, "shared")
+	root := e.message(shared, "ledger drift", "", "{}", "sent")
+	reply := e.message(shared, "ledger reply", root, "{}", "sent")
+	e.message(shared, "ledger waiting", "", "{}", "queued")
+	e.message(shared, "ledger answered", "", `{"anchor":{"kind":"answer"}}`, "sent")
+	noteRoot := e.message(shared, "ledger annotated", "", `{"anchor":{"annotation_id":"`+note+`"}}`, "sent")
+	noteReply := e.message(shared, "ledger annotated reply", noteRoot, "{}", "sent")
+	e.message(shared, "ledger hidden annotated", "", `{"anchor":{"annotation_id":"`+hiddenNote+`"}}`, "sent")
+	e.message(e.conversation("dashboard", open, "private"), "ledger private chat", "", "{}", "sent")
+	e.message(e.conversation("dashboard", hidden, "shared"), "ledger restricted", "", "{}", "sent")
+	e.message(e.conversation("home", "", "shared"), "ledger home", "", "{}", "sent")
+	page := e.message(e.conversation("observation", observation, "shared"), "ledger page", "", "{}", "sent")
+
+	_, body, raw := e.search("Ed", "q=ledger&kind=comment&limit=50")
+	got := map[string]targetJSON{}
+	for _, r := range body.Results {
+		got[r.ID] = *r.Target
+	}
+	want := map[string]targetJSON{
+		root:      {Kind: KindDashboard, ID: open, Title: "Ledger Overview"},
+		reply:     {Kind: KindDashboard, ID: open, Title: "Ledger Overview"},
+		noteRoot:  {Kind: KindAnnotation, ID: note, Title: "ledger note"},
+		noteReply: {Kind: KindAnnotation, ID: note, Title: "ledger note"},
+		page:      {Kind: KindObservation, ID: observation, Title: "Ledger outage"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("comments = %v, want %v\n%s", got, want, raw)
+	}
+	for _, r := range body.Results {
+		if r.ID == reply && (r.ThreadID == nil || *r.ThreadID != root) {
+			t.Errorf("a reply names its thread %v, want %s", r.ThreadID, root)
+		}
 	}
 }

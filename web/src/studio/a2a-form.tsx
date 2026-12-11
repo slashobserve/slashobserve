@@ -49,13 +49,11 @@ function Field({
   id,
   label,
   error,
-  hint,
   children,
 }: {
   id: string
   label: string
   error?: string | undefined
-  hint?: string | undefined
   children: ReactNode
 }) {
   return (
@@ -64,9 +62,6 @@ function Field({
         {label}
       </Label>
       {children}
-      {hint === undefined ? null : (
-        <p className="text-xs text-muted-foreground">{hint}</p>
-      )}
       {error === undefined ? null : (
         <p id={`${id}-error`} className="text-xs text-destructive">
           {error}
@@ -76,11 +71,8 @@ function Field({
   )
 }
 
-function secretHint(form: A2AForm, stored?: A2AConnection) {
-  if (stored?.secret_set === true && form.authKind === stored.auth_kind) {
-    return "Leave it empty to keep the stored one. It is stored encrypted and never shown again."
-  }
-  return "It is stored encrypted and never shown again."
+function keepsStored(form: A2AForm, stored?: A2AConnection): boolean {
+  return stored?.secret_set === true && form.authKind === stored.auth_kind
 }
 
 export function A2AFormFields({
@@ -116,7 +108,6 @@ export function A2AFormFields({
         id={`${baseId}-card`}
         label="Agent card URL"
         error={problems.cardUrl}
-        hint="The card itself, or the agent's base URL, where the server reads /.well-known/agent-card.json."
       >
         <Input
           id={`${baseId}-card`}
@@ -157,14 +148,12 @@ export function A2AFormFields({
           id={`${baseId}-client`}
           label="Client ID"
           error={problems.clientId}
-          hint={
-            stored?.auth_kind === form.authKind
-              ? "Leave it empty to keep the stored one."
-              : undefined
-          }
         >
           <Input
             id={`${baseId}-client`}
+            placeholder={
+              stored?.auth_kind === form.authKind ? "Stored" : undefined
+            }
             autoComplete="off"
             spellCheck={false}
             className="font-mono narrow:h-11"
@@ -179,10 +168,10 @@ export function A2AFormFields({
           id={`${baseId}-secret`}
           label={secretLabel(form.authKind)}
           error={problems.secret}
-          hint={secretHint(form, stored)}
         >
           <Input
             id={`${baseId}-secret`}
+            placeholder={keepsStored(form, stored) ? "Stored" : undefined}
             type="password"
             autoComplete="off"
             spellCheck={false}
@@ -193,11 +182,7 @@ export function A2AFormFields({
           />
         </Field>
       )}
-      <Field
-        id={`${baseId}-role`}
-        label="Role in this workspace"
-        hint="What the agent may do when it reads and writes through this server's tools."
-      >
+      <Field id={`${baseId}-role`} label="Role in this workspace">
         <Select
           items={a2aRoles}
           value={form.role}

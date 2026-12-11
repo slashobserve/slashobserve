@@ -1,20 +1,23 @@
 ---
 title: Agents
-description: See and direct everyone who can do work for you, Observer, your connected agents and the service accounts that take runs, choose whether a connected agent saves directly or proposes, and hand it a run by mentioning it.
+description: See and direct everyone who can do work for you, Observer, saved agents, your connected agents, the service accounts that take runs and A2A agents, choose whether a connected agent saves directly or proposes, and hand it a run by mentioning it.
 ---
 
-Three kinds of agent can do work in a workspace:
+Five kinds of agent can do work in a workspace:
 
 - Observer is the built-in agent and needs a model on the server.
+- A saved agent is a standing set of instructions for Observer, which [Agent Studio](studio.md) describes.
 - A connected agent is an MCP client that you approved to act as you, such as Claude Code.
 - A service account that takes runs is a bot with its own key.
+- An A2A agent is an outside agent that an Admin added from its agent card, as [Add an A2A agent](studio.md#add-an-a2a-agent) describes.
 
-The **Agents** page puts the three in one place.
-Anyone in a workspace can use the page to see who is working, what it cost, and what failed, to connect a new agent, and to choose how a connected agent saves.
+**Agent Studio** puts the five in one place.
+Anyone in a workspace can use it to see who is working, what it cost, and what failed, to connect a new agent, and to choose how a connected agent saves.
+This page covers Observer, connected agents and service accounts; saving, triggering and budgeting a saved agent, and adding an A2A agent, are on the [Agent Studio](studio.md) page.
 
 ## Before you start
 
-Before you use the Agents page, check the following:
+Before you use Agent Studio, check the following:
 
 - You have the Viewer role or higher and you're a signed-in person.
   A service-account key gets 403 `user_session_required`.
@@ -67,6 +70,7 @@ To connect another client, see [Connect your own agent](mcp.md#connect-your-own-
 
 Select an agent's name to open `/agents/REF`, which shows the same counts for that one agent.
 Replace `REF` with `observe` for Observer, `grant-ID` for a connected agent, or `sa-ID` for a service account, where `ID` is the ID of the grant or the service account.
+A saved agent and an A2A agent open their own pages, which [Agent Studio](studio.md) describes.
 
 The page ends with a **Recent work** list of the runs behind its seven-day counts, newest first.
 Each row shows the following:

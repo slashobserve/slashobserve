@@ -174,25 +174,6 @@ LEFT JOIN agents a ON a.id = r.agent_id
 WHERE r.input ? 'thread_message_id' AND r.input ->> 'thread_message_id' = ANY(ARRAY(SELECT unnest(@message_ids::uuid[])::text))
 ORDER BY r.input ->> 'thread_message_id', r.created_at DESC, r.id DESC;
 
--- name: MarkThreadRead :exec
-INSERT INTO thread_reads (user_id, thread_id, read_at)
-SELECT u.id, @thread_id::uuid, clock_timestamp() FROM users u WHERE u.id = @user_id::uuid
-ON CONFLICT (user_id, thread_id) DO UPDATE SET read_at = EXCLUDED.read_at;
-
--- name: UnreadThreads :many
-SELECT t.id
-FROM threads t
-WHERE t.id = ANY(@thread_ids::uuid[])
-  AND EXISTS (
-    SELECT 1 FROM thread_messages m
-    WHERE m.thread_id = t.id
-      AND NOT (m.run_id IS NULL AND m.author_kind = @reader_kind::text AND m.author_id = @reader_id::uuid)
-      AND m.created_at > greatest(
-        coalesce((SELECT r.read_at FROM thread_reads r WHERE r.user_id = @reader_id::uuid AND r.thread_id = t.id), '-infinity'::timestamptz),
-        (SELECT u.threads_seen_since FROM users u WHERE u.id = @reader_id::uuid)
-      )
-  );
-
 -- name: AgentGrantIsLive :one
 SELECT EXISTS (SELECT 1 FROM oauth_grants WHERE id = @id AND oauth_grant_live(oauth_grants))::boolean AS live;
 

@@ -24,8 +24,13 @@ type workspacePaths struct {
 	served *workspace.Served
 	multi  bool
 	mounts []string
-	inBase []string
+	inBase []baseMount
 	files  fs.FS
+}
+
+type baseMount struct {
+	path     string
+	wildcard bool
 }
 
 func newWorkspacePaths(next http.Handler, opts Options, files fs.FS) *workspacePaths {
@@ -33,7 +38,7 @@ func newWorkspacePaths(next http.Handler, opts Options, files fs.FS) *workspaceP
 	for _, m := range opts.Mounts {
 		static := staticPrefix(m.Path)
 		if m.InWorkspace {
-			p.inBase = append(p.inBase, static)
+			p.inBase = append(p.inBase, baseMount{path: static, wildcard: static != m.Path})
 		} else {
 			p.mounts = append(p.mounts, static)
 		}
@@ -101,7 +106,7 @@ func (p *workspacePaths) inWorkspace(rest string) bool {
 		return !under(rest, authPrefix)
 	}
 	for _, mount := range p.inBase {
-		if rest == mount {
+		if rest == mount.path || mount.wildcard && under(rest, mount.path) {
 			return true
 		}
 	}
@@ -112,8 +117,13 @@ func (p *workspacePaths) webPath(rest string) bool {
 	if isServerPath(rest) || rest == healthzPath || rest == readyzPath {
 		return false
 	}
-	for _, mount := range append(p.mounts, p.inBase...) {
+	for _, mount := range p.mounts {
 		if under(rest, mount) {
+			return false
+		}
+	}
+	for _, mount := range p.inBase {
+		if under(rest, mount.path) {
 			return false
 		}
 	}

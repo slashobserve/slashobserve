@@ -76,6 +76,12 @@ func (m agentModule) registerA2ADispatch(jobs *scheduler.Scheduler, served works
 	}
 }
 
+func (m agentModule) registerA2APushJob(jobs *scheduler.Scheduler, served workspace.Set, deliver func(context.Context) error) {
+	if m.on {
+		jobs.Register(a2aPushJob, time.Minute, scheduler.PerWorkspace(served, deliver))
+	}
+}
+
 func (m agentModule) routes(h server.Registrar) server.Registrar {
 	return refusedRoutes{h, func(c *gin.Context) {
 		if !m.enabled(c.Request.Context()) {

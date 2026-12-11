@@ -400,6 +400,8 @@ type Conversation struct {
 	SeenSeq       pgtype.Int8
 	CreatedAt     pgtype.Timestamptz
 	LastMessageAt pgtype.Timestamptz
+	PinnedAt      pgtype.Timestamptz
+	ArchivedAt    pgtype.Timestamptz
 }
 
 type Dashboard struct {

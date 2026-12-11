@@ -502,6 +502,8 @@ func TestDeleteKeepsTheObservationAndNeedsTheOwnerOrAnAdmin(t *testing.T) {
 	e := newEnv(t)
 	a := e.create("Ed", basic("a"))
 	id := e.id(a)
+	e.d.Exec(t, `INSERT INTO messages (workspace_id, conversation_id, kind, author_kind, author_id, author_name, body)
+		SELECT $1, c.id, 'wake', 'agent', $2, 'a', 'Run now by Ed' FROM conversations c WHERE c.subject_kind = 'agent' AND c.agent_id = $2`, workspace.DefaultID, id)
 	if err := e.service.Delete(t.Context(), e.people["Eve"], id); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a stranger: %v, want not found", err)
 	}
@@ -518,6 +520,25 @@ func TestDeleteKeepsTheObservationAndNeedsTheOwnerOrAnAdmin(t *testing.T) {
 	}
 	if got := e.d.AuditEvents(t, "saved_agent.delete"); len(got) != 1 {
 		t.Errorf("audit events %+v, want 1", got)
+	}
+	var chats int
+	if err := e.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM conversations WHERE subject_kind = 'agent'`).Scan(&chats); err != nil || chats != 0 {
+		t.Errorf("the agent's chat outlived it: %d %v", chats, err)
+	}
+}
+
+func TestOpeningADeletedAgentsConversationIsNotFoundAndLeavesNoConversation(t *testing.T) {
+	e := newEnv(t)
+	id := e.id(e.create("Ed", basic("a")))
+	if err := e.service.Delete(t.Context(), e.people["Ed"], id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.service.conversationOf(t.Context(), id); !errors.Is(err, ErrNotFound) {
+		t.Errorf("conversationOf a deleted agent = %v, want not found", err)
+	}
+	var chats int
+	if err := e.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM conversations WHERE subject_kind = 'agent'`).Scan(&chats); err != nil || chats != 0 {
+		t.Errorf("a conversation was opened for a deleted agent: %d %v", chats, err)
 	}
 }
 

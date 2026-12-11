@@ -145,7 +145,7 @@ The agent's tool list, folder scope, and cost cap hold for that run only, and ed
 The run record names the saved agent that it ran for, and the finding lands in the agent's observation.
 Each agent has one shared chat, made with the agent, and the run answers in a thread of it, under a message that reads "Run now by" and your name, and not in your Chats.
 If someone deleted the agent's observation, **Run now** makes a new one with the same name.
-Deleting an agent keeps its observation and findings.
+Deleting an agent keeps its observation and findings, and deletes its chat with the wakes and run replies in it.
 
 ### Runs as threads
 
@@ -207,7 +207,8 @@ An agent never wakes itself.
 The server doesn't deliver events on the agent or on its own observation, or events that one of its own runs wrote, to its triggers.
 
 The server records every wake and every refused wake on the trigger's history and in the activity log.
-Each person on the Tell list who can view the agent's observation folder gets an Inbox item, with the reason when the server refused the wake.
+Each person on the Tell list who can view the agent's observation folder gets an Inbox item when the server refuses a wake, with the reason.
+A wake that woke the agent tells them only when its run ends with a finding that reports something; a run that finds nothing wrong, or saves no finding, tells nobody.
 The server records a refusal once for each trigger every 10 minutes or its cooldown, whichever is longer, so a stuck trigger doesn't fill the log.
 
 A rule wake that the server refuses leaves the rule `pending` with the same start.
@@ -298,6 +299,7 @@ An Admin can add an outside agent that speaks A2A 1.0 from its agent card.
 In Agent Studio, choose **Connect an agent**, then **A2A agent**, and enter the card URL, the sign-in, the role and what happens to its changes.
 After **Add agent**, the panel shows the card the server read: its name, interface and skills.
 Agent Studio lists them with their state, and an agent's page shows its connection; **Edit** there changes it, rotates its secret or reads its card again.
+When you edit it, a secret field that reads "Stored" keeps the stored secret while you leave it empty.
 From the API, send `protocol: a2a` and `card_url` to `POST /api/v1/saved-agents`, or run `observe agents add --a2a <card url>`.
 The card URL can be the card itself or the agent's base URL, where the server reads `/.well-known/agent-card.json`.
 
@@ -381,6 +383,11 @@ The MCP tool for versions is `list_agent_versions`.
 No MCP tool deletes, and an agent inside a run can't call any of them.
 A run started over the API, with `run_saved_agent` or with `observe agents run --json` answers its `chat_id` and `thread_id`, and each wake that woke the agent lists its `thread_id`.
 
+The agent's owner, Admins and anyone who can read the agent's observation can ask a question at the top level of the agent's chat, with `POST /api/v1/chats/{id}/messages` or `post_message`.
+The question runs as the person who asks, with Observer and not with the agent, so it counts against Observer and not the agent's budget.
+The agent's instructions and scope are the run's definition, the answer appears inline in the chat, and nothing is added to the person's Chats list.
+The run needs Comment on the agent's observation, and with the built-in agent off the post answers 503 `agent_unavailable`.
+
 The trigger routes are:
 
 - `GET` and `POST /api/v1/saved-agents/{id}/triggers`.
@@ -424,7 +431,7 @@ A saved agent has the following fields:
   Empty means everything that the owner can read.
   A scope can hold only what the owner can read, and a run narrows every read to the scope.
   The agent's own observation stays writable so findings land.
-- **Tools**: the tools that a run can call, besides `save_answer`, `note_hypotheses`, and `list_more_tools`.
+- **Tools**: the tools that a run can call, besides `save_answer`, `note_hypotheses`, `list_more_tools`, `react`, and `unreact`.
   You can list only investigation tools that the owner can call, and the MCP source tools need a source that is open to the owner.
   A run that calls a tool outside the list gets a refusal with a plain reason and carries on.
 - **Tell**: the people and teams that the findings are for.

@@ -309,7 +309,7 @@ func (q *Queries) CountActiveInvestigationsBy(ctx context.Context, requestedByID
 const countActiveObserveRequests = `-- name: CountActiveObserveRequests :one
 SELECT count(*) FROM runs r
 WHERE r.kind = 'build' AND r.intent = 'ask' AND r.state IN ('queued', 'running', 'canceling')
-  AND NOT EXISTS (SELECT 1 FROM chats c WHERE c.id = r.conversation_id AND c.observation_id IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.id = r.conversation_id AND c.visibility = 'private' AND c.observation_id IS NOT NULL)
 `
 
 func (q *Queries) CountActiveObserveRequests(ctx context.Context) (int64, error) {
@@ -322,7 +322,7 @@ func (q *Queries) CountActiveObserveRequests(ctx context.Context) (int64, error)
 const countActiveObserveRequestsBy = `-- name: CountActiveObserveRequestsBy :one
 SELECT count(*) FROM runs r
 WHERE r.kind = 'build' AND r.intent = 'ask' AND r.state IN ('queued', 'running', 'canceling') AND r.requested_by_id = $1
-  AND NOT EXISTS (SELECT 1 FROM chats c WHERE c.id = r.conversation_id AND c.observation_id IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.id = r.conversation_id AND c.visibility = 'private' AND c.observation_id IS NOT NULL)
 `
 
 func (q *Queries) CountActiveObserveRequestsBy(ctx context.Context, requestedByID pgtype.UUID) (int64, error) {
@@ -1759,7 +1759,7 @@ SELECT r.id, r.intent, r.kind, r.investigation, r.trigger, r.prompt, r.dashboard
   o.title AS observation_title,
   f.id AS finding_id
 FROM run_rows r
-LEFT JOIN chats ch ON ch.id = r.chat_id
+LEFT JOIN conversations ch ON ch.id = r.chat_id AND ch.visibility = 'private'
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY($1::uuid[])
 LEFT JOIN observations o ON o.id = r.observation_id AND o.folder_id = ANY($1::uuid[])
 LEFT JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL AND o.id IS NOT NULL
@@ -2038,7 +2038,7 @@ SELECT r.id, r.intent, r.kind, r.investigation, r.trigger, r.prompt, r.dashboard
   o.title AS observation_title,
   f.id AS finding_id
 FROM run_rows r
-LEFT JOIN chats ch ON ch.id = r.chat_id
+LEFT JOIN conversations ch ON ch.id = r.chat_id AND ch.visibility = 'private'
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY($1::uuid[])
 LEFT JOIN observations o ON o.id = r.observation_id AND o.folder_id = ANY($1::uuid[])
 LEFT JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL AND o.id IS NOT NULL

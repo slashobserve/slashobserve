@@ -9,11 +9,14 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
 type guardFunc func(ctx context.Context, agentID string) error
 
 func (f guardFunc) Admit(ctx context.Context, agentID string) error { return f(ctx, agentID) }
+
+func (guardFunc) RunEnded(context.Context, *dbsqlc.Queries, Run) error { return nil }
 
 func (w *world) startAgentRun(by auth.Principal, obs pgtype.UUID, agent AgentScope) Started {
 	w.t.Helper()

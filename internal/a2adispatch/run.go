@@ -85,6 +85,10 @@ func (d *Dispatcher) handOff(ctx context.Context, row dbsqlc.Agent, agent a2a.Ag
 
 func (d *Dispatcher) answered(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent, run revisions.Run, task a2a.Task, err error) bool {
 	switch {
+	case timedOut(ctx, err):
+		d.reachable(ctx, row, false)
+		d.end(ctx, run, revisions.FailureAgentFailed, messageNoAnswer)
+		return false
 	case cut(err):
 		d.end(ctx, run, revisions.FailureAgentFailed, messageNoAnswer)
 		return false
@@ -150,6 +154,9 @@ func (d *Dispatcher) follow(ctx context.Context, row dbsqlc.Agent, agent a2a.Age
 	}
 	task, err := agent.Get(ctx, rec.TaskID)
 	switch {
+	case timedOut(ctx, err):
+		d.reachable(ctx, row, false)
+		return
 	case cut(err):
 		return
 	case transportFailed(err):
