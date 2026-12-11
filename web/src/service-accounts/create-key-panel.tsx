@@ -85,6 +85,7 @@ export function CreateKeyPanel({ onClose, nameInput, copyButton }: Props) {
     newAccountName,
     roleChoice,
     takesRunsChoice,
+    takesA2AChoice,
     expiry,
     submitted,
     createdAccount,
@@ -120,6 +121,9 @@ export function CreateKeyPanel({ onClose, nameInput, copyButton }: Props) {
     : (chosenAccount?.takes_runs ?? false)
   const takesRuns = takesRunsChoice ?? accountTakesRuns
   const takesRunsLocked = !creating && chosenAccount?.provisioned === true
+  const takesA2ATasks =
+    takesA2AChoice ??
+    (creating ? false : (chosenAccount?.takes_a2a_tasks ?? false))
 
   useEffect(() => {
     if (step.phase === "issued") copyButton.current?.focus()
@@ -157,10 +161,15 @@ export function CreateKeyPanel({ onClose, nameInput, copyButton }: Props) {
         accountId = account.id
         accountName = account.name
         dispatch({ type: "account_created", account })
-        if (takesRuns) {
+        const changes = accountChanges(account, {
+          role,
+          takesRuns,
+          takesA2ATasks,
+        })
+        if (changes !== null) {
           const updated = await updateAccount.mutateAsync({
             id: account.id,
-            takes_runs: true,
+            ...changes,
           })
           dispatch({ type: "account_updated", account: updated })
         }
@@ -175,7 +184,11 @@ export function CreateKeyPanel({ onClose, nameInput, copyButton }: Props) {
         return
       }
     } else if (chosenAccount !== undefined) {
-      const changes = accountChanges(chosenAccount, { role, takesRuns })
+      const changes = accountChanges(chosenAccount, {
+        role,
+        takesRuns,
+        takesA2ATasks,
+      })
       try {
         if (changes !== null) {
           await updateAccount.mutateAsync({ id: chosenAccount.id, ...changes })
@@ -387,6 +400,29 @@ export function CreateKeyPanel({ onClose, nameInput, copyButton }: Props) {
             {takesRunsLocked
               ? "Set in the service-accounts file."
               : "Lets this account claim the runs assigned to it over MCP."}
+            {creating ? "" : " Applies to every key of this service account."}
+          </p>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor={`${ids}-takes-a2a`}>Takes A2A tasks</Label>
+            <Switch
+              id={`${ids}-takes-a2a`}
+              checked={takesA2ATasks}
+              disabled={locked || pending || loadingAccounts || takesRunsLocked}
+              aria-describedby={`${ids}-takes-a2a-hint`}
+              onCheckedChange={(next) =>
+                dispatch({ type: "takes_a2a_chosen", takesA2ATasks: next })
+              }
+            />
+          </div>
+          <p
+            id={`${ids}-takes-a2a-hint`}
+            className="text-xs text-muted-foreground"
+          >
+            {takesRunsLocked
+              ? "Set in the service-accounts file."
+              : "Lets this account hand tasks to the built-in agent over A2A."}
             {creating ? "" : " Applies to every key of this service account."}
           </p>
         </div>

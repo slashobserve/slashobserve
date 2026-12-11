@@ -17,6 +17,9 @@ import (
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/drafthttp"
+	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/forbidden"
+	"github.com/slashobserve/slashobserve/internal/lifecycle"
 	"github.com/slashobserve/slashobserve/internal/studio"
 )
 
@@ -230,5 +233,35 @@ func TestAnAgentDraftFailureAnswersItsCodeAndALostClientGets499(t *testing.T) {
 	w, _ = serveAt(ctx, t, &drafter{err: context.Canceled}, auth.RoleEditor, draftAgentPath, `{"request":"r"}`)
 	if w.Code != 499 {
 		t.Errorf("got %d %s", w.Code, w.Body)
+	}
+}
+
+func TestAChangeDraftPassesItsAgentAndAnswersWhatTheAgentRefuses(t *testing.T) {
+	t.Parallel()
+	d := &drafter{agent: tools.AgentDraftResult{Draft: &tools.AgentDraft{Number: 1, Name: "Checkout"}}}
+	agentID := "00000000-0000-0000-0000-000000000001"
+	w, _ := serveAt(t.Context(), t, d, auth.RoleEditor, draftAgentPath, `{"request":"spend less","agent_id":"`+agentID+`","base_version":3}`)
+	version := 3
+	if w.Code != http.StatusOK || !reflect.DeepEqual(d.agentGot, []tools.AgentDraftInput{{Request: "spend less", AgentID: agentID, BaseVersion: &version}}) {
+		t.Errorf("got %d %s, drafter got %+v", w.Code, w.Body, d.agentGot)
+	}
+	for _, c := range []struct {
+		name   string
+		err    error
+		status int
+		code   string
+	}{
+		{"an agent it cannot see", studio.ErrNotFound, http.StatusNotFound, "not_found"},
+		{"an agent it may not edit", forbidden.Need(folders.ErrForbidden, forbidden.Body{Error: "only the owner", Code: forbidden.Code}), http.StatusForbidden, forbidden.Code},
+		{"a moved agent", &studio.InvalidInputError{Code: studio.CodeVersionConflict, Message: "moved"}, http.StatusConflict, studio.CodeVersionConflict},
+		{"an agent whose state refuses a change", &lifecycle.Refusal{Machine: "saved agent", State: "stopped_lost_access", Action: "update", Allowed: []string{"delete"}}, http.StatusConflict, lifecycle.CodeInvalidTransition},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			w, _ := serveAt(t.Context(), t, &drafter{err: c.err}, auth.RoleEditor, draftAgentPath, `{"request":"r","agent_id":"`+agentID+`"}`)
+			if w.Code != c.status || !strings.Contains(w.Body.String(), `"`+c.code+`"`) {
+				t.Errorf("got %d %s", w.Code, w.Body)
+			}
+		})
 	}
 }

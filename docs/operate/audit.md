@@ -215,8 +215,10 @@ The code gives no figure for its size.
 
 ### Install events
 
-With `SLASHOBSERVE_WORKSPACES=multi`, events that belong to the install rather than one workspace go to a second table, `install_audit_events`, with the same columns but no workspace.
-With `single`, these events go to `audit_events` as before.
+With `SLASHOBSERVE_WORKSPACES=multi`, events that belong to the install rather than one workspace are rows of `audit_events` with no workspace and the scope `install`.
+No workspace's trail, search, facets, aggregations, or export shows them.
+With `single`, these events go to the workspace's trail as before.
+Migration 00090 copies the rows of the older `install_audit_events` table into `audit_events`, and a later release drops that table.
 The install-level events are:
 
 - Sign-ins: `auth.login`.
@@ -231,7 +233,7 @@ The install-level events are:
 [Run several workspaces](workspaces.md#audit-events) describes these events.
 A membership change also writes `user.role_change` to the workspace's own trail, so its Admins see it.
 
-The `audit_partitions` job deletes install events older than `SLASHOBSERVE_AUDIT_RETENTION`.
+The `audit_partitions` job drops install events with the daily partitions older than `SLASHOBSERVE_AUDIT_RETENTION`, as it drops a workspace's events.
 An install Admin reads the install trail with `GET /api/v1/install/audit/events` and `GET /api/v1/install/audit/events/{id}`, or with `observe audit search --install` and `observe audit show --install`; these take the same queries as a workspace's trail.
 The trail records each read as `audit.install_search`, once per caller and query text in 10 minutes, as it records `audit.search` in a workspace.
 No MCP tool reads the install trail, and it has no facets, histograms, aggregations, export, or follow.

@@ -192,7 +192,7 @@ const pinnableEvidence = `-- name: PinnableEvidence :one
 SELECT EXISTS (
   SELECT 1 FROM run_rows r
   JOIN chat_rows c ON c.id = r.chat_id
-  JOIN findings f ON f.agent_request_id = r.id
+  JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL
   WHERE r.id = $1 AND c.id = $2 AND c.archived_at IS NULL
     AND c.owner_kind = 'user' AND c.owner_id = $3
     AND r.requested_by_kind = 'user' AND r.requested_by_id = $3
