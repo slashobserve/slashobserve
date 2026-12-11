@@ -46,8 +46,6 @@ type Service struct {
 	observations *observations.Service
 	proposals    *proposals.Service
 	panelSets    *panelCache
-	showAnswer   AnswerShower
-	hideAnswer   AnswerHider
 	answers      *answerReads
 	chats        ChatGate
 	agentChats   AgentChatReader

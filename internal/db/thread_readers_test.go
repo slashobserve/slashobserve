@@ -295,31 +295,6 @@ func TestTheRunReadersFindTheirThreadThroughMessages(t *testing.T) {
 			t.Errorf("%s inherits restriction = %v, %v, want %v", tc.name, got, err, tc.want)
 		}
 	}
-
-	chat, err := chatIn(w.a, q, w.user, pgtype.UUID{}, pgtype.UUID{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	shared, err := chatTurnIn(w.a, q, chat.ID, w.user, uuid.NewString())
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw.Exec(t, `UPDATE runs SET input = input || jsonb_build_object('thread_message_id', $1::uuid) WHERE id = $2`, visibleRoot, shared.ID)
-	for _, tc := range []struct {
-		name   string
-		thread uuid.UUID
-		want   int
-	}{
-		{"the thread the answer was shared in", visibleRoot, 1},
-		{"another thread", secretRoot, 0},
-	} {
-		got, err := q.LockSharedRunsInThread(w.a, dbsqlc.LockSharedRunsInThreadParams{
-			ThreadID: pgtype.UUID{Bytes: tc.thread, Valid: true}, RequestedByKind: "user", RequestedByID: w.user,
-		})
-		if err != nil || len(got) != tc.want {
-			t.Errorf("shared runs in %s = %+v, %v, want %d", tc.name, got, err, tc.want)
-		}
-	}
 }
 
 func TestAThreadReplyIsOnlyOwedWhenNoSharedConversationHoldsTheRunsMessage(t *testing.T) {

@@ -92,7 +92,7 @@ WHERE a.owner_id IS NOT NULL
   AND ($1::boolean
     OR (a.owner_kind = $2::text AND a.owner_id = $3::uuid)
     OR o.folder_id = ANY($4::uuid[]))
-  AND ($5::text IS NULL OR (CASE WHEN $6::boolean AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = $5::text)
+  AND ($5::text IS NULL OR (CASE WHEN $6::boolean AND a.protocol <> 'a2a' AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = $5::text)
 `
 
 type CountSavedAgentsParams struct {
@@ -493,7 +493,7 @@ WHERE a.owner_id IS NOT NULL
   AND ($1::boolean
     OR (a.owner_kind = $2::text AND a.owner_id = $3::uuid)
     OR o.folder_id = ANY($4::uuid[]))
-  AND ($5::text IS NULL OR (CASE WHEN $6::boolean AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = $5::text)
+  AND ($5::text IS NULL OR (CASE WHEN $6::boolean AND a.protocol <> 'a2a' AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = $5::text)
   AND ($7::timestamptz IS NULL
     OR (a.updated_at, a.id) < ($7::timestamptz, $8::uuid))
 ORDER BY a.updated_at DESC, a.id DESC

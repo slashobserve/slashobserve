@@ -87,7 +87,7 @@ func AskedPrivately(row Run) bool {
 	return chatAsk(row) && !row.Investigation
 }
 
-// SharedPrivately is a chat answer its requester shares into a thread (ShareRun): a chat ask that is not an investigation, or a private investigation.
+// SharedPrivately is a chat answer that a share before v0.1.8 put into a thread: a chat ask that is not an investigation, or a private investigation.
 func SharedPrivately(row Run) bool {
 	return AskedPrivately(row) || PrivateAsk(row)
 }

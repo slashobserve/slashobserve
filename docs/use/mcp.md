@@ -378,7 +378,7 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 
 An MCP client can hand a question to the built-in agent, as the person who connected it.
 `start_run` queues a run and answers at once, and `get_run` follows it.
-`cancel_run`, `retry_run`, `rerun_run`, `continue_run` and `conclude_run` control it, `list_runs` and `list_chats` find earlier work, `set_chat_scope` sets what a chat's runs read, and `save_run_answer`, `preview_share_answer` and `share_answer` keep or share an answer.
+`cancel_run`, `retry_run`, `rerun_run`, `continue_run` and `conclude_run` control it, `list_runs` and `list_chats` find earlier work, `set_chat_scope` sets what a chat's runs read, and `save_run_answer` keeps an answer.
 `list_models` lists the models a run can use and the efforts each takes.
 The built-in agent needs a model provider on the server; without one, `start_run` answers `agent_unavailable`.
 
@@ -723,7 +723,6 @@ The server uses the role of the key's service account, or of the person for an O
 | `pin_observation` | Viewer |
 | `pin_run` | Viewer |
 | `post_message` | Viewer |
-| `preview_share_answer` | Viewer |
 | `publish_rca` | Viewer |
 | `query_instant` | Viewer |
 | `query_range` | Viewer |
@@ -754,7 +753,6 @@ The server uses the role of the key's service account, or of the person for an O
 | `set_chat_scope` | Viewer |
 | `set_home_dashboard` | Viewer |
 | `set_inbox_item_done` | Viewer |
-| `share_answer` | Viewer |
 | `show_panel` | Viewer |
 | `start_run` | Viewer |
 | `trace_error_origins` | Viewer |
@@ -1595,8 +1593,10 @@ The [comment rules](#comment-rules) above apply to all of these tools.
 Lists the comments on a dashboard, observation, annotation or proposal, oldest first.
 Open threads are listed by default.
 
-- It takes exactly one of `target` and `dashboard_id`.
+- It takes exactly one of `target`, `dashboard_id` and `chat_id`.
   `dashboard_id` means the same as `dashboard:<id>`.
+  `chat_id` is the id of the shared chat of a dashboard, observation or proposal, and means the same as that subject as `target`, which the answer then shows.
+  A private chat has no threads to list here and answers `invalid_request`; `read_chat` reads it.
 - Optional arguments are `status` (`open`, the default, `resolved` or `all`), `panel_id`, `limit` (1 to 100, 50 by default) and `cursor` from `next_cursor`.
 - Comments carry the fields in [Comment rules](#comment-rules).
 
@@ -2076,42 +2076,12 @@ Files the answer of a run as an observation.
 - It takes `run_id`.
   The observation goes in the folder of the dashboard the chat was about, else in the requester's default folder (a person's My Dashboards, a key's General).
 - It answers `observation_id`, `url`, `outcome` and `replayed`.
-  `outcome` is `created` for a new observation, `kept` when a thread share had only shown the answer on an observation's page and it is now saved there, so withdrawing the share leaves it, and `unchanged` when it was already saved; `replayed` is true only for `unchanged`.
+  `outcome` is `created` for a new observation, `kept` when a thread share made by an earlier version had only shown the answer on an observation's page and it is now saved there, and `unchanged` when it was already saved; `replayed` is true only for `unchanged`.
 - Until then a run's `result_kind` is `answer` and its `observation_id` is null.
   It reads `observation` afterwards, in `get_run`, `list_runs`, `observe requests list --json` and `GET /api/v1/observe`.
 - Only the one who asked can save it.
   An Admin gets `forbidden_role`, and anyone else and a run without an answer get `no_answer`.
 - It is over MCP only: inside a run a later turn of a chat could publish an earlier private ask's answer.
-
-#### `preview_share_answer`
-
-Shows what `share_answer` with the same `thread_id` or `observation_id` would make readable, the object `GET /api/v1/observe/{id}/share-preview` returns, and writes nothing.
-
-- It takes `run_id` and the target `share_answer` would take.
-- It answers the question, the window, the claims, every evidence panel with its datasources, what was checked and not checked, the thread the share would join and what stays private.
-- `restricted` says which evidence reads a datasource only Admins can query, whether the share would be refused, and how many people in the target thread are not Admins.
-- The refusals are those of `share_answer`, and `already_shared` for a run that is already shared.
-
-#### `share_answer`
-
-Shows the answer of a private question (`start_run` with `kind` `ask`) to the people who can read the dashboard or observation it was about.
-A private investigation, started in a chat with no observation, shares its answer the same way; the thread never gets the rest of the chat or the hypothesis ledger.
-
-- It takes `run_id`.
-  It opens a comment thread there, at the same panel or block, with the question as your message and the agent's answer as its reply.
-  On an observation it also writes the answer onto the page.
-- With `thread_id` it adds both to that thread instead, which must be on the same dashboard or observation.
-- A question asked on Home, about no dashboard or observation, is shared only into an observation you can comment in: `observation_id` adds both to its page thread, and `thread_id` to a thread on an observation; neither writes the answer onto the page.
-  A wrong target is refused with `invalid_thread` and the reason.
-- `note` posts one line of your own, at most 500 characters, before the question in the same comment; a note that makes the comment longer than 4000 characters is refused with `invalid_request`.
-- It answers `thread_id`, `message_id` and `replayed`, true when the run was already shared.
-  A run is shared once.
-- Only the one who asked can share it, and only when you can comment there.
-  Anyone else gets `not_found`, a run that is not a private question gets `not_shareable` and one without an answer gets `no_answer`.
-- An answer whose evidence reads a datasource only Admins can query is refused with `restricted_answer`, unless the dashboard or observation is in a folder only Admins can read.
-- The run and the rest of the chat stay readable only by you and Admins.
-- Withdrawing a shared answer deletes the shared question and its answer, or the thread the share opened, so no MCP tool does it.
-  The person who asked uses `observe threads withdraw` (observe v0.1.8 or later) or `DELETE /threads/{id}/share`.
 
 ### Workspace tools
 
