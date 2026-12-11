@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/actor"
@@ -55,6 +56,25 @@ func (in OpenChatInput) check() error {
 	return nil
 }
 
+func keyShareChatSubject(ctx context.Context, q *dbsqlc.Queries, subject ChatSubject) error {
+	var err error
+	switch subject.Kind {
+	case ChatSubjectProposal:
+		_, err = q.KeyShareChatProposal(ctx, subject.ID)
+	case ChatSubjectAgent:
+		_, err = q.KeyShareChatAgent(ctx, subject.ID)
+	default:
+		return nil
+	}
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return ErrChatSubjectNotFound
+	case err != nil:
+		return fmt.Errorf("lock the chat subject: %w", err)
+	}
+	return nil
+}
+
 func openingOn(subject ChatSubject, reader chatReader, scope []byte) (ChatOpening, chatSubject) {
 	opening := ChatOpening{ID: pgtype.UUID{Bytes: uuid.New(), Valid: true}, OwnerKind: reader.kind, OwnerID: reader.id, Scope: scope}
 	var held chatSubject
@@ -93,8 +113,11 @@ func (s *Service) OpenChat(ctx context.Context, by auth.Principal, in OpenChatIn
 		if err := lockChatSubject(ctx, q, held); err != nil {
 			return err
 		}
+		if err := keyShareChatSubject(ctx, q, in.Subject); err != nil {
+			return err
+		}
 		if in.Subject.Kind != ChatSubjectHome {
-			viewable, err := q.ChatSubjectViewable(ctx, dbsqlc.ChatSubjectViewableParams{Kind: in.Subject.Kind, ID: in.Subject.ID, Folders: visible})
+			viewable, err := q.ChatSubjectViewable(ctx, dbsqlc.ChatSubjectViewableParams{Kind: in.Subject.Kind, ID: in.Subject.ID, Folders: visible, ReaderAdmin: reader.admin, ReaderKind: reader.kind, ReaderID: reader.id})
 			switch {
 			case err != nil:
 				return fmt.Errorf("check the chat subject: %w", err)
