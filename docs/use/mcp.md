@@ -433,6 +433,9 @@ The loop of an agent that takes runs:
    The server answers in the thread when the run ends, so do not reply there yourself.
 3. Read the `observe` prompt with that `kind`; it is the system text SlashObserve's own agent works from for that kind of run.
    `get_run_brief` returns the run's request, dashboard version, build and datasources as fields, and is optional.
+   For a run that answers in a chat it also returns `run_input` (`run_input.v1`): who the agent is, what started the run, its subject, the thread and chat around it, the chat's other threads, the objects it refers to, and what changed lately in the folders it reads.
+   Each layer is cut to fit, `left_out` counts what was cut, and `finish` names the tool that ends the run.
+   `run_input` is `null` for a suggestion, a run that answers in no chat, or a run whose input could not be built, so work from the request fields then.
 4. Open a second MCP connection to the session `url` with the token as the Bearer, and work with the tools it lists.
    The token stops working when the connection the run is assigned to is revoked or expires.
 5. Call `report_run` at least every 30 seconds with the `run_id`, `attempt` and `claim_epoch`.
