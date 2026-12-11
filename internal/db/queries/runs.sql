@@ -152,7 +152,7 @@ FOR NO KEY UPDATE OF r;
 SELECT r.id FROM runs r
 WHERE r.state IN ('queued', 'running', 'canceling')
   AND r.state = ANY(@from_states::text[])
-  AND EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND (a.grant_id IS NOT NULL OR a.service_account_id IS NOT NULL))
+  AND EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND (a.grant_id IS NOT NULL OR a.service_account_id IS NOT NULL OR a.protocol <> 'mcp'))
   AND r.cancel_requested_at IS NULL
   AND (r.state = 'queued' OR r.lease_until < clock_timestamp())
   AND greatest(r.created_at, coalesce(r.lease_until, r.created_at)) < clock_timestamp() - make_interval(secs => @unclaimed_seconds::double precision)
