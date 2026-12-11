@@ -483,6 +483,81 @@ describe("a run block", () => {
     expect(screen.queryByLabelText("Finding")).toBeNull()
   })
 
+  it("shows the answer it holds when its run cannot be read", async () => {
+    fakeApi(
+      blockRoutes([{ ...runBlock, body: { run_id: "r1", cites: [] } }], {
+        "GET /observe/r1": problem(404, "not_found"),
+        "GET /observe/r1/answer": fixture(componentSchemas.FindingEnvelope, {
+          finding: fixture(componentSchemas.Finding, {
+            id: "r1",
+            agent_request_id: "r1",
+            root_cause: {
+              component: "checkout",
+              kind: "deploy",
+              summary: "Checkout is slow",
+            },
+            evidence: [],
+          }),
+        }),
+      })
+    )
+    await renderSignedIn(page(), { url: "/o/o1" })
+    expect(await screen.findByLabelText("Finding")).toHaveTextContent(
+      "Checkout is slow"
+    )
+    expect(screen.queryByText("This run is no longer available.")).toBeNull()
+    expect(screen.queryByRole("region", { name: "Observer run" })).toBeNull()
+  })
+
+  it("shows only the answer of one saved without a run of its own", async () => {
+    fakeApi(
+      blockRoutes([{ ...runBlock, body: { run_id: "r1", cites: [] } }], {
+        "GET /observe/r1": {
+          request: run({
+            state: "succeeded",
+            status: "succeeded",
+            finished_at: "2026-11-25T10:05:00Z",
+          }),
+        },
+        "GET /observe/r1/answer": fixture(componentSchemas.FindingEnvelope, {
+          finding: fixture(componentSchemas.Finding, {
+            id: "r1",
+            agent_request_id: null,
+            root_cause: {
+              component: "checkout",
+              kind: "deploy",
+              summary: "Checkout is slow",
+            },
+            evidence: [],
+          }),
+        }),
+      })
+    )
+    await renderSignedIn(page(), { url: "/o/o1" })
+    expect(await screen.findByLabelText("Finding")).toHaveTextContent(
+      "Checkout is slow"
+    )
+    expect(screen.queryByText("Observer finished")).toBeNull()
+  })
+
+  it("shows a run that cites blocks without asking for its answer", async () => {
+    const api = fakeApi(
+      blockRoutes([runBlock], {
+        "GET /observe/r1": {
+          request: run({
+            state: "succeeded",
+            status: "succeeded",
+            finished_at: "2026-11-25T10:05:00Z",
+          }),
+        },
+      })
+    )
+    await renderSignedIn(page(), { url: "/o/o1" })
+    expect(await screen.findByText("Observer finished")).toBeVisible()
+    expect(screen.queryByLabelText("Finding")).toBeNull()
+    expect(api.sent("GET", "/observe/r1/answer")).toHaveLength(0)
+  })
+
   it.each([
     [
       { state: "running", status: "running", finished_at: null },
