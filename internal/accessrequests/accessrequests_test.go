@@ -367,3 +367,19 @@ func TestStateFollowsGrantDismissalAgeAndSupersession(t *testing.T) {
 		t.Error("folder is a kind")
 	}
 }
+
+func TestARequesterWithoutANameIsNamedByEmailAndListedAsAsked(t *testing.T) {
+	t.Parallel()
+	requester, _, err := requesterOf(auth.Principal{Kind: auth.KindUser, ID: "0190a0a0-0000-7000-8000-000000000001", Email: "vera@example.com"})
+	if err != nil || requester.Name != "vera@example.com" {
+		t.Errorf("requester = %+v, %v; want the email as the name", requester, err)
+	}
+	list := ListJSONOf([]Request{{ID: "r1", Object: Object{Kind: KindObservation}, RequestedBy: requester, State: StateOpen}})
+	if len(list.Items) != 1 || list.Items[0].ID != "r1" || list.Items[0].RequestedBy.Name != "vera@example.com" {
+		t.Errorf("listed = %+v", list.Items)
+	}
+	open := &OpenError{RequestedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}
+	if !strings.Contains(open.Error(), "open request") || !strings.Contains(open.Message(), "2026-01-02T03:04:05Z") {
+		t.Errorf("open error = %q, %q", open.Error(), open.Message())
+	}
+}
