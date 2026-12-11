@@ -63,7 +63,7 @@ var variants = []variant{
 	{name: "model list", tools: []string{nameStartRun, nameRerunRun, nameCreateSavedAgent, nameUpdateSavedAgent},
 		mcp:   map[string]string{"{from_list_models}": " from list_models", "{comma_from_list_models}": ", from list_models"},
 		agent: map[string]string{"{from_list_models}": " from list_models", "{comma_from_list_models}": ", from list_models"}},
-	{name: "agent finding", tools: []string{nameSaveFinding},
+	{name: "agent finding", tools: []string{nameSaveAnswer},
 		mcp:   map[string]string{"{finding_agent_props}": "", "{cause_agent_props}": "", "{claim_figures_prop}": mcpClaimFiguresProp, "{checked_prop}": mcpCheckedProp},
 		agent: map[string]string{"{finding_agent_props}": agentFindingProps, "{cause_agent_props}": agentCauseProps, "{claim_figures_prop}": agentClaimFiguresProp, "{checked_prop}": agentCheckedProp}},
 	{name: "build", tools: []string{nameCreateDashboard, nameUpdateDashboard, nameUpdatePanels},
@@ -182,7 +182,7 @@ func (t Tool) ForAgent() Tool {
 
 func (t Tool) ForRun(mode Mode, investigation bool) Tool {
 	t = t.ForAgent()
-	if t.Name == nameSaveFinding {
+	if t.Name == nameSaveAnswer {
 		return findingForRun(t, mode, investigation)
 	}
 	return t

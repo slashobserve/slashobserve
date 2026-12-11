@@ -7,7 +7,7 @@ import { useOnDashboard } from "@/dashboards/use-on-dashboard"
 import { dashboardLink } from "@/lib/links"
 import { useObservation, usePinObservation } from "@/observations/queries"
 
-import { useMakeDashboard, type Finding } from "./queries"
+import { useMakeDashboard, type Answer } from "./queries"
 
 const linkClass =
   "rounded-sm text-foreground underline outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -16,7 +16,7 @@ function toastError(error: Error) {
   toast.error(sentence(error.message))
 }
 
-export function PinAction({ finding }: { finding: Finding }) {
+export function PinAction({ finding }: { finding: Answer }) {
   if (finding.observation_id === null) return null
   return (
     <ObservationPin
@@ -90,7 +90,7 @@ export function MakeDashboardAction({
   finding,
   chatId,
 }: {
-  finding: Finding
+  finding: Answer
   chatId: string | undefined
 }) {
   const navigate = useNavigate()

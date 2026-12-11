@@ -3285,6 +3285,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/observe/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of the request that gave the answer. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the answer a request gave.
+         * @description An answer is named by the request that gave it, and its `id` in the response is that request's id. An answer follows the folder of its observation: anyone who can view that folder may read it, on a dashboard or not. `folder` is that folder and `permissions` what the caller may do with the answer. A request with no answer, or an answer the caller cannot read, gives 404, never 403. The answer to a plain question has no observation until its requester saves it: only the requester and an Admin read it, on a dashboard only while they can view that dashboard, `folder` is null and `permissions` allow viewing only. A read of such an answer is recorded in the audit trail as `run.view` of its request, once per reader and request in 10 minutes. A refused read is recorded every time, as a denied `run.view`. The `Link` header names the observation as the `successor-version`, and is absent while there is none.
+         */
+        get: operations["getObserveAnswer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/observe/{id}/answer/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of the request that gave the answer. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save an answer's evidence panels as a new dashboard.
+         * @description Anyone who can read the finding may call it; the dashboard lands in the caller's My Dashboards and every evidence query is run again before it is saved. The caller's own chat that the answer came from becomes a chat about the new dashboard, when it is about no dashboard or observation yet; it stays private to the caller, and a failure to attach it does not fail the call. A finding without evidence gives 409 `finding_has_no_evidence`.
+         */
+        post: operations["saveObserveAnswerAsDashboard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/observe/{id}/answer/panels/{panel_id}/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of the request that gave the answer. */
+                id: string;
+                panel_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Run the queries of one evidence panel of an answer and return their frames.
+         * @description Runs one evidence panel of a finding. Only browser sessions may call it; a key gets 403 `user_session_required`. Evidence queries are stored with the finding and were checked when it was saved. Anyone who can read the finding may call it, `from` and `to` default to the panel's window in the finding's `evidence_windows` (its own window, else the finding's), nothing is cached, and the response has the shape of panel data.
+         */
+        get: operations["getObserveAnswerPanelData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/observe/{id}/share-targets": {
         parameters: {
             query?: never;
@@ -3928,7 +3998,7 @@ export interface paths {
         put?: never;
         /**
          * Save an agent that watches part of your data and runs when someone presses Run now.
-         * @description Needs the Editor role. The caller becomes the owner, so a person owns the agent they save and a service-account key owns the agent it saves. Saving creates exactly one observation named after the agent; the agent's findings land there, and it follows the rules of every observation. `datasource_uids` and `folder_ids` narrow what its runs may read and must be readable by the owner (422 `scope_not_readable`); both empty means everything the owner can read. `tools` is the list of tools its runs may call besides `save_finding`, `note_hypotheses` and `list_more_tools`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner. `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`), and the model must have a price, or the budget could not be enforced (422 `model_unpriced`). `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies. `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet. A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`. `triggers` saves the agent's triggers in the same transaction: each is checked like `POST /saved-agents/{id}/triggers`, and one that is refused saves neither the agent nor its observation (422 `invalid_trigger`, `scope_not_readable` or `trigger_limit`). `build_new` true records, in the `saved_agent.create` event, that the person built the agent although a saved agent already watched the same rule; a draft made with `build_new` carries it. The agent starts `active` with the activation `manual`: it runs only when someone presses Run now. With `protocol` `a2a` the caller adds an outside agent from its card instead, which needs the Admin role. The server fetches the card through the outbound allowlist, keeps the first interface over JSONRPC or HTTP+JSON, and seals `secret` with the workspace's data key; the secret is never returned or logged. A card the server cannot use answers 422 with a code: `a2a_card_unreachable`, `a2a_card_refused` (a host off the allowlist, a private address without `allow_private`, or a URL that is not https), `a2a_card_invalid`, `a2a_no_supported_binding` or `a2a_auth_not_offered`. A workspace has at most 20 A2A agents (422 `a2a_agent_limit`). An A2A agent has no budget, so its `cost_cap_usd` and `monthly_cap_usd` are not enforced, and Run now answers 422 `a2a_runs_not_dispatched` until the server hands runs to A2A agents.
+         * @description Needs the Editor role. The caller becomes the owner, so a person owns the agent they save and a service-account key owns the agent it saves. Saving creates exactly one observation named after the agent; the agent's findings land there, and it follows the rules of every observation. `datasource_uids` and `folder_ids` narrow what its runs may read and must be readable by the owner (422 `scope_not_readable`); both empty means everything the owner can read. `tools` is the list of tools its runs may call besides `save_answer`, `note_hypotheses` and `list_more_tools`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner. `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`), and the model must have a price, or the budget could not be enforced (422 `model_unpriced`). `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies. `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet. A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`. `triggers` saves the agent's triggers in the same transaction: each is checked like `POST /saved-agents/{id}/triggers`, and one that is refused saves neither the agent nor its observation (422 `invalid_trigger`, `scope_not_readable` or `trigger_limit`). `build_new` true records, in the `saved_agent.create` event, that the person built the agent although a saved agent already watched the same rule; a draft made with `build_new` carries it. The agent starts `active` with the activation `manual`: it runs only when someone presses Run now. With `protocol` `a2a` the caller adds an outside agent from its card instead, which needs the Admin role. The server fetches the card through the outbound allowlist, keeps the first interface over JSONRPC or HTTP+JSON, and seals `secret` with the workspace's data key; the secret is never returned or logged. A card the server cannot use answers 422 with a code: `a2a_card_unreachable`, `a2a_card_refused` (a host off the allowlist, a private address without `allow_private`, or a URL that is not https), `a2a_card_invalid`, `a2a_no_supported_binding` or `a2a_auth_not_offered`. A workspace has at most 20 A2A agents (422 `a2a_agent_limit`). An A2A agent has no budget, so its `cost_cap_usd` and `monthly_cap_usd` are not enforced, and Run now answers 422 `a2a_runs_not_dispatched` until the server hands runs to A2A agents.
          */
         post: operations["createSavedAgent"];
         delete?: never;
@@ -9702,7 +9772,7 @@ export interface components {
             run_id: string;
             /**
              * Format: uuid
-             * @description The answer that would be shared.
+             * @description The answer that would be shared, named by the id of its request.
              */
             finding_id: string;
             /** @description The prompt, posted as the requester's message. */
@@ -9904,7 +9974,10 @@ export interface components {
             title: string;
         };
         Finding: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The id of the request that gave the answer, which names the answer in every route and tool; an answer whose request was deleted keeps its own id.
+             */
             id: string;
             /**
              * Format: uuid
@@ -10072,7 +10145,7 @@ export interface components {
             datasource_uids: string[];
             /** @description The folders whose dashboards and observations a run may read; empty for every folder the owner can read. Findings still land in the agent's own observation. */
             folder_ids: string[];
-            /** @description The tools a run may call besides `save_finding`, `note_hypotheses` and `list_more_tools`. A call to any other tool is refused with a plain reason. */
+            /** @description The tools a run may call besides `save_answer`, `note_hypotheses` and `list_more_tools`. A call to any other tool is refused with a plain reason. */
             tools: string[];
             tell: {
                 users: components["schemas"]["SavedAgentPerson"][];
@@ -10913,6 +10986,8 @@ export interface components {
             url: string;
             format: components["schemas"]["WebhookFormat"];
             event_types: components["schemas"]["ActivityType"][];
+            /** @description Limits the webhook to the `run.*` events of runs an agent took: `agent:<id>` for an agent, `grant:<id>` for a connected agent's grant or `service_account:<id>` for a service account. With it set, the webhook sends no other type of event. Null sends every chosen type, and a webhook whose agent was deleted matches nothing. */
+            assigned_to: string | null;
             owner: components["schemas"]["Actor"];
             enabled: boolean;
             /**
@@ -11149,12 +11224,16 @@ export interface components {
             url: string;
             format?: components["schemas"]["WebhookFormat"];
             event_types: components["schemas"]["ActivityType"][];
+            /** @description Limits the webhook to the `run.*` events of runs an agent took: `agent:<id>` for an agent, `grant:<id>` for a connected agent's grant or `service_account:<id>` for a service account. With it set, the webhook sends no other type of event. The id must exist in the workspace, or the request answers 400, and a webhook whose agent is deleted later matches nothing. Leave it out to send every chosen type. */
+            assigned_to?: string;
         };
         UpdateWebhookRequest: {
             name?: string;
             url?: string;
             format?: components["schemas"]["WebhookFormat"];
             event_types?: components["schemas"]["ActivityType"][];
+            /** @description The same as when creating. An empty string clears it, so the webhook sends every chosen type again. */
+            assigned_to?: string;
             enabled?: boolean;
             /**
              * @description `me` makes the caller the webhook's owner; any other value is refused.
@@ -16800,7 +16879,7 @@ export interface operations {
                 "application/json": {
                     /**
                      * Format: uuid
-                     * @description The answer whose suggested change to apply, the `id` of the run's finding.
+                     * @description The answer whose suggested change to apply, named by the id of its run; the id a finding had before v0.1.8 is accepted until v0.1.9.
                      */
                     finding_id: string;
                 };
@@ -20035,7 +20114,7 @@ export interface operations {
                     dashboard_id?: string;
                     /**
                      * Format: uuid
-                     * @description With `kind` `revise`, the answer whose `suggested_change` is the prompt; excludes `prompt`.
+                     * @description With `kind` `revise`, the answer whose `suggested_change` is the prompt, named by the id of its request; the id a finding had before v0.1.8 is accepted until v0.1.9; excludes `prompt`.
                      */
                     applies_finding_id?: string;
                     /** @description A version that exists on the dashboard; only allowed with `kind` `revise`. */
@@ -21121,6 +21200,168 @@ export interface operations {
                 };
             };
             500: components["responses"]["Internal"];
+        };
+    };
+    getObserveAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of the request that gave the answer. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer, under `finding` until the `/findings` routes go. */
+            200: {
+                headers: {
+                    /** @description `</api/v1/observations/{observation_id}>; rel="successor-version"`, absent while the answer has no observation */
+                    Link?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingEnvelope"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    saveObserveAnswerAsDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of the request that gave the answer. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new dashboard and its first version. */
+            201: {
+                headers: {
+                    Location: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardWithVersion"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The finding has no evidence panels (`finding_has_no_evidence`). Or the content reads a datasource only Admins can query and the folder is not one only Admins can read (`restricted_content`, naming the `datasource`). Or the finding is `restricted` and your default folder is not one only Admins can read (`restricted_answer`, saying why). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"] | components["schemas"]["RestrictedContentError"];
+                };
+            };
+            422: components["responses"]["InvalidSpec"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    getObserveAnswerPanelData: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                tz?: string;
+                max_data_points?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The id of the request that gave the answer. */
+                id: string;
+                panel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The frames the evidence panel's queries returned. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelData"];
+                };
+            };
+            /** @description The request is malformed or fails validation. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelDataError"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The request carried query text (`query_not_in_spec`), or the caller is not a signed-in user (`user_session_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description There is no such finding for the caller (`not_found`), or the finding has no such evidence panel (`panel_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelDataError"];
+                };
+            };
+            /** @description A query or a variable cannot run, with the codes of panel data. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelDataError"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            /** @description The server failed to handle the request. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelDataError"];
+                };
+            };
+            /** @description A datasource is unavailable. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelDataError"];
+                };
+            };
+            /** @description A datasource did not answer within the query timeout. */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelDataError"];
+                };
+            };
         };
     };
     listObserveRequestShareTargets: {

@@ -165,17 +165,17 @@ func TestSentBackStepsSayWhyACallWasSentBack(t *testing.T) {
 		message string
 		want    string
 	}{
-		{"markdown must be at most 4000 characters", "The save_finding call was sent back for a fix: a value was too long (markdown must be at most 4000 characters)"},
-		{`unknown field "claims[0].foo"; claims[0] takes text`, `The save_finding call was sent back for a fix: it used an option the tool does not take (unknown field "claims[0].foo"; claims[0] takes text)`},
-		{"something else", "The save_finding call was sent back for a fix: something else"},
-		{"", "The save_finding call was sent back for a fix"},
+		{"markdown must be at most 4000 characters", "The save_answer call was sent back for a fix: a value was too long (markdown must be at most 4000 characters)"},
+		{`unknown field "claims[0].foo"; claims[0] takes text`, `The save_answer call was sent back for a fix: it used an option the tool does not take (unknown field "claims[0].foo"; claims[0] takes text)`},
+		{"something else", "The save_answer call was sent back for a fix: something else"},
+		{"", "The save_answer call was sent back for a fix"},
 	} {
-		if got := callErrorStep("save_finding", errorBody{Code: codeInvalidRequest, Message: tc.message}); got != tc.want {
+		if got := callErrorStep("save_answer", errorBody{Code: codeInvalidRequest, Message: tc.message}); got != tc.want {
 			t.Errorf("step for %.50q = %q, want %q", tc.message, got, tc.want)
 		}
 	}
-	long := callErrorStep("save_finding", errorBody{Code: codeInvalidRequest, Message: strings.Repeat("x", 1000)})
-	if len(long) > len("The save_finding call was sent back for a fix: ")+maxStepMessageBytes+len("...") {
+	long := callErrorStep("save_answer", errorBody{Code: codeInvalidRequest, Message: strings.Repeat("x", 1000)})
+	if len(long) > len("The save_answer call was sent back for a fix: ")+maxStepMessageBytes+len("...") {
 		t.Errorf("a long message makes a step of %d bytes", len(long))
 	}
 }
@@ -659,7 +659,7 @@ func TestAliasesAreAcceptedOnlyWhereTheyApply(t *testing.T) {
 func TestPhasesClassifyEveryCall(t *testing.T) {
 	t.Parallel()
 	for name, want := range map[string]string{
-		nameUpdatePanels: PhaseSave, nameSaveFinding: PhaseSave, nameLintQuery: PhaseLint, nameMeasure: PhaseQuery,
+		nameUpdatePanels: PhaseSave, nameSaveAnswer: PhaseSave, nameLintQuery: PhaseLint, nameMeasure: PhaseQuery,
 		nameGetDashboard: PhaseDiscover, nameCreateFolder: PhaseWrite, nameNoteHypotheses: PhaseLedger, "not_a_tool": PhaseDiscover,
 	} {
 		if got := Phase(name); got != want {

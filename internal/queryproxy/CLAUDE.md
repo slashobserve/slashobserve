@@ -18,7 +18,7 @@ The proxy accepts no query text (403 `query_not_in_spec`) except these nine, all
 2. `GET /observe/{id}/build/...` (`build.go`): the requester's stored build, or an Admin's read through `ViewBuild`; never cached; refuses a bearer key.
 3. `POST /datasources/{uid}/query` (`explore.go`): one query, no variables, never cached; keys allowed from Viewer up.
    Its siblings `traces/{trace_id}` and `trace-stats` stay under `datasource.TraceSpanBudget` with one upstream slot.
-4. `GET /findings/{id}/panels/{panel_id}/data` (`finding.go`): only a query checked when the finding was saved, under the finding's access; refuses a bearer key.
+4. `GET /observe/{id}/answer/panels/{panel_id}/data` and the deprecated `GET /findings/{id}/panels/{panel_id}/data` (`answer.go`): only a query checked when the answer was saved, under the answer's access; refuses a bearer key.
 5. `GET /public/{token}/...` (`public.go`): no session, latest version only, slots keyed `public:<link id>`; a free variable value is accepted only when `public.EffectiveSelections` finds it among the computed options, and a version reading `${__user.*}` answers 404.
    `GET /public/{token}` empties every `query` and drops `tags` and `links`.
    A datasource variable stays frozen on every link, so a viewer never points the queries at another datasource, and its values route lists only that frozen value (`Runner.Selected`); `public.CheckStored` checks a free link's stored datasource at create.

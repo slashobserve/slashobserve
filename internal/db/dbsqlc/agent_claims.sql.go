@@ -21,7 +21,7 @@ func (q *Queries) DeleteRunTokens(ctx context.Context, runID pgtype.UUID) error 
 }
 
 const getClaimedRun = `-- name: GetClaimedRun :one
-SELECT r.id, r.workspace_id, r.dashboard_id, r.comment_id, r.status, r.state, r.attempts, r.check_failures, r.lease_until, r.result_version, r.result_kind, r.build_saved_at, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.error, r.failure_code, r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.created_at, r.started_at, r.finished_at, r.run_usage, r.draft, r.suggestion, r.cancel_requested_at, r.canceled_by_kind, r.canceled_by_id, r.canceled_by_name, r.conclude_requested_at, r.continues_id, r.retries_id, r.rerun_of, r.applies_finding_id, r.title, r.pinned_at, r.archived_at, r.trigger, r.assigned_kind, r.assigned_id, r.claim_epoch, r.observation_id, r.thread_message_id, r.thread_context, r.thread_replied_at, r.thread_reply_abandoned_at, r.chat_id, r.client_id, r.intent, r.kind, r.investigation, r.read_restricted, r.model, r.effort, r.input, r.prompt, r.conversation_id, r.message_id, r.agent_id, r.applies_run_id, r.run_kind, r.run_origin, r.subject_observation_id, r.base_version, r.anchor, r.has_finding FROM run_rows r
+SELECT r.id, r.workspace_id, r.dashboard_id, r.comment_id, r.status, r.state, r.attempts, r.check_failures, r.lease_until, r.result_version, r.result_kind, r.build_saved_at, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.error, r.failure_code, r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.created_at, r.started_at, r.finished_at, r.run_usage, r.draft, r.suggestion, r.cancel_requested_at, r.canceled_by_kind, r.canceled_by_id, r.canceled_by_name, r.conclude_requested_at, r.continues_id, r.retries_id, r.rerun_of, r.applies_finding_id, r.title, r.pinned_at, r.archived_at, r.trigger, r.assigned_kind, r.assigned_id, r.claim_epoch, r.observation_id, r.thread_message_id, r.thread_context, r.thread_replied_at, r.thread_reply_abandoned_at, r.chat_id, r.client_id, r.intent, r.kind, r.investigation, r.read_restricted, r.model, r.effort, r.input, r.prompt, r.conversation_id, r.message_id, r.agent_id, r.applies_run_id, r.run_kind, r.run_origin, r.subject_observation_id, r.base_version, r.anchor, r.has_finding, r.thread_id FROM run_rows r
 WHERE r.id = $1 AND r.attempts = $2 AND r.state <> 'queued'
   AND ($3::integer = 0 OR r.claim_epoch = $3::integer)
   AND EXISTS (SELECT 1 FROM run_events e WHERE e.run_id = r.id AND e.kind = 'state' AND e.data ->> 'claimed_by' = $4::text AND (e.data ->> 'claim_epoch')::integer = r.claim_epoch)
@@ -111,6 +111,7 @@ func (q *Queries) GetClaimedRun(ctx context.Context, arg GetClaimedRunParams) (R
 		&i.BaseVersion,
 		&i.Anchor,
 		&i.HasFinding,
+		&i.ThreadID,
 	)
 	return i, err
 }
@@ -139,7 +140,7 @@ func (q *Queries) GetRunTokenDeadline(ctx context.Context, arg GetRunTokenDeadli
 }
 
 const getRunTokenRun = `-- name: GetRunTokenRun :one
-SELECT r.id, r.workspace_id, r.dashboard_id, r.comment_id, r.status, r.state, r.attempts, r.check_failures, r.lease_until, r.result_version, r.result_kind, r.build_saved_at, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.error, r.failure_code, r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.created_at, r.started_at, r.finished_at, r.run_usage, r.draft, r.suggestion, r.cancel_requested_at, r.canceled_by_kind, r.canceled_by_id, r.canceled_by_name, r.conclude_requested_at, r.continues_id, r.retries_id, r.rerun_of, r.applies_finding_id, r.title, r.pinned_at, r.archived_at, r.trigger, r.assigned_kind, r.assigned_id, r.claim_epoch, r.observation_id, r.thread_message_id, r.thread_context, r.thread_replied_at, r.thread_reply_abandoned_at, r.chat_id, r.client_id, r.intent, r.kind, r.investigation, r.read_restricted, r.model, r.effort, r.input, r.prompt, r.conversation_id, r.message_id, r.agent_id, r.applies_run_id, r.run_kind, r.run_origin, r.subject_observation_id, r.base_version, r.anchor, r.has_finding, t.expires_at AS token_expires_at, coalesce(g.mode, 'direct')::text AS grant_mode,
+SELECT r.id, r.workspace_id, r.dashboard_id, r.comment_id, r.status, r.state, r.attempts, r.check_failures, r.lease_until, r.result_version, r.result_kind, r.build_saved_at, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.error, r.failure_code, r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.created_at, r.started_at, r.finished_at, r.run_usage, r.draft, r.suggestion, r.cancel_requested_at, r.canceled_by_kind, r.canceled_by_id, r.canceled_by_name, r.conclude_requested_at, r.continues_id, r.retries_id, r.rerun_of, r.applies_finding_id, r.title, r.pinned_at, r.archived_at, r.trigger, r.assigned_kind, r.assigned_id, r.claim_epoch, r.observation_id, r.thread_message_id, r.thread_context, r.thread_replied_at, r.thread_reply_abandoned_at, r.chat_id, r.client_id, r.intent, r.kind, r.investigation, r.read_restricted, r.model, r.effort, r.input, r.prompt, r.conversation_id, r.message_id, r.agent_id, r.applies_run_id, r.run_kind, r.run_origin, r.subject_observation_id, r.base_version, r.anchor, r.has_finding, r.thread_id, t.expires_at AS token_expires_at, coalesce(g.mode, 'direct')::text AS grant_mode,
   coalesce(c.name, s.name, '')::text AS assignee_name
 FROM run_tokens t
 JOIN run_rows r ON r.id = t.run_id
@@ -234,6 +235,7 @@ func (q *Queries) GetRunTokenRun(ctx context.Context, tokenHash []byte) (GetRunT
 		&i.RunRow.BaseVersion,
 		&i.RunRow.Anchor,
 		&i.RunRow.HasFinding,
+		&i.RunRow.ThreadID,
 		&i.TokenExpiresAt,
 		&i.GrantMode,
 		&i.AssigneeName,
@@ -268,7 +270,7 @@ func (q *Queries) InsertRunToken(ctx context.Context, arg InsertRunTokenParams) 
 }
 
 const listHeldRuns = `-- name: ListHeldRuns :many
-SELECT r.id, r.workspace_id, r.dashboard_id, r.comment_id, r.status, r.state, r.attempts, r.check_failures, r.lease_until, r.result_version, r.result_kind, r.build_saved_at, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.error, r.failure_code, r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.created_at, r.started_at, r.finished_at, r.run_usage, r.draft, r.suggestion, r.cancel_requested_at, r.canceled_by_kind, r.canceled_by_id, r.canceled_by_name, r.conclude_requested_at, r.continues_id, r.retries_id, r.rerun_of, r.applies_finding_id, r.title, r.pinned_at, r.archived_at, r.trigger, r.assigned_kind, r.assigned_id, r.claim_epoch, r.observation_id, r.thread_message_id, r.thread_context, r.thread_replied_at, r.thread_reply_abandoned_at, r.chat_id, r.client_id, r.intent, r.kind, r.investigation, r.read_restricted, r.model, r.effort, r.input, r.prompt, r.conversation_id, r.message_id, r.agent_id, r.applies_run_id, r.run_kind, r.run_origin, r.subject_observation_id, r.base_version, r.anchor, r.has_finding FROM run_rows r
+SELECT r.id, r.workspace_id, r.dashboard_id, r.comment_id, r.status, r.state, r.attempts, r.check_failures, r.lease_until, r.result_version, r.result_kind, r.build_saved_at, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.error, r.failure_code, r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.created_at, r.started_at, r.finished_at, r.run_usage, r.draft, r.suggestion, r.cancel_requested_at, r.canceled_by_kind, r.canceled_by_id, r.canceled_by_name, r.conclude_requested_at, r.continues_id, r.retries_id, r.rerun_of, r.applies_finding_id, r.title, r.pinned_at, r.archived_at, r.trigger, r.assigned_kind, r.assigned_id, r.claim_epoch, r.observation_id, r.thread_message_id, r.thread_context, r.thread_replied_at, r.thread_reply_abandoned_at, r.chat_id, r.client_id, r.intent, r.kind, r.investigation, r.read_restricted, r.model, r.effort, r.input, r.prompt, r.conversation_id, r.message_id, r.agent_id, r.applies_run_id, r.run_kind, r.run_origin, r.subject_observation_id, r.base_version, r.anchor, r.has_finding, r.thread_id FROM run_rows r
 WHERE r.state IN ('running', 'canceling') AND EXISTS (SELECT 1 FROM run_events e WHERE e.run_id = r.id AND e.kind = 'state' AND e.data ->> 'claimed_by' = $1::text AND (e.data ->> 'claim_epoch')::integer = r.claim_epoch)
 `
 
@@ -350,6 +352,7 @@ func (q *Queries) ListHeldRuns(ctx context.Context, claimedBy string) ([]RunRow,
 			&i.BaseVersion,
 			&i.Anchor,
 			&i.HasFinding,
+			&i.ThreadID,
 		); err != nil {
 			return nil, err
 		}

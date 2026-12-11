@@ -22,7 +22,7 @@ const (
 )
 
 var taskBasics = []string{
-	nameListServices, nameListMetrics, nameListLabels, nameListLabelValues, nameSaveFinding, nameNoteHypotheses,
+	nameListServices, nameListMetrics, nameListLabels, nameListLabelValues, nameSaveAnswer, nameNoteHypotheses,
 	nameListMCPSources, nameFindMCPTools, nameCallMCPTool, nameListMoreTools,
 }
 

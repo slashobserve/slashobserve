@@ -348,7 +348,8 @@ func requester(kind string, id pgtype.UUID) Author {
 
 func answerOf(r dbsqlc.Finding, observationFolder pgtype.UUID, requestTo pgtype.Timestamptz, requestedBy Author) (Answer, error) {
 	f := Answer{
-		ID:          r.ID.String(),
+		ID:          r.AnswerID.String(),
+		RowID:       r.ID.String(),
 		Title:       r.Title,
 		Markdown:    r.Markdown,
 		From:        r.TimeFrom.Time.UTC(),
@@ -372,7 +373,7 @@ func answerOf(r dbsqlc.Finding, observationFolder pgtype.UUID, requestTo pgtype.
 		}),
 	}
 	if err := json.Unmarshal(r.Evidence, &f.Evidence); err != nil {
-		return Answer{}, fmt.Errorf("decode evidence of finding %s: %w", f.ID, err)
+		return Answer{}, fmt.Errorf("decode evidence of finding %s: %w", f.RowID, err)
 	}
 	if r.ObservationID.Valid {
 		f.ObservationID = r.ObservationID.String()

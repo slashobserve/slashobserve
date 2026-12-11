@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { useAskInChat } from "@/chat/ask-again"
 import { useChat } from "@/chat/chats-queries"
 import type { Subject } from "@/conversation/send-plan"
-import type { Finding } from "@/findings/queries"
+import type { Answer } from "@/answers/queries"
 import { useRerunRequest, type ObserveRequest } from "@/observe/queries"
 
 import type { LeadMoment } from "./claims-model"
@@ -34,7 +34,7 @@ export function InvestigateMoment({
 }: {
   chatId: string
   moment: LeadMoment
-  finding: Pick<Finding, "from" | "to">
+  finding: Pick<Answer, "from" | "to">
   className?: string | undefined
 }) {
   const chat = useChat(chatId).data?.chat
