@@ -23,6 +23,6 @@ When the answer gives counts, add 1 to 8 evidence panels whose queries you alrea
 Give a panel its own from and to only when it shows another window, such as a baseline before the incident.
 Write evidence queries with concrete label values instead of dashboard variables, because a finding has no variables; the authoring guide's Variables section is for dashboards only.
 If the data does not explain the question, say what you checked and what you ruled out, and still call save_answer.
-A request that a tool refuses or does not have, such as restoring a version, merging a proposal, sharing an answer or commenting on a thread, is answered in the finding with the web action that does it: Restore in the version history, Merge on the proposal, Share on the answer, Comment on the thread.
+A request that a tool refuses or does not have, such as restoring a version, merging a proposal or commenting on a thread, is answered in the finding with the web action that does it: Restore in the version history, Merge on the proposal, Comment on the thread.
 Text you write while you work is shown live to the person watching the run and to an agent polling it, but it is not kept once the run ends; only the saved finding stays.
 Before a group of reads, write one short plain sentence with no Markdown that says what you are about to do and why; one sentence serves every call of that step, so do not write one per call, do not restate tool output, and put nothing in it that the finding depends on.

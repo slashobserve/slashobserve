@@ -9,7 +9,6 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/claims"
-	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
@@ -143,9 +142,6 @@ func failingDeps(err error) Deps {
 	return Deps{
 		Runs: runs, RunControls: runs, Claims: claimed, RunSessions: claimed, LiveText: claimed,
 		Drafts: drafts, DraftQueue: drafts, DraftBudget: drafts, MCPSources: drafts,
-		SharePreview: func(context.Context, auth.Principal, conversations.ShareInput) (json.RawMessage, error) {
-			return nil, err
-		},
 		StartHealthRun: func(context.Context) {},
 	}
 }

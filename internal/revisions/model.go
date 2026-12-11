@@ -87,7 +87,7 @@ func choiceOf(ctx context.Context) catalogue.Choice {
 }
 
 func (s *Service) runColumns(ctx context.Context, assignee Assignee) (model, effort pgtype.Text, err error) {
-	if !assignee.builtin() || !s.BuiltIn(ctx) {
+	if agent, _ := AgentScopeOf(ctx); !assignee.builtin() || agent.A2A || !s.BuiltIn(ctx) {
 		return pgtype.Text{}, pgtype.Text{}, nil
 	}
 	models, err := s.CatalogueFor(ctx)

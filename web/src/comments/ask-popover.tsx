@@ -303,7 +303,6 @@ function AgentPart({
           onAsked(next)
           return Promise.resolve()
         }}
-        showToEveryone={false}
         reviseNote={reviseSharedText}
       />
     </div>

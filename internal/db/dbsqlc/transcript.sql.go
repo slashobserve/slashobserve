@@ -12,18 +12,19 @@ import (
 )
 
 const getAgentBookmark = `-- name: GetAgentBookmark :one
-SELECT a.seen_xid, a.seen_seq FROM agents a WHERE a.id = $1::uuid
+SELECT a.seen_xid, a.seen_seq, a.owner_id FROM agents a WHERE a.id = $1::uuid
 `
 
 type GetAgentBookmarkRow struct {
 	SeenXid pgtype.Uint64
 	SeenSeq pgtype.Int8
+	OwnerID pgtype.UUID
 }
 
 func (q *Queries) GetAgentBookmark(ctx context.Context, id pgtype.UUID) (GetAgentBookmarkRow, error) {
 	row := q.db.QueryRow(ctx, getAgentBookmark, id)
 	var i GetAgentBookmarkRow
-	err := row.Scan(&i.SeenXid, &i.SeenSeq)
+	err := row.Scan(&i.SeenXid, &i.SeenSeq, &i.OwnerID)
 	return i, err
 }
 
@@ -92,18 +93,25 @@ func (q *Queries) GetChatLayerRoot(ctx context.Context, arg GetChatLayerRootPara
 }
 
 const getConversationBookmark = `-- name: GetConversationBookmark :one
-SELECT c.seen_xid, c.seen_seq FROM conversations c WHERE c.id = $1::uuid
+SELECT c.seen_xid, c.seen_seq, (c.visibility = 'private')::boolean AS private, c.owner_id FROM conversations c WHERE c.id = $1::uuid
 `
 
 type GetConversationBookmarkRow struct {
 	SeenXid pgtype.Uint64
 	SeenSeq pgtype.Int8
+	Private bool
+	OwnerID pgtype.UUID
 }
 
 func (q *Queries) GetConversationBookmark(ctx context.Context, id pgtype.UUID) (GetConversationBookmarkRow, error) {
 	row := q.db.QueryRow(ctx, getConversationBookmark, id)
 	var i GetConversationBookmarkRow
-	err := row.Scan(&i.SeenXid, &i.SeenSeq)
+	err := row.Scan(
+		&i.SeenXid,
+		&i.SeenSeq,
+		&i.Private,
+		&i.OwnerID,
+	)
 	return i, err
 }
 
@@ -553,4 +561,36 @@ func (q *Queries) ListWakeDigests(ctx context.Context, arg ListWakeDigestsParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const moveAgentBookmark = `-- name: MoveAgentBookmark :exec
+UPDATE agents SET seen_xid = $1::xid8, seen_seq = $2::bigint
+WHERE id = $3::uuid AND (seen_xid IS NULL OR (seen_xid, seen_seq) < ($1::xid8, $2::bigint))
+`
+
+type MoveAgentBookmarkParams struct {
+	SeenXid pgtype.Uint64
+	SeenSeq int64
+	ID      pgtype.UUID
+}
+
+func (q *Queries) MoveAgentBookmark(ctx context.Context, arg MoveAgentBookmarkParams) error {
+	_, err := q.db.Exec(ctx, moveAgentBookmark, arg.SeenXid, arg.SeenSeq, arg.ID)
+	return err
+}
+
+const moveConversationBookmark = `-- name: MoveConversationBookmark :exec
+UPDATE conversations SET seen_xid = $1::xid8, seen_seq = $2::bigint
+WHERE id = $3::uuid AND (seen_xid IS NULL OR (seen_xid, seen_seq) < ($1::xid8, $2::bigint))
+`
+
+type MoveConversationBookmarkParams struct {
+	SeenXid pgtype.Uint64
+	SeenSeq int64
+	ID      pgtype.UUID
+}
+
+func (q *Queries) MoveConversationBookmark(ctx context.Context, arg MoveConversationBookmarkParams) error {
+	_, err := q.db.Exec(ctx, moveConversationBookmark, arg.SeenXid, arg.SeenSeq, arg.ID)
+	return err
 }

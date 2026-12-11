@@ -120,7 +120,15 @@ func TestAPostInASharedChatOpensOrRepliesToOneOfItsThreads(t *testing.T) {
 	other := w.open(t, "Ada", `{"target":"dashboard:`+w.dashboard(t, ada, w.general, "Payments").String()+`","body":"Elsewhere"}`)
 	elsewhere := w.uuid(t, `SELECT message_id FROM thread_id_map WHERE thread_id = $1`, id(t, other.Thread.ID))
 	wantCode(t, w, "Grace", path, `{"body":"hi","thread_id":"`+elsewhere.String()+`"}`, http.StatusUnprocessableEntity, "invalid_thread")
-	wantCode(t, w, "Grace", path, `{"body":"hi","thread_id":"`+id(t, reply.MessageID).String()+`"}`, http.StatusUnprocessableEntity, "invalid_thread")
+	rec = w.api.do(t, "Grace", http.MethodPost, path, `{"body":"Again","thread_id":"`+id(t, reply.MessageID).String()+`"}`)
+	wantStatus(t, rec, http.StatusCreated)
+	again := decode[postedBody](t, rec)
+	if again.ThreadID == nil || *again.ThreadID != root.String() {
+		t.Errorf("a post by a reply's id answers thread %v, want its root %s", again.ThreadID, root)
+	}
+	if got := w.uuid(t, `SELECT thread_id FROM messages WHERE id = $1`, id(t, again.MessageID)); got != root {
+		t.Errorf("a post by a reply's id sits in thread %s, want %s", got, root)
+	}
 	wantCode(t, w, "Grace", path, `{"body":"hi","kind":"investigate"}`, http.StatusUnprocessableEntity, "field_not_allowed")
 
 	home := w.uuid(t, `INSERT INTO conversations (workspace_id, subject_kind, visibility) VALUES ('00000000-0000-0000-0000-000000000001', 'home', 'shared') RETURNING id`)

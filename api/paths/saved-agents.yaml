@@ -60,7 +60,7 @@ saved-agents:
       The server fetches the card through the outbound allowlist, keeps the first interface over JSONRPC or HTTP+JSON, and seals `secret` with the workspace's data key; the secret is never returned or logged.
       A card the server cannot use answers 422 with a code: `a2a_card_unreachable`, `a2a_card_refused` (a host off the allowlist, a private address without `allow_private`, or a URL that is not https), `a2a_card_invalid`, `a2a_no_supported_binding` or `a2a_auth_not_offered`.
       A workspace has at most 20 A2A agents (422 `a2a_agent_limit`).
-      An A2A agent has no budget, so its `cost_cap_usd` and `monthly_cap_usd` are not enforced, and Run now answers 422 `a2a_runs_not_dispatched` until the server hands runs to A2A agents.
+      An A2A agent has no budget, so its `cost_cap_usd` and `monthly_cap_usd` are not enforced; the server hands its runs to it over A2A.
     requestBody:
       required: true
       content:
@@ -403,7 +403,7 @@ saved-agents-id-run:
       The run is an ordinary request: follow it with `GET /observe/{id}` and the run record names the saved agent it ran for.
       If the owner can no longer read something in the scope the agent moves to `stopped_lost_access` and this answers 409 `saved_agent_stopped` without starting a run.
       The refusals of `POST /observe` apply too: 429 `too_many_requests` or `agent_busy`, and 503 `agent_unavailable` when no model is set up.
-      An A2A agent answers 422 `a2a_runs_not_dispatched`, since this server does not hand runs to A2A agents yet.
+      An A2A agent's run checks no model price or budget and asks with the prompt `Run now`; within about 15 seconds the server sends it to the agent with the run's input and a run token, follows the agent's task and ends the run when the task ends.
     responses:
       "202":
         description: The run was queued.
@@ -433,7 +433,7 @@ saved-agents-id-run:
                 - $ref: "../openapi.yaml#/components/schemas/Error"
                 - $ref: "../openapi.yaml#/components/schemas/InvalidTransition"
       "422":
-        description: The agent's model has no price (`model_unpriced`), or it is an A2A agent (`a2a_runs_not_dispatched`).
+        description: The agent's model has no price (`model_unpriced`).
         content:
           application/json:
             schema:

@@ -1,6 +1,6 @@
 ---
 title: Chat and follow-ups
-description: Ask the agent for a dashboard or an answer in plain words, watch the build, read each turn, follow up, share answers, and find, rename, pin and delete your chats.
+description: Ask the agent for a dashboard or an answer in plain words, watch the build, read each turn, follow up, and find, rename, pin and delete your chats.
 ---
 
 The chat on Home and on the Ask page at `/ask` turns a sentence into a saved dashboard or a written answer.
@@ -11,7 +11,7 @@ For a first run, follow [Your first dashboard](../get-started/first-dashboard.md
 
 The same chat works from the CLI (`observe "<prompt>"`), over MCP (`start_run`) and over HTTP (`POST /api/v1/observe`); [Use the chat from the CLI, MCP or HTTP](#use-the-chat-from-the-cli-mcp-or-http) shows each.
 
-This page helps anyone who wants a dashboard or an answer from the agent ask for it, follow the build, share the answer and manage their chats.
+This page helps anyone who wants a dashboard or an answer from the agent ask for it, follow the build, save the answer and manage their chats.
 
 ## Before you start
 
@@ -164,8 +164,7 @@ An investigation's answer reads as a table instead:
 - **Next step**: what to do about it.
 
 The lead chart follows the table.
-An investigation from a chat that names no observation stays "Only you": its answer offers **Create observation**, which says what the observation starts with, such as "The observation starts with the cause, E6 and the ledger.", and **Share into a thread**, and nobody else sees it until you choose one.
-**Share into a thread** opens the same **Share this answer** panel as an answer's share (see [Share an answer](#share-an-answer)): the thread gets your question and the answer with its evidence, and the rest of the chat and the hypothesis ledger stay with you and Admins.
+An investigation from a chat that names no observation stays "Only you": its answer offers **Create observation**, which says what the observation starts with, such as "The observation starts with the cause, E6 and the ledger.", and nobody else sees it until you create one.
 
 ### What an answer offers
 
@@ -258,67 +257,17 @@ Without Comment on that dashboard you get only **Open dashboard**, with the line
 With Comment the line reads "This request is about the dashboard `<title>`. Ask there and the agent answers about it; a change it suggests is made only when you choose Revise the dashboard."
 When the agent finds none or several, the answer lists the candidates, and you open the one you mean and ask in its activity pane.
 
-## Share an answer
+## Answer actions
 
-The **Answer actions** menu of your own answer has these choices:
+The **Answer actions** menu of an answer has these choices:
 
-- **Show to everyone**, when the menu offers it, opens a thread on the dashboard with your question and the answer.
-- **Share to thread** adds both to an open thread you pick.
+- **Show the answer as written**, when the answer has claims, shows the agent's whole answer beyond them, and **Hide the answer as written** hides it again.
 - **Copy answer** copies the answer as Markdown.
 
-Only you see the two share choices; anyone else who reads the chat gets **Copy answer** alone.
-
-**Share** in the chat page's top bar does the same for your latest answer in the chat, to a question or an investigation.
-Either share choice first opens a **Share this answer** panel at the side of the page, which shows where the answer goes and what people there read.
-**Share into** names the place, such as "Observation: Checkout errors after 20:41".
-**What people there will see** shows the answer as the thread will: "Ask" with its window, the question, the first line, a line such as "4 claims · evidence E1 to E3 · Checked prom, ch, tempo · Not checked loki", and "Shared by" you, "answered by Observer".
-**Not shared** lists, each with a lock, what stays with you and Admins, such as "Your earlier run and follow-ups in this chat", and any evidence some readers of the thread cannot read, such as "E4 from es-payments: 2 people in the thread cannot read it".
-**Note (optional)** takes one line for the thread, up to 500 characters, posted before your question in the same message.
-**Share answer** at the foot of the panel shares it, and **Cancel** or the close button closes the panel with nothing shared.
-On a dashboard's chat pane, which has no side panel, the same preview opens under the answer.
-
-Once you share the answer, the menu has **Shared in the thread**, which opens that thread on the dashboard, and **Withdraw**.
-**Withdraw** makes the answer private again: it removes your question and the answer from the thread.
-**Withdraw** deletes the thread only when sharing opened it, so a thread you shared into keeps its other messages.
-Withdraw works only while every message in the thread is yours or the agent's reply to you.
-Once someone else wrote in it, the answer stays shared.
-After a withdraw you can share the answer again, which opens a new thread.
-Sharing an answer that is already shared, from another tab for example, adds nothing and says "This answer is already shared in its thread".
-
-An answer to a question asked on Home is about no dashboard or observation, so you share it into an observation you can comment in: its page thread, or another thread on it.
-In the web app, **Share** in the top bar opens the panel with **Share into** listing the open observations you can comment in, and shows what people there read for the one you pick.
-An observation the answer could not go into is listed as "cannot take this answer" and cannot be picked, with a line saying why.
-`GET /observe/{id}/share-targets` returns the same list: only observations in folders where you have Comment or more, each with `refused` set when the share would be refused there.
-The answer joins the thread only, and the server never writes it onto the observation's page.
-
-### What a share shows
-
-Before you share, `GET /observe/{id}/share-preview`, with the same `thread_id` or `observation_id` the share would take, returns exactly what would leave your chat:
-
-- The question, the answer's window, its title, its first line and its [claims](investigate.md#claims).
-- Every evidence panel with its title, the datasources it reads and its window; a reader runs its queries under their own access.
-- What the answer [checked and did not check](investigate.md#checked-and-not-checked).
-- The thread it would join, or that it would open a new one, and whether the answer would also be written onto an observation's page.
-- What never leaves your chat: the rest of the chat, the run's steps and reads, the hypothesis ledger, the grounding check's list and the run's usage.
-
-When the answer reads a datasource only Admins can query, the preview names the evidence that does, says whether the share would be refused, and counts the people who wrote or were mentioned in the target thread and are not Admins.
-Such an answer is shared only where only Admins read, with `restricted_content` or `restricted_answer` refused anywhere else.
-The panel lists that evidence under **Not shared**, and when the share would be refused it says so in red and keeps **Share answer** off.
-Leaving the restricted panels out does not lift the refusal, because the answer's text and claims might carry the figures those panels read.
-Keep the answer in your chat, or share it in a folder only Admins can read.
-
-In a chat about an observation the same menu shares into that observation's threads.
-**Show to everyone** also shows the answer on the page in a run block, **Shared in the thread** opens the observation, and a withdraw takes the answer out of the observation again, so it is no longer read or listed through it.
-The withdraw also removes that run block, while text and panel blocks that a share wrote before v0.1.8 stay on the page until the observation's editors remove them like any other block.
-Saving the shown answer keeps it in that observation: a later withdraw then removes only your question and the answer from the thread, and the answer stays saved there.
-
-Once the answer is in an observation, the web app no longer offers to share it to a thread from the chat, because the observation is where the team reads it.
-An answer you shared before saving it keeps **Shared in the thread** and **Withdraw**, and the withdraw then takes back only the thread share.
-The exception is an answer to a question about an observation that you saved into another one: its menu still offers **Show to everyone** and **Share to thread** into the discussion of the observation it was about, and **Withdraw** after it.
+An answer is read only by you and Admins until you save it as an observation, where everyone who can read the observation reads it.
+A thread that an earlier version's share opened stays an ordinary thread, and its answer keeps showing there.
 
 A saved answer to a question about a dashboard or an observation is read by the readers of the observation it was saved in, not by the readers of the dashboard or observation it was about.
-Sharing it afterwards adds its run block to the page of the observation it was about and posts it in that discussion.
-The answer stays in the observation it was saved in, also after a withdraw.
 Retrying it asks the same private question again in the same chat.
 
 ## Ask a follow-up
@@ -586,6 +535,7 @@ A run you stopped shows "You stopped this run." instead.
 | `agent_unavailable` | No outside agent took this run within 10 minutes. | Check that the agent is connected and asking for work, then try again. |
 | `agent_off` | An Admin turned the built-in agent off for this workspace while the run was queued, so it did not start. | Ask an Admin to turn it back on in Settings, or ask an outside agent. |
 | `agent_failed` | The outside agent said it could not finish the run. | Read its message, then try again. |
+| `a2a_auth_required` | The A2A agent refused this server's credentials or asked for more, so it could not work the run. | Ask an Admin to check the agent's credentials in Studio, then try again. |
 
 For `validation_exhausted` and `check_failed`, the reason names the panels that kept failing.
 For `call_ceiling`, the sentence names the ceiling, the stage and the open hypotheses, and counts the evidence lines of the ledger, each when the run has it; with none it reads "Its evidence and hypotheses are kept."
@@ -1276,7 +1226,6 @@ So is a run that starts from one, because it carries that answer as context:
 A restricted answer stays where only Admins read it.
 These are each refused with `409 restricted_answer` unless the place is in a folder only Admins can read, and the message says why:
 
-- sharing it in a thread or onto a page;
 - saving it as an observation;
 - pinning it, or making it a dashboard;
 - applying its suggested change;
@@ -1319,7 +1268,6 @@ Saving a restricted answer as an observation files it in the first folder only A
 
 Else it files in the built-in Audit folder (see [Audit folder](activity.md#audit-folder)).
 When the Audit folder is not Admins only either, the save is refused.
-Withdrawing a share works as for any other answer, and who can read a chat does not change.
 
 ### One title for a chat and its observation
 
@@ -1353,9 +1301,8 @@ To change one panel by hand, see [Edit a panel](edit-panel.md).
 
 A chat page's top bar reads "Chats / `<chat title>`", and the Ask page's reads "Chats / New chat"; **Chats** opens the Chats page.
 Home's reads "Home", with **New observation** beside **History** while the built-in agent is on and no "Only you" chip; see [Home](home.md).
-On the right, beside **History** and **Evidence**, a chip says who reads the chat, "Only you" for your own (Admins can read it too), and **Share** opens the share panel for your latest answer in the chat, to a question or an investigation, as described in [Share an answer](#share-an-answer).
-**Share** stays off, with the reason, while the chat has no answer of yours to share, once that answer is shared, or once it is saved in an observation.
-On a phone the top bar is a back arrow to Chats, the title with "Only you" under it, and a share button; **History** is reached from the Chats page there.
+On the right, beside **History** and **Evidence**, a chip says who reads the chat, "Only you" for your own (Admins can read it too), .
+On a phone the top bar is a back arrow to Chats and the title with "Only you" under it; **History** is reached from the Chats page there.
 
 ### The evidence rail
 
@@ -1381,7 +1328,7 @@ Each tab shows its count, such as "Evidence 4", "Ledger 3" and "Pinned 1".
   Picking a claim's chip also tints that claim in the answer.
 - While the rail is open the answer draws only its lead chart, so no other chart is drawn twice, and its "N evidence panels" button is left out.
 - **Evidence** in the top bar closes the rail and opens it again; closed, the evidence is inline under each answer as on a narrow screen.
-- **History**, saving a prompt, the share panel, the add panels of **Evidence actions** and **Ask about this chart** take the side panel while they are open, and the rail comes back when they close.
+- **History**, saving a prompt, the add panels of **Evidence actions** and **Ask about this chart** take the side panel while they are open, and the rail comes back when they close.
 
 On a window narrower than that but wider than a phone, the evidence stays inline under each answer, and **Evidence** in the top bar opens the same tabs in the side panel; a claim's chip opens it too.
 In a dashboard's Chat tab, the evidence stays inline under each answer.

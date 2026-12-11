@@ -51,7 +51,6 @@ func (r *Registry) commentEntries() []entry {
 		{Tool{Name: nameListMentionable, Description: descListMentionable, InputSchema: json.RawMessage(schemaListMentionable), ReadOnly: true, MinRole: auth.RoleViewer}, r.listMentionable},
 		{Tool{Name: nameListThreads, Description: descListComments, InputSchema: json.RawMessage(schemaListComments), ReadOnly: true, MinRole: auth.RoleViewer}, r.listComments},
 		{Tool{Name: nameReopenThread, Description: descReopenComment, InputSchema: json.RawMessage(schemaReopenComment), MinRole: auth.RoleViewer}, r.reopenComment},
-		{Tool{Name: nameReplyToComment, Description: descReplyToComment, InputSchema: json.RawMessage(schemaReplyToComment), MinRole: auth.RoleViewer}, r.replyToComment},
 		{Tool{Name: nameResolveThread, Description: descResolveComment, InputSchema: json.RawMessage(schemaResolveComment), MinRole: auth.RoleViewer}, r.resolveComment},
 	}
 }
@@ -286,6 +285,7 @@ func versionFailure(err error) (Result, error) {
 
 type commentQuery struct {
 	target   conversations.Target
+	chat     pgtype.UUID
 	byTarget bool
 	status   string
 	panelID  string
@@ -297,6 +297,7 @@ func parseCommentQuery(input json.RawMessage) (commentQuery, Result, bool) {
 	var in struct {
 		Target      string  `json:"target"`
 		DashboardID string  `json:"dashboard_id"`
+		ChatID      string  `json:"chat_id"`
 		Status      string  `json:"status"`
 		PanelID     *string `json:"panel_id"`
 		Limit       *int    `json:"limit"`
@@ -307,8 +308,14 @@ func parseCommentQuery(input json.RawMessage) (commentQuery, Result, bool) {
 	}
 	q := commentQuery{byTarget: in.Target != "", status: in.Status, cursor: in.Cursor}
 	switch {
-	case (in.Target == "") == (in.DashboardID == ""):
-		return commentQuery{}, invalid("give exactly one of target and dashboard_id"), false
+	case countSet(in.Target, in.DashboardID, in.ChatID) != 1:
+		return commentQuery{}, invalid("give exactly one of target, dashboard_id and chat_id"), false
+	case in.ChatID != "":
+		chat, err := db.ParseUUID(in.ChatID)
+		if err != nil {
+			return commentQuery{}, invalid("chat_id must be a UUID from list_chats"), false
+		}
+		q.chat = chat
 	case q.byTarget:
 		target, err := conversations.ParseTarget(in.Target)
 		if err != nil {
@@ -369,6 +376,13 @@ func (r *Registry) listComments(ctx context.Context, input json.RawMessage) (Res
 	q, res, ok := parseCommentQuery(input)
 	if !ok {
 		return res, nil
+	}
+	if q.chat.Valid {
+		target, err := r.deps.Threads.ChatTarget(ctx, principal, q.chat)
+		if err != nil {
+			return commentFailure(err)
+		}
+		q.target, q.byTarget = target, true
 	}
 	if err := r.readCommentTarget(ctx, principal, q.target); err != nil {
 		return commentFailure(err)
@@ -501,41 +515,6 @@ func deliveryOf(to string, rawClientID *string) (conversations.To, pgtype.UUID, 
 	return parsed, clientID, err
 }
 
-func (r *Registry) replyToComment(ctx context.Context, input json.RawMessage) (Result, error) {
-	principal, res, ok, err := r.commentWriter(ctx)
-	if err != nil || !ok {
-		return res, err
-	}
-	var in struct {
-		CommentID string  `json:"comment_id"`
-		Body      string  `json:"body"`
-		BlockID   *string `json:"block_id"`
-		ReplyToID *string `json:"reply_to_id"`
-		To        string  `json:"to"`
-		ClientID  *string `json:"client_id"`
-	}
-	if res, ok := decodeInput(input, &in); !ok {
-		return res, nil
-	}
-	if r.deps.Asks == nil {
-		return Result{}, errCommentsNotConfigured
-	}
-	commentID, res, ok := parseCommentID(in.CommentID)
-	if !ok {
-		return res, nil
-	}
-	to, clientID, err := deliveryOf(in.To, in.ClientID)
-	if err != nil {
-		return commentFailure(err)
-	}
-	reply := conversations.ReplyInput{Body: in.Body, BlockID: in.BlockID, ReplyToID: in.ReplyToID, ClientID: clientID}
-	sent, err := r.deps.Asks.Reply(ctx, principal, commentID, reply, to)
-	if err != nil {
-		return commentFailure(err)
-	}
-	return success(startedStep("Replied to a comment", sent.Run), commentResult(commentRef{sent.Thread, sent.Message}, sent)), nil
-}
-
 func (r *Registry) editComment(ctx context.Context, input json.RawMessage) (Result, error) {
 	principal, res, ok, err := r.commentWriter(ctx)
 	if err != nil || !ok {
@@ -666,4 +645,14 @@ func (r *Registry) listMentionable(ctx context.Context, input json.RawMessage) (
 		out.People[i] = mentionablePersonOut(p)
 	}
 	return success("Listed "+plural(len(out.People), "person", "people"), out), nil
+}
+
+func countSet(values ...string) int {
+	n := 0
+	for _, v := range values {
+		if v != "" {
+			n++
+		}
+	}
+	return n
 }

@@ -71,6 +71,14 @@ type Principals interface {
 	Principal(ctx context.Context, kind auth.PrincipalKind, id string) (auth.Principal, error)
 }
 
+type AgentRuns interface {
+	EndRunsOfDeletedAgent(ctx context.Context, q *dbsqlc.Queries, savepoint db.Savepoint, agentID pgtype.UUID) ([]revisions.Run, error)
+}
+
+type A2ATasks interface {
+	CancelTasks(ctx context.Context, agent dbsqlc.Agent, runs []revisions.Run)
+}
+
 type Config struct {
 	DB                 *db.DB
 	Access             *folders.Access
@@ -78,6 +86,8 @@ type Config struct {
 	Tools              Tools
 	Principals         Principals
 	Runs               Runs
+	AgentRuns          AgentRuns
+	A2ATasks           A2ATasks
 	DatasourceReadable revisions.DatasourceReadable
 	Choice             func(ctx context.Context, model, effort *string) (string, error)
 	Priced             func(ctx context.Context, model *string) (bool, error)
@@ -98,6 +108,10 @@ type Service struct {
 }
 
 func (s *Service) builtInOff(ctx context.Context) bool { return s.BuiltIn != nil && !s.BuiltIn(ctx) }
+
+func (s *Service) offFor(ctx context.Context, row dbsqlc.Agent) bool {
+	return s.builtInOff(ctx) && !isA2A(row)
+}
 
 func New(cfg Config) *Service {
 	return &Service{store: &store{db: cfg.DB}, Config: cfg}
@@ -578,8 +592,27 @@ func (s *Service) Delete(ctx context.Context, by auth.Principal, id pgtype.UUID)
 	if _, err := s.open(ctx, by, id); err != nil {
 		return err
 	}
-	if _, err := s.store.delete(ctx, id, func(current dbsqlc.Agent) error { return permit(by, current, ActionDelete) }); err != nil {
+	var ended []revisions.Run
+	gone, err := s.store.delete(ctx, id, func(current dbsqlc.Agent) error { return permit(by, current, ActionDelete) },
+		func(q *dbsqlc.Queries, savepoint db.Savepoint, current dbsqlc.Agent) error {
+			if !isA2A(current) {
+				return nil
+			}
+			if s.AgentRuns == nil {
+				return errors.New("no service ends the runs of a deleted A2A agent")
+			}
+			if err := q.LockSavedAgentAgainstNewRuns(ctx, current.ID); err != nil {
+				return fmt.Errorf("lock the A2A agent against new runs: %w", err)
+			}
+			var err error
+			ended, err = s.AgentRuns.EndRunsOfDeletedAgent(ctx, q, savepoint, current.ID)
+			return err
+		})
+	if err != nil {
 		return err
+	}
+	if len(ended) > 0 && s.A2ATasks != nil {
+		s.A2ATasks.CancelTasks(ctx, gone, ended)
 	}
 	s.Logger.InfoContext(ctx, "saved agent deleted", slog.String("actor_id", by.ID), slog.String("saved_agent_id", id.String()))
 	return nil

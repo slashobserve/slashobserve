@@ -69,28 +69,6 @@ WHERE NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = @run_id::uuid AND
   AND NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = @run_id::uuid)
 RETURNING *;
 
--- name: ShareRunInThread :execrows
-UPDATE runs SET input = input || jsonb_build_object('thread_message_id', @thread_message_id::uuid)
-WHERE id = @id AND NOT input ? 'thread_message_id';
-
--- name: LockSharedRunsInThread :many
-SELECT r.id, r.conversation_id AS chat_id, (r.input ->> 'thread_message_id')::uuid AS thread_message_id, f.answer_id AS finding_id FROM runs r
-JOIN conversations cv ON cv.id = r.conversation_id AND cv.visibility = 'private'
-JOIN messages m ON m.id = (r.input ->> 'thread_message_id')::uuid
-LEFT JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL
-WHERE message_thread_id(m.id, m.conversation_id, m.thread_id) = @thread_id::uuid
-  AND r.requested_by_kind = @requested_by_kind AND r.requested_by_id = @requested_by_id
-ORDER BY r.id
-FOR UPDATE OF r;
-
--- name: WithdrawRunShares :exec
-UPDATE runs SET input = input - 'thread_message_id' WHERE id = ANY(@ids::uuid[]);
-
--- name: DeleteSharedMessages :many
-DELETE FROM thread_messages
-WHERE thread_id = @thread_id AND (id = ANY(@message_ids::uuid[]) OR run_id = ANY(@run_ids::uuid[]))
-RETURNING id;
-
 -- name: GetRunProposalTitle :one
 SELECT title FROM proposals WHERE run_id = @run_id ORDER BY created_at DESC, id LIMIT 1;
 
@@ -164,7 +142,7 @@ DELETE FROM threads WHERE id = @id;
 -- name: RunsOfMessages :many
 SELECT DISTINCT ON (r.input ->> 'thread_message_id') (r.input ->> 'thread_message_id')::uuid AS thread_message_id, r.id,
   (CASE r.state WHEN 'canceling' THEN 'running' WHEN 'canceled' THEN 'failed' ELSE r.state END)::text AS status,
-  (CASE WHEN a.grant_id IS NOT NULL THEN 'grant' WHEN a.service_account_id IS NOT NULL THEN 'service_account' ELSE 'builtin' END)::text AS assigned_kind
+  (CASE WHEN a.grant_id IS NOT NULL THEN 'grant' WHEN a.service_account_id IS NOT NULL THEN 'service_account' WHEN a.protocol = 'a2a' THEN 'a2a' ELSE 'builtin' END)::text AS assigned_kind
 FROM runs r
 LEFT JOIN agents a ON a.id = r.agent_id
 WHERE r.input ? 'thread_message_id' AND r.input ->> 'thread_message_id' = ANY(ARRAY(SELECT unnest(@message_ids::uuid[])::text))
@@ -175,4 +153,3 @@ SELECT EXISTS (SELECT 1 FROM oauth_grants WHERE id = @id AND oauth_grant_live(oa
 
 -- name: ListAnsweredRuns :many
 SELECT agent_request_id::uuid FROM run_answers WHERE run_id = ANY(@run_ids::uuid[]) AND agent_request_id IS NOT NULL;
-

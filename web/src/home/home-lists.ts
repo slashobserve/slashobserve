@@ -1,6 +1,7 @@
 import type { components } from "@/api/schema.gen"
 import type { InboxItem } from "@/inbox/inbox-item"
 import {
+  a2aAgentMark,
   clientMark,
   keyAgentMark,
   observeAgentMark,
@@ -53,6 +54,8 @@ export function agentMark(agent: WorkingRun["agent"]): AuthorMarkModel {
       return clientMark(agent.name, null)
     case "service_account":
       return keyAgentMark(agent.name)
+    case "a2a":
+      return a2aAgentMark(agent.name)
   }
 }
 

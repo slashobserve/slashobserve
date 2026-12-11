@@ -318,6 +318,7 @@ An A2A agent takes these settings:
 - `secret`, and `client_id` for OAuth.
   The server seals the secret with the workspace's data key and never returns or logs it.
 - `role`: the role the agent acts with when it reads and writes through the server's MCP tools, `viewer` by default.
+  A run's token never acts with more than the role of the person the run acts for.
 - `write_mode`: `direct` saves its dashboard changes at once, and `propose` (the default) proposes them.
 - `allow_private`: lets the server reach the agent at a private address or over plain `http`.
 
@@ -330,7 +331,40 @@ When the server can't use a card, the add answers 422 with one of these codes: `
 A change to `card_url`, `allow_private` or the credential, or `refresh_card`, fetches the card again.
 When the new card sends a stored credential to another host (its endpoint, or its token URL for OAuth), the change answers 422 `a2a_secret_needed` unless it carries the secret again or clears `auth_kind`.
 To rotate an OAuth secret, send only `secret`; the stored `client_id` is kept.
-This server doesn't hand runs to A2A agents yet, so an A2A agent's `allowed_actions` leave out `run`, and **Run now** and a trigger's wake are refused with `a2a_runs_not_dispatched`.
+
+### Runs of an A2A agent
+
+**Run now** and a trigger's wake start an A2A agent's run like any saved agent's, as its owner and in its observation, with no model price or budget to check.
+A Run now asks with the prompt `Run now`, and a wake with what woke the agent.
+
+Within about 30 seconds the server hands the run to the agent in one A2A message.
+The message's `contextId` is the run's thread, its text is the prompt, and its data parts are the run's input (`run_input.v1`) and an MCP session (`mcp_session.v1`).
+The session is the server's `/mcp` address and a run token that acts as the person who asked, with the lower of their role and the agent's `role`, reaches only that run and ends with it.
+The agent works the run through the server's MCP tools and saves its finding, proposal or version there; nothing it writes in its own task reaches the product.
+
+The server follows the agent's task in the way its card offers, and keeps the run going while the task is submitted or working.
+When the card says the agent streams, the server sends the run with `SendStreamingMessage` and follows the task's status updates as they come.
+When the card says the agent sends push notifications, the message carries a push config for `/a2a/push/<workspace id>/<run id>` under `SLASHOBSERVE_PUBLIC_URL`, with a bearer token that only this run accepts.
+The server answers a push without that run's current token with 401, ignores a push it has applied in the last few minutes, and limits each sender to 600 pushes a minute on each server.
+A sender whose pushes fail that check 30 times in a minute is refused for the rest of the minute, so pushes with a wrong token can't use up the 6000 pushes a minute that the fleet accepts in all.
+Otherwise, or when the stream ends early or the agent refuses the push config, the server asks the agent how its task stands every 15 seconds.
+A streamed or pushed run is still checked about once a minute, so a lost update never leaves it waiting.
+For pushes to arrive, the agent must reach `SLASHOBSERVE_PUBLIC_URL`.
+
+A run with a time limit ends with `run_timeout` when the limit passes, whatever its task's state.
+When the task completes, the run ends as `finish_run` ends it: it succeeds only if the agent saved a finding, a proposal or a version.
+A task that fails, is rejected or is canceled by the agent fails the run with `agent_failed` and the agent's message, and a task that asks for credentials fails it with `a2a_auth_required`.
+A task that asks for input fails the run with `agent_failed` and says so, because the server does not pass a person's input on to the agent yet, and the server cancels the task.
+When the agent does not answer the handoff within a few seconds, the run fails with `agent_failed` rather than being sent again, since the agent may have taken it.
+When the agent no longer knows the task, the run fails with `agent_failed`; any other error from the agent leaves the run to the next check.
+
+When a person cancels the run, the server cancels the task and the run ends `canceled`.
+An A2A agent holds at most 10 runs at once, and the next run waits until one of them ends.
+When the server can't reach the agent, it moves the agent to `unreachable` and the run waits for it.
+The server reads the card of an unreachable agent about once a minute and moves the agent back to `active` once the card answers.
+A run that no agent takes within 10 minutes fails with `agent_unavailable`.
+Deleting an A2A agent fails its unfinished runs with `agent_unavailable`, or ends them `canceled` when someone already asked to cancel them, and the server asks the agent to cancel their tasks.
+While the built-in agent is off for the workspace, an A2A agent's runs are refused like every saved agent's.
 
 ## Agent versions
 
@@ -454,6 +488,7 @@ Anyone with the Editor role can save an agent.
 The owner and Admins can change, pause, resume, run, and delete the agent, and add, change, and delete its triggers.
 Admins can run another person's agent, and the run still starts as its owner.
 Only Admins can add, change, pause, resume and delete an A2A agent.
+Only Admins can retry, re-run, continue or apply an A2A agent's run, and anyone else gets `assignee_unavailable`.
 Anyone who can view the agent's observation can read the agent and its **Runs** tab, which lists only the runs they can read.
 Only the owner and Admins get the agent's last runs in its `runs` field.
 
