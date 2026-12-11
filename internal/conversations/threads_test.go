@@ -99,6 +99,7 @@ func TestAHiddenTargetAnswersTheSame404AsAnUnknownOne(t *testing.T) {
 		{"mentionable", "GET", "/api/v1/threads/mentionable?target=dashboard:" + board.String(), "/api/v1/threads/mentionable?target=dashboard:" + unknownID, ""},
 		{"open", "POST", "/api/v1/threads", "/api/v1/threads", `{"target":"dashboard:%s","body":"x"}`},
 		{"reply", "POST", "/api/v1/threads/" + thread + "/messages", "/api/v1/threads/" + unknownID + "/messages", `{"body":"x"}`},
+		{"read messages", "GET", "/api/v1/threads/" + thread + "/messages", "/api/v1/threads/" + unknownID + "/messages", ""},
 		{"resolve", "POST", "/api/v1/threads/" + thread + "/resolve", "/api/v1/threads/" + unknownID + "/resolve", ""},
 		{"reopen", "POST", "/api/v1/threads/" + thread + "/reopen", "/api/v1/threads/" + unknownID + "/reopen", ""},
 		{"read", "POST", "/api/v1/threads/" + thread + "/read", "/api/v1/threads/" + unknownID + "/read", ""},

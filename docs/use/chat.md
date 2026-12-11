@@ -730,6 +730,7 @@ The CLI and MCP also manage chats and requests:
 | List chats | Chats page | `observe chats list` | `list_chats` |
 | Read a chat | Chat page | `observe chats show <chat-id>` | `get_chat` |
 | Read a chat's messages | Chat page | `observe chats messages <chat-id>` | `read_chat` |
+| Read one thread | Thread pane | `observe threads show <thread-id>` | `read_thread` |
 | Post a message | Chat page | `observe chats post <chat-id>` | `post_message` |
 | Pin or unpin | Chat menu | `observe chats pin`, `observe chats unpin` | `pin_run`, `unpin_run` |
 | Rename | Chat menu | `observe requests rename` | `rename_run` |

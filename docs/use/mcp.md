@@ -722,6 +722,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `query_instant` | Viewer |
 | `query_range` | Viewer |
 | `read_chat` | Viewer |
+| `read_thread` | Viewer |
 | `recheck_datasource` | Viewer |
 | `release_run` | Viewer |
 | `rename_folder` | Viewer |
@@ -1584,6 +1585,14 @@ Open threads are listed by default.
   `dashboard_id` means the same as `dashboard:<id>`.
 - Optional arguments are `status` (`open`, the default, `resolved` or `all`), `panel_id`, `limit` (1 to 100, 50 by default) and `cursor` from `next_cursor`.
 - Comments carry the fields in [Comment rules](#comment-rules).
+
+#### `read_thread`
+
+Reads one thread's comments, oldest first, as `GET /api/v1/threads/{thread_id}/messages` does.
+
+- `thread_id` is the thread's id, the id of any of its comments from `list_threads`, or the id of its root message from `read_chat`.
+- Optional arguments are `limit` (1 to 100, 50 by default) and `cursor` from `next_cursor`; a page past the last comment holds none.
+- Comments carry the fields in [Comment rules](#comment-rules), and the same people read them as with `list_threads`.
 
 #### `open_thread`
 
