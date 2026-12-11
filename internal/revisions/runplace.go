@@ -43,8 +43,12 @@ func placeChatTurn(ctx context.Context, q *dbsqlc.Queries, p newRun, origin stri
 		ChatID:     p.chat.String(),
 		MessageID:  message.String(),
 	}
-	if p.thread.id.Valid && p.thread.chat == p.chat {
-		req.ThreadID, req.ThreadChatID = p.thread.id.String(), p.thread.chat.String()
+	thread := p.thread
+	if !thread.id.Valid {
+		thread = namedThread(ctx)
+	}
+	if thread.id.Valid && thread.chat == p.chat {
+		req.ThreadID, req.ThreadChatID = thread.id.String(), thread.chat.String()
 	}
 	at, err := place.For(req)
 	if err != nil {
@@ -57,14 +61,14 @@ func placeChatTurn(ctx context.Context, q *dbsqlc.Queries, p newRun, origin stri
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("thread root id: %w", err)
 	}
-	thread := pgtype.UUID{Bytes: root, Valid: true}
-	if thread == message {
-		return thread, nil
+	rooted := pgtype.UUID{Bytes: root, Valid: true}
+	if rooted == message {
+		return rooted, nil
 	}
-	if err := q.PutChatTurnInThread(ctx, dbsqlc.PutChatTurnInThreadParams{ID: message, ThreadID: thread}); err != nil {
+	if err := q.PutChatTurnInThread(ctx, dbsqlc.PutChatTurnInThreadParams{ID: message, ThreadID: rooted}); err != nil {
 		return pgtype.UUID{}, fmt.Errorf("put the chat turn in its thread: %w", err)
 	}
-	return thread, nil
+	return rooted, nil
 }
 
 type priorThread struct {

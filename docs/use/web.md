@@ -91,7 +91,7 @@ A suspended workspace you belong to shows **<name> is suspended** instead, with 
 If you belong to no workspace at all, the root address says "You are not a member of any workspace", names up to three install Admins who can invite you, and offers **Sign out**.
 [Call a workspace's API](../reference/api-behavior.md#call-a-workspaces-api) describes the same base for the API and MCP.
 
-A server with one workspace keeps every address at the root, as listed here, and shows its name at the top of the sidebar with nothing to switch to.
+A server with one workspace keeps every address at the root, as listed here, and shows its name at the top of the sidebar with a greyed switcher mark and nothing to switch to.
 
 ### Public links
 
@@ -627,7 +627,7 @@ This table lists every address and what it opens:
 
 These pages read the following query strings:
 
-- `/`: `tab=observe` opens the **New observation** panel, and `tab=import` opens Import from Grafana at `/import`.
+- `/`: `tab=observe` opens the **New observation** panel unless the built-in agent is off, and `tab=import` opens Import from Grafana at `/import`.
 - `/inbox`: `view` and `filter` open the Inbox panel on that view and filter, and `item` scrolls to that item and highlights it.
 - `/o/<observation id>`: `rca=1` opens the Publish as RCA panel, and `thread=<thread id>` opens the discussion with that thread marked.
 - `/proposals/<proposal id>`: `thread=<thread id>` marks that thread in the discussion.
