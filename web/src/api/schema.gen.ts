@@ -4217,6 +4217,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/saved-agents/{id}/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List a saved agent's runs as the threads of its chat, with refused wakes.
+         * @description Newest first, for the agent page's Runs tab. Each wake and each Run now posts a root message in the agent's shared chat, and its run answers in a thread under it; a `thread` entry is that thread with its latest run, the run's finding and the number of replies. A refused wake posts nothing in the chat and is listed as `not_woken`, with its reason. `show` narrows the list: `findings` keeps threads whose run ended with a finding that reports something, `quiet` keeps threads whose run succeeded with nothing to report, and `not_woken` keeps refused wakes. Anyone who can view the agent can read the list.
+         */
+        get: operations["listSavedAgentRunThreads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/saved-searches": {
         parameters: {
             query?: never;
@@ -10443,6 +10465,60 @@ export interface components {
         };
         SavedAgentWakes: {
             wakes: components["schemas"]["SavedAgentWake"][];
+            next_cursor: string | null;
+        };
+        SavedAgentRunThread: {
+            /**
+             * @description `thread` is a wake or Run now with its run in a thread of the agent's chat; `not_woken` is a refused wake, which posts nothing in the chat.
+             * @enum {string}
+             */
+            kind: "thread" | "not_woken";
+            /**
+             * Format: uuid
+             * @description The thread's root message. Null for `not_woken`.
+             */
+            thread_id: string | null;
+            /**
+             * Format: uuid
+             * @description The refused wake, as in the wake list. Null for `thread`.
+             */
+            firing_id: string | null;
+            /**
+             * @description `wake` for a trigger, `system` for Run now.
+             * @enum {string}
+             */
+            root_kind: "wake" | "system";
+            /** Format: date-time */
+            at: string;
+            /** @description The root message, such as the trigger's summary or "Run now by" and the person's name, or the refused wake's summary. */
+            text: string;
+            /** @description Who posted the root message. Null for `not_woken`. */
+            by: string | null;
+            /**
+             * Format: uuid
+             * @description The trigger that woke the agent. Null for Run now.
+             */
+            trigger_id: string | null;
+            trigger_kind: string | null;
+            /** @description Why a `not_woken` wake was refused, as in the wake list. */
+            reason: string | null;
+            reason_text: string | null;
+            /** @description The thread's latest run; a retry answers in the same thread. */
+            run: {
+                /** Format: uuid */
+                id: string;
+                state: string;
+            } | null;
+            /** @description The run's finding. `no_incident` true means it found nothing wrong. */
+            finding: {
+                title: string;
+                no_incident: boolean;
+            } | null;
+            /** @description Messages in the thread under its root. */
+            replies: number;
+        };
+        SavedAgentRunThreads: {
+            threads: components["schemas"]["SavedAgentRunThread"][];
             next_cursor: string | null;
         };
         SavedAgentTrigger: {
@@ -23348,6 +23424,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SavedAgentWakes"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    listSavedAgentRunThreads: {
+        parameters: {
+            query?: {
+                show?: "all" | "findings" | "quiet" | "not_woken";
+                limit?: number;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of threads and refused wakes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgentRunThreads"];
                 };
             };
             400: components["responses"]["BadRequest"];
