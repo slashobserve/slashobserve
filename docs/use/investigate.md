@@ -262,7 +262,7 @@ A read that was refused, failed, or empty still gets one short clause, so a shor
 The evidence panels aren't part of that limit, and they still come with an answer that gives counts.
 When two pods or services tie, the answer leads with the one that has the most errors.
 
-The server saves the answer into an observation as a text block with the conclusion and one panel block for each evidence panel.
+The server saves the answer into an observation, where its run block shows the conclusion and the evidence panels.
 The finding's address is the observation's address, `/o/OBSERVATION_ID`, which you can share with anyone who can read the observation.
 The observation is in a folder and follows that folder's access, as [Observations](observations.md#who-can-do-what) describes.
 

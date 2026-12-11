@@ -2,7 +2,6 @@ package answers_test
 
 import (
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -55,6 +54,9 @@ func TestASaveWithoutARunFilesTheAnswerAsItsOwnObservation(t *testing.T) {
 	}
 	if n := w.count(t, `SELECT count(*) FROM activity WHERE type = 'finding.created' AND target_id = $1 AND data->>'title' = 'Checkout errors'`, f.RowID); n != 1 {
 		t.Errorf("finding.created events = %d, want 1", n)
+	}
+	if got := w.text(t, `SELECT string_agg(kind || ':' || coalesce(run_id::text, '') || ':' || (body->'cites')::text, '|') FROM observation_blocks WHERE observation_id = $1`, f.ObservationID); got != "run:"+f.ID+":[]" {
+		t.Errorf("the observation's blocks = %q, want the run block of the answer's system run", got)
 	}
 	if f.SuggestedChange != "raise the limit" || !f.ObserveWorthy || len(f.Evidence) != 1 || f.CreatedBy.Name != "ed" {
 		t.Errorf("finding = %+v", f)
@@ -198,9 +200,8 @@ func TestARunWithAnObservationWritesItsConclusionThere(t *testing.T) {
 	if f.ObservationID != obs.String() || f.ID == obs.String() {
 		t.Fatalf("finding = %+v, want it in the run's observation under its own id", f)
 	}
-	markdown := w.text(t, `SELECT string_agg(body->>'markdown', '|') FROM observation_blocks WHERE observation_id = $1 AND kind = 'text'`, obs)
-	if !strings.Contains(markdown, "### Causes") || !strings.Contains(markdown, "**checkout** · pod: ran out of memory.") {
-		t.Errorf("conclusion markdown = %q", markdown)
+	if got := w.text(t, `SELECT string_agg(kind || ':' || coalesce(run_id::text, ''), '|') FROM observation_blocks WHERE observation_id = $1`, obs); got != "run:"+run.String() {
+		t.Errorf("the observation's blocks = %q, want only the run block that holds the answer", got)
 	}
 	if n := w.count(t, `SELECT count(*) FROM activity WHERE type = 'finding.created' AND target_id = $1`, f.RowID); n != 1 {
 		t.Errorf("finding.created events = %d, want 1", n)
@@ -391,15 +392,15 @@ func TestAnAnswerShownInAnObservationIsKeptThereWhenSaved(t *testing.T) {
 	if got := w.text(t, `SELECT coalesce(observation_id::text, '') || '/' || (kept_at IS NULL)::text FROM run_answers WHERE id = $1`, f.RowID); got != obs.String()+"/true" {
 		t.Fatalf("finding observation/unkept = %q", got)
 	}
-	if n := w.count(t, `SELECT count(*) FROM observation_blocks WHERE observation_id = $1 AND run_id = $2 AND kind = 'text'`, obs, run); n != 1 {
-		t.Errorf("conclusion text blocks = %d, want 1", n)
+	if got := w.text(t, `SELECT string_agg(kind, '|') FROM observation_blocks WHERE observation_id = $1 AND run_id = $2`, obs, run); got != "run" {
+		t.Errorf("the run's blocks = %q, want one run block", got)
 	}
 
 	saved, outcome, err := w.svc.SaveAsObservation(ctxAs(t, ed), ed, run)
 	if err != nil || outcome != answers.SaveKept || saved.ObservationID != obs.String() {
 		t.Fatalf("save = %+v %q %v, want kept", saved, outcome, err)
 	}
-	if err := w.db.InTx(t.Context(), func(q *dbsqlc.Queries) error { return w.svc.HideFrom(t.Context(), q, run, obs) }); err != nil {
+	if err := w.db.InTx(t.Context(), func(q *dbsqlc.Queries) error { return w.svc.HideFrom(t.Context(), q, ed, run, obs) }); err != nil {
 		t.Fatal(err)
 	}
 	if got := w.text(t, `SELECT coalesce(observation_id::text, '') FROM run_answers WHERE id = $1`, f.RowID); got != obs.String() {
@@ -430,9 +431,12 @@ func TestHidingAnUnkeptAnswerTakesItBackFromTheObservation(t *testing.T) {
 	if n := w.count(t, `SELECT count(*) FROM observation_blocks WHERE observation_id = $1 AND run_id = $2`, second, run); n == 0 {
 		t.Error("the second observation got no conclusion")
 	}
-	inTx(func(q *dbsqlc.Queries) error { return w.svc.HideFrom(t.Context(), q, run, first) })
+	inTx(func(q *dbsqlc.Queries) error { return w.svc.HideFrom(t.Context(), q, ed, run, first) })
 	if n := w.count(t, `SELECT count(*) FROM run_answers WHERE id = $1 AND observation_id IS NULL`, f.RowID); n != 1 {
 		t.Error("the answer was not taken back")
+	}
+	if n := w.count(t, `SELECT count(*) FROM observation_blocks WHERE observation_id = $1 AND run_id = $2`, first, run); n != 0 {
+		t.Errorf("the first observation kept %d blocks of the run, want its run block removed", n)
 	}
 }
 

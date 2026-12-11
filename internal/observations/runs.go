@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -14,11 +13,9 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/actor"
-	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
-	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/placement"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/usertext"
@@ -31,15 +28,6 @@ type RunOpen struct {
 	By            auth.Principal
 	ObservationID pgtype.UUID
 	Strict        bool
-}
-
-type conclusion struct {
-	runID    pgtype.UUID
-	title    string
-	markdown string
-	evidence []json.RawMessage
-	windows  []answers.Window
-	from, to time.Time
 }
 
 type runBody struct {
@@ -203,61 +191,20 @@ func cutRunes(s string, n int) string {
 	return string([]rune(s)[:n])
 }
 
-func (s *Service) writeConclusionBlocks(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observation, abilities folders.Abilities, who actor.Actor, in conclusion) error {
-	if in.runID.Valid {
-		written, err := q.RunHasTextBlock(ctx, dbsqlc.RunHasTextBlockParams{ObservationID: parent.ID, RunID: in.runID})
+func checkConclusion(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observation, abilities folders.Abilities, runID pgtype.UUID) error {
+	if runID.Valid {
+		copied, err := q.RunHasTextBlock(ctx, dbsqlc.RunHasTextBlockParams{ObservationID: parent.ID, RunID: runID})
 		if err != nil {
 			return fmt.Errorf("check run result: %w", err)
 		}
-		if written {
+		if copied {
 			return nil
 		}
 	}
-	state, ok := addedState(abilities)
-	if !ok {
+	if _, ok := addedState(abilities); !ok {
 		return folders.ErrForbidden
 	}
-	if err := placement.Answer(ctx, q, in.runID, parent.FolderID); err != nil {
-		return err
-	}
-	under, err := conclusionPosition(ctx, q, parent.ID, in.runID)
-	if err != nil {
-		return err
-	}
-	added, err := s.insertConclusionBlocks(ctx, q, parent, in, state, who, under)
-	if err != nil || !in.runID.Valid {
-		return err
-	}
-	return citeBlocks(ctx, q, parent, in.runID, added, who)
-}
-
-func (s *Service) insertConclusionBlocks(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observation, in conclusion, state BlockState, who actor.Actor, under *int) ([]string, error) {
-	text, err := json.Marshal(TextBody{Markdown: cutRunes("## "+in.title+"\n\n"+in.markdown, MaxTextRunes)})
-	if err != nil {
-		return nil, fmt.Errorf("encode text block: %w", err)
-	}
-	blocks := []preparedBlock{{kind: KindText, body: text, width: WidthFull}}
-	blocks = append(blocks, s.conclusionPanels(ctx, in)...)
-	var added []string
-	for i, b := range blocks {
-		if under != nil {
-			b.position = new(*under + i)
-		}
-		row, err := s.insertBlock(ctx, q, parent, b, state, who)
-		switch {
-		case errors.Is(err, ErrTooManyPanels), errors.Is(err, ErrTooManyBlocks):
-			if b.kind == KindText {
-				return nil, err
-			}
-			s.logger.WarnContext(ctx, "run evidence not added: the observation is full",
-				slog.String("agent_request_id", in.runID.String()), slog.String("observation_id", parent.ID.String()))
-			return added, nil
-		case err != nil:
-			return nil, err
-		}
-		added = append(added, row.ID.String())
-	}
-	return added, nil
+	return placement.Answer(ctx, q, runID, parent.FolderID)
 }
 
 func positionUnder(ctx context.Context, q *dbsqlc.Queries, observationID, blockID pgtype.UUID) (*int, error) {
@@ -298,47 +245,4 @@ func conclusionPosition(ctx context.Context, q *dbsqlc.Queries, observationID, r
 		return nil, fmt.Errorf("read run block: %w", err)
 	}
 	return new(int(runBlock.Position) + 1), nil
-}
-
-func (s *Service) conclusionPanels(ctx context.Context, in conclusion) []preparedBlock {
-	var out []preparedBlock
-	for i, panel := range in.evidence {
-		from, to := in.from, in.to
-		if i < len(in.windows) {
-			from, to = in.windows[i].From, in.windows[i].To
-		}
-		raw, err := json.Marshal(PanelBody{Panel: panel, From: &from, To: &to})
-		if err == nil {
-			raw, err = normalBody(KindPanel, raw)
-		}
-		if err != nil {
-			s.logger.WarnContext(ctx, "run evidence panel skipped",
-				logattrs.Failure("invalid_panel", err, slog.String("agent_request_id", in.runID.String()), slog.Int("evidence", i))...)
-			continue
-		}
-		out = append(out, preparedBlock{kind: KindPanel, body: raw, width: WidthFull})
-	}
-	return out
-}
-
-func citeBlocks(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observation, runID pgtype.UUID, cited []string, who actor.Actor) error {
-	run, err := q.RunBlockOfRun(ctx, dbsqlc.RunBlockOfRunParams{ObservationID: parent.ID, RunID: runID})
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return nil
-	case err != nil:
-		return fmt.Errorf("read run block: %w", err)
-	}
-	body, err := json.Marshal(runBody{RunID: runID.String(), Cites: cited})
-	if err != nil {
-		return fmt.Errorf("encode run block: %w", err)
-	}
-	updated, err := q.UpdateBlock(ctx, dbsqlc.UpdateBlockParams{
-		ID: run.ID, Version: run.Version, FromStates: BlockMachine.From(BlockUpdate),
-		Body: body, Width: run.Width, Position: run.Position, AgentText: true,
-	})
-	if err != nil {
-		return fmt.Errorf("update run block: %w", err)
-	}
-	return appendEvent(ctx, q, activity.TypeObservationBlockUpdated, who, parent.ID, blockEvent(parent, updated))
 }

@@ -67,7 +67,7 @@ func (s *Service) Withdraw(ctx context.Context, by auth.Principal, threadID pgty
 		if err := s.deleteShares(ctx, q, by, sc, row, ids, asked); err != nil {
 			return err
 		}
-		if err := s.hideAnswers(ctx, q, row, ids); err != nil {
+		if err := s.hideAnswers(ctx, q, by, row, ids); err != nil {
 			return err
 		}
 		return s.recordWithdraws(ctx, q, by, row, runs)
@@ -75,7 +75,7 @@ func (s *Service) Withdraw(ctx context.Context, by auth.Principal, threadID pgty
 	return threadGone(err)
 }
 
-func (s *Service) hideAnswers(ctx context.Context, q *dbsqlc.Queries, thread dbsqlc.Thread, runs []pgtype.UUID) error {
+func (s *Service) hideAnswers(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, thread dbsqlc.Thread, runs []pgtype.UUID) error {
 	subject := targetOf(thread)
 	if subject.Kind != KindObservation {
 		return nil
@@ -84,7 +84,7 @@ func (s *Service) hideAnswers(ctx context.Context, q *dbsqlc.Queries, thread dbs
 		return errors.New("threads cannot take an answer back from an observation: no answer writer configured")
 	}
 	for _, run := range runs {
-		if err := s.hideAnswer(ctx, q, run, subject.ID); err != nil {
+		if err := s.hideAnswer(ctx, q, by, run, subject.ID); err != nil {
 			return err
 		}
 	}
