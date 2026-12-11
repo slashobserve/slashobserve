@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/revisions"
@@ -15,12 +16,15 @@ import (
 const (
 	nameListChats = "list_chats"
 	nameGetChat   = "get_chat"
+	nameReadChat  = "read_chat"
 
 	defaultListChats = 20
 	maxListChats     = 50
 
 	descListChats = "List your chats with the built-in agent, pinned ones first and then the one most recently asked in, 20 per page by default; scope all orders them by last turn only. A chat is the run of requests one person sent about one thing; its owner and Admins read it, nobody else. scope all lists every person's chats, Admin only. Keep chats about a dashboard_id or an observation_id, pinned or unpinned ones, or those whose title or any prompt contains q. Each has its id, title, owner, read_only, dashboard_id, dashboard_title (null when you cannot see that dashboard), observation_id, pinned_at, created_at, last_turn_at, how many turns it has and its last turn. Read one with get_chat{chat_next_turn}. Page with next_cursor; total_count is how many match, whatever the page."
 	descGetChat   = "Read one of your chats, or as an Admin anyone's read only, with its turns, oldest first, each the run it started as get_run returns it without steps. Another person's chat for a non-Admin, an archived chat or an unknown id answers not_found. When the turns do not all fit, truncated is true and next_offset reads the rest."
+
+	descReadChat = "Read one of your chats, or as an Admin anyone's read only, as messages, newest first, 50 per page by default. A thread's replies are left out; each message's thread gives how many there are, when the last came, whether it was resolved and its digest. run is the run that wrote the message, else the latest run it started. Page back with next_cursor; total_count counts every top-level message. Another person's chat for a non-Admin, an archived chat or an unknown id answers not_found."
 
 	schemaListChats = `{"type":"object","properties":{` +
 		`"scope":{"type":"string","enum":["mine","all"],"description":"mine, the default, or all for every person's chats, which needs the Admin role."},` +
@@ -33,6 +37,10 @@ const (
 	schemaGetChat = `{"type":"object","properties":{` +
 		`"id":{"type":"string","format":"uuid","description":"The chat id, from list_chats or the chat_id of a run."},` +
 		`"offset":{"type":"integer","minimum":0,"description":"How many turns to skip, the next_offset of the previous call. Default 0."}},"required":["id"],"additionalProperties":false}`
+	schemaReadChat = `{"type":"object","properties":{` +
+		`"id":{"type":"string","format":"uuid","description":"The chat id, from list_chats or the chat_id of a run."},` +
+		`"limit":{"type":"integer","minimum":1,"maximum":200,"description":"Messages per page. Default 50."},` +
+		`"cursor":{"type":"string","description":"next_cursor from the previous page."}},"required":["id"],"additionalProperties":false}`
 )
 
 func init() { registerEntries((*Registry).chatEntries) }
@@ -41,6 +49,7 @@ func (r *Registry) chatEntries() []entry {
 	return []entry{
 		{Tool{Name: nameListChats, Description: descListChats, InputSchema: json.RawMessage(schemaListChats), ReadOnly: true, MinRole: auth.RoleViewer}, r.listChats},
 		{Tool{Name: nameGetChat, Description: descGetChat, InputSchema: json.RawMessage(schemaGetChat), ReadOnly: true, MinRole: auth.RoleViewer}, r.getChat},
+		{Tool{Name: nameReadChat, Description: descReadChat, InputSchema: json.RawMessage(schemaReadChat), ReadOnly: true, MinRole: auth.RoleViewer}, r.readChat},
 	}
 }
 
@@ -192,4 +201,66 @@ func (r *Registry) getChat(ctx context.Context, input json.RawMessage) (Result, 
 		out.truncation = truncation{Truncated: true, TruncatedBy: truncatedByBytes, NextOffset: &next}
 	}
 	return success("Read chat "+in.ID, out), nil
+}
+
+type readChatInput struct {
+	ID     string `json:"id"`
+	Limit  *int   `json:"limit"`
+	Cursor string `json:"cursor"`
+}
+
+type chatMessagesOut struct {
+	ChatID     string            `json:"chat_id"`
+	ReadOnly   bool              `json:"read_only"`
+	Messages   []json.RawMessage `json:"messages"`
+	NextCursor *string           `json:"next_cursor"`
+	TotalCount int               `json:"total_count"`
+}
+
+func (r *Registry) readChat(ctx context.Context, input json.RawMessage) (Result, error) {
+	if r.deps.Threads == nil {
+		return Result{}, errCommentsNotConfigured
+	}
+	var in readChatInput
+	if res, ok := decodeInput(input, &in); !ok {
+		return res, nil
+	}
+	id, err := db.ParseUUID(in.ID)
+	if err != nil {
+		return invalid("id must be a UUID"), nil
+	}
+	limit, res, ok := boundedInt(in.Limit, conversations.DefaultChatMessages, 1, conversations.MaxChatMessages, "limit")
+	if !ok {
+		return res, nil
+	}
+	if res, ok := checkLength("cursor", in.Cursor, maxNameBytes); !ok {
+		return res, nil
+	}
+	if res, refused := guardPrivateRead(ctx, ""); refused {
+		return res, nil
+	}
+	principal, _ := auth.FromContext(ctx)
+	for {
+		page, err := r.deps.Threads.ChatMessages(ctx, principal, id, limit, in.Cursor)
+		switch {
+		case errors.Is(err, conversations.ErrInvalidCursor):
+			return invalid("cursor is not valid"), nil
+		case err != nil:
+			r.recordRefusedRead(ctx, actionChatView, "chat", id.String(), err)
+			return runFailure(ctx, err)
+		}
+		raw, err := json.Marshal(conversations.NewChatMessagesJSON(page))
+		if err != nil {
+			return Result{}, fmt.Errorf("encode chat messages: %w", err)
+		}
+		var out chatMessagesOut
+		if err := json.Unmarshal(raw, &out); err != nil {
+			return Result{}, fmt.Errorf("decode chat messages: %w", err)
+		}
+		kept, cut := fit(out.Messages, listBudget-jsonSize(chatMessagesOut{ChatID: out.ChatID, Messages: []json.RawMessage{}, NextCursor: out.NextCursor, TotalCount: out.TotalCount}))
+		if !cut || len(out.Messages) <= 1 {
+			return success("Read "+plural(len(out.Messages), "message", "messages")+" of chat "+in.ID, out), nil
+		}
+		limit = max(len(kept), 1)
+	}
 }

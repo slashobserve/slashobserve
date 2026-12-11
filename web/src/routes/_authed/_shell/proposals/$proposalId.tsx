@@ -6,6 +6,7 @@ import { ProposalPage } from "@/proposals/proposal-page"
 export const Route = createFileRoute("/_authed/_shell/proposals/$proposalId")({
   staticData: {
     crumbs: [{ label: "Dashboards", to: "/dashboards" }, { label: "Proposal" }],
+    pageTitle: true,
   },
   validateSearch: (
     search: Record<string, unknown>

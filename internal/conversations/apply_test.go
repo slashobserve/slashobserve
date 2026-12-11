@@ -38,7 +38,7 @@ func TestApplyingASuggestedChangeStartsOneRevisionRunInTheThreadItWasGivenIn(t *
 	if got.To != "agent" || got.Replayed || got.Message.Body != "Revise the dashboard: Ask observe to add a cache panel for Ed" || got.Message.Run == nil || got.Message.Run.AssignedKind != "builtin" {
 		t.Fatalf("applied = %+v", got)
 	}
-	row := w.text(t, `SELECT id::text FROM findings WHERE agent_request_id = $1`, run)
+	row := w.text(t, `SELECT id::text FROM run_answers WHERE agent_request_id = $1`, run)
 	if finding != run.String() || row == finding {
 		t.Errorf("the answer is named %s, want its run %s and not its row %s", finding, run, row)
 	}

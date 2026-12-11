@@ -51,11 +51,13 @@ const (
 	InstallTrail
 )
 
-func (t Trail) table() string {
+const table = "audit_events"
+
+func (t Trail) scope() string {
 	if t == InstallTrail {
-		return "install_audit_events"
+		return "scope = 'install'"
 	}
-	return "audit_events"
+	return "scope = 'workspace'"
 }
 
 func Parse(text string) (Query, error) {
