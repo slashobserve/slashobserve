@@ -134,7 +134,7 @@ func activityOn(ctx context.Context, q *dbsqlc.Queries, dashboard, by pgtype.UUI
 
 func accessRequestFor(ctx context.Context, q *dbsqlc.Queries, dashboard, by pgtype.UUID, seq int64) error {
 	_, err := q.InsertAccessRequest(ctx, dbsqlc.InsertAccessRequestParams{
-		ID: pgUUID2(), DashboardID: dashboard, RequesterKind: "user", RequesterID: by, RequesterName: "Ada",
+		ID: pgUUID2(), TargetKind: "dashboard", TargetID: dashboard, RequesterKind: "user", RequesterID: by, RequesterName: "Ada",
 		Granters: []pgtype.UUID{by}, ActivitySeq: seq,
 	})
 	return err
