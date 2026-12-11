@@ -280,12 +280,9 @@ func TestASavedAgentsChatIsReactedToByWhoeverViewsTheAgent(t *testing.T) {
 	secret := w.restricted(t, "Secret", "ops")
 	open := w.observation(t, ada, w.general, "Watch")
 	hidden := w.observation(t, ad, secret, "Hidden watch")
-	post := func(observation pgtype.UUID) pgtype.UUID {
-		agent := w.uuid(t, `INSERT INTO agents (workspace_id, name, owner_kind, owner_id, cost_cap_usd, observation_id) VALUES ('00000000-0000-0000-0000-000000000001', 'watcher ' || $2::uuid::text, 'user', $1, 1, $2::uuid) RETURNING id`, ada.ID, observation)
-		chat := w.uuid(t, `INSERT INTO conversations (workspace_id, subject_kind, agent_id, visibility) VALUES ('00000000-0000-0000-0000-000000000001', 'agent', $1, 'shared') RETURNING id`, agent)
-		return w.uuid(t, `INSERT INTO messages (workspace_id, conversation_id, author_kind, author_id, author_name, body) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'agent', $2, 'watcher', 'Woke on a rule') RETURNING id`, chat, agent)
-	}
-	shown, kept := post(open), post(hidden)
+	shown, _ := w.agentChat(t, ada, open, "wake")
+	kept, _ := w.agentChat(t, ada, hidden, "wake")
+	reply, _ := w.agentChat(t, ada, open, "run")
 
 	for _, p := range []auth.Principal{ada, viewer, ad} {
 		if _, err := w.svc.React(ctxAs(t, p), p, conversations.Reactor{}, shown, "👀"); err != nil {
@@ -298,8 +295,40 @@ func TestASavedAgentsChatIsReactedToByWhoeverViewsTheAgent(t *testing.T) {
 	if _, err := w.svc.React(ctxAs(t, outsider), outsider, conversations.Reactor{}, kept, "👀"); !errors.Is(err, conversations.ErrNotFound) {
 		t.Errorf("an outsider = %v", err)
 	}
+	if _, err := w.svc.React(ctxAs(t, viewer), viewer, conversations.Reactor{}, reply, "👀"); !errors.Is(err, conversations.ErrNotFound) {
+		t.Errorf("a viewer on a run's reply = %v", err)
+	}
+	for _, p := range []auth.Principal{ada, ad} {
+		if _, err := w.svc.React(ctxAs(t, p), p, conversations.Reactor{}, reply, "👀"); err != nil {
+			t.Errorf("%s on a run's reply = %v", p.Name, err)
+		}
+	}
 	w.exec(t, `UPDATE agents SET observation_id = NULL WHERE id = (SELECT agent_id FROM conversations WHERE id = (SELECT conversation_id FROM messages WHERE id = $1))`, shown)
 	if _, err := w.svc.React(ctxAs(t, viewer), viewer, conversations.Reactor{}, shown, "✅"); !errors.Is(err, conversations.ErrNotFound) {
 		t.Errorf("an agent with no observation = %v", err)
 	}
+}
+
+func TestASavedAgentsRunReactsAsTheAgentToItsWake(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ada := w.user(t, "ada", auth.RoleEditor)
+	key := w.key(t, "bot", auth.RoleEditor)
+	for _, owner := range []auth.Principal{ada, key} {
+		wake, agent := w.agentChat(t, owner, w.observation(t, ada, w.general, "Watch "+owner.Name), "wake")
+		run := w.uuid(t, `INSERT INTO runs (workspace_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin, agent_id, conversation_id, message_id)
+			SELECT '00000000-0000-0000-0000-000000000001', 'investigate', 'investigate', '{"prompt":"look"}', $1, $2, 'owner', 'trigger', $3, conversation_id, id FROM messages WHERE id = $4 RETURNING id`, string(owner.Kind), owner.ID, agent, wake)
+		got, err := w.svc.React(ctxAs(t, owner), owner, conversations.Reactor{RunID: run}, pgtype.UUID{}, "👀")
+		if err != nil || got.MessageID != wake || len(got.Reactions) != 1 || got.Reactions[0].Actors[0].Kind != conversations.ReactorAgent || got.Reactions[0].Actors[0].ID != agent.String() {
+			t.Errorf("a run of %s's agent = %+v %v", owner.Name, got, err)
+		}
+	}
+}
+
+func (w *world) agentChat(t *testing.T, owner auth.Principal, observation pgtype.UUID, kind string) (message, agent pgtype.UUID) {
+	t.Helper()
+	agent = w.uuid(t, `INSERT INTO agents (workspace_id, name, owner_kind, owner_id, cost_cap_usd, observation_id) VALUES ('00000000-0000-0000-0000-000000000001', 'watcher ' || gen_random_uuid()::text, $1, $2, 1, $3::uuid) RETURNING id`, string(owner.Kind), owner.ID, observation)
+	chat := w.uuid(t, `INSERT INTO conversations (workspace_id, subject_kind, agent_id, visibility) VALUES ('00000000-0000-0000-0000-000000000001', 'agent', $1, 'shared') RETURNING id`, agent)
+	message = w.uuid(t, `INSERT INTO messages (workspace_id, conversation_id, kind, author_kind, author_id, author_name, body) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'agent', $3, 'watcher', 'Woke on a rule') RETURNING id`, chat, kind, agent)
+	return message, agent
 }

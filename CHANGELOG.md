@@ -11,7 +11,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 
 - React to a comment or a chat message with an emoji: `PUT` and `DELETE /api/v1/messages/{message_id}/reactions/{emoji}` and `observe react`, and every message carries its reactions with the reader's own marked. A reaction starts no run and is not audited.
 - Connected agents, the built-in agent and saved agents react with the MCP tools `react` and `unreact`, always as their own agent: a run reacts only in its own conversation, at most 10 times, and without `message_id` to the message that asked.
-  Saved agents have both tools by default, and a saved agent's chat can be reacted to by its owner, an Admin and whoever can view the agent's observation.
+  Saved agents have both tools by default, and a saved agent's chat can be reacted to by its owner and an Admin, and its wake and system posts also by whoever can view the agent's observation.
 
 ### Changed
 

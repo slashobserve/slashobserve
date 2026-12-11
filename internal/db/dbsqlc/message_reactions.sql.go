@@ -48,7 +48,7 @@ func (q *Queries) DeleteReaction(ctx context.Context, arg DeleteReactionParams) 
 }
 
 const getMessageForReaction = `-- name: GetMessageForReaction :one
-SELECT m.id, m.conversation_id, m.thread_id,
+SELECT m.id, m.conversation_id, m.thread_id, m.kind,
   EXISTS (SELECT 1 FROM thread_messages tm WHERE tm.id = m.id)::boolean AS in_thread,
   ch.owner_kind AS chat_owner_kind, ch.owner_id AS chat_owner_id,
   (ch.id IS NOT NULL AND ch.archived_at IS NULL)::boolean AS open_chat,
@@ -65,6 +65,7 @@ type GetMessageForReactionRow struct {
 	ID                 pgtype.UUID
 	ConversationID     pgtype.UUID
 	ThreadID           pgtype.UUID
+	Kind               string
 	InThread           bool
 	ChatOwnerKind      pgtype.Text
 	ChatOwnerID        pgtype.UUID
@@ -82,6 +83,7 @@ func (q *Queries) GetMessageForReaction(ctx context.Context, id pgtype.UUID) (Ge
 		&i.ID,
 		&i.ConversationID,
 		&i.ThreadID,
+		&i.Kind,
 		&i.InThread,
 		&i.ChatOwnerKind,
 		&i.ChatOwnerID,
