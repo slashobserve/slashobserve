@@ -47,6 +47,7 @@ func TestTheRunThreadBackfillPutsEveryFixtureRunWhereItsMessageAnswers(t *testin
 		{"a run on a message that is no root or reply stays inline", `SELECT count(*)::text FROM runs WHERE thread_id IS NOT NULL`, "6"},
 		{"no run answers outside its conversation", `SELECT count(*)::text FROM runs r JOIN messages m ON m.id = r.thread_id WHERE m.conversation_id IS DISTINCT FROM r.conversation_id OR m.thread_id IS NOT NULL`, "0"},
 		{"the schema check passes", `SELECT count(*)::text FROM schema_problems()`, "0"},
+		{"the schema check keeps the retired rules out", `SELECT (position('no longer open' IN pg_get_functiondef('schema_problems'::regproc)) + position('datasource_access_requests' IN pg_get_functiondef('schema_problems'::regproc)))::text`, "0"},
 	})
 }
 
