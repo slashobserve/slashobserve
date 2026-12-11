@@ -135,7 +135,8 @@ Deleting an agent keeps its observation and findings.
 
 `GET /api/v1/saved-agents/{id}/threads` lists the agent's runs as the threads of its shared chat, newest first, for anyone who can view the agent.
 Each wake and each **Run now** is one thread, with its root message, its latest run and state, the run's finding, and the number of replies.
-A retry answers in the same thread, so the thread shows the retry's state.
+A retry answers in the same thread, so the thread shows the retry's state, while a question someone asks in the thread doesn't change it.
+A thread shows a finding only when it is in the agent's observation, and a run whose answer is kept with Admins shows only to its requester and Admins.
 A refused wake has no thread, so it is listed as `not_woken`, with its summary and reason.
 `show` narrows the list:
 

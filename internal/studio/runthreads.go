@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 )
@@ -54,7 +55,14 @@ func (s *Service) RunThreads(ctx context.Context, by auth.Principal, agentID pgt
 	if !ok {
 		return nil, "", ErrInvalidCursor
 	}
-	params := dbsqlc.ListSavedAgentRunThreadsParams{AgentID: agentID, RowLimit: httpapi.Int32(limit + 1)}
+	callerID, err := db.ParseUUID(by.ID)
+	if err != nil {
+		return nil, "", fmt.Errorf("caller id: %w", err)
+	}
+	params := dbsqlc.ListSavedAgentRunThreadsParams{
+		AgentID: agentID, RowLimit: httpapi.Int32(limit + 1),
+		CallerKind: string(by.Kind), CallerID: callerID, CallerAdmin: by.Role.AtLeast(auth.RoleAdmin),
+	}
 	if show != "" && show != ShowAll {
 		params.Show = pgtype.Text{String: show, Valid: true}
 	}

@@ -6,6 +6,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
@@ -41,14 +44,24 @@ VALUES ($1, $2, $3, 'run', 'agent', $4, 'Latency watcher', 'Looked.', $5) RETURN
 
 func (e *threadsEnv) run(thread, state, at string) string {
 	e.t.Helper()
-	return e.scalar(`INSERT INTO runs (workspace_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin, state, agent_id, conversation_id, thread_id, input, created_at)
-VALUES ($1, 'investigate', 'investigate', 'user', $2, 'Ed', 'agent', $3, $4, $5, $6, '{}', $7) RETURNING id::text`, workspace.DefaultID, e.people["Ed"].ID, state, e.agent, e.chat, thread, at)
+	return e.runOn(thread, thread, state, at)
+}
+
+func (e *threadsEnv) runOn(thread, message, state, at string) string {
+	e.t.Helper()
+	return e.scalar(`INSERT INTO runs (workspace_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin, state, agent_id, conversation_id, thread_id, message_id, input, created_at)
+VALUES ($1, 'investigate', 'investigate', 'user', $2, 'Ed', 'agent', $3, $4, $5, $6, $7, '{}', $8) RETURNING id::text`, workspace.DefaultID, e.people["Ed"].ID, state, e.agent, e.chat, thread, message, at)
 }
 
 func (e *threadsEnv) finding(run, title string, noIncident bool) {
 	e.t.Helper()
-	e.scalar(`INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name, no_incident)
-VALUES ($1, $2, $2, $3, 'Body', now() - interval '1 hour', now(), 'user', $4, 'Ed', $5) RETURNING id::text`, workspace.DefaultID, run, title, e.people["Ed"].ID, noIncident)
+	e.findingIn(run, title, noIncident, e.scalar(`SELECT observation_id::text FROM agents WHERE id = $1`, e.agent))
+}
+
+func (e *threadsEnv) findingIn(run, title string, noIncident bool, observation any) {
+	e.t.Helper()
+	e.scalar(`INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name, no_incident, observation_id)
+VALUES ($1, $2, $2, $3, 'Body', now() - interval '1 hour', now(), 'user', $4, 'Ed', $5, $6) RETURNING id::text`, workspace.DefaultID, run, title, e.people["Ed"].ID, noIncident, observation)
 }
 
 func (e *threadsEnv) refused(summary, reason, at string) string {
@@ -201,6 +214,66 @@ func TestTheRunsRouteShowsThreadsAsJSONAndRefusesAnUnknownShow(t *testing.T) {
 	if woke["thread_id"] != spike || woke["firing_id"] != nil || woke["reason"] != nil || woke["run"].(map[string]any)["state"] != "succeeded" || woke["finding"].(map[string]any)["title"] != "A spike" || body["next_cursor"] != nil {
 		t.Errorf("findings %v", body)
 	}
-	decodeBody(t, e.do("Ed", http.MethodGet, "/saved-agents/"+e.agent+"/threads?show=everything", ""), http.StatusBadRequest)
+	for _, query := range []string{"show=everything", "show=", "limit=101", "cursor=nope"} {
+		decodeBody(t, e.do("Ed", http.MethodGet, "/saved-agents/"+e.agent+"/threads?"+query, ""), http.StatusBadRequest)
+	}
 	decodeBody(t, e.do("Eve", http.MethodGet, "/saved-agents/"+e.agent+"/threads", ""), http.StatusNotFound)
+}
+
+func TestRunThreadsShowTheWakesOwnRunAndNotAFollowUpInItsThread(t *testing.T) {
+	e := newThreadsEnv(t)
+	spike := e.root("wake", "spike", "2026-12-01T10:00:00Z")
+	woke := e.run(spike, "succeeded", "2026-12-01T10:00:01Z")
+	e.finding(woke, "A spike", false)
+	e.reply(spike, "2026-12-01T10:05:00Z")
+	question := e.scalar(`SELECT id::text FROM messages WHERE thread_id = $1`, spike)
+	e.runOn(spike, question, "running", "2026-12-01T10:05:01Z")
+
+	got, _ := e.threads("Ed", ShowFindings, "", 20)
+	if len(got) != 1 || got[0].RunID != woke || got[0].RunState != "succeeded" || got[0].Replies != 1 {
+		t.Errorf("threads %+v, want the wake's run %s", got, woke)
+	}
+}
+
+func TestRunThreadsHideAFindingOutsideTheAgentsObservationAndARunKeptWithAdmins(t *testing.T) {
+	e := newThreadsEnv(t)
+	var obs pgtype.UUID
+	_ = obs.Scan(e.scalar(`SELECT observation_id::text FROM agents WHERE id = $1`, e.agent))
+	if _, err := e.notes.Move(t.Context(), e.people["Ed"], obs, foldertest.Open(t, e.d, "Shared")); err != nil {
+		t.Fatalf("move the observation: %v", err)
+	}
+	unsaved := e.root("wake", "unsaved", "2026-12-01T10:00:00Z")
+	e.findingIn(e.run(unsaved, "succeeded", "2026-12-01T10:00:01Z"), "Kept in the chat", false, nil)
+	kept := e.root("wake", "kept", "2026-12-01T10:10:00Z")
+	keptRun := e.run(kept, "succeeded", "2026-12-01T10:10:01Z")
+	e.finding(keptRun, "Kept with Admins", false)
+	e.d.Exec(t, `UPDATE runs SET read_restricted = true WHERE id = $1`, keptRun)
+
+	got, _ := e.threads("Vic", ShowAll, "", 20)
+	if len(got) != 2 || got[0].RunID != "" || got[0].Finding != nil || got[1].RunState != "succeeded" || got[1].Finding != nil {
+		t.Errorf("a viewer sees %+v", got)
+	}
+	if got, _ := e.threads("Vic", ShowFindings, "", 20); len(got) != 0 {
+		t.Errorf("a viewer's findings %+v", got)
+	}
+	for _, who := range []string{"Ed", "Ada"} {
+		got, _ := e.threads(who, ShowFindings, "", 20)
+		if len(got) != 1 || got[0].Finding == nil || got[0].Finding.Title != "Kept with Admins" {
+			t.Errorf("%s sees %+v", who, got)
+		}
+	}
+}
+
+func TestRunThreadsPageAcrossAThreadAndARefusedWakeAtTheSameTime(t *testing.T) {
+	e := newThreadsEnv(t)
+	thread := e.root("wake", "thread", "2026-12-01T10:00:00Z")
+	firing := e.refused("refused", "paused", "2026-12-01T10:00:00Z")
+	first, next := e.threads("Ed", ShowAll, "", 1)
+	second, last := e.threads("Ed", ShowAll, next, 1)
+	if len(first) != 1 || len(second) != 1 || last != "" {
+		t.Fatalf("pages %+v %+v %q", first, second, last)
+	}
+	if got := []string{first[0].ThreadID + first[0].FiringID, second[0].ThreadID + second[0].FiringID}; !slices.Contains(got, thread) || !slices.Contains(got, firing) {
+		t.Errorf("pages %v", got)
+	}
 }
