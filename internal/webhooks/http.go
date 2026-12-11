@@ -48,6 +48,7 @@ type webhookJSON struct {
 	URL                 string       `json:"url"`
 	Format              string       `json:"format"`
 	EventTypes          []string     `json:"event_types"`
+	AssignedTo          *string      `json:"assigned_to"`
 	Owner               actor.JSON   `json:"owner"`
 	Enabled             bool         `json:"enabled"`
 	State               string       `json:"state"`
@@ -94,7 +95,7 @@ type deliveryJSON struct {
 
 func newWebhookJSON(w Webhook) webhookJSON {
 	out := webhookJSON{
-		ID: w.ID, Name: w.Name, URL: w.URL, Format: w.Format, EventTypes: w.EventTypes, Owner: w.Owner.JSON(), Enabled: w.Enabled, State: stateOf(w.Enabled, w.ConsecutiveFailures),
+		ID: w.ID, Name: w.Name, URL: w.URL, Format: w.Format, EventTypes: w.EventTypes, AssignedTo: httpapi.OptionalString(w.AssignedTo), Owner: w.Owner.JSON(), Enabled: w.Enabled, State: stateOf(w.Enabled, w.ConsecutiveFailures),
 		DisabledReason: httpapi.OptionalString(w.DisabledReason), ConsecutiveFailures: w.ConsecutiveFailures,
 		NextAttemptAt: httpapi.FormatTime(w.NextAttemptAt), CreatedAt: httpapi.FormatTime(w.CreatedAt), UpdatedAt: httpapi.FormatTime(w.UpdatedAt),
 	}
@@ -144,6 +145,7 @@ func (h *Handler) create(c *gin.Context) {
 		URL        *string   `json:"url"`
 		Format     *string   `json:"format"`
 		EventTypes *[]string `json:"event_types"`
+		AssignedTo *string   `json:"assigned_to"`
 	}
 	if !httpapi.DecodeBody(c, &body, maxBodyBytes) {
 		return
@@ -152,7 +154,7 @@ func (h *Handler) create(c *gin.Context) {
 		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "name, url and event_types are required")
 		return
 	}
-	created, err := h.svc.Create(c.Request.Context(), httpapi.Caller(c), Input{Name: *body.Name, URL: *body.URL, Format: deref(body.Format), EventTypes: *body.EventTypes})
+	created, err := h.svc.Create(c.Request.Context(), httpapi.Caller(c), Input{Name: *body.Name, URL: *body.URL, Format: deref(body.Format), EventTypes: *body.EventTypes, AssignedTo: deref(body.AssignedTo)})
 	if err != nil {
 		h.fail(c, "create webhook", err)
 		return
@@ -170,13 +172,14 @@ func (h *Handler) update(c *gin.Context) {
 		URL        *string   `json:"url"`
 		Format     *string   `json:"format"`
 		EventTypes *[]string `json:"event_types"`
+		AssignedTo *string   `json:"assigned_to"`
 		Enabled    *bool     `json:"enabled"`
 		Owner      *string   `json:"owner"`
 	}
 	if !httpapi.DecodeBody(c, &body, maxBodyBytes) {
 		return
 	}
-	updated, err := h.svc.Update(c.Request.Context(), httpapi.Caller(c), id, Patch{Name: body.Name, URL: body.URL, Format: body.Format, EventTypes: body.EventTypes, Enabled: body.Enabled, Owner: body.Owner})
+	updated, err := h.svc.Update(c.Request.Context(), httpapi.Caller(c), id, Patch{Name: body.Name, URL: body.URL, Format: body.Format, EventTypes: body.EventTypes, AssignedTo: body.AssignedTo, Enabled: body.Enabled, Owner: body.Owner})
 	if err != nil {
 		h.fail(c, "update webhook", err)
 		return

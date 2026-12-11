@@ -72,6 +72,7 @@ type app struct {
 	agentList         savedAgentListOptions
 	agentVersions     pageOptions
 	agentSave         savedAgentFlags
+	agentA2A          a2aAgentFlags
 	agentDraft        draftFlags
 	agentUpdate       savedAgentFlags
 	triggerFlags      triggerFlags

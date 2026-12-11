@@ -598,6 +598,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		}),
 	}
 	outbound := allowlist.New(database, allowlist.Lock{Locked: cfg.OutboundDomainsLocked, Domains: cfg.OutboundDomains}, logger)
+	egressClient := egress.New(outbound, egress.Options{UserAgent: "SlashObserve/" + Version, Logger: logger})
 	providers := modelproviders.New(modelproviders.Deps{
 		DB: database, Key: keyring, Domains: outbound, OutboundLocked: cfg.OutboundDomainsLocked,
 		Env: catalogueOf(cfg.LLM), EnvList: environmentList(cfg.LLM), EnvHost: hostOf(cfg.LLM.BaseURL), Lister: sidecar.modelLister(),
@@ -618,6 +619,8 @@ func Run(ctx context.Context, set extension.Set) error {
 		Rules:               signalsService,
 		TriggersStartPaused: cfg.LLM.Provider != config.LLMProviderReplay,
 		Logger:              logger,
+		Key:                 keyring,
+		Egress:              egressClient,
 	})
 	revisionsService.SavedAgentsWith(savedAgentsService)
 	objectKinds := objects.New(slices.Concat(
@@ -642,7 +645,6 @@ func Run(ctx context.Context, set extension.Set) error {
 		Imports: importsService, Statuses: registry, Datasources: registry, Steps: claimsService,
 		Prices: cfg.LLM.Prices, Settings: workspaceSettings, Logger: logger,
 	})
-	egressClient := egress.New(outbound, egress.Options{UserAgent: "SlashObserve/" + Version, Logger: logger})
 	mcpSourcesService := inboundmcp.New(inboundmcp.Deps{
 		DB: database, Key: keyring, Domains: outbound,
 		Connector: inboundmcp.MCPConnector{Trip: egressClient.CallTripper(), PrivateTrip: egressClient.PrivateCallTripper(), Version: Version}, Logger: logger,

@@ -51,7 +51,7 @@ var (
 	versionKeys       = []string{"version", "parent_version", "restored_from", "title", "summary"}
 	annotKeys         = []string{"title", "panel_id", "tags", "time_from", "time_to"}
 	agentUpdateKeys   = []string{"version", "before", "after"}
-	agentKeys         = []string{"name", "from_name", "changed", "run_id", "spent_usd", "monthly_cap_usd", "count", "trigger_id", "trigger_kind", "firing_id", "reason", "hop", "build_new"}
+	agentKeys         = []string{"name", "from_name", "changed", "run_id", "spent_usd", "monthly_cap_usd", "count", "trigger_id", "trigger_kind", "firing_id", "reason", "hop", "build_new", "protocol"}
 	savedKeys         = []string{"title", "kind", "changed", "from_folder_id", "to_folder_id"}
 	obsKeys           = []string{"title", "from_title", "from_folder_id", "to_folder_id", "revision"}
 	blockKeys         = []string{"title", "block_id", "block_kind", "state"}
@@ -179,6 +179,8 @@ var catalog = map[Action]Spec{
 	"saved_agent.resume_budget":  change(CategoryContent, agentKeys),
 	"saved_agent.pause_all":      change(CategoryContent, agentKeys),
 	"saved_agent.resume_all":     change(CategoryContent, agentKeys),
+	"saved_agent.unreachable":    change(CategoryContent, agentKeys),
+	"saved_agent.reachable":      change(CategoryContent, agentKeys),
 	"saved_agent.trigger_create": change(CategoryContent, agentKeys),
 	"saved_agent.trigger_update": change(CategoryContent, agentKeys),
 	"saved_agent.trigger_pause":  change(CategoryContent, agentKeys),

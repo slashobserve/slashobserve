@@ -13,6 +13,7 @@ const (
 	StatePausedBudget      State = "paused_budget"
 	StatePausedAdmin       State = "paused_admin"
 	StateStoppedLostAccess State = "stopped_lost_access"
+	StateUnreachable       State = "unreachable"
 )
 
 type Action string
@@ -30,6 +31,8 @@ const (
 	ActionResumeAll    Action = "resume_all"
 	ActionBudgetPause  Action = "budget_pause"
 	ActionBudgetResume Action = "budget_resume"
+	ActionUnreachable  Action = "unreachable"
+	ActionReachable    Action = "reachable"
 )
 
 const (
@@ -45,11 +48,13 @@ const (
 	auditResumeBudget audit.Action = "saved_agent.resume_budget"
 	auditPauseAll     audit.Action = "saved_agent.pause_all"
 	auditResumeAll    audit.Action = "saved_agent.resume_all"
+	auditUnreachable  audit.Action = "saved_agent.unreachable"
+	auditReachable    audit.Action = "saved_agent.reachable"
 )
 
 var (
 	ownerOrAdmin = []lifecycle.Who{lifecycle.Requester, lifecycle.Admin}
-	allStates    = []State{StateActive, StatePaused, StatePausedBudget, StatePausedAdmin, StateStoppedLostAccess}
+	allStates    = []State{StateActive, StatePaused, StatePausedBudget, StatePausedAdmin, StateStoppedLostAccess, StateUnreachable}
 )
 
 var Machine = lifecycle.Machine[State, Action]{
@@ -61,6 +66,7 @@ var Machine = lifecycle.Machine[State, Action]{
 		StatePausedBudget:      "Reached its monthly budget; it runs again when the month turns or someone raises the budget.",
 		StatePausedAdmin:       "Paused with every saved agent by an Admin; only a person's Run now starts it until an Admin resumes them all.",
 		StateStoppedLostAccess: "Stopped by the server because its owner can no longer read a datasource or folder in its scope; resume it once the access is back or change its scope.",
+		StateUnreachable:       "An A2A agent whose card or endpoint stopped answering; the server makes it active again when it answers, and an Admin may resume it to try again.",
 	},
 	Arrive: map[State]string{
 		StateActive:            string(auditCreate),
@@ -68,18 +74,21 @@ var Machine = lifecycle.Machine[State, Action]{
 		StatePausedBudget:      string(auditPauseBudget),
 		StatePausedAdmin:       string(auditPauseAll),
 		StateStoppedLostAccess: string(auditStop),
+		StateUnreachable:       string(auditUnreachable),
 	},
 	Moves: []lifecycle.Move[State, Action]{
 		{Action: ActionCreate, To: []State{StateActive}, Who: []lifecycle.Who{lifecycle.Editor}},
 		{Action: ActionUpdate, From: allStates, Event: string(auditUpdate), Who: ownerOrAdmin},
-		{Action: ActionPause, From: []State{StateActive}, To: []State{StatePaused}, Who: ownerOrAdmin},
-		{Action: ActionResume, From: []State{StatePaused, StateStoppedLostAccess}, To: []State{StateActive}, Event: string(auditResume), Who: ownerOrAdmin},
+		{Action: ActionPause, From: []State{StateActive, StateUnreachable}, To: []State{StatePaused}, Who: ownerOrAdmin},
+		{Action: ActionResume, From: []State{StatePaused, StateStoppedLostAccess, StateUnreachable}, To: []State{StateActive}, Event: string(auditResume), Who: ownerOrAdmin},
 		{Action: ActionRun, From: []State{StateActive, StatePausedAdmin}, Event: string(auditRun), Who: ownerOrAdmin},
-		{Action: ActionStop, From: []State{StateActive, StatePaused, StatePausedBudget, StatePausedAdmin}, To: []State{StateStoppedLostAccess}, Who: []lifecycle.Who{lifecycle.System}},
-		{Action: ActionPauseAll, From: []State{StateActive, StatePausedBudget}, To: []State{StatePausedAdmin}, Who: []lifecycle.Who{lifecycle.Admin}},
+		{Action: ActionStop, From: []State{StateActive, StatePaused, StatePausedBudget, StatePausedAdmin, StateUnreachable}, To: []State{StateStoppedLostAccess}, Who: []lifecycle.Who{lifecycle.System}},
+		{Action: ActionPauseAll, From: []State{StateActive, StatePausedBudget, StateUnreachable}, To: []State{StatePausedAdmin}, Who: []lifecycle.Who{lifecycle.Admin}},
 		{Action: ActionResumeAll, From: []State{StatePausedAdmin}, To: []State{StateActive}, Event: string(auditResumeAll), Who: []lifecycle.Who{lifecycle.Admin}},
 		{Action: ActionBudgetPause, From: []State{StateActive}, To: []State{StatePausedBudget}, Who: []lifecycle.Who{lifecycle.System}},
 		{Action: ActionBudgetResume, From: []State{StatePausedBudget}, To: []State{StateActive}, Event: string(auditResumeBudget), Who: []lifecycle.Who{lifecycle.System}},
+		{Action: ActionUnreachable, From: []State{StateActive}, To: []State{StateUnreachable}, Who: []lifecycle.Who{lifecycle.System}},
+		{Action: ActionReachable, From: []State{StateUnreachable}, To: []State{StateActive}, Event: string(auditReachable), Who: []lifecycle.Who{lifecycle.System}},
 		{Action: ActionDelete, From: allStates, Event: string(auditDelete), Who: ownerOrAdmin},
 	},
 }

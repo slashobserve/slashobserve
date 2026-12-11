@@ -45,6 +45,7 @@ var schemaProblemRules = []string{
 	"workspaces without exactly one Observer agent",
 	"grants and service accounts that requests, threads or chats use with no agent row",
 	"run_tokens whose run_id is not their agent_request_id",
+	"runs whose thread_id names a message that is itself a reply",
 	"the audit export job state is behind audit_export_cursor",
 }
 

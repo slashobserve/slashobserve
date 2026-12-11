@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"time"
 
@@ -55,6 +56,7 @@ type Input struct {
 	URL        string
 	Format     string
 	EventTypes []string
+	AssignedTo string
 }
 
 type Patch struct {
@@ -62,6 +64,7 @@ type Patch struct {
 	URL        *string
 	Format     *string
 	EventTypes *[]string
+	AssignedTo *string
 	Enabled    *bool
 	Owner      *string
 }
@@ -154,6 +157,7 @@ func (s *Service) lockAllowedHost(ctx context.Context, q *dbsqlc.Queries, host s
 type cleanedInput struct {
 	name, address, host, format string
 	types                       []string
+	assignedTo                  pgtype.Text
 }
 
 func cleanInput(in Input) (cleanedInput, error) {
@@ -173,7 +177,11 @@ func cleanInput(in Input) (cleanedInput, error) {
 	if err != nil {
 		return cleanedInput{}, err
 	}
-	return cleanedInput{name: name, address: address, host: host, format: format, types: types}, nil
+	assignedTo, err := optionalAssignedTo(in.AssignedTo)
+	if err != nil {
+		return cleanedInput{}, err
+	}
+	return cleanedInput{name: name, address: address, host: host, format: format, types: types, assignedTo: assignedTo}, nil
 }
 
 func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Created, error) {
@@ -202,6 +210,9 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Crea
 		if err := s.lockAllowedHost(ctx, q, clean.host); err != nil {
 			return err
 		}
+		if err := checkAssignedExists(ctx, q, clean.assignedTo); err != nil {
+			return err
+		}
 		if err := q.LockWebhooks(ctx, workspace.LockKey(ctx, "webhooks")); err != nil {
 			return err
 		}
@@ -212,7 +223,7 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Crea
 		if count >= maxWebhooks {
 			return ErrTooMany
 		}
-		seq, err := recordCreated(ctx, q, by, id, recordedWebhook{Name: clean.name, Host: clean.host, EventTypes: clean.types})
+		seq, err := recordCreated(ctx, q, by, id, recordedWebhook{Name: clean.name, Host: clean.host, EventTypes: clean.types, AssignedTo: clean.assignedTo.String})
 		if err != nil {
 			return err
 		}
@@ -221,7 +232,7 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Crea
 			return err
 		}
 		if _, err := q.InsertWebhook(ctx, dbsqlc.InsertWebhookParams{
-			ID: id, Name: clean.name, Url: clean.address, Format: clean.format, SecretCiphertext: ciphertext, EventTypes: clean.types,
+			ID: id, Name: clean.name, Url: clean.address, Format: clean.format, SecretCiphertext: ciphertext, EventTypes: clean.types, AssignedTo: clean.assignedTo,
 			OwnerKind: ownerKind, OwnerID: ownerID,
 			CursorXid: xid, CursorSeq: seq,
 		}); err != nil {
@@ -271,31 +282,63 @@ func (s *Service) Page(ctx context.Context, w paging.Window) ([]Webhook, int, er
 	for _, r := range rows {
 		w := webhookOf(dbsqlc.GetWebhookRow(r))
 		if w.ConsecutiveFailures > 0 {
-			w.Waiting = s.waiting(ctx, r.OwnerKind, r.OwnerID.String(), r.EventTypes, w.at)
+			w.Waiting = s.waiting(ctx, watching{ownerKind: r.OwnerKind, ownerID: r.OwnerID.String(), types: r.EventTypes, assignedTo: r.AssignedTo, from: w.at})
 		}
 		out = append(out, w)
 	}
 	return out, int(total), nil
 }
 
-func (s *Service) pending(ctx context.Context, ownerKind, ownerID string, types []string, from cursor, limit int) ([]activity.Event, error) {
-	owner, err := s.principals.Principal(ctx, auth.PrincipalKind(ownerKind), ownerID)
+type watching struct {
+	ownerKind, ownerID string
+	types              []string
+	assignedTo         pgtype.Text
+	from               cursor
+}
+
+var pendingPages = 50
+
+func (s *Service) pending(ctx context.Context, w watching, limit int) (kept []activity.Event, capped bool, err error) {
+	owner, err := s.principals.Principal(ctx, auth.PrincipalKind(w.ownerKind), w.ownerID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	audience, err := s.source.audience(ctx, owner)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return s.source.unexpired(ctx, audience, types, time.Now(), from, limit)
+	readSize := limit
+	if w.assignedTo.Valid {
+		readSize = max(limit, pageSize)
+	}
+	from := w.from
+	for pages := 0; len(kept) < limit; pages++ {
+		if pages == pendingPages {
+			return kept, true, nil
+		}
+		page, to, err := s.source.unexpired(ctx, audience, w.types, time.Now(), from, readSize)
+		if err != nil {
+			return nil, false, err
+		}
+		matching, err := keepAssigned(ctx, s.db.Queries(), w.assignedTo, page)
+		if err != nil {
+			return nil, false, err
+		}
+		kept = append(kept, matching...)
+		if len(page) < readSize {
+			break
+		}
+		from = to
+	}
+	return kept[:min(len(kept), limit)], false, nil
 }
 
-func (s *Service) waiting(ctx context.Context, ownerKind, ownerID string, types []string, from cursor) *Waiting {
-	page, err := s.pending(ctx, ownerKind, ownerID, types, from, maxWaitingCount+1)
+func (s *Service) waiting(ctx context.Context, w watching) *Waiting {
+	page, capped, err := s.pending(ctx, w, maxWaitingCount+1)
 	if err != nil {
 		return nil
 	}
-	return &Waiting{Count: min(len(page), maxWaitingCount), More: len(page) > maxWaitingCount}
+	return &Waiting{Count: min(len(page), maxWaitingCount), More: len(page) > maxWaitingCount || capped}
 }
 
 func skipRefusal(row dbsqlc.Webhook, leased bool) error {
@@ -321,7 +364,7 @@ func (s *Service) SkipEvent(ctx context.Context, by auth.Principal, id pgtype.UU
 		if err := skipRefusal(row, locked.Leased); err != nil {
 			return err
 		}
-		page, err := s.pending(ctx, row.OwnerKind, row.OwnerID.String(), row.EventTypes, cursor{xid: row.CursorXid.Uint64, seq: row.CursorSeq}, 1)
+		page, _, err := s.pending(ctx, watching{ownerKind: row.OwnerKind, ownerID: row.OwnerID.String(), types: row.EventTypes, assignedTo: row.AssignedTo, from: cursor{xid: row.CursorXid.Uint64, seq: row.CursorSeq}}, 1)
 		if errors.Is(err, auth.ErrPrincipalGone) || (err == nil && len(page) == 0) {
 			return ErrNothingToSkip
 		}
@@ -352,6 +395,7 @@ func (s *Service) SkipEvent(ctx context.Context, by auth.Principal, id pgtype.UU
 type cleanedPatch struct {
 	name, address, host, format string
 	types                       []string
+	assignedTo                  *pgtype.Text
 	enabled                     *bool
 	takeOwnership               bool
 }
@@ -385,6 +429,13 @@ func (s *Service) clean(ctx context.Context, p Patch) (cleanedPatch, error) {
 			return cleanedPatch{}, err
 		}
 	}
+	if p.AssignedTo != nil {
+		assignedTo, err := optionalAssignedTo(*p.AssignedTo)
+		if err != nil {
+			return cleanedPatch{}, err
+		}
+		c.assignedTo = &assignedTo
+	}
 	return c, nil
 }
 
@@ -396,7 +447,7 @@ func (c cleanedPatch) rehomes(current dbsqlc.Webhook) bool {
 func (c cleanedPatch) apply(current dbsqlc.Webhook, ownerKind string, ownerID pgtype.UUID, now time.Time) dbsqlc.UpdateWebhookParams {
 	at := pgtype.Timestamptz{Time: now, Valid: true}
 	params := dbsqlc.UpdateWebhookParams{
-		Name: cmp.Or(c.name, current.Name), Url: cmp.Or(c.address, current.Url), Format: cmp.Or(c.format, current.Format), EventTypes: current.EventTypes,
+		Name: cmp.Or(c.name, current.Name), Url: cmp.Or(c.address, current.Url), Format: cmp.Or(c.format, current.Format), EventTypes: current.EventTypes, AssignedTo: current.AssignedTo,
 		OwnerKind: current.OwnerKind, OwnerID: current.OwnerID,
 		ConsecutiveFailures: current.ConsecutiveFailures, NextAttemptAt: current.NextAttemptAt,
 		DisabledAt: current.DisabledAt, DisabledReason: current.DisabledReason,
@@ -406,6 +457,12 @@ func (c cleanedPatch) apply(current dbsqlc.Webhook, ownerKind string, ownerID pg
 	}
 	if c.types != nil {
 		params.EventTypes = c.types
+	}
+	if c.assignedTo != nil {
+		params.AssignedTo = *c.assignedTo
+	}
+	if !slices.Equal(params.EventTypes, current.EventTypes) || params.AssignedTo != current.AssignedTo {
+		params.DropsLease = true
 	}
 	enables := c.enabled != nil && *c.enabled
 	if enables || (c.address != "" && c.address != current.Url) {
@@ -447,6 +504,11 @@ func (s *Service) Update(ctx context.Context, by auth.Principal, id pgtype.UUID,
 		}
 		params := cleaned.apply(current, ownerKind, ownerID, time.Now())
 		params.ID = id
+		if params.AssignedTo != current.AssignedTo {
+			if err := checkAssignedExists(ctx, q, params.AssignedTo); err != nil {
+				return err
+			}
+		}
 		row, err := q.UpdateWebhook(ctx, params)
 		if err != nil {
 			return err
