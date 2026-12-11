@@ -437,7 +437,7 @@ describe("what a send does", () => {
     expect(planRevise(threadPlace("t1"), dashboard, "f1", "k1")).toEqual({
       via: "thread.apply",
       threadId: "t1",
-      findingId: "f1",
+      answerId: "f1",
     })
     expect(planRevise(chat, dashboard, "f1", "k1")).toEqual({
       via: "chat.turn",

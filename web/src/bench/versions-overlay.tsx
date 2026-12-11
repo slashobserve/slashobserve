@@ -1,8 +1,8 @@
 import {
   evidencePanels,
-  useFindingPanelData,
-  type Finding,
-} from "@/findings/queries"
+  useAnswerPanelData,
+  type Answer,
+} from "@/answers/queries"
 import { Badge } from "@/components/ui/badge"
 import { isDataPanel } from "@/spec"
 
@@ -20,7 +20,7 @@ import {
 const width = 600
 const height = 120
 
-type Side = { finding: Finding; name: string }
+type Side = { finding: Answer; name: string }
 
 function pathOf(points: readonly OverlayPoint[], span: number, top: number) {
   return points
@@ -177,13 +177,13 @@ function Overlay({
   right: Side
   zone: string | undefined
 }) {
-  const leftData = useFindingPanelData({
-    findingId: left.finding.id,
+  const leftData = useAnswerPanelData({
+    answerId: left.finding.id,
     panel: read.left,
     enabled: true,
   })
-  const rightData = useFindingPanelData({
-    findingId: right.finding.id,
+  const rightData = useAnswerPanelData({
+    answerId: right.finding.id,
     panel: read.right,
     enabled: true,
   })

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { Toaster } from "@/components/ui/sonner"
-import type { Finding } from "@/findings/queries"
+import type { Answer } from "@/answers/queries"
 import type { ObserveRequest } from "@/observe/queries"
 import { fixture, type Partially } from "@/test/api-fixtures"
 import {
@@ -82,7 +82,7 @@ function step(patch: Partially<ObserveRequest["steps"][number]> = {}) {
   })
 }
 
-function finding(patch: Partially<Finding> = {}): Finding {
+function finding(patch: Partially<Answer> = {}): Answer {
   return fixture(componentSchemas.Finding, {
     id: "f1",
     agent_request_id: "r1",
