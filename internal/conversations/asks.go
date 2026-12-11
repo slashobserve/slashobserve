@@ -424,6 +424,10 @@ func (r *ask) enqueue(q *dbsqlc.Queries, thread Thread, message Message, agent r
 	if err != nil {
 		return revisions.Run{}, err
 	}
+	place, err := placeOfAsk(r.ctx, q, asked)
+	if err != nil {
+		return revisions.Run{}, err
+	}
 	params := revisions.InvestigateParams{
 		Prompt:          prompt,
 		By:              r.by,
@@ -433,6 +437,7 @@ func (r *ask) enqueue(q *dbsqlc.Queries, thread Thread, message Message, agent r
 		ThreadContext:   asked.transcript,
 		Point:           asked.point,
 		Ask:             true,
+		Place:           place,
 	}
 	switch thread.Target.Kind {
 	case KindDashboard:
@@ -447,6 +452,18 @@ func (r *ask) enqueue(q *dbsqlc.Queries, thread Thread, message Message, agent r
 		return revisions.Run{}, err
 	}
 	return r.asks.queue.EnqueueAssignedInvestigate(ctx, q, params)
+}
+
+func placeOfAsk(ctx context.Context, q *dbsqlc.Queries, asked askContext) (revisions.ThreadPlace, error) {
+	home, err := homeOf(ctx, q, asked.thread)
+	if err != nil {
+		return revisions.ThreadPlace{}, err
+	}
+	place := revisions.ThreadPlace{Conversation: home.conversation, Message: asked.message, Thread: home.root}
+	if !place.Thread.Valid {
+		place.Thread = asked.message
+	}
+	return place, nil
 }
 
 type askContext struct {

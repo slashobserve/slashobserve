@@ -44,6 +44,22 @@ func (q *Queries) EditMessageBody(ctx context.Context, arg EditMessageBodyParams
 	return err
 }
 
+const getDigestRoot = `-- name: GetDigestRoot :one
+SELECT body, refs FROM messages WHERE id = $1
+`
+
+type GetDigestRootRow struct {
+	Body string
+	Refs []byte
+}
+
+func (q *Queries) GetDigestRoot(ctx context.Context, id pgtype.UUID) (GetDigestRootRow, error) {
+	row := q.db.QueryRow(ctx, getDigestRoot, id)
+	var i GetDigestRootRow
+	err := row.Scan(&i.Body, &i.Refs)
+	return i, err
+}
+
 const getSharedConversation = `-- name: GetSharedConversation :one
 SELECT id FROM conversations
 WHERE visibility = 'shared' AND subject_kind = $1::text
@@ -578,6 +594,21 @@ func (q *Queries) ReadThreadMessages(ctx context.Context, ids []pgtype.UUID) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const setMessageDigest = `-- name: SetMessageDigest :exec
+UPDATE messages SET digest = CASE WHEN resolved_at IS NULL THEN $1::jsonb ELSE $1::jsonb || '{"resolved": true}'::jsonb END
+WHERE id = $2
+`
+
+type SetMessageDigestParams struct {
+	Digest []byte
+	ID     pgtype.UUID
+}
+
+func (q *Queries) SetMessageDigest(ctx context.Context, arg SetMessageDigestParams) error {
+	_, err := q.db.Exec(ctx, setMessageDigest, arg.Digest, arg.ID)
+	return err
 }
 
 const setMessageRefusalRef = `-- name: SetMessageRefusalRef :exec
