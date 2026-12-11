@@ -13,11 +13,11 @@ import (
 const (
 	namePostMessage = "post_message"
 
-	descPostMessage = "Post a message in a chat, at its top level or in one of its threads. In one of your private chats it is a new turn its responder answers: kind ask (the default) or investigate, and run says what started. In a dashboard's, observation's or proposal's shared chat everyone who can read it sees it, and an agent answers only when you mention it and to is agent, as in open_thread; without thread_id it starts a thread, with one it replies there. Name the chat with chat_id from list_chats, or the thread with thread_id, the id of its root message from read_chat. Mentions, to and client_id work as in open_thread. In a saved agent's chat a message at the top level is a question Observer answers inline as you, with that agent's instructions and scope; thread_id, kind and to everyone are refused there."
+	descPostMessage = "Post a message in a chat, at its top level or in one of its threads. In one of your private chats it is a new turn its responder answers: kind ask (the default) or investigate, and run says what started. In a dashboard's, observation's or proposal's shared chat everyone who can read it sees it, and an agent answers only when you mention it and to is agent, as in open_thread; without thread_id it starts a thread, with one it replies there. Name the chat with chat_id from list_chats, or the thread with thread_id, the id of its root message from read_chat or of any message of it. Mentions, to and client_id work as in open_thread. In a saved agent's chat a message at the top level is a question Observer answers inline as you, with that agent's instructions and scope; thread_id, kind and to everyone are refused there."
 
 	schemaPostMessage = `{"type":"object","properties":{` +
 		`"chat_id":{"type":"string","format":"uuid","description":"The chat to post in, from list_chats or read_chat; may be left out when thread_id is given."},` +
-		`"thread_id":{"type":"string","format":"uuid","description":"The root message of the thread to post in, from read_chat; leave it out to post at the chat's top level."},` +
+		`"thread_id":{"type":"string","format":"uuid","description":"The root message of the thread to post in, from read_chat, or any message of it; leave it out to post at the chat's top level."},` +
 		`"body":{"type":"string","minLength":1,"maxLength":4000,"description":"The message, plain text. Mention people as @[Name](user:<uuid>)."},` +
 		`"kind":{"type":"string","enum":["ask","investigate"],"description":"In a private chat, the run the message starts; default ask. Refused in a shared chat."},` +
 		propCommentBlockID + `,` +

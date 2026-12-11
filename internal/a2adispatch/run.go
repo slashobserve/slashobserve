@@ -30,7 +30,7 @@ const (
 	messageCanceled      = "the run was canceled"
 )
 
-func (d *Dispatcher) dispatch(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent) {
+func (d *Dispatcher) dispatch(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent, card a2a.Card) {
 	c := claimerOf(row)
 	for ctx.Err() == nil && d.timeToSend(ctx) {
 		taken, found, err := d.claims.Take(ctx, c)
@@ -40,13 +40,13 @@ func (d *Dispatcher) dispatch(ctx context.Context, row dbsqlc.Agent, agent a2a.A
 			}
 			return
 		}
-		if !found || !d.handOff(ctx, row, agent, taken) {
+		if !found || !d.handOff(ctx, row, agent, card, taken) {
 			return
 		}
 	}
 }
 
-func (d *Dispatcher) handOff(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent, taken claims.Taken) bool {
+func (d *Dispatcher) handOff(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent, card a2a.Card, taken claims.Taken) bool {
 	run, req := taken.Claimed.Row, taken.Claimed.Request
 	input, err := json.Marshal(transcript.Fit(runInput(run, req, row), transcript.DefaultTotal))
 	if err != nil {
@@ -64,45 +64,68 @@ func (d *Dispatcher) handOff(ctx context.Context, row dbsqlc.Agent, agent a2a.Ag
 		return true
 	}
 	d.cancelTask(ctx, run, agent, earlier.TaskID)
-	if stored, err := d.keepRecord(ctx, run, record{SentAt: d.now()}); err != nil || !stored {
+	expires, _ := time.Parse(time.RFC3339, taken.Session.ExpiresAt)
+	msg := a2a.Handoff{
+		ThreadID: threadOf(run),
+		Cause:    req.Prompt,
+		RunInput: input,
+		Session:  a2a.Session{URL: taken.Session.URL, Token: taken.Session.Token, ExpiresAt: expires},
+	}.Message()
+	rec := record{SentAt: d.now(), Follow: d.followOf(card)}
+	if rec.Follow == followPush {
+		token, hash := a2a.NewPushToken()
+		rec.PushHash = hash
+		msg.Push = &a2a.Push{URL: d.pushTo.JoinPath("a2a", "push", run.WorkspaceID.String(), run.ID.String()).String(), Token: token}
+	}
+	if stored, err := d.keepRecord(ctx, run, rec); err != nil || !stored {
 		if err != nil {
 			d.logger.WarnContext(ctx, "mark an A2A run as being sent", logattrs.Failure("a2a_task_store_failed", err, slog.String("agent_request_id", run.ID.String()))...)
 		}
 		d.release(ctx, row, run)
 		return false
 	}
-	expires, _ := time.Parse(time.RFC3339, taken.Session.ExpiresAt)
-	sendCtx, cancel := context.WithTimeout(ctx, d.sendFor)
-	task, err := agent.Send(sendCtx, a2a.Handoff{
-		ThreadID: threadOf(run),
-		Cause:    req.Prompt,
-		RunInput: input,
-		Session:  a2a.Session{URL: taken.Session.URL, Token: taken.Session.Token, ExpiresAt: expires},
-	}.Message())
-	cancel()
-	return d.answered(ctx, row, agent, run, task, err)
+	if rec.Follow == followStream {
+		return d.streamHandOff(ctx, row, agent, run, rec, msg)
+	}
+	task, err := d.send(ctx, agent, msg)
+	if msg.Push != nil && errors.Is(err, a2a.ErrPushNotSupported) {
+		if !d.timeToSend(ctx) {
+			d.unsent(ctx, row, run)
+			return false
+		}
+		rec.Follow, rec.PushHash, msg.Push = followPoll, nil, nil
+		task, err = d.send(ctx, agent, msg)
+	}
+	taking, _ := d.answered(ctx, row, agent, run, rec, task, err)
+	return taking
 }
 
-func (d *Dispatcher) answered(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent, run revisions.Run, task a2a.Task, err error) bool {
+func (d *Dispatcher) send(ctx context.Context, agent a2a.Agent, msg a2a.Message) (a2a.Task, error) {
+	sendCtx, cancel := context.WithTimeout(ctx, d.sendFor)
+	defer cancel()
+	return agent.Send(sendCtx, msg)
+}
+
+func (d *Dispatcher) answered(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent, run revisions.Run, rec record, task a2a.Task, err error) (taking, following bool) {
 	switch {
 	case errors.Is(err, a2a.ErrNotSent):
 		d.unsent(ctx, row, run)
 		d.reachable(ctx, row, false)
-		return false
+		return false, false
 	case timedOut(ctx, err) || transportFailed(err):
 		d.reachable(ctx, row, false)
 		d.end(ctx, run, revisions.FailureAgentFailed, messageNoAnswer)
-		return false
+		return false, false
 	case cut(err):
 		d.end(ctx, run, revisions.FailureAgentFailed, messageNoAnswer)
-		return false
+		return false, false
 	case errors.Is(err, a2a.ErrUnauthenticated):
 		d.end(ctx, run, revisions.FailureA2AAuthRequired, messageAuthRefused)
-		return false
+		return false, false
 	case err != nil:
 		d.reachable(ctx, row, true)
 		d.end(ctx, run, revisions.FailureAgentFailed, messageRefused)
-		return false
+		return false, false
 	}
 	d.reachable(ctx, row, true)
 	d.known.For(ctx).markPolled(row.ID, run, d.now())
@@ -112,23 +135,20 @@ func (d *Dispatcher) answered(ctx context.Context, row dbsqlc.Agent, agent a2a.A
 		} else {
 			d.end(ctx, run, revisions.FailureAgentFailed, messageNoTask)
 		}
-		return true
+		return true, false
 	}
-	if stored, err := d.keepRecord(cleanup(ctx), run, record{TaskID: task.ID, ContextID: task.ContextID}); err != nil || !stored {
+	rec.TaskID, rec.ContextID, rec.SentAt = task.ID, task.ContextID, time.Time{}
+	if stored, err := d.keepRecord(cleanup(ctx), run, rec); err != nil || !stored {
 		if err != nil {
 			d.logger.WarnContext(ctx, "keep the A2A task of a run", logattrs.Failure("a2a_task_store_failed", err, slog.String("agent_request_id", run.ID.String()))...)
 		}
 		d.cancelTask(ctx, run, agent, task.ID)
-		return true
+		return true, false
 	}
-	d.settle(ctx, row, agent, run, task)
-	return true
+	return true, d.settle(ctx, row, agent, run, task)
 }
 
 func (d *Dispatcher) follow(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent, run revisions.Run) {
-	if !d.known.For(ctx).due(row.ID, run, d.now()) {
-		return
-	}
 	rec, err := d.taskOf(ctx, run)
 	if err != nil {
 		d.logger.WarnContext(ctx, "follow an A2A run", logattrs.Failure("a2a_task_read_failed", err, slog.String("agent_request_id", run.ID.String()))...)
@@ -144,6 +164,10 @@ func (d *Dispatcher) follow(ctx context.Context, row dbsqlc.Agent, agent a2a.Age
 		return
 	case rec.TaskID == "":
 		d.release(ctx, row, run)
+		return
+	}
+	if !d.known.For(ctx).due(row.ID, run, d.now(), d.pollEvery(run, rec)) {
+		d.renew(ctx, row, agent, run, rec.TaskID)
 		return
 	}
 	task, err := agent.Get(ctx, rec.TaskID)
@@ -174,7 +198,7 @@ func (d *Dispatcher) follow(ctx context.Context, row dbsqlc.Agent, agent a2a.Age
 	d.settle(ctx, row, agent, run, task)
 }
 
-func (d *Dispatcher) settle(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent, run revisions.Run, task a2a.Task) {
+func (d *Dispatcher) settle(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent, run revisions.Run, task a2a.Task) (going bool) {
 	switch a2a.Outcome(task.State) {
 	case a2a.MoveCompleted:
 		d.finish(ctx, row, run, tools.RunFinish{Outcome: string(revisions.StateSucceeded)})
@@ -189,8 +213,9 @@ func (d *Dispatcher) settle(ctx context.Context, row dbsqlc.Agent, agent a2a.Age
 		d.cancelTask(ctx, run, agent, task.ID)
 		d.end(ctx, run, revisions.FailureAgentFailed, messageInputRequired)
 	default:
-		d.renew(ctx, row, agent, run, task.ID)
+		return d.renew(ctx, row, agent, run, task.ID)
 	}
+	return false
 }
 
 func failedMessage(task a2a.Task) string {
@@ -203,24 +228,30 @@ func failedMessage(task a2a.Task) string {
 	return messageAgentFailed
 }
 
-func (d *Dispatcher) renew(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent, run revisions.Run, taskID string) {
+func (d *Dispatcher) renew(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent, run revisions.Run, taskID string) (held bool) {
 	answer, err := d.claims.Report(ctx, claimerOf(row), claims.ReportInput{RunID: run.ID.String(), Attempt: int(run.Attempts), ClaimEpoch: int(run.ClaimEpoch)})
 	switch {
-	case errors.Is(err, claims.ErrNotYourRun), cut(err):
-		return
+	case errors.Is(err, claims.ErrNotYourRun):
+		d.streams.stopUpTo(run)
+		return false
+	case cut(err):
+		return ctx.Err() == nil
 	case err != nil:
 		d.logger.WarnContext(ctx, "renew the lease of an A2A run", logattrs.Failure("a2a_renew_failed", err, slog.String("agent_request_id", run.ID.String()))...)
-		return
+		return true
 	case !answer.Stop:
-		return
+		return true
 	}
+	d.streams.stopUpTo(run)
 	d.cancelTask(ctx, run, agent, taskID)
 	if answer.State == string(revisions.StateCanceling) {
 		d.end(ctx, run, revisions.FailureCanceled, messageCanceled)
 	}
+	return false
 }
 
 func (d *Dispatcher) finish(ctx context.Context, row dbsqlc.Agent, run revisions.Run, in tools.RunFinish) {
+	d.streams.stopUpTo(run)
 	ctx = cleanup(ctx)
 	runCtx, req, err := d.claims.ClaimedRun(ctx, claimerOf(row), run.ID.String(), int(run.Attempts), int(run.ClaimEpoch))
 	if err == nil {
@@ -232,6 +263,7 @@ func (d *Dispatcher) finish(ctx context.Context, row dbsqlc.Agent, run revisions
 }
 
 func (d *Dispatcher) end(ctx context.Context, run revisions.Run, failure revisions.FailureCode, message string) {
+	d.streams.stopUpTo(run)
 	ctx = cleanup(ctx)
 	_, err := d.runs.End(ctx, run, revisions.Ending{Failure: failure, Message: message})
 	switch {
@@ -252,6 +284,7 @@ func (d *Dispatcher) unsent(ctx context.Context, row dbsqlc.Agent, run revisions
 }
 
 func (d *Dispatcher) release(ctx context.Context, row dbsqlc.Agent, run revisions.Run) {
+	d.streams.stopUpTo(run)
 	ctx = cleanup(ctx)
 	if _, err := d.claims.Release(ctx, claimerOf(row), run.ID.String(), int(run.Attempts), int(run.ClaimEpoch)); err != nil && !errors.Is(err, claims.ErrNotYourRun) {
 		d.logger.WarnContext(ctx, "hand an A2A run back", logattrs.Failure("a2a_release_failed", err, slog.String("agent_request_id", run.ID.String()))...)

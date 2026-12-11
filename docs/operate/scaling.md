@@ -163,6 +163,8 @@ The following table lists the limits and their scope.
 | OAuth registrations from one client address | 10 per hour | Per server |
 | OAuth authorizations, token requests and revocations from one client address | 20, 300 and 30 per minute | Per server |
 | OAuth token requests of one client | 120 per minute | Per server |
+| A2A push deliveries | 6000 per minute | Fleet-wide |
+| A2A push deliveries from one client address | 600 per minute, and 30 that fail verification | Per server |
 | Browser sign-ins started from one client address | 30 per minute | Per server |
 | Browser sign-ins waiting for the identity provider | 10000 | Fleet-wide |
 | MCP requests in flight | 8 per person or service account, 32 per server | Per server |
@@ -180,7 +182,7 @@ The following table lists the limits and their scope.
 Each limit has its scope for these reasons:
 
 - Datasource queries are fleet-wide because the datasource is shared, so each server gets its share, rounded up.
-- OAuth limits that count every client are fleet-wide because they cap a total over every client.
+- OAuth and A2A push limits that count every client are fleet-wide because they cap a total over every client.
 - Limits per client address are per server because they cap one caller, so that one source can't use up a fleet-wide total.
   An IPv6 client address counts by its /64 network.
 - Query drafts started are fleet-wide because Postgres counts them, so the model spend stays capped however many servers there are.
