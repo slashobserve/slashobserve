@@ -66,6 +66,7 @@ type Run struct {
 	ClientID               pgtype.UUID
 	ConversationID         pgtype.UUID
 	MessageID              pgtype.UUID
+	ThreadID               pgtype.UUID
 	Intent                 string
 	Kind                   string
 	RunKind                string
@@ -103,7 +104,7 @@ func RunOf(row dbsqlc.RunRow) (Run, error) {
 		AssignedKind: row.AssignedKind, AssignedID: row.AssignedID, AgentID: row.AgentID, ClaimEpoch: row.ClaimEpoch,
 		ObservationID: row.ObservationID, ThreadMessageID: row.ThreadMessageID, ThreadContext: row.ThreadContext,
 		ThreadRepliedAt: row.ThreadRepliedAt, ThreadReplyAbandonedAt: row.ThreadReplyAbandonedAt,
-		ChatID: row.ChatID, ClientID: row.ClientID, ConversationID: row.ConversationID, MessageID: row.MessageID,
+		ChatID: row.ChatID, ClientID: row.ClientID, ConversationID: row.ConversationID, MessageID: row.MessageID, ThreadID: row.ThreadID,
 		Intent: row.Intent, Kind: row.Kind, RunKind: row.RunKind, RunOrigin: row.RunOrigin, Investigation: row.Investigation, ReadRestricted: row.ReadRestricted, HasFinding: row.HasFinding,
 		Model: row.Model, Effort: row.Effort,
 		Input: input,
