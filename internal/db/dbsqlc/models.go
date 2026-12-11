@@ -606,6 +606,7 @@ type Finding struct {
 	Hypotheses         []byte
 	Existing           []byte
 	WorkspaceID        pgtype.UUID
+	AnswerID           pgtype.UUID
 }
 
 type Folder struct {
@@ -1265,6 +1266,7 @@ type Run struct {
 	RerunOf             pgtype.UUID
 	CreatedAt           pgtype.Timestamptz
 	FinishedAt          pgtype.Timestamptz
+	LastOutputSeq       int32
 	ThreadID            pgtype.UUID
 }
 

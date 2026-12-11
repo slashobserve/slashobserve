@@ -14,7 +14,6 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 
 	"github.com/slashobserve/slashobserve/internal/datasource"
-	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/egress"
 )
 
@@ -43,8 +42,8 @@ type Target struct {
 	Private bool
 }
 
-func connectTarget(row dbsqlc.McpSource, secret datasource.Secret) Target {
-	return Target{URL: row.Url, Header: row.SecretHeader.String, Secret: secret, Private: row.AllowPrivate}
+func connectTarget(row sourceRow, secret datasource.Secret) Target {
+	return Target{URL: row.URL, Header: row.SecretHeader.String, Secret: secret, Private: row.AllowPrivate}
 }
 
 type Called struct {

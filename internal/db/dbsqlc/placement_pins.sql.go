@@ -33,20 +33,26 @@ func (q *Queries) ChatReadableBy(ctx context.Context, arg ChatReadableByParams) 
 }
 
 const insertPlacementPin = `-- name: InsertPlacementPin :one
+WITH next AS (
+  UPDATE runs SET last_output_seq = last_output_seq + 1
+  WHERE id = $7
+  RETURNING id, last_output_seq
+)
 INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body, placed_by_id)
-VALUES ($1, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = $1), 'placement', $2::text, $3::uuid, $4::integer,
-  jsonb_strip_nulls(jsonb_build_object('pin_id', gen_random_uuid(), 'evidence_id', $5::text, 'block_id', $6::uuid)), $7::uuid)
+SELECT n.id, n.last_output_seq, 'placement', $1::text, $2::uuid, $3::integer,
+  jsonb_strip_nulls(jsonb_build_object('pin_id', gen_random_uuid(), 'evidence_id', $4::text, 'block_id', $5::uuid)), $6::uuid
+FROM next n
 RETURNING (body ->> 'pin_id')::uuid AS id, created_at AS pinned_at
 `
 
 type InsertPlacementPinParams struct {
-	RunID      pgtype.UUID
 	RefKind    string
 	RefID      pgtype.UUID
 	RefVersion pgtype.Int4
 	EvidenceID string
 	BlockID    pgtype.UUID
 	PlacedByID pgtype.UUID
+	RunID      pgtype.UUID
 }
 
 type InsertPlacementPinRow struct {
@@ -56,13 +62,13 @@ type InsertPlacementPinRow struct {
 
 func (q *Queries) InsertPlacementPin(ctx context.Context, arg InsertPlacementPinParams) (InsertPlacementPinRow, error) {
 	row := q.db.QueryRow(ctx, insertPlacementPin,
-		arg.RunID,
 		arg.RefKind,
 		arg.RefID,
 		arg.RefVersion,
 		arg.EvidenceID,
 		arg.BlockID,
 		arg.PlacedByID,
+		arg.RunID,
 	)
 	var i InsertPlacementPinRow
 	err := row.Scan(&i.ID, &i.PinnedAt)
@@ -183,10 +189,8 @@ func (q *Queries) PinnableDashboardVersion(ctx context.Context, arg PinnableDash
 }
 
 const pinnableEvidence = `-- name: PinnableEvidence :one
-WITH locked AS (SELECT id FROM runs WHERE id = $1 FOR NO KEY UPDATE)
 SELECT EXISTS (
-  SELECT 1 FROM locked l
-  JOIN run_rows r ON r.id = l.id
+  SELECT 1 FROM run_rows r
   JOIN chats c ON c.id = r.chat_id
   JOIN findings f ON f.agent_request_id = r.id
   WHERE r.id = $1 AND c.id = $2 AND c.archived_at IS NULL

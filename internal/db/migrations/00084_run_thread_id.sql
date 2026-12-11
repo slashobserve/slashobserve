@@ -224,6 +224,14 @@ CREATE OR REPLACE FUNCTION schema_problems() RETURNS SETOF text
         WHERE p.run_id IS NOT NULL AND EXISTS (SELECT 1 FROM runs n WHERE n.id = p.run_id)
           AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = p.run_id AND o.kind = 'proposal' AND o.ref_id = p.id)
         UNION ALL
+        SELECT f.workspace_id, 'findings whose answer_id is not the run they were saved by'
+        FROM findings f
+        WHERE f.agent_request_id IS NOT NULL AND f.answer_id <> f.agent_request_id
+        UNION ALL
+        SELECT n.workspace_id, 'runs whose last_output_seq is below the seq of one of their outputs'
+        FROM runs n
+        WHERE n.last_output_seq < (SELECT max(o.seq) FROM run_outputs o WHERE o.run_id = n.id)
+        UNION ALL
         SELECT tr.workspace_id, 'thread_reads with no read row in person_state'
         FROM thread_reads tr
         JOIN thread_id_map mp ON mp.workspace_id = tr.workspace_id AND mp.thread_id = tr.thread_id
@@ -564,6 +572,14 @@ CREATE OR REPLACE FUNCTION schema_problems() RETURNS SETOF text
         FROM proposals p
         WHERE p.run_id IS NOT NULL AND EXISTS (SELECT 1 FROM runs n WHERE n.id = p.run_id)
           AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = p.run_id AND o.kind = 'proposal' AND o.ref_id = p.id)
+        UNION ALL
+        SELECT f.workspace_id, 'findings whose answer_id is not the run they were saved by'
+        FROM findings f
+        WHERE f.agent_request_id IS NOT NULL AND f.answer_id <> f.agent_request_id
+        UNION ALL
+        SELECT n.workspace_id, 'runs whose last_output_seq is below the seq of one of their outputs'
+        FROM runs n
+        WHERE n.last_output_seq < (SELECT max(o.seq) FROM run_outputs o WHERE o.run_id = n.id)
         UNION ALL
         SELECT tr.workspace_id, 'thread_reads with no read row in person_state'
         FROM thread_reads tr

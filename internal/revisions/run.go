@@ -67,7 +67,7 @@ type Run struct {
 	ConversationID         pgtype.UUID
 	MessageID              pgtype.UUID
 	ThreadID               pgtype.UUID
-	Intent               string
+	Intent                 string
 	Kind                   string
 	RunKind                string
 	RunOrigin              string

@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -92,8 +93,8 @@ func (e *env) build(t *testing.T, ws string, pat, other auth.Principal, folder s
 	w.run = scalar[string](t, e.d, `INSERT INTO runs (workspace_id, conversation_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin) VALUES ('`+ws+`', $2, 'ask', 'ask', 'user', $1, 'Pat', 'person') RETURNING id::text`, w.pat.ID, w.chat)
 	e.d.Exec(t, `INSERT INTO messages (id, workspace_id, conversation_id, author_kind, author_id, author_name, body) VALUES ($1, '`+ws+`', $2, 'user', $3, 'Pat', 'why')`, w.run, w.chat, w.pat.ID)
 	e.d.Exec(t, `UPDATE runs SET message_id = id WHERE id = $1`, w.run)
-	e.d.Exec(t, `INSERT INTO findings (workspace_id, agent_request_id, title, markdown, evidence, time_from, time_to, created_by_kind, created_by_id, created_by_name)
-VALUES ('`+ws+`', $1, 'Cause', 'text', '[{"id":"e1"},{"id":"e2"}]', now() - interval '1 hour', now(), 'user', $2, 'Pat')`, w.run, w.pat.ID)
+	e.d.Exec(t, `INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, evidence, time_from, time_to, created_by_kind, created_by_id, created_by_name)
+VALUES ('`+ws+`', $1, $1, 'Cause', 'text', '[{"id":"e1"},{"id":"e2"}]', now() - interval '1 hour', now(), 'user', $2, 'Pat')`, w.run, w.pat.ID)
 	w.dash = scalar[string](t, e.d, `INSERT INTO dashboards (workspace_id, folder_id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via) VALUES ('`+ws+`', `+folder+`, 'CPU', 2, 'user', $1, 'Pat', 'direct') RETURNING id::text`, w.pat.ID)
 	e.d.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name) VALUES
 ('`+ws+`', $1, 1, NULL, '{}', 'first', 'user', $2, 'Other'), ('`+ws+`', $1, 2, 1, '{}', 'second', 'user', $3, 'Pat')`, w.dash, other.ID, w.pat.ID)
@@ -322,5 +323,49 @@ func TestAWorkspaceCannotPinOrListAnotherWorkspacesChatDashboardOrBlock(t *testi
 	}
 	if pins, err := e.service.List(inOther, w.pat, id(b.chat)); err != nil || len(pins) != 1 {
 		t.Errorf("listing inside the other workspace = %v, %v, want its one pin", pins, err)
+	}
+}
+
+func TestAPinOnARunDeletedWhileItWasBeingMadeIsNotFound(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	w := e.world(t)
+	id := func(s string) pgtype.UUID { return scalar[pgtype.UUID](t, e.d, `SELECT $1::uuid`, s) }
+	conn, err := pgx.Connect(t.Context(), e.d.URL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.Background()) }()
+	deleting, err := conn.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := deleting.Exec(t.Context(), `DELETE FROM runs WHERE id = $1`, w.run); err != nil {
+		t.Fatal(err)
+	}
+
+	pinned := make(chan error, 1)
+	go func() {
+		_, err := e.service.Pin(t.Context(), w.pat, id(w.chat), Input{RequestID: id(w.run), EvidenceID: "e1", DashboardID: id(w.dash), Version: 2})
+		pinned <- err
+	}()
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.After(15 * time.Second)
+	for waiting := 0; waiting == 0; {
+		select {
+		case <-tick.C:
+		case <-deadline:
+			t.Fatal("timed out waiting for the pin to wait on the deleted run")
+		}
+		if err := e.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%InsertPlacementPin%'`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := deleting.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-pinned; !errors.Is(err, ErrNotFound) {
+		t.Errorf("pinning a run deleted under it = %v, want not found", err)
 	}
 }

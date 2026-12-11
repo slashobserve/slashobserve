@@ -23,13 +23,13 @@ RETURNING created_at;
 SELECT r.id, d.uid, d.name AS datasource_name, d.audience, r.requester_id, r.requester_name, r.reason, r.created_at,
        datasource_access_request_open(r)::boolean AS open, r.decision
 FROM datasource_access_requests r
-JOIN datasources d ON d.id = r.datasource_id
+JOIN datasources d ON d.id = r.datasource_id AND d.kind = 'query'
 WHERE r.id = @id;
 
 -- name: ListOpenDatasourceAccessRequests :many
 SELECT r.id, d.uid, r.requester_id, r.requester_name, r.reason, r.created_at
 FROM datasource_access_requests r
-JOIN datasources d ON d.id = r.datasource_id
+JOIN datasources d ON d.id = r.datasource_id AND d.kind = 'query'
 WHERE d.uid = @uid AND datasource_access_request_open(r)
 ORDER BY r.created_at DESC, r.id DESC
 LIMIT @row_limit;
@@ -49,5 +49,5 @@ RETURNING r.id, r.requester_id, r.requester_name;
 -- name: InboxDatasourceAccessTexts :many
 SELECT r.id, r.reason, d.name AS datasource_name
 FROM datasource_access_requests r
-JOIN datasources d ON d.id = r.datasource_id
+JOIN datasources d ON d.id = r.datasource_id AND d.kind = 'query'
 WHERE r.id = ANY(@ids::uuid[]);

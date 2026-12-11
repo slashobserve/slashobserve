@@ -111,9 +111,15 @@ func TestEveryPersonStateAndWorkspaceMergeRuleNamesWhatIsMissing(t *testing.T) {
 	}
 }
 
+const beforeToolsAndSyncsRequireDatasources = 73
+
 func TestEveryDatasourceAndProvisionedFileMergeRuleNamesWhatIsMissing(t *testing.T) {
 	t.Parallel()
-	raw := dbtest.New(t)
+	raw := dbtest.NewUnmigrated(t)
+	d := open(t, db.Config{URL: raw.URL()})
+	if err := db.MigrateTo(t.Context(), d, beforeToolsAndSyncsRequireDatasources); err != nil {
+		t.Fatal(err)
+	}
 	ws, src, conn, sync1, sync2, user, dash := workspace.DefaultID, uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	tool := func(name string) string {
 		return `INSERT INTO mcp_source_tools (workspace_id, source_id, name, state, description, input_schema, hash) VALUES ($1, $2, '` + name + `', 'offered', '', '{}', repeat('a', 64))`

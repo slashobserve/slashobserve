@@ -27,6 +27,8 @@ import { plainText } from "@/search/plain-text"
 import { cn } from "@/lib/utils"
 import type { Point, Size } from "@/panels/anchors"
 
+import { SizedPopup, useBoxSized } from "./canvas-box-grip"
+import type { CanvasBox } from "./canvas-box-size"
 import { sitsOn, type CanvasSubject } from "./canvas-host"
 import {
   placePin,
@@ -159,8 +161,14 @@ function PinThread({
     onSent: () => undefined,
   })
   const gate = deliveryGate(gateInput, { to: "agent", visibleTo: "everyone" })
+  const sized = useBoxSized()
   return (
-    <div className="flex max-h-[min(32rem,70vh)] flex-col gap-2 overflow-y-auto">
+    <div
+      className={cn(
+        "flex flex-col gap-2 overflow-y-auto",
+        sized ? "min-h-0 flex-auto" : "max-h-[min(32rem,70vh)]"
+      )}
+    >
       {pin.placement.gone ? (
         <p className="text-xs text-muted-foreground">
           {goneTextOf(pin.anchor)}
@@ -175,13 +183,15 @@ function PinThread({
         onReplyHere={() => model.field.current?.focus()}
       />
       {canReply ? (
-        <Composer
-          model={model}
-          size="line"
-          label="Reply"
-          formLabel="Reply in this thread"
-          placeholder="Reply in this thread"
-        />
+        <div className={cn(sized && "mt-auto")}>
+          <Composer
+            model={model}
+            size="line"
+            label="Reply"
+            formLabel="Reply in this thread"
+            placeholder="Reply in this thread"
+          />
+        </div>
       ) : null}
     </div>
   )
@@ -240,7 +250,7 @@ function Pin({
           )}
         />
       </PopoverPrimitive.Trigger>
-      <PinPopup label={`Thread on ${panelTitle}`}>
+      <PinPopup label={`Thread on ${panelTitle}`} box="thread">
         <PinThread
           pin={pin}
           subject={subject}
@@ -273,9 +283,11 @@ export function markerStyle(at: Point) {
 
 export function PinPopup({
   label,
+  box,
   children,
 }: {
   label: string
+  box?: CanvasBox
   children: ReactNode
 }) {
   return (
@@ -287,12 +299,18 @@ export function PinPopup({
         collisionPadding={8}
         className="isolate z-50"
       >
-        <PopoverPrimitive.Popup
-          aria-label={label}
-          className="w-80 rounded-card border border-border bg-popover p-2 text-popover-foreground outline-hidden"
-        >
-          {children}
-        </PopoverPrimitive.Popup>
+        {box === undefined ? (
+          <PopoverPrimitive.Popup
+            aria-label={label}
+            className="w-80 rounded-card border border-border bg-popover p-2 text-popover-foreground outline-hidden"
+          >
+            {children}
+          </PopoverPrimitive.Popup>
+        ) : (
+          <SizedPopup box={box} aria-label={label} className="p-2">
+            {children}
+          </SizedPopup>
+        )}
       </PopoverPrimitive.Positioner>
     </PopoverPrimitive.Portal>
   )

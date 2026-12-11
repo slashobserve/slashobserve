@@ -229,7 +229,7 @@ func (s *Service) CreateStarter(ctx context.Context, by auth.Principal, folderID
 	if err != nil {
 		return Dashboard{}, err
 	}
-	in := newVersion{spec: parsed, canonical: canonical, summary: summary, author: authorOf(by), origin: origin.From(ctx), unverified: unverified, folder: target.folder}
+	in := newVersion{spec: parsed, canonical: canonical, summary: summary, author: authorOf(by), origin: origin.From(ctx), unverified: unverified, folder: target.folder, starter: true}
 	dash, _, err := s.store.createWith(ctx, in, func(q *dbsqlc.Queries, dash Dashboard, _ Version) error { return inTx(q, dash) })
 	if err != nil {
 		return Dashboard{}, err

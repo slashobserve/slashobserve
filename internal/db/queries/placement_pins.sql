@@ -6,10 +6,8 @@ SELECT EXISTS (
 )::bool;
 
 -- name: PinnableEvidence :one
-WITH locked AS (SELECT id FROM runs WHERE id = @agent_request_id FOR NO KEY UPDATE)
 SELECT EXISTS (
-  SELECT 1 FROM locked l
-  JOIN run_rows r ON r.id = l.id
+  SELECT 1 FROM run_rows r
   JOIN chats c ON c.id = r.chat_id
   JOIN findings f ON f.agent_request_id = r.id
   WHERE r.id = @agent_request_id AND c.id = @chat_id AND c.archived_at IS NULL
@@ -37,9 +35,15 @@ WHERE b.id = @block_id AND b.observation_id = @observation_id AND b.kind = 'pane
 FOR KEY SHARE OF b;
 
 -- name: InsertPlacementPin :one
+WITH next AS (
+  UPDATE runs SET last_output_seq = last_output_seq + 1
+  WHERE id = @run_id
+  RETURNING id, last_output_seq
+)
 INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body, placed_by_id)
-VALUES (@run_id, (SELECT coalesce(max(o.seq), 0) + 1 FROM run_outputs o WHERE o.run_id = @run_id), 'placement', @ref_kind::text, @ref_id::uuid, sqlc.narg('ref_version')::integer,
-  jsonb_strip_nulls(jsonb_build_object('pin_id', gen_random_uuid(), 'evidence_id', @evidence_id::text, 'block_id', sqlc.narg('block_id')::uuid)), @placed_by_id::uuid)
+SELECT n.id, n.last_output_seq, 'placement', @ref_kind::text, @ref_id::uuid, sqlc.narg('ref_version')::integer,
+  jsonb_strip_nulls(jsonb_build_object('pin_id', gen_random_uuid(), 'evidence_id', @evidence_id::text, 'block_id', sqlc.narg('block_id')::uuid)), @placed_by_id::uuid
+FROM next n
 RETURNING (body ->> 'pin_id')::uuid AS id, created_at AS pinned_at;
 
 -- name: ListChatPins :many
