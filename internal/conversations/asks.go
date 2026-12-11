@@ -287,15 +287,8 @@ func (r *ask) startOrRefuse(q *dbsqlc.Queries, thread Thread, message Message) e
 	}
 	r.asked = true
 	if len(agentMentions(message.Body)) == 0 {
-		switch reached, err := r.reachOf(q, *recipient.Agent); {
-		case err != nil:
+		if stopped, err := r.stopsAtUnreachableAgent(q, thread, *recipient.Agent); stopped || err != nil {
 			return err
-		case reached == reachGone:
-			r.refusal = &RunRefusal{Code: RefusalAgentUnavailable, Message: revisions.ErrAssigneeUnavailable.Error()}
-			return r.writeSticky(q, thread, nil, false)
-		case reached == reachNotYours:
-			r.refusal = &RunRefusal{Code: RefusalNotYourAgent, Message: "this thread's agent is someone else's connected agent; mention your own agent or @observer to ask, the message was saved without a run"}
-			return nil
 		}
 	}
 	if err := r.setSticky(q, thread, state, recipient); err != nil {
@@ -316,6 +309,21 @@ func (r *ask) startOrRefuse(q *dbsqlc.Queries, thread Thread, message Message) e
 	}
 	r.queuedRun = &StartedRun{ID: row.ID.String(), Status: row.Status, AssignedKind: row.AssignedKind}
 	return nil
+}
+
+func (r *ask) stopsAtUnreachableAgent(q *dbsqlc.Queries, thread Thread, agent revisions.Assignee) (bool, error) {
+	reached, err := r.reachOf(q, agent)
+	switch {
+	case err != nil:
+		return true, err
+	case reached == reachGone:
+		r.refusal = &RunRefusal{Code: RefusalAgentUnavailable, Message: revisions.ErrAssigneeUnavailable.Error()}
+		return true, r.writeSticky(q, thread, nil, false)
+	case reached == reachNotYours:
+		r.refusal = &RunRefusal{Code: RefusalNotYourAgent, Message: "this thread's agent is someone else's connected agent; mention your own agent or @observer to ask, the message was saved without a run"}
+		return true, nil
+	}
+	return false, nil
 }
 
 func (r *ask) setSticky(q *dbsqlc.Queries, thread Thread, state threadAgent, recipient Recipient) error {
