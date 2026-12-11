@@ -32,6 +32,7 @@ internal/config	99.7
 internal/conversations	86.4
 internal/conversations/digest	100
 internal/conversations/place	100
+internal/conversations/subject	100
 internal/dashboards	86.3
 internal/datasource	99.3
 internal/datasource/auditsource	94.3

@@ -15,6 +15,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/anchor"
 	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/conversations/subject"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
@@ -74,15 +75,15 @@ type chatSlot struct {
 	subject    chatSubject
 }
 
-func lockChatSubject(ctx context.Context, q *dbsqlc.Queries, subject chatSubject) error {
-	var err error
+func lockChatSubject(ctx context.Context, q *dbsqlc.Queries, chat chatSubject, conversation pgtype.UUID) error {
+	place, mode := subject.Place{Conversation: conversation}, subject.Shared
 	switch {
-	case subject.observation.Valid:
-		_, err = q.LockObservation(ctx, subject.observation)
-	case subject.dashboard.Valid:
-		_, err = q.LockDashboardKeyShare(ctx, subject.dashboard)
+	case chat.observation.Valid:
+		place.Kind, place.ID, mode = subject.Observation, chat.observation, subject.Run
+	case chat.dashboard.Valid:
+		place.Kind, place.ID = subject.Dashboard, chat.dashboard
 	}
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if _, err := subject.Lock(ctx, q, place, mode); err != nil && !errors.Is(err, subject.ErrNotFound) {
 		return fmt.Errorf("lock the chat subject: %w", err)
 	}
 	return nil
@@ -96,7 +97,7 @@ func takeChat(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, choice 
 	if err != nil {
 		return chatSlot{}, fmt.Errorf("chat owner id: %w", err)
 	}
-	if err := lockChatSubject(ctx, q, subject); err != nil {
+	if err := lockChatSubject(ctx, q, subject, choice.id); err != nil {
 		return chatSlot{}, err
 	}
 	owner := string(by.Kind)

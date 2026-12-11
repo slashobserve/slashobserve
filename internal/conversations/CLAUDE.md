@@ -5,7 +5,8 @@
 ## Writes
 
 - Message bodies never enter an event's `data`.
-- Every thread write locks the owning dashboard row `FOR KEY SHARE`, then the annotation, observation or proposal row, before it writes or appends, so a delete never deadlocks with it; the lock queries are in `internal/db/queries/threads.sql`, and no test pins their order.
+- `subject.Lock` is the only locker, always in one order: the owning dashboard row `FOR KEY SHARE`, the subject row (`FOR KEY SHARE`, or `FOR UPDATE` for an observation a run is written on), the conversation `FOR NO KEY UPDATE`, then the thread root `FOR NO KEY UPDATE`, so a delete never deadlocks with a write.
+  `TestLocksTakeSubjectThenChatThenThread` pins the order and `TestOnlyTheLockOrderTakesConversationLocks` keeps every other package from taking these locks; `subject` imports only `internal/db/dbsqlc`.
 - `client_id` is unique per author: a resend is `ON CONFLICT DO NOTHING`, re-reads the stored message with `replayed`, and starts nothing.
 - An observation has one page thread (`threads_observation_page_idx`); `Asks.Open` turns a lost race for it into a reply.
 

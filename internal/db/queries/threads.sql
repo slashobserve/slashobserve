@@ -30,7 +30,7 @@ SELECT * FROM thread_messages WHERE author_kind = @author_kind AND author_id = @
 -- name: GetThread :one
 SELECT * FROM threads WHERE id = @id;
 
--- name: LockThreadForWrite :one
+-- name: LockThreadRoot :one
 SELECT * FROM threads WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: SetThreadAgent :one
