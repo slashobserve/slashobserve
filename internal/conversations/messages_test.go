@@ -300,6 +300,55 @@ func TestReadingAThreadClearsItsUnreadMarkForThatPersonOnly(t *testing.T) {
 		t.Error("a key has no unread state")
 	}
 	wantError(t, w.api.do(t, "bot", "POST", "/api/v1/threads/"+th.Thread.ID+"/read", ""), http.StatusForbidden, "forbidden", "service accounts cannot use this endpoint")
+	reads := `SELECT count(*) FROM person_state WHERE kind = 'read' AND target_kind = 'message' AND target_id = $1`
+	if n := w.count(t, reads, th.Thread.ID); n != 2 {
+		t.Errorf("%d read rows for the thread's root message, want one each for ed and co", n)
+	}
+	if n := w.count(t, `SELECT count(*) FROM thread_reads`); n != 0 {
+		t.Errorf("%d thread_reads rows, want none", n)
+	}
+	wantStatus(t, w.api.do(t, "ed", "DELETE", "/api/v1/messages/"+th.Thread.ID, ""), http.StatusNoContent)
+	if n := w.count(t, reads, th.Thread.ID); n != 0 {
+		t.Errorf("%d read rows left after the thread was deleted", n)
+	}
+}
+
+func TestReadingAnObservationsPageDiscussionClearsItsUnreadMark(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	w.user(t, "co", auth.RoleCommenter)
+	obs := w.observation(t, ed, w.general, "Outage")
+	page := w.open(t, "ed", `{"target":"observation:`+obs.String()+`","body":"Page"}`)
+	unread := func() bool {
+		return strings.Contains(string(w.list(t, "co", "target=observation:"+obs.String()).Threads[0]), `"unread":true`)
+	}
+
+	if !unread() {
+		t.Fatal("co does not have the page discussion unread")
+	}
+	wantStatus(t, w.api.do(t, "co", "POST", "/api/v1/threads/"+page.Thread.ID+"/read", ""), http.StatusNoContent)
+	if unread() {
+		t.Error("co still has the page discussion unread")
+	}
+	if n := w.count(t, `SELECT count(*) FROM person_state WHERE kind = 'read' AND target_kind = 'conversation'`); n != 1 {
+		t.Errorf("%d conversation read rows, want co's alone", n)
+	}
+}
+
+func TestReadingAThreadWithoutAnIdMapRowAnswersNotFound(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	w.user(t, "co", auth.RoleCommenter)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+	th := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"Look"}`)
+	w.exec(t, `DELETE FROM thread_id_map WHERE thread_id = $1`, th.Thread.ID)
+
+	wantError(t, w.api.do(t, "co", "POST", "/api/v1/threads/"+th.Thread.ID+"/read", ""), http.StatusNotFound, "not_found", "comment not found")
+	if n := w.count(t, `SELECT count(*) FROM person_state WHERE kind = 'read' AND user_id = (SELECT id FROM users WHERE email = 'co@example.com')`); n != 0 {
+		t.Errorf("%d read rows written for a thread with no id map row", n)
+	}
 }
 
 func TestMentionablePeopleAreThoseWhoCanSeeTheTarget(t *testing.T) {

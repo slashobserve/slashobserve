@@ -123,6 +123,7 @@ const (
 	TargetRun
 	TargetPerson
 	TargetEveryDashboard
+	TargetMessage
 )
 
 type Target struct {
@@ -199,6 +200,10 @@ func newObject(json.RawMessage) []Target { return []Target{{Kind: TargetNew}} }
 
 func personState(json.RawMessage) []Target { return []Target{{Kind: TargetPerson}} }
 
+func reactedMessage(input json.RawMessage) []Target {
+	return []Target{{Kind: TargetMessage, ID: stringField(input, "message_id")}}
+}
+
 func annotationTarget(input json.RawMessage) []Target {
 	if id := stringField(input, "dashboard_id"); id != "" {
 		return []Target{{Kind: TargetDashboard, ID: id}}
@@ -241,6 +246,8 @@ var writeTargets = map[string]func(json.RawMessage) []Target{
 	namePinRun:               fieldTarget(TargetRun, "id"),
 	nameUnpinRun:             fieldTarget(TargetRun, "id"),
 	nameArchiveRun:           fieldTarget(TargetRun, "id"),
+	nameReact:                reactedMessage,
+	nameUnreact:              reactedMessage,
 }
 
 var personStateWrites = map[string]bool{
@@ -307,7 +314,7 @@ func writeScopeViolation(tool string, run Run, scope WriteScope, targets []Targe
 		return scopeRefusal(tool, fmt.Sprintf("this run already created %d objects, the most it may track", MaxCreatedIDs))
 	case person && !run.Chat():
 		return scopeRefusal(tool, "it changes the requester's own pins, inbox or run list, which only a chat run may do")
-	case !person && run.privateAsk():
+	case !person && !IsReaction(tool) && run.privateAsk():
 		return scopeRefusal(tool, "a private ask writes nothing shared; ask in a thread on the page, or do it on the page")
 	}
 	for _, target := range targets {

@@ -315,7 +315,7 @@ The following table lists the event types and when the server writes each one.
 | Public link | `public_link.created`, `public_link.revoked` | A [public link](public-links.md) is created or revoked. |
 | Access request | `access_request.opened`, `access_request.granted` | A Viewer asks to comment, or a change lets them. |
 | Datasource access | `datasource_access.requested`, `datasource_access.granted`, `datasource_access.declined` | A person asks Admins to read a datasource, or an Admin decides. |
-| Finding | `finding.created`, `finding.pinned` | A finding is saved, or pinned to its dashboard. |
+| Run, finding | `finding.created`, `finding.pinned` | An answer is saved, or pinned to its dashboard. |
 | Finding | `finding.moved` | Only old events; the API that moved findings is removed. |
 | Saved search | `saved_search.created`, `saved_search.updated`, `saved_search.moved`, `saved_search.deleted` | A [saved search](logs-and-traces.md) is saved, changed, moved or deleted. |
 | Observation | `observation.created`, `observation.updated` | An observation starts, or its title or time range changes. |
@@ -332,7 +332,7 @@ The following table lists the event types and when the server writes each one.
 | Run | `run.canceling` | The requester canceled a run a worker holds. |
 | Run | `run.succeeded`, `run.failed`, `run.canceled` | A run settles. |
 | Run | `run.kept` | The requester kept the build of a stopped run. |
-| Saved agent | `saved_agent.woke`, `saved_agent.wake_refused` | A [trigger](studio.md#triggers) wakes a saved agent, or a wake is refused with a reason. |
+| Saved agent | `saved_agent.woke`, `saved_agent.wake_refused`, `saved_agent.found` | A [trigger](studio.md#triggers) wakes a saved agent, a wake is refused with a reason, or a woken run ends with a finding that reports something. |
 | Thread | `thread.opened`, `thread.replied`, `thread.edited`, `thread.deleted` | A comment thread is opened, answered, edited or deleted. |
 | Thread | `thread.resolved`, `thread.reopened` | A thread is resolved or opened again. |
 | Thread | `thread.mentioned` | A message mentions a person or `@observer`. |
@@ -461,7 +461,7 @@ The following list describes the data of each admin event.
 
 `data` holds IDs, numbers, enums, titles, and the version summary.
 A saved version reads `{"version": 12, "parent_version": 11, "title": "Checkout", "summary": "Add a latency panel"}`.
-It never holds a prompt, a comment, a finding's text, a query or Spec JSON.
+It never holds a prompt, a comment, an answer's text, a query or Spec JSON.
 To see more of the change, read the object through its own endpoint, which checks your access again.
 The following list describes the `data` of each kind of event.
 
@@ -481,7 +481,9 @@ The following list describes the `data` of each kind of event.
   They have the `object` (`kind` and `id`) and its `title`, and the note is never recorded.
   A grant adds `requested_by` (`kind`, `id` and `name`).
 - **Findings.**
-  `finding.created` has `title`, and `agent_request_id` when the agent saved it.
+  `finding.created` names the answer's run as its target, with `kind` `run`, and has `title`, and `agent_request_id` when the agent saved it.
+  An answer saved without a run names the run the server made for it.
+  Events written before v0.1.8 name the finding instead, and until v0.1.9 the web app opens either as the run's answer.
   `finding.pinned` has `annotation_id`.
   `finding.moved` has `title`, `from_folder_id`, which is null when the finding was in no folder, and `to_folder_id`.
 - **Saved searches.**

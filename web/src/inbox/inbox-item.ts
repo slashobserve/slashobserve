@@ -56,6 +56,7 @@ const reasonLabels: Record<InboxReason, string> = {
   access_request: "Access request",
   datasource_access: "Read access",
   saved_agent_wake: "Agent wake",
+  saved_agent_finding: "Agent finding",
 }
 
 function field(item: InboxItem, key: string): unknown {
@@ -267,6 +268,12 @@ export function itemText(item: InboxItem): ItemText {
     case "saved_agent.woke":
     case "saved_agent.wake_refused":
       return wakeText(item) ?? fallbackWakeText(item)
+    case "saved_agent.found":
+      return {
+        actor: "",
+        verb: "Finding from",
+        object: textField(item, "name") ?? "a saved agent",
+      }
     case "run.failed":
       return {
         actor: "",
@@ -353,6 +360,7 @@ export function itemLink(item: InboxItem): ItemLink | null {
     return repairedLink(item)
   }
   const { kind, id } = item.target
+  if (item.type === "finding.created") return page(findingPath(id))
   switch (kind) {
     case "proposal":
       return page(proposalPath(id))

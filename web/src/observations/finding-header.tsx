@@ -224,7 +224,7 @@ function FindingSummary({ finding }: { finding: RunFinding }) {
   const cause = finding.root_cause
   return (
     <section
-      aria-label="Finding summary"
+      aria-label="Answer summary"
       className="flex flex-col gap-1 rounded-card border border-border px-3 py-2 text-13"
     >
       {finding.no_incident ? (

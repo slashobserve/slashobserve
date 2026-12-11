@@ -89,6 +89,7 @@ var auditActions = map[string]auditMapping{
 
 	TypeSavedAgentWoke:        {action: "saved_agent.wake"},
 	TypeSavedAgentWakeRefused: {action: "saved_agent.wake_refuse"},
+	TypeSavedAgentFound:       {action: "saved_agent.find"},
 
 	TypeUserRoleChanged:           {action: "user.role_change"},
 	TypeUserSignedOutEverywhere:   {action: "user.sign_out_everywhere"},

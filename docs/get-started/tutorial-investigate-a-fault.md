@@ -1,6 +1,6 @@
 ---
 title: Investigate a fault in the demo
-description: Switch on a payment fault in the demo shop, see it on the dashboard, ask the agent why payments fail, read its finding and the evidence, and keep the answer as an observation.
+description: Switch on a payment fault in the demo shop, see it on the dashboard, ask the agent why payments fail, read its answer and the evidence, and keep the answer as an observation.
 ---
 
 ## Overview
@@ -13,7 +13,7 @@ By the end of this tutorial, you can:
 
 - switch a fault on and off in the demo shop;
 - see the fault as errors on the dashboard;
-- ask the agent a question with `/investigate` and read its finding and evidence;
+- ask the agent a question with `/investigate` and read its answer and evidence;
 - open an evidence panel in the explorer and keep the answer as an observation.
 
 ## Background
@@ -23,8 +23,8 @@ A fault is a feature flag in the shop: when you switch on `paymentFailure`, the 
 [The demo](../operate/demo.md#faults) lists every flag.
 
 An investigation asks the agent a question instead of asking it for a dashboard.
-The agent reads your datasources, then ends by saving a finding, a short written conclusion with evidence panels.
-A finding asked from a chat stays private to you until you save it as an observation; [Investigate](../use/investigate.md) describes the whole flow.
+The agent reads your datasources, then ends by saving an answer, a short written conclusion with evidence panels.
+An answer asked from a chat stays private to you until you save it as an observation; [Investigate](../use/investigate.md) describes the whole flow.
 
 ## Before you start
 
@@ -74,26 +74,26 @@ To see every flag with its current variant, run `make demo-fault` with no flag.
 
 The agent reads your datasources with its read tools, which in the demo are `prom`, `ch`, `loki`, `tempo` and `jaeger`.
 
-## Read the finding
+## Read the answer
 
 When the run ends, the turn shows the answer: the conclusion, the evidence panels, and when and over which window it was found.
 
 1. Read the conclusion, and compare it with what you saw on the dashboard.
    The agent's wording depends on the model, so judge it against the evidence panels, not by its text alone.
 2. Look at the evidence panels.
-   They always show the finding's own window, not the dashboard's current range.
+   They always show the answer's own window, not the dashboard's current range.
 3. On a panel, select **Open in Explore**.
    The panel's query opens on its datasource over that window in Metrics, Logs or Traces, so you can change the query and check the answer yourself.
 
-If the agent ends without a finding, the turn says where the run stopped and offers **Try again**.
-A narrower question that names the service and the time range usually helps; [Troubleshooting](../operate/troubleshooting.md#an-investigation-ends-without-a-finding) lists the other causes.
+If the agent ends without an answer, the turn says where the run stopped and offers **Try again**.
+A narrower question that names the service and the time range usually helps; [Troubleshooting](../operate/troubleshooting.md#an-investigation-ends-without-an-answer) lists the other causes.
 
 ## Keep the answer
 
-The finding from a chat is private to you until you save it.
+The answer from a chat is private to you until you save it.
 
 1. On the answer, select **Create observation**.
-   The app saves the finding as an observation in your default folder, a page that you can open at `/o/<id>`.
+   The app saves the answer as an observation in your default folder, a page that you can open at `/o/<id>`.
 2. Open the observation to see the conclusion and the evidence panels in the run's block, and the discussion pane beside them.
 
 From the observation you can add text and panels, ask the agent more in its discussion, and move it to a shared folder; see [Observations](../use/observations.md).
@@ -117,12 +117,12 @@ In this tutorial, you learned how to:
 
 - switch a demo fault on and off with `make demo-fault`;
 - find the fault on the **Astronomy Shop overview** dashboard;
-- ask the agent a question with `/investigate` and read its finding;
-- open an evidence panel in the explorer, and keep a finding as an observation.
+- ask the agent a question with `/investigate` and read its answer;
+- open an evidence panel in the explorer, and keep an answer as an observation.
 
 ## Next steps
 
-- [Investigate](../use/investigate.md) covers pinning a finding to a dashboard, making a dashboard from it and replaying a past incident.
+- [Investigate](../use/investigate.md) covers pinning an answer to a dashboard, making a dashboard from it and replaying a past incident.
 - [Observations](../use/observations.md) covers working a question on a page and publishing it as an RCA.
 - [The demo](../operate/demo.md#let-the-agent-read-the-shops-code) shows the agent reading the shop's source with `make demo-code`.
 - [Faults](../operate/demo.md#faults) lists the other flags to try.

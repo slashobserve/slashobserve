@@ -150,7 +150,7 @@ func (s *traceStore) start(t *testing.T, req testcontainers.ContainerRequest, qu
 
 func nat(port string) string { return port + "/tcp" }
 
-var tempoStore, jaegerStore traceStore
+var jaegerStore traceStore
 
 func recentWindow() datasource.TimeRange {
 	return datasource.TimeRange{From: time.Now().Add(-time.Hour), To: time.Now().Add(time.Minute)}
@@ -158,7 +158,9 @@ func recentWindow() datasource.TimeRange {
 
 func tempoSource(t *testing.T) datasource.Instance {
 	t.Helper()
-	query := tempoStore.start(t, testcontainers.ContainerRequest{
+	// Tempo stops answering searches for traces seeded a while earlier, so each test seeds and reads its own store.
+	var store traceStore
+	query := store.start(t, testcontainers.ContainerRequest{
 		Image:        tempoImage,
 		Cmd:          []string{"-config.file=/etc/tempo/tempo.yaml"},
 		ExposedPorts: []string{"3200/tcp", "4318/tcp"},
@@ -172,6 +174,10 @@ func tempoSource(t *testing.T) datasource.Instance {
 		defer func() { _ = d.Close() }()
 		list, err := d.ListTraces(ctx, datasource.TraceListRequest{Range: recentWindow()})
 		if err != nil || len(list.Traces) != 4 {
+			return false
+		}
+		failing, err := d.ListTraces(ctx, datasource.TraceListRequest{Range: recentWindow(), Errors: true})
+		if err != nil || len(failing.Traces) != 1 {
 			return false
 		}
 		services, err := d.Services(ctx, datasource.ServiceRequest{Range: recentWindow(), Limit: 10})

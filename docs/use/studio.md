@@ -10,7 +10,7 @@ Use this page to save an agent that watches part of your data, run it, and keep 
 The page is for Editors and Admins.
 
 Each saved agent has one observation, which the server makes when you save the agent and names after the agent.
-The agent's findings land there, and the observation follows the rules of every [observation](observations.md).
+The agent's answers land there, and the observation follows the rules of every [observation](observations.md).
 
 ## Before you start
 
@@ -48,8 +48,8 @@ Sending the request from its composer opens **New agent** with the draft on its 
 
 A saved agent's page shows its state, whose access it acts with, its model and effort, and its version above three tabs:
 
-- **Runs** lists each wake and **Run now** as a thread, newest first under a line for each day, with the run's finding and its replies; a filter shows only findings, runs with nothing to report, or wakes the server refused.
-- **Setup** shows what wakes it, its instructions, and its access and limits: datasources, folders, tools, who it tells, model, budgets, and the observation where its findings land.
+- **Runs** lists each wake and **Run now** as a thread, newest first under a line for each day, with the run's answer and its replies; a filter shows only answers, runs with nothing to report, or wakes the server refused.
+- **Setup** shows what wakes it, its instructions, and its access and limits: datasources, folders, tools, who it tells, model, budgets, and the observation where its answers land.
 - **History** lists each version of the agent, who made it, and what changed.
 
 In **Setup**, **Add trigger** adds a trigger, **Backtest** replays it before you save it, each trigger's switch turns it on or off, and its menu edits or deletes it.
@@ -142,22 +142,22 @@ Over the API, send `agent_id` with `POST /api/v1/saved-agents/draft`, and over M
 
 **Run now** starts an ordinary investigation as the owner, with the agent's instructions, datasource scope, model, and effort.
 The agent's tool list, folder scope, and cost cap hold for that run only, and editing the agent later changes none of the runs already waiting.
-The run record names the saved agent that it ran for, and the finding lands in the agent's observation.
+The run record names the saved agent that it ran for, and the answer lands in the agent's observation.
 Each agent has one shared chat, made with the agent, and the run answers in a thread of it, under a message that reads "Run now by" and your name, and not in your Chats.
 If someone deleted the agent's observation, **Run now** makes a new one with the same name.
-Deleting an agent keeps its observation and findings, and deletes its chat with the wakes and run replies in it.
+Deleting an agent keeps its observation and answers, and deletes its chat with the wakes and run replies in it.
 
 ### Runs as threads
 
 `GET /api/v1/saved-agents/{id}/threads` lists the agent's runs as the threads of its shared chat, newest first, for anyone who can view the agent.
-Each wake and each **Run now** is one thread, with its root message, its latest run and state, the run's finding, and the number of replies.
+Each wake and each **Run now** is one thread, with its root message, its latest run and state, the run's answer, and the number of replies.
 A retry answers in the same thread, so the thread shows the retry's state, while a question someone asks in the thread doesn't change it.
-A thread shows a finding only when it is in the agent's observation, and a run whose answer is kept with Admins shows only to its requester and Admins.
+A thread shows an answer only when it is in the agent's observation, and a run whose answer is kept with Admins shows only to its requester and Admins.
 A refused wake has no thread, so it is listed as `not_woken`, with its summary and reason.
 `show` narrows the list:
 
 - `all`, the default, lists everything.
-- `findings` keeps threads whose run ended with a finding that reports something.
+- `findings` keeps threads whose run ended with an answer that reports something.
 - `quiet` keeps threads whose run succeeded with nothing to report.
 - `not_woken` keeps refused wakes.
 
@@ -207,7 +207,8 @@ An agent never wakes itself.
 The server doesn't deliver events on the agent or on its own observation, or events that one of its own runs wrote, to its triggers.
 
 The server records every wake and every refused wake on the trigger's history and in the activity log.
-Each person on the Tell list who can view the agent's observation folder gets an Inbox item, with the reason when the server refused the wake.
+Each person on the Tell list who can view the agent's observation folder gets an Inbox item when the server refuses a wake, with the reason.
+A wake that woke the agent tells them only when its run ends with a finding that reports something; a run that finds nothing wrong, or saves no finding, tells nobody.
 The server records a refusal once for each trigger every 10 minutes or its cooldown, whichever is longer, so a stuck trigger doesn't fill the log.
 
 A rule wake that the server refuses leaves the rule `pending` with the same start.
@@ -216,7 +217,7 @@ Editing a rule or resuming a paused one ends its open episode, so a breach that 
 
 A rule wake also adds one section to the agent's observation, headed with the agent and what fired, with a link to the run it started, and closes the section with when the rule came back to `ok`.
 If you resume the trigger or edit its rule while the rule is still firing, the section closes with that reason instead.
-The agent's finding follows in the same observation.
+The agent's answer follows in the same observation.
 When the agent's owner has lost access, the agent starts nothing: the server refuses the wake and moves the agent to `stopped_lost_access`.
 
 A create can carry a `triggers` list (at most 20).
@@ -356,6 +357,11 @@ The MCP tool for versions is `list_agent_versions`.
 No MCP tool deletes, and an agent inside a run can't call any of them.
 A run started over the API, with `run_saved_agent` or with `observe agents run --json` answers its `chat_id` and `thread_id`, and each wake that woke the agent lists its `thread_id`.
 
+The agent's owner, Admins and anyone who can read the agent's observation can ask a question at the top level of the agent's chat, with `POST /api/v1/chats/{id}/messages` or `post_message`.
+The question runs as the person who asks, with Observer and not with the agent, so it counts against Observer and not the agent's budget.
+The agent's instructions and scope are the run's definition, the answer appears inline in the chat, and nothing is added to the person's Chats list.
+The run needs Comment on the agent's observation, and with the built-in agent off the post answers 503 `agent_unavailable`.
+
 The trigger routes are:
 
 - `GET` and `POST /api/v1/saved-agents/{id}/triggers`.
@@ -398,11 +404,11 @@ A saved agent has the following fields:
 - **Scope**: the datasources and folders that a run can read.
   Empty means everything that the owner can read.
   A scope can hold only what the owner can read, and a run narrows every read to the scope.
-  The agent's own observation stays writable so findings land.
-- **Tools**: the tools that a run can call, besides `save_answer`, `note_hypotheses`, and `list_more_tools`.
+  The agent's own observation stays writable so answers land.
+- **Tools**: the tools that a run can call, besides `save_answer`, `note_hypotheses`, `list_more_tools`, `react`, and `unreact`.
   You can list only investigation tools that the owner can call, and the MCP source tools need a source that is open to the owner.
   A run that calls a tool outside the list gets a refusal with a plain reason and carries on.
-- **Tell**: the people and teams that the findings are for.
+- **Tell**: the people and teams that the answers are for.
   A wake of the agent, and a wake that the server refused, puts an Inbox item on each of them.
   Each must exist when you add it.
   Someone who is deactivated later stays on the list as unavailable until you take them off.
@@ -447,7 +453,7 @@ Only the owner and Admins get the agent's last runs in its `runs` field.
 
 ## See also
 
-- [Observations](observations.md) hold an agent's findings.
+- [Observations](observations.md) hold an agent's answers.
 - [Agents](agents.md) describes the pages of Observer, connected agents, and service accounts.
 - [Activity](activity.md) records every wake and every refused wake.
 - [States](../reference/states.md) lists every move of a saved agent.

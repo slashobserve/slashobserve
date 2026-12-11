@@ -101,7 +101,7 @@ WITH chat AS (
         OR NOT run_answer_kept_with_admins(r.id, '{}'))
     ORDER BY r.created_at DESC, r.id DESC LIMIT 1
   ) r ON true
-  LEFT JOIN findings f ON f.agent_request_id = r.id AND f.observation_id = chat.observation_id
+  LEFT JOIN run_answers f ON f.run_id = r.id AND f.agent_request_id IS NOT NULL AND f.observation_id = chat.observation_id
   WHERE $1::text IS DISTINCT FROM 'not_woken'
     AND m.thread_id IS NULL AND m.kind IN ('wake', 'system') AND m.state = 'sent'
   UNION ALL
@@ -194,6 +194,20 @@ func (q *Queries) ListSavedAgentRunThreads(ctx context.Context, arg ListSavedAge
 		return nil, err
 	}
 	return items, nil
+}
+
+const runReportedFinding = `-- name: RunReportedFinding :one
+SELECT f.title FROM findings f
+WHERE f.agent_request_id = $1::uuid AND f.no_incident IS NOT TRUE
+ORDER BY f.created_at DESC, f.id DESC
+LIMIT 1
+`
+
+func (q *Queries) RunReportedFinding(ctx context.Context, runID pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, runReportedFinding, runID)
+	var title string
+	err := row.Scan(&title)
+	return title, err
 }
 
 const touchConversation = `-- name: TouchConversation :exec
