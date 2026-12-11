@@ -32,12 +32,12 @@ visible_observations AS NOT MATERIALIZED (
 held_answers AS NOT MATERIALIZED (
   SELECT f.observation_id, b.position, f.title, f.markdown, f.root_cause_component
   FROM run_answers f
-  JOIN observation_blocks b ON b.observation_id = f.observation_id AND b.run_id = f.agent_request_id
+  JOIN observation_blocks b ON b.observation_id = f.observation_id AND b.run_id = f.run_id
     AND b.kind = 'run' AND b.state = 'live' AND coalesce(b.body -> 'cites', '[]'::jsonb) IN ('[]'::jsonb, 'null'::jsonb)
   WHERE f.observation_id IS NOT NULL
     AND NOT EXISTS (
       SELECT 1 FROM observation_blocks t
-      WHERE t.observation_id = f.observation_id AND t.run_id = f.agent_request_id AND t.kind = 'text'
+      WHERE t.observation_id = f.observation_id AND t.run_id = f.run_id AND t.kind = 'text'
     )
 ),
 observation_matches AS NOT MATERIALIZED (

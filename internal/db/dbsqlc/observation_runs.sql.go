@@ -63,12 +63,12 @@ func (q *Queries) ChatObservations(ctx context.Context, arg ChatObservationsPara
 const heldAnswerEvidence = `-- name: HeldAnswerEvidence :many
 SELECT a.evidence
 FROM run_answers a
-JOIN observation_blocks b ON b.observation_id = a.observation_id AND b.run_id = a.agent_request_id
+JOIN observation_blocks b ON b.observation_id = a.observation_id AND b.run_id = a.run_id
   AND b.kind = 'run' AND b.state = 'live' AND coalesce(b.body -> 'cites', '[]'::jsonb) IN ('[]'::jsonb, 'null'::jsonb)
 WHERE a.observation_id = $1
   AND NOT EXISTS (
     SELECT 1 FROM observation_blocks t
-    WHERE t.observation_id = a.observation_id AND t.run_id = a.agent_request_id AND t.kind = 'text'
+    WHERE t.observation_id = a.observation_id AND t.run_id = a.run_id AND t.kind = 'text'
   )
 ORDER BY b.position
 `
