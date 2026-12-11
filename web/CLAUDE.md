@@ -52,7 +52,7 @@ UI work follows `web/DESIGN.md`, and Playwright specs in `web/e2e` follow `e2e/C
 ## Workspaces and routes
 
 - `src/lib/workspace-base.ts` reads the workspace base (`/w/<slug>`, empty at the root) once from the address and is the one source of it: the router's `basepath`, `api` and every raw API path (`apiBase`), a copied address (`appUrl`), a router path in a plain `href` or `window.open` (`appPath`), a server address turned into a router path (`routerPath`), a root-relative link from stored text or a Spec (`inWorkspace`), and the `localStorage` key of a remembered value that belongs to a workspace (`workspaceKey`).
-  `scopedKey` (`src/lib/scoped-storage.ts`) adds the person; only layout and theme preferences stay shared, and recents and prompt history never reach the server.
+  `scopedKey` (`src/lib/scoped-storage.ts`) adds the person; only layout and theme preferences stay shared, except right panel widths, which are per person, and recents and prompt history never reach the server.
   At the root they add nothing, so single mode keeps today's paths and keys.
 - Install-scope operations answer 404 under a base, so they use `installApi` (the root client), and sign-in and sign-out use `lib/auth.ts`: the workspace list, Manage workspaces and its members page, the People page's deactivate, reactivate, remove and sign out everywhere, the CLI sign-in page, the consent page's reads and deny, and the Admins the not-a-member page names.
   `people/install-calls.test.tsx` and `workspaces/install-calls.test.tsx` hold the split.
@@ -68,6 +68,7 @@ UI work follows `web/DESIGN.md`, and Playwright specs in `web/e2e` follow `e2e/C
 - `/connect/$requestId` navigates to the server's `redirect_to` and never stores it; `/cli-login/$requestId` navigates only to an `http` loopback `redirect_to` (`loopbackUrl`) and never stores it.
 - `/p/$token` sits outside `_authed`, requests only `/api/v1/public/`, renders `PublicPanel` (never `PanelContainer`, whose menu calls the signed-in API) and keeps only `from`, `to`, `refresh` and `var-` search keys.
 - A chat with `read_only` or `redacted` shows no composer, loads no dashboard history and offers no build action.
+- Every right panel is a `DockPanel` (`SidePanel` wraps one) whose `size` names its kind: its width comes only from `usePanelWidth` (`src/components/dock/panel-width.ts`), from 360 px to 60% of the area beside the sidebar unless the kind passes its own bounds, remembered per kind and person.
 - Side panels are `SidePanel` columns, never dialogs or sheets; there are two sheets, the dashboard's narrow-screen "Controls" and the chat page's evidence sheet (`src/bench/evidence-sheet.tsx`), only under the 900 px phone breakpoint.
   The chat page's evidence rail (`src/bench/evidence-rail.tsx`) docks only while `railDocks` says the 760 px chat column still fits beside it; History, the prompt panel, the share panel and the rail's own add panels hide it while open, without unmounting it, because the add panels live in its tree.
   Where it cannot dock and the window is wider than the phone breakpoint, the top bar's Evidence button summons the same panel as a side panel; under that breakpoint the phone sheet opens from the card's buttons.

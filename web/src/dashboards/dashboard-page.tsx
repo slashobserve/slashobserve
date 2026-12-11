@@ -15,7 +15,7 @@ import { toast } from "sonner"
 import { ActivityCard } from "@/activity/activity-card"
 import { announcePaneOpening } from "@/components/dock/dock-focus"
 import type { EditGuard } from "@/activity/edit-pane"
-import { useActivityLayout, useActivityStore } from "@/activity/activity-store"
+import { useActivityStacked, useActivityStore } from "@/activity/activity-store"
 import { AnnotationActionsProvider } from "@/annotations/actions"
 import { AnnotationControls } from "@/annotations/annotation-controls"
 import { dashboardKeys } from "@/api/keys"
@@ -491,7 +491,7 @@ function DashboardView({
   }
   const dock = dockOf(search, dockState)
   const heldPane = heldPaneOf(search, dockState)
-  const cardLayout = useActivityLayout(editingPanel)
+  const cardStacked = useActivityStacked(editingPanel)
   const paneOpenings = useActivityStore((state) => state.openings)
   const [seenOpenings, setSeenOpenings] = useState(paneOpenings)
   const paneAddress = [search.tab, search.chat, search.thread].join("|")
@@ -502,7 +502,7 @@ function DashboardView({
     setsAside:
       selectedId !== null &&
       pressArranges &&
-      arrangingSetsPaneAside(dock, !cardLayout.stacked),
+      arrangingSetsPaneAside(dock, !cardStacked),
     reopened: seenOpenings !== paneOpenings || seenPaneAddress !== paneAddress,
   })
   if (seenOpenings !== paneOpenings) setSeenOpenings(paneOpenings)
@@ -530,7 +530,7 @@ function DashboardView({
   )
   const inspectWide =
     inspectPanel !== undefined && wantsWideInspect(inspectPanel)
-  const inspectLayout = useActivityLayout(inspectWide)
+  const inspectStacked = useActivityStacked(inspectWide)
   const [inspectTarget, setInspectTarget] = useState<InspectTarget | null>(null)
   const [panelHost, setPanelHost] = useState<HTMLDivElement | null>(null)
   const setShortcutsOpen = useShortcutsStore((state) => state.setOpen)
@@ -574,7 +574,6 @@ function DashboardView({
   }, [linkedPanel, spec, dashboardId])
 
   const inspectedId = inspectPanel?.id
-  const inspectStacked = inspectLayout.stacked
   useEffect(() => {
     if (inspectedId === undefined) return
     expandRowOf(spec, dashboardId, inspectedId)
@@ -841,19 +840,19 @@ function DashboardView({
     }
     announcePaneOpening()
     setOpen(true)
-    if (cardLayout.stacked) scrollPaneIntoView(activityCardId)
-  }, [cardVisible, closeCard, setOpen, cardLayout.stacked])
+    if (cardStacked) scrollPaneIntoView(activityCardId)
+  }, [cardVisible, closeCard, setOpen, cardStacked])
 
   const toggleShare = useCallback(() => {
     const sharing = search.share === true
     const apply = () => {
       if (!sharing) announcePaneOpening()
       setSearch((state) => ({ ...state, edit: undefined, share: !sharing }))
-      if (!sharing && cardLayout.stacked) scrollPaneIntoView(activityCardId)
+      if (!sharing && cardStacked) scrollPaneIntoView(activityCardId)
     }
     if (editGuard.current) editGuard.current.leaveThen(apply)
     else apply()
-  }, [search.share, setSearch, cardLayout.stacked])
+  }, [search.share, setSearch, cardStacked])
 
   const onSelectPanel = useCallback((id: string) => {
     document
@@ -1083,9 +1082,9 @@ function DashboardView({
               <div
                 className={cn(
                   pageClass(
-                    (cardVisible && cardLayout.stacked) ||
-                      (inspecting && inspectLayout.stacked) ||
-                      (specShown && inspectLayout.stacked)
+                    (cardVisible && cardStacked) ||
+                      (inspecting && inspectStacked) ||
+                      (specShown && inspectStacked)
                   ),
                   "@container min-w-0 @max-[1000px]:has-[[data-panel-host]>aside]:h-auto @max-[1000px]:has-[[data-panel-host]>aside]:min-h-svh @max-[1000px]:has-[[data-panel-host]>aside]:flex-wrap narrow:flex-1"
                 )}

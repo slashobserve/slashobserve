@@ -15,17 +15,19 @@ func TestADeletedSubjectForgetsItsThreadsInItsConversation(t *testing.T) {
 	cases := []struct {
 		name  string
 		start func(*dbsqlc.Queries) (subject.Deletion, error)
+		kind  subject.Kind
+		id    pgtype.UUID
 		want  string
 	}{
 		{"a dashboard keeps its messages", func(q *dbsqlc.Queries) (subject.Deletion, error) {
 			return subject.Deleting(t.Context(), q, subject.Dashboard, id(1))
-		}, "-- name: DeleteMapOfDeletedThreads"},
+		}, subject.Dashboard, id(1), "-- name: DeleteMapOfDeletedThreads"},
 		{"an annotation drops its messages", func(q *dbsqlc.Queries) (subject.Deletion, error) {
 			return subject.DeletingAnnotation(t.Context(), q, id(1))
-		}, "-- name: DeleteMessagesOfDeletedThreads"},
+		}, subject.Dashboard, id(1), "-- name: DeleteMessagesOfDeletedThreads"},
 		{"an annotation off any dashboard is Home's", func(q *dbsqlc.Queries) (subject.Deletion, error) {
 			return subject.DeletingAnnotation(t.Context(), q, pgtype.UUID{})
-		}, "-- name: DeleteMessagesOfDeletedThreads"},
+		}, subject.Home, pgtype.UUID{}, "-- name: DeleteMessagesOfDeletedThreads"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -37,6 +39,9 @@ func TestADeletedSubjectForgetsItsThreadsInItsConversation(t *testing.T) {
 			}
 			if err := d.Done(t.Context(), q); err != nil {
 				t.Fatal(err)
+			}
+			if len(r.args) != 1 || r.args[0][0] != string(tc.kind) || r.args[0][1] != tc.id {
+				t.Errorf("looked up %v, want %s %v", r.args, tc.kind, tc.id)
 			}
 			if len(r.execs) != 1 || !strings.HasPrefix(r.execs[0], tc.want) {
 				t.Errorf("ran %q, want %s", r.execs, tc.want)

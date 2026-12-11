@@ -11,6 +11,7 @@ import { useQueries, useQuery } from "@tanstack/react-query"
 import { PanelRightIcon, XIcon } from "lucide-react"
 
 import { useViewportWidth } from "@/activity/activity-store"
+import { railPanelWidth } from "@/components/dock/panel-width"
 import { Button } from "@/components/ui/button"
 import { Count } from "@/components/ui/count"
 import {
@@ -545,6 +546,8 @@ function RailPanel({
     <SidePanel
       title="Evidence"
       panelKey="evidence-rail"
+      kind="evidence-rail"
+      initialWidth={railPanelWidth}
       description={summary.description}
       hidden={hidden}
       {...(focusHeading ? {} : { initialFocus: focusWhereItIs })}

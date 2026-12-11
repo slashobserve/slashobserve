@@ -35,6 +35,19 @@ func TestChatsAndRequests(t *testing.T) {
 		},
 		{name: "chats show refuses a bad id", args: []string{"chats", "show", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
 		{name: "chats show reports a failing read", args: []string{"chats", "show", id1}, calls: []call{{req: "GET chats/" + id1, status: 404, reply: notFound}}, code: 1, err: "not found (not_found)\n"},
+		{
+			name: "chats messages prints the newest first with each thread's replies",
+			args: []string{"chats", "messages", id1, "--limit", "2"},
+			calls: []call{{req: "GET chats/" + id1 + "/messages?limit=2", reply: `{"chat_id":"` + id1 + `","messages":[` +
+				`{"id":"` + id2 + `","kind":"message","body":"And payments?\nmore","actor":{"label":"Ada"},"created_at":"` + at1 + `","run":{"id":"` + id3 + `","state":"queued"},"thread":null},` +
+				`{"id":"` + id1 + `","kind":"message","body":"Why slow","actor":{"label":"Ada"},"created_at":"` + at1 + `","run":null,"thread":{"replies":2,"resolved_at":"` + at1 + `"}}` +
+				`],"next_cursor":"n","total_count":3}`}},
+			out: tab("MESSAGE\tSENT\tFROM\tRUN\tSTATE\tREPLIES\tBODY", id2+"\t2026-01-02T03:04Z\tAda\t"+id3+"\tQueued\t-\tAnd payments?", id1+"\t2026-01-02T03:04Z\tAda\t-\t-\t2 resolved\tWhy slow"),
+			err: "Showing 2 of 3. More: --cursor n, or --all for every page.\n",
+		},
+		{name: "chats messages refuses a bad id", args: []string{"chats", "messages", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "chats messages refuses a bad limit", args: []string{"chats", "messages", id1, "--limit", "201"}, code: 2, err: "--limit must be 1 to 200\n"},
+		{name: "chats messages reports a failing read", args: []string{"chats", "messages", id1}, calls: []call{{req: "GET chats/" + id1 + "/messages?limit=50", status: 404, reply: notFound}}, code: 1, err: "not found (not_found)\n"},
 		{name: "chats pin checks the chat and pins it", args: []string{"chats", "pin", id1}, calls: []call{{req: "GET chats/" + id1, reply: `{"chat":` + chat + `,"turns":[]}`}, {req: "PATCH observe/" + id1, body: `{"pinned":true}`, reply: queued}}, out: "Pinned chat " + id1 + "\n"},
 		{name: "chats unpin --json prints the body", args: []string{"chats", "unpin", id1, "--json"}, calls: []call{{req: "GET chats/" + id1, reply: `{"chat":` + chat + `,"turns":[]}`}, {req: "PATCH observe/" + id1, body: `{"pinned":false}`, reply: queued}}, out: "{reply:1}\n"},
 		{name: "chats pin of an unknown chat says so", args: []string{"chats", "pin", id1}, calls: []call{{req: "GET chats/" + id1, status: 404, reply: notFound}}, code: 1, err: id1 + " is not one of your chats; use an id from observe chats list, the first request of a chat\n"},
@@ -117,6 +130,7 @@ func TestInvestigateAndRun(t *testing.T) {
 			calls: []call{{req: "POST observe", body: `{"prompt":"why slow","kind":"investigate","dashboard_id":"` + id2 + `","panel_id":"p1","observation_id":"` + id3 + `","block_id":"` + id4 + `","anchor":{"kind":"position","pos":{"x":0.5,"y":0.5}},"from":"now-1h","to":"now","as_of":"1","datasource_uids":["prom"],"model":"m"}`, status: 202, reply: queued}},
 			out:   id1 + "\n",
 		},
+		{name: "investigate in a thread sends its chat and thread", args: []string{"investigate", "q", "--chat", id2, "--thread", id3, "--no-wait"}, calls: []call{{req: "POST observe", body: `{"prompt":"q","kind":"investigate","chat_id":"` + id2 + `","thread_id":"` + id3 + `"}`, status: 202, reply: queued}}, out: id1 + "\n"},
 		{name: "investigate --private asks privately", args: []string{"investigate", "q", "--private", "--observation", id3, "--no-wait"}, calls: []call{{req: "POST observe", body: `{"prompt":"q","kind":"ask","observation_id":"` + id3 + `"}`, status: 202, reply: queued}}, out: id1 + "\n"},
 		{name: "investigate needs a question", args: []string{"investigate", " "}, code: 2, err: "the question is empty\n"},
 		{name: "investigate takes a question", args: []string{"investigate"}, code: 2, err: "observe investigate takes a question\n"},

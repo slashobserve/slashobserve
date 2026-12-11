@@ -60,7 +60,7 @@ function useNewConnection(polling: boolean) {
       : isNewConnection(baseline, ids)
   useEffect(() => {
     if (addedId !== null) {
-      void queryClient.invalidateQueries({ queryKey: agentKeys.connected() })
+      void queryClient.invalidateQueries({ queryKey: agentKeys.all })
     }
   }, [addedId, queryClient])
   return addedId === null
@@ -84,15 +84,10 @@ function McpConnect({ added }: { added: ConnectedRow | undefined }) {
           onRetry={() => void instance.refetch()}
         />
       ) : (
-        <>
-          <CodeSnippet
-            code={client.snippet(instance.data.mcp_url)}
-            label={`${client.label} connect command`}
-          />
-          <p className="text-xs text-muted-foreground">
-            Approve the connection in the browser window it opens.
-          </p>
-        </>
+        <CodeSnippet
+          code={client.snippet(instance.data.mcp_url)}
+          label={`${client.label} connect command`}
+        />
       )}
       <p
         role="status"
@@ -184,6 +179,7 @@ export function ConnectPanel({ onClose, trigger, start = "mcp" }: Props) {
   return (
     <SidePanel
       title="Connect an agent"
+      kind="connect-agent"
       onClose={onClose}
       closeDisabled={pending}
       trigger={trigger}

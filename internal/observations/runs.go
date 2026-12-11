@@ -196,6 +196,10 @@ func runTitle(prompt string) string {
 	return defaultRunTitle
 }
 
+func conclusionText(in conclusion) string {
+	return cutRunes("## "+in.title+"\n\n"+in.markdown, MaxTextRunes)
+}
+
 func cutRunes(s string, n int) string {
 	if utf8.RuneCountInString(s) <= n {
 		return s
@@ -232,7 +236,7 @@ func (s *Service) writeConclusionBlocks(ctx context.Context, q *dbsqlc.Queries, 
 }
 
 func (s *Service) insertConclusionBlocks(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observation, in conclusion, state BlockState, who actor.Actor, under *int) ([]string, error) {
-	text, err := json.Marshal(TextBody{Markdown: cutRunes("## "+in.title+"\n\n"+in.markdown, MaxTextRunes)})
+	text, err := json.Marshal(TextBody{Markdown: conclusionText(in)})
 	if err != nil {
 		return nil, fmt.Errorf("encode text block: %w", err)
 	}

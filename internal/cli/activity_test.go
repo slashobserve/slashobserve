@@ -78,7 +78,7 @@ var describedEvents = []described{
 	{"user.role_changed", `{"name":"Bo","from_role":"viewer","to_role":"editor","manual":true}`, `changed the role of Bo from viewer to editor`},
 	{"user.signed_out_everywhere", `{"name":"Bo","sessions":2,"grants":1}`, `signed Bo out everywhere (2 sessions, 1 connected agents)`},
 	{"service_account.created", `{"name":"ci","role":"editor"}`, `created the service account "ci" (editor)`},
-	{"service_account.updated", `{"role":{"from":"viewer","to":"editor"},"takes_runs":{"from":false,"to":true}}`, `changed a service account: role viewer to editor, takes runs false to true`},
+	{"service_account.updated", `{"role":{"from":"viewer","to":"editor"},"takes_runs":{"from":false,"to":true},"takes_a2a_tasks":{"from":false,"to":true}}`, `changed a service account: role viewer to editor, takes runs false to true, takes a2a tasks false to true`},
 	{"service_account.deleted", `{"name":"ci"}`, `deleted the service account "ci"`},
 	{"service_account.key_created", `{"name":"ci","key_name":"k"}`, `created the key "k" for the service account "ci"`},
 	{"service_account.key_revoked", `{"name":"ci","key_name":"k"}`, `revoked the key "k" of the service account "ci"`},

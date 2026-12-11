@@ -290,13 +290,13 @@ func TestServiceAccountsFile(t *testing.T) {
 	keyA2 := writeFile(t, "a2.key", key("A"))
 	bad := writeFile(t, "bad.key", "sok_short")
 	missing := filepath.Join(t.TempDir(), "missing")
-	ok := fmt.Sprintf("serviceAccounts:\n  - {name: ci, role: editor, description: Deploys, takesRuns: true, keyFile: %s}\n  - {name: reader, role: viewer, keyFile: %s}\n", keyA, keyB)
+	ok := fmt.Sprintf("serviceAccounts:\n  - {name: ci, role: editor, description: Deploys, takesRuns: true, takesA2ATasks: true, keyFile: %s}\n  - {name: reader, role: viewer, keyFile: %s}\n", keyA, keyB)
 	cfg := mustLoad(t, map[string]string{serviceAccountsEnv: writeFile(t, "sa.yaml", ok)})
 	if len(cfg.ServiceAccounts) != 2 {
 		t.Fatalf("accounts = %v", cfg.ServiceAccounts)
 	}
 	ci := cfg.ServiceAccounts[0]
-	if ci.Name != "ci" || ci.Role != "editor" || ci.Description != "Deploys" || !ci.TakesRuns || ci.Key.Reveal() != key("A") || cfg.ServiceAccounts[1].Key.Reveal() != key("b") {
+	if ci.Name != "ci" || ci.Role != "editor" || ci.Description != "Deploys" || !ci.TakesRuns || !ci.TakesA2A || cfg.ServiceAccounts[1].TakesA2A || ci.Key.Reveal() != key("A") || cfg.ServiceAccounts[1].Key.Reveal() != key("b") {
 		t.Errorf("accounts = %+v", cfg.ServiceAccounts)
 	}
 	cases := []struct {

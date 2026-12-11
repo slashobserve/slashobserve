@@ -100,7 +100,7 @@ func threadOf(row dbsqlc.Thread, latestPanels map[string]struct{}, r rights) Thr
 		PanelID:        row.PanelID.String,
 		PanelPresent:   !row.PanelID.Valid || present,
 		Status:         row.Status,
-		AllowedActions: allowedActions(row.Status, r),
+		AllowedActions: allowedActions(row.Status, r, isTopLevel(row)),
 		CreatedAt:      row.CreatedAt.Time.UTC(),
 		UpdatedAt:      row.UpdatedAt.Time.UTC(),
 	}
@@ -145,7 +145,7 @@ func threadOf(row dbsqlc.Thread, latestPanels map[string]struct{}, r rights) Thr
 	return t
 }
 
-func messageOf(row dbsqlc.ThreadMessage, mentions []Mention, reader auth.Principal, canComment bool) Message {
+func messageOf(row threadMessage, mentions []Mention, reader auth.Principal, canComment bool) Message {
 	m := Message{
 		ID:       row.ID.String(),
 		ThreadID: row.ThreadID.String(),
@@ -189,8 +189,8 @@ func replyToOf(row dbsqlc.ListReplyQuotesRow) *ReplyTo {
 	}
 }
 
-func builtinRunID(assignedKind pgtype.Text, runID pgtype.UUID) pgtype.UUID {
-	if assignedKind.String != string(revisions.AssignBuiltin) {
+func builtinRunID(assignedKind string, runID pgtype.UUID) pgtype.UUID {
+	if assignedKind != string(revisions.AssignBuiltin) {
 		return pgtype.UUID{}
 	}
 	return runID

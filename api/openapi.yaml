@@ -281,6 +281,8 @@ paths:
     $ref: "./paths/chats.yaml#/chats"
   /chats/{id}:
     $ref: "./paths/chats.yaml#/chats-id"
+  /chats/{id}/messages:
+    $ref: "./paths/chats.yaml#/chats-id-messages"
   /chats/{id}/queued-turn:
     $ref: "./paths/chats.yaml#/chats-id-queued-turn"
   /chats/{id}/scope:
@@ -391,6 +393,8 @@ paths:
     $ref: "./paths/saved-agent-triggers.yaml#/saved-agents-id-triggers-trigger-id"
   /saved-agents/{id}/wakes:
     $ref: "./paths/saved-agent-triggers.yaml#/saved-agents-id-wakes"
+  /saved-agents/{id}/threads:
+    $ref: "./paths/saved-agent-triggers.yaml#/saved-agents-id-threads"
   /saved-searches:
     $ref: "./paths/saved-searches.yaml#/saved-searches"
   /saved-searches/{id}:
@@ -935,7 +939,7 @@ components:
     ServiceAccount:
       type: object
       additionalProperties: false
-      required: [id, name, description, created_by, created_at, role, provisioned, takes_runs, presence, last_seen_at]
+      required: [id, name, description, created_by, created_at, role, provisioned, takes_runs, takes_a2a_tasks, presence, last_seen_at]
       properties:
         id:
           type: string
@@ -955,10 +959,13 @@ components:
           $ref: "#/components/schemas/Role"
         provisioned:
           type: boolean
-          description: The account comes from the server's service-accounts file (`SLASHOBSERVE_SERVICE_ACCOUNTS_FILE`); its role, description, `takes_runs` and file key change only there.
+          description: The account comes from the server's service-accounts file (`SLASHOBSERVE_SERVICE_ACCOUNTS_FILE`); its role, description, `takes_runs`, `takes_a2a_tasks` and file key change only there.
         takes_runs:
           type: boolean
           description: It may claim runs assigned to it with claim_run. Admins turn it on; an account from the service-accounts file takes it from `takesRuns`.
+        takes_a2a_tasks:
+          type: boolean
+          description: Its keys may hand tasks to the built-in agent over A2A. Admins turn it on; an account from the service-accounts file takes it from `takesA2ATasks`.
         presence:
           type: string
           enum: [working, listening, offline]
@@ -1004,6 +1011,8 @@ components:
         role:
           $ref: "#/components/schemas/Role"
         takes_runs:
+          type: boolean
+        takes_a2a_tasks:
           type: boolean
     ServiceAccountKey:
       type: object
@@ -1527,7 +1536,7 @@ components:
     AgentListItem:
       type: object
       additionalProperties: false
-      required: [id, kind, name, state, owner, last_run, month_cost_usd, month_unpriced_runs, presence, last_seen_at, updated_at]
+      required: [id, kind, name, state, owner, last_run, month_cost_usd, month_unpriced_runs, monthly_cap_usd, triggers, trigger_count, role, endpoint_host, write_mode, connected_at, grant_id, service_account_id, presence, last_seen_at, updated_at]
       properties:
         id:
           type: string
@@ -1560,7 +1569,7 @@ components:
           type: object
           additionalProperties: false
           nullable: true
-          required: [id, state, created_at]
+          required: [id, state, result_kind, investigation, created_at]
           description: The newest run of the agent, left out when there is none. For Observer it is the newest run a person or a mention started, the caller's own unless they are an Admin, and for a service account it is shown to an Admin only.
           properties:
             id:
@@ -1568,6 +1577,11 @@ components:
               format: uuid
             state:
               $ref: "#/components/schemas/RunState"
+            result_kind:
+              $ref: "#/components/schemas/RunResultKind"
+            investigation:
+              type: boolean
+              description: True when the run is an investigation.
             created_at:
               type: string
               format: date-time
@@ -1578,6 +1592,49 @@ components:
         month_unpriced_runs:
           type: integer
           description: How many finished runs of the month have no recorded cost, not counted in `month_cost_usd`.
+        monthly_cap_usd:
+          type: number
+          nullable: true
+          description: The monthly budget of a saved or A2A agent; null for the other kinds, which have no cap.
+        triggers:
+          type: array
+          maxItems: 3
+          description: The first three switched-on triggers of a saved or A2A agent, oldest first; empty for the other kinds.
+          items:
+            $ref: "#/components/schemas/AgentListTrigger"
+        trigger_count:
+          type: integer
+          minimum: 0
+          description: How many switched-on triggers the agent has; 0 for kinds without triggers.
+        role:
+          type: string
+          enum: [admin, editor, commenter, viewer]
+          nullable: true
+          description: The role an A2A agent acts with, or a service account's role shown to an Admin only; null otherwise.
+        endpoint_host:
+          type: string
+          nullable: true
+          description: The host of an A2A agent's endpoint; null for the other kinds.
+        write_mode:
+          type: string
+          enum: [direct, propose]
+          nullable: true
+          description: Whether an A2A agent's writes are direct or proposed; null for the other kinds.
+        connected_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the person connected an `mcp` agent; null for the other kinds.
+        grant_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: An `mcp` agent's connection, the id `GET /agents/connected` lists; null for the other kinds.
+        service_account_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: A `service_account` agent's service account, the id `GET /agents/service-accounts` lists; null for the other kinds.
         presence:
           type: string
           enum: [working, listening, offline]
@@ -1591,6 +1648,26 @@ components:
         updated_at:
           type: string
           format: date-time
+    AgentListTrigger:
+      type: object
+      additionalProperties: false
+      required: [kind, event, rule, schedule]
+      properties:
+        kind:
+          type: string
+          enum: [event, rule, schedule]
+        event:
+          allOf:
+            - $ref: "#/components/schemas/SavedAgentEventFilter"
+          nullable: true
+        rule:
+          allOf:
+            - $ref: "#/components/schemas/SavedAgentRuleFilter"
+          nullable: true
+        schedule:
+          allOf:
+            - $ref: "#/components/schemas/SavedAgentScheduleFilter"
+          nullable: true
     AgentConnectedList:
       type: object
       additionalProperties: false
@@ -7211,6 +7288,151 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AgentRequest"
+    ChatMessages:
+      type: object
+      additionalProperties: false
+      required: [chat_id, read_only, messages, next_cursor, total_count]
+      properties:
+        chat_id:
+          type: string
+          format: uuid
+        read_only:
+          type: boolean
+          description: True when the caller reads someone else's chat as an Admin.
+        messages:
+          type: array
+          description: The chat's top-level messages, newest first; a thread's replies are not listed.
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+        total_count:
+          $ref: "#/components/schemas/TotalCount"
+    ChatMessage:
+      type: object
+      additionalProperties: false
+      required: [id, kind, body, actor, created_at, edited_at, context, run, thread]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          description: "`message` for a person's or agent's message, `run` for a reply a run wrote, `wake` for what woke a saved agent and `system` for a note from SlashObserve."
+        body:
+          type: string
+        actor:
+          $ref: "#/components/schemas/Actor"
+        created_at:
+          type: string
+          format: date-time
+        edited_at:
+          type: string
+          format: date-time
+          nullable: true
+        context:
+          type: array
+          description: The objects the message was sent with.
+          items:
+            $ref: "#/components/schemas/ContextRef"
+        run:
+          allOf:
+            - $ref: "#/components/schemas/ChatMessageRun"
+          nullable: true
+          description: The run that wrote the message, else the latest run it started.
+        thread:
+          allOf:
+            - $ref: "#/components/schemas/ChatMessageThread"
+          nullable: true
+          description: The thread under the message, when it has replies, a digest or was resolved.
+    ChatMessageRun:
+      type: object
+      additionalProperties: false
+      required: [id, kind, state]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        state:
+          type: string
+    ChatMessageThread:
+      type: object
+      additionalProperties: false
+      required: [replies, last_reply_at, resolved_at, digest]
+      properties:
+        replies:
+          type: integer
+        last_reply_at:
+          type: string
+          format: date-time
+          nullable: true
+        resolved_at:
+          type: string
+          format: date-time
+          nullable: true
+        digest:
+          allOf:
+            - $ref: "#/components/schemas/ThreadDigest"
+          nullable: true
+    ThreadDigest:
+      type: object
+      additionalProperties: false
+      required: [v, root]
+      description: A short summary of a thread for its chat, kept as the thread changes.
+      properties:
+        v:
+          type: integer
+        root:
+          type: string
+        run:
+          type: object
+          additionalProperties: false
+          required: [id, state, result_kind]
+          properties:
+            id:
+              type: string
+            state:
+              type: string
+            result_kind:
+              type: string
+        answer:
+          type: object
+          additionalProperties: false
+          properties:
+            title:
+              type: string
+            leading_cause:
+              type: string
+        proposal:
+          type: object
+          additionalProperties: false
+          required: [title]
+          properties:
+            title:
+              type: string
+        refs:
+          type: array
+          items:
+            $ref: "#/components/schemas/ThreadDigestRef"
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/ThreadDigestRef"
+        resolved:
+          type: boolean
+    ThreadDigestRef:
+      type: object
+      additionalProperties: false
+      required: [kind, id]
+      properties:
+        kind:
+          type: string
+        id:
+          type: string
+        parent:
+          type: string
     RequestSummary:
       type: object
       additionalProperties: false
@@ -9083,7 +9305,7 @@ components:
     SavedAgentStarted:
       type: object
       additionalProperties: false
-      required: [run_id, state]
+      required: [run_id, state, chat_id, thread_id]
       properties:
         run_id:
           type: string
@@ -9092,6 +9314,14 @@ components:
         state:
           type: string
           enum: [queued, running, canceling, succeeded, failed, canceled]
+        chat_id:
+          type: string
+          format: uuid
+          description: The agent's shared chat, where the run answers.
+        thread_id:
+          type: string
+          format: uuid
+          description: The thread the run answers in, rooted at the "Run now by" message.
     SavedAgentTool:
       type: object
       additionalProperties: false
@@ -9192,7 +9422,7 @@ components:
     SavedAgentWake:
       type: object
       additionalProperties: false
-      required: [id, trigger_id, trigger_kind, fired_at, resolved_at, outcome, reason, reason_text, summary, run_id, hop]
+      required: [id, trigger_id, trigger_kind, fired_at, resolved_at, outcome, reason, reason_text, summary, run_id, thread_id, hop]
       properties:
         id:
           type: string
@@ -9228,6 +9458,11 @@ components:
           type: string
           format: uuid
           nullable: true
+        thread_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The thread in the agent's shared chat, rooted at the wake message; null for a refused wake, which posts nothing, and for a wake from before chats that has no message.
         hop:
           type: integer
           minimum: 0
@@ -9241,6 +9476,92 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SavedAgentWake"
+        next_cursor:
+          type: string
+          nullable: true
+    SavedAgentRunThread:
+      type: object
+      additionalProperties: false
+      required: [kind, thread_id, firing_id, root_kind, at, text, by, trigger_id, trigger_kind, reason, reason_text, run, finding, replies]
+      properties:
+        kind:
+          type: string
+          enum: [thread, not_woken]
+          description: "`thread` is a wake or Run now with its run in a thread of the agent's chat; `not_woken` is a refused wake, which posts nothing in the chat."
+        thread_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The thread's root message. Null for `not_woken`.
+        firing_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The refused wake, as in the wake list. Null for `thread`.
+        root_kind:
+          type: string
+          enum: [wake, system]
+          description: "`wake` for a trigger, `system` for Run now."
+        at:
+          type: string
+          format: date-time
+        text:
+          type: string
+          description: The root message, such as the trigger's summary or "Run now by" and the person's name, or the refused wake's summary.
+        by:
+          type: string
+          nullable: true
+          description: Who posted the root message. Null for `not_woken`.
+        trigger_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The trigger that woke the agent. Null for Run now.
+        trigger_kind:
+          type: string
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+          description: Why a `not_woken` wake was refused, as in the wake list.
+        reason_text:
+          type: string
+          nullable: true
+        run:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [id, state]
+          description: The thread's latest run; a retry answers in the same thread.
+          properties:
+            id:
+              type: string
+              format: uuid
+            state:
+              type: string
+        finding:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [title, no_incident]
+          description: The run's finding. `no_incident` true means it found nothing wrong.
+          properties:
+            title:
+              type: string
+            no_incident:
+              type: boolean
+        replies:
+          type: integer
+          description: Messages in the thread under its root.
+    SavedAgentRunThreads:
+      type: object
+      additionalProperties: false
+      required: [threads, next_cursor]
+      properties:
+        threads:
+          type: array
+          items:
+            $ref: "#/components/schemas/SavedAgentRunThread"
         next_cursor:
           type: string
           nullable: true
@@ -11597,6 +11918,42 @@ components:
         build_new:
           type: boolean
           description: Draft a new agent even when a saved agent already has the same rule on the same datasources. The draft then carries `build_new`, and so do its revisions.
+        agent_id:
+          type: string
+          format: uuid
+          description: A saved agent the caller may edit; the request then drafts a change to it.
+        base_version:
+          type: integer
+          minimum: 1
+          description: With `agent_id`, the agent's version the change starts from.
+    SavedAgentChange:
+      type: object
+      additionalProperties: false
+      required: [agent_id, base_version, fields, add_triggers, remove_triggers]
+      properties:
+        agent_id:
+          type: string
+          format: uuid
+        base_version:
+          type: integer
+          minimum: 1
+          description: The agent's version the change was drafted from; applying it to a later version answers `version_conflict`.
+        fields:
+          type: array
+          items:
+            type: string
+            enum: [name, instructions, datasources, folders, tools, budget, triggers]
+          description: What the change moves on the agent.
+        add_triggers:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreateSavedAgentTriggerRequest"
+        remove_triggers:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Ids of the agent's triggers the change takes away.
     SavedAgentDraft:
       type: object
       additionalProperties: false
@@ -11657,12 +12014,14 @@ components:
           items:
             type: string
             enum: [name, instructions, datasources, folders, tools, triggers, budget]
-          description: What this draft changed from `previous`; empty for the first draft.
+          description: What this draft changed from `previous`; empty for the first draft of a new agent, and for the first draft of a change what it changed from the agent.
         left_out:
           type: array
           items:
             type: string
           description: Picks the caller cannot use, which were dropped, such as `datasource loki`.
+        change:
+          $ref: "#/components/schemas/SavedAgentChange"
     ExistingSavedAgent:
       type: object
       additionalProperties: false

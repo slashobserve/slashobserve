@@ -8,22 +8,27 @@ import (
 )
 
 func TestTheClaimProtocolFencesRunsAndKeepsTheBuiltInAgentOffExternalRuns(t *testing.T) {
-	w := bootScene(t)
+	inBothModes(t, theClaimProtocolFencesRuns)
+}
+
+func theClaimProtocolFencesRuns(t *testing.T, mode agentMode) {
+	w := bootSceneIn(t, mode)
 	dash := w.dashboard(w.ada, "Checkout")
 	grantID, grant := w.oauthToken(w.ada, "Cursor")
 	_, otherGrant := w.oauthToken(w.bea, "Other")
 
 	external := id(w.openThread(w.ada, "dashboard:"+dash, "@[Cursor](grant:"+grantID+") check the payment errors", "").json(t), "message", "run", "id")
-	own := id(w.openThread(w.ada, "dashboard:"+dash, "@observe what is slow?", "").json(t), "message", "run", "id")
-
-	c := w.claimBuiltIn(own)
-	if leftover := w.mustTool(w.harness, "claim_run", map[string]any{"wait_seconds": 0}); leftover["run"] != nil {
-		t.Errorf("the built-in agent took a second run: %v", leftover)
+	if mode == agentOn {
+		own := id(w.openThread(w.ada, "dashboard:"+dash, "@observe what is slow?", "").json(t), "message", "run", "id")
+		c := w.claimBuiltIn(own)
+		if leftover := w.mustTool(w.harness, "claim_run", map[string]any{"wait_seconds": 0}); leftover["run"] != nil {
+			t.Errorf("the built-in agent took a second run: %v", leftover)
+		}
+		if got := w.one(`SELECT state FROM runs WHERE id = $1`, external); got != "queued" {
+			t.Errorf("the run assigned to a grant is %v after the built-in agent claimed, want queued", got)
+		}
+		w.answer(w.harness, c, map[string]any{"title": "Slow", "markdown": "Slow."})
 	}
-	if got := w.one(`SELECT state FROM runs WHERE id = $1`, external); got != "queued" {
-		t.Errorf("the run assigned to a grant is %v after the built-in agent claimed, want queued", got)
-	}
-	w.answer(w.harness, c, map[string]any{"title": "Slow", "markdown": "Slow."})
 
 	held := w.claimAs(grant, external)
 	if lease := num(held.offer["lease_seconds"]); lease != 60 {
@@ -39,7 +44,9 @@ func TestTheClaimProtocolFencesRunsAndKeepsTheBuiltInAgentOffExternalRuns(t *tes
 		"a stale attempt":        report(grant, held.attempt+1, held.epoch),
 		"a stale claim_epoch":    report(grant, held.attempt, held.epoch+1),
 		"another person's grant": report(otherGrant, held.attempt, held.epoch),
-		"the built-in agent":     report(w.harness, held.attempt, held.epoch),
+	}
+	if mode == agentOn {
+		notYours["the built-in agent"] = report(w.harness, held.attempt, held.epoch)
 	}
 	for name, r := range notYours {
 		if !r.isError || r.value["code"] != "not_your_run" {

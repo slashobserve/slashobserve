@@ -10,9 +10,9 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 
-import { useActivityStore, usePanelLayout } from "@/activity/activity-store"
 import { DockHeader } from "@/components/dock/dock-header"
 import { DockPanel } from "@/components/dock/dock-panel"
+import { rightPanelWidth } from "@/components/dock/panel-width"
 import { cn } from "@/lib/utils"
 
 export const PanelHostContext = createContext<HTMLElement | null>(null)
@@ -20,8 +20,12 @@ export const PanelHostContext = createContext<HTMLElement | null>(null)
 type Props = {
   title: string
   panelKey?: string
+  kind?: string
+  initialWidth?: number
   description?: string | undefined
-  onClose: () => void
+  controls?: ReactNode
+  onClose?: () => void
+  takesFocus?: boolean
   closeDisabled?: boolean
   hidden?: boolean
   footer?: ReactNode
@@ -41,8 +45,12 @@ export function SidePanel(props: Props) {
 function PanelCard({
   title,
   panelKey,
+  kind = "side-panel",
+  initialWidth = rightPanelWidth,
   description,
+  controls,
   onClose,
+  takesFocus = true,
   closeDisabled = false,
   hidden,
   footer,
@@ -56,10 +64,9 @@ function PanelCard({
   const asideRef = useRef<HTMLElement>(null)
   const ownTitleRef = useRef<HTMLHeadingElement>(null)
   const titleRef = titleRefProp ?? ownTitleRef
-  const layout = usePanelLayout()
-  const setPanelWidth = useActivityStore((state) => state.setPanelWidth)
 
   useEffect(() => {
+    if (!takesFocus) return
     const previous = document.activeElement
     const triggerElement = trigger?.current
     ;(initialFocus?.current ?? titleRef.current)?.focus()
@@ -80,10 +87,10 @@ function PanelCard({
           : triggerElement
       target?.focus()
     }
-  }, [initialFocus, trigger, titleRef])
+  }, [initialFocus, trigger, titleRef, takesFocus])
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
-    if (event.key !== "Escape" || closeDisabled) return
+    if (event.key !== "Escape" || closeDisabled || !onClose) return
     if (!(event.target instanceof Node)) return
     if (!asideRef.current?.contains(event.target)) return
     onClose()
@@ -96,10 +103,8 @@ function PanelCard({
       hidden={hidden}
       labelledBy={titleId}
       onKeyDown={onKeyDown}
-      width={layout.width}
-      bounds={layout.bounds}
-      onWidthChange={setPanelWidth}
-      stacked={layout.stacked}
+      size={{ kind, name: title, initial: initialWidth }}
+      stacked="container"
     >
       {headless ? (
         <div className="sr-only">
@@ -114,6 +119,7 @@ function PanelCard({
           headingRef={titleRef}
           title={title}
           description={description}
+          controls={controls}
           onClose={onClose}
           closeLabel="Close"
           closeDisabled={closeDisabled}

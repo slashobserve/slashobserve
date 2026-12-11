@@ -55,6 +55,8 @@ function backtest(patch: Record<string, unknown> = {}) {
   return Response.json(
     fixture(componentSchemas.SavedAgentTriggerBacktest, {
       kind: "rule",
+      from: "2026-11-27T10:00:00Z",
+      to: "2026-12-04T10:00:00Z",
       matching: 3,
       would_wake: 3,
       truncated: false,
@@ -112,34 +114,39 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+function draftPanel(name: string) {
+  return screen.findByRole("complementary", { name })
+}
+
 describe("Describe on the new agent page", () => {
-  it("starts in Describe, shows the draft and saves nothing", async () => {
+  it("shows every row as not set until the first draft, then the draft, and saves nothing", async () => {
     const { user, calls } = app("/agents/new", {
       "POST /saved-agents/draft": answer(draft()),
     })
+    const empty = await draftPanel("New agent")
+    expect(within(empty).getAllByText("Not set")).toHaveLength(4)
+    expect(within(empty).getByText("No triggers yet")).toBeInTheDocument()
     expect(
-      await screen.findByRole("button", { name: "Describe" })
-    ).toHaveAttribute("aria-pressed", "true")
+      within(empty).getByRole("button", { name: "Save agent" })
+    ).toBeDisabled()
+    expect(within(empty).queryByRole("button", { name: "Discard" })).toBeNull()
     await describeIt(user, "Watch checkout for 5xx errors")
 
-    const card = await screen.findByRole("region", { name: "Agent draft 1" })
-    expect(within(card).getByText("Checkout watcher")).toBeInTheDocument()
-    expect(within(card).getByText("Ada Lovelace")).toBeInTheDocument()
-    expect(within(card).getByText("Prometheus prod")).toBeInTheDocument()
+    const panel = await draftPanel("Checkout watcher")
+    expect(within(panel).getByText("Draft 1 · not saved")).toBeInTheDocument()
     expect(
-      within(card).getAllByText("Error rate of checkout above 2% for 5 minutes")
-    ).toHaveLength(2)
+      within(panel).getByText("Watch checkout for 5xx errors.")
+    ).toBeInTheDocument()
+    expect(within(panel).getByText("Prometheus prod")).toBeInTheDocument()
+    expect(within(panel).getByText("query_range")).toBeInTheDocument()
     expect(
-      within(card).getByText(/Its own observation, Checkout watcher/)
+      within(panel).getByText("Error rate of checkout above 2% for 5 minutes")
     ).toBeInTheDocument()
     expect(
-      within(card).getByText(/\$1\.50 a run, \$40\.00 a month/)
+      within(panel).getByText(/\$1\.50 a run, \$40\.00 a month/)
     ).toBeVisible()
-    expect(
-      within(card).getByText(
-        "Only tools and datasources you can use were picked."
-      )
-    ).toBeInTheDocument()
+    expect(within(panel).queryByText("Not set")).toBeNull()
+    expect(screen.getByText("Drafted Checkout watcher.")).toBeInTheDocument()
     expect(must(calls("POST", "/saved-agents/draft")[0]).body).toEqual({
       request: "Watch checkout for 5xx errors",
     })
@@ -152,17 +159,54 @@ describe("Describe on the new agent page", () => {
     })
     await describeIt(user, "Watch checkout")
     expect(
-      await screen.findByText(
-        "Would have woken the agent 3 times in the last 7 days."
-      )
+      await screen.findByText("3 wakes in 7 days · up to $4.50")
     ).toBeInTheDocument()
-    expect(must(calls("POST", "/saved-agents/backtest")[0]).body).toEqual({
+    const sent = must(calls("POST", "/saved-agents/backtest")[0])
+    expect(sent.body).toEqual({
       trigger: rule,
       datasource_uids: ["prom"],
       cost_cap_usd: 1.5,
     })
+    expect(sent.search.get("window_seconds")).toBe("604800")
     expect(calls("POST", "/saved-agents")).toHaveLength(0)
     expect(calls("POST", "/observe/requests")).toHaveLength(0)
+  })
+
+  it("re-runs every trigger's backtest over the picked range", async () => {
+    const { user, calls } = app("/agents/new", {
+      "POST /saved-agents/draft": answer(draft()),
+    })
+    await describeIt(user, "Watch checkout")
+    const panel = await draftPanel("Checkout watcher")
+    await within(panel).findByText("3 wakes in 7 days · up to $4.50")
+    await user.click(
+      within(panel).getByRole("combobox", { name: "Backtest range" })
+    )
+    await user.click(
+      await screen.findByRole("option", { name: "Last 30 days" })
+    )
+    expect(calls("POST", "/saved-agents/backtest")).toHaveLength(1)
+    await user.click(within(panel).getByRole("button", { name: "Backtest" }))
+    await waitFor(() => {
+      expect(
+        calls("POST", "/saved-agents/backtest").map((c) =>
+          c.search.get("window_seconds")
+        )
+      ).toEqual(["604800", "2592000"])
+    })
+    await waitFor(() => {
+      expect(
+        within(panel).getByRole("button", { name: "Backtest" })
+      ).toBeEnabled()
+    })
+    await user.click(within(panel).getByRole("button", { name: "Backtest" }))
+    await waitFor(() => {
+      expect(
+        calls("POST", "/saved-agents/backtest").map((c) =>
+          c.search.get("window_seconds")
+        )
+      ).toEqual(["604800", "2592000", "2592000"])
+    })
   })
 
   it("says so when a rule cannot be replayed", async () => {
@@ -195,19 +239,22 @@ describe("Describe on the new agent page", () => {
       "POST /saved-agents/draft": () => replies.shift(),
     })
     await describeIt(user, "Watch checkout")
-    await screen.findByRole("region", { name: "Agent draft 1" })
+    await screen.findByText("Draft 1 · not saved")
     await user.type(
       screen.getByLabelText("Ask for a change"),
       "Only wake at 3%"
     )
     await user.click(screen.getByRole("button", { name: "Ask for the change" }))
 
-    const card = await screen.findByRole("region", { name: "Agent draft 2" })
-    expect(within(card).getByText("Changed: triggers")).toBeInTheDocument()
+    await screen.findByText("Draft 2 · not saved")
+    const panel = await draftPanel("Checkout watcher")
     expect(
-      within(card).getAllByText("Error rate of checkout above 3% for 5 minutes")
-    ).toHaveLength(2)
-    expect(screen.getByText("Draft 1: Checkout watcher")).toBeInTheDocument()
+      within(panel).getByText("Error rate of checkout above 3% for 5 minutes")
+    ).toBeInTheDocument()
+    expect(screen.getByText("Drafted Checkout watcher.")).toBeInTheDocument()
+    expect(
+      screen.getByText("Made draft 2. Changed: triggers.")
+    ).toBeInTheDocument()
     expect(must(calls("POST", "/saved-agents/draft")[1]).body).toMatchObject({
       request: "Only wake at 3%",
       previous: { number: 1, name: "Checkout watcher" },
@@ -249,112 +296,7 @@ describe("Describe on the new agent page", () => {
     expect(
       await screen.findByText("Another saved agent already has this name.")
     ).toBeInTheDocument()
-    expect(
-      screen.getByRole("region", { name: "Agent draft 1" })
-    ).toBeInTheDocument()
-  })
-
-  it("opens the form filled in Manual and saves its triggers", async () => {
-    const { user, calls } = app("/agents/new", {
-      "POST /saved-agents/draft": answer(draft()),
-      "POST /saved-agents": savedAgent,
-      [`GET /saved-agents/${agentId}`]: savedAgent,
-    })
-    await describeIt(user, "Watch checkout")
-    await user.click(
-      await screen.findByRole("button", { name: "Edit in Manual" })
-    )
-    expect(await screen.findByLabelText("Name")).toHaveValue("Checkout watcher")
-    expect(
-      screen.getByLabelText("What to watch and when to report")
-    ).toHaveValue("Watch checkout for 5xx errors.")
-    expect(screen.getByLabelText("Budget per run (USD)")).toHaveValue("1.5")
-    expect(screen.getByLabelText("Budget per month (USD)")).toHaveValue("40")
-    const datasources = await screen.findByRole("list", { name: "Datasources" })
-    expect(
-      await within(datasources).findByRole("checkbox", {
-        name: /Prometheus prod/,
-      })
-    ).toBeChecked()
-    expect(
-      screen
-        .getAllByText("Error rate of checkout above 2% for 5 minutes")
-        .at(-1)
-    ).toBeVisible()
-
-    await user.click(screen.getByRole("button", { name: "Save agent" }))
-    await waitFor(() => {
-      expect(calls("POST", "/saved-agents")).toHaveLength(1)
-    })
-    expect(must(calls("POST", "/saved-agents")[0]).body).toMatchObject({
-      name: "Checkout watcher",
-      triggers: [rule],
-    })
-  })
-
-  it("lets Manual remove a carried trigger and refuses one whose datasource was dropped", async () => {
-    const { user, calls } = app("/agents/new", {
-      "GET /datasources": pageOf(
-        "datasources",
-        ["prom", "loki"].map((uid) =>
-          fixture(componentSchemas.DatasourceStatus, {
-            uid,
-            name: uid === "prom" ? "Prometheus prod" : "Loki prod",
-            type: uid === "prom" ? "prometheus" : "loki",
-          })
-        )
-      ),
-      "POST /saved-agents/draft": answer(draft()),
-      "POST /saved-agents": savedAgent,
-      [`GET /saved-agents/${agentId}`]: savedAgent,
-    })
-    await describeIt(user, "Watch checkout")
-    await user.click(
-      await screen.findByRole("button", { name: "Edit in Manual" })
-    )
-    const datasources = await screen.findByRole("list", { name: "Datasources" })
-    const prometheus = await within(datasources).findByRole("checkbox", {
-      name: /Prometheus prod/,
-    })
-    await user.click(prometheus)
-    await user.click(
-      within(datasources).getByRole("checkbox", { name: /Loki prod/ })
-    )
-    await user.click(screen.getByRole("button", { name: "Save agent" }))
-    expect(
-      await screen.findByText(
-        "A trigger from your draft reads a datasource this agent does not read. Remove it or add the datasource."
-      )
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        "It reads prom, which this agent does not read. Remove it or add that datasource."
-      )
-    ).toBeInTheDocument()
-    expect(calls("POST", "/saved-agents")).toHaveLength(0)
-
-    await user.click(screen.getByRole("button", { name: "Remove trigger 1" }))
-    expect(screen.queryByText(/It reads prom/)).toBeNull()
-    await user.click(screen.getByRole("button", { name: "Save agent" }))
-    await waitFor(() => {
-      expect(calls("POST", "/saved-agents")).toHaveLength(1)
-    })
-    expect(must(calls("POST", "/saved-agents")[0]).body).not.toHaveProperty(
-      "triggers"
-    )
-  })
-
-  it("keeps the draft when the person looks at Manual and comes back", async () => {
-    const { user } = app("/agents/new", {
-      "POST /saved-agents/draft": answer(draft()),
-    })
-    await describeIt(user, "Watch checkout")
-    await screen.findByRole("region", { name: "Agent draft 1" })
-    await user.click(screen.getByRole("button", { name: "Manual" }))
-    await user.click(screen.getByRole("button", { name: "Describe" }))
-    expect(
-      screen.getByRole("region", { name: "Agent draft 1" })
-    ).toBeInTheDocument()
+    expect(screen.getByText("Draft 1 · not saved")).toBeInTheDocument()
   })
 
   it("discards the draft", async () => {
@@ -363,7 +305,8 @@ describe("Describe on the new agent page", () => {
     })
     await describeIt(user, "Watch checkout")
     await user.click(await screen.findByRole("button", { name: "Discard" }))
-    expect(screen.queryByRole("region", { name: "Agent draft 1" })).toBeNull()
+    const panel = await draftPanel("New agent")
+    expect(within(panel).getAllByText("Not set")).toHaveLength(4)
     expect(screen.getByLabelText("Describe the agent")).toBeInTheDocument()
   })
 
@@ -408,14 +351,12 @@ describe("Describe on the new agent page", () => {
     expect(
       within(existing).getByRole("link", { name: "Checkout health" })
     ).toHaveAttribute("href", `/agents/saved/${otherId}`)
-    expect(screen.queryByRole("region", { name: "Agent draft 1" })).toBeNull()
+    expect(screen.queryByText("Draft 1 · not saved")).toBeNull()
 
     await user.click(
       within(existing).getByRole("button", { name: "Build a new one anyway" })
     )
-    expect(
-      await screen.findByRole("region", { name: "Agent draft 1" })
-    ).toBeInTheDocument()
+    expect(await screen.findByText("Draft 1 · not saved")).toBeInTheDocument()
     expect(calls("POST", "/saved-agents/draft").map((c) => c.body)).toEqual([
       { request: "Watch checkout" },
       { request: "Watch checkout", build_new: true },
@@ -450,10 +391,10 @@ describe("Describe on the new agent page", () => {
     await user.click(
       await screen.findByRole("button", { name: "Build a new one anyway" })
     )
-    await screen.findByRole("region", { name: "Agent draft 1" })
+    await screen.findByText("Draft 1 · not saved")
     await user.type(screen.getByLabelText("Ask for a change"), "Spend less")
     await user.click(screen.getByRole("button", { name: "Ask for the change" }))
-    await screen.findByRole("region", { name: "Agent draft 2" })
+    await screen.findByText("Draft 2 · not saved")
 
     const sent = calls("POST", "/saved-agents/draft").map((c) => c.body)
     expect(sent[2]).toMatchObject({
@@ -483,7 +424,7 @@ describe("Describe on the new agent page", () => {
     expect(
       await screen.findByText("Nothing here says what to watch.")
     ).toBeInTheDocument()
-    expect(screen.queryByRole("region", { name: /Agent draft/ })).toBeNull()
+    expect(screen.queryByText(/not saved/)).toBeNull()
   })
 
   it("shows the composer's no-model note instead of a composer when no model is connected", async () => {
@@ -516,7 +457,7 @@ describe("Describe on the new agent page", () => {
     expect(calls("POST", "/saved-agents/draft")).toHaveLength(0)
   })
 
-  it("points to Manual when the server has no model", async () => {
+  it("says Observer cannot draft when the server has no model", async () => {
     const { user } = app("/agents/new", {
       "POST /saved-agents/draft": problem(
         503,
@@ -527,12 +468,12 @@ describe("Describe on the new agent page", () => {
     await describeIt(user, "Watch checkout")
     expect(
       await screen.findByText(
-        "No model is configured on this server, so Describe is off. Use Manual instead."
+        "No model is configured on this server, so Observer cannot draft an agent."
       )
     ).toBeInTheDocument()
   })
 
-  it("asks for a request before it drafts and offers examples", async () => {
+  it("asks for a request before it drafts and offers starters", async () => {
     const { user, calls } = app("/agents/new")
     await user.click(
       await screen.findByRole("button", { name: "Draft the agent" })
@@ -542,70 +483,92 @@ describe("Describe on the new agent page", () => {
     ).toBeInTheDocument()
     expect(calls("POST", "/saved-agents/draft")).toHaveLength(0)
     await user.click(
-      screen.getByRole("button", { name: /After every deploy to payment/ })
+      screen.getByRole("button", {
+        name: "Check cart health every night at 02:00",
+      })
     )
     expect(screen.getByLabelText("Describe the agent")).toHaveValue(
-      "After every deploy to payment, compare p99 and error rate with the hour before"
+      "Check cart health every night at 02:00"
     )
   })
 })
 
 describe("Describe on the Studio home", () => {
-  const none = {
-    "GET /saved-agents": {
-      saved_agents: [],
-      next_cursor: null,
-      total_count: 0,
-    },
+  function listedOf(kinds: readonly ("builtin" | "saved")[]) {
+    return {
+      agents: kinds.map((kind) =>
+        fixture(componentSchemas.AgentListItem, {
+          id: kind === "builtin" ? "observe" : agentId,
+          kind,
+          name: kind === "builtin" ? "Observer" : "Checkout watcher",
+          state: "active",
+        })
+      ),
+      total_count: kinds.length,
+    }
   }
 
-  it("shows the composer to an Editor while there are no saved agents", async () => {
-    const { user, calls } = app("/agents", {
-      ...none,
-      "POST /saved-agents/draft": answer(draft()),
-    })
-    expect(await screen.findByText("No saved agents yet")).toBeInTheDocument()
-    await describeIt(user, "Watch checkout")
-    expect(
-      await screen.findByRole("region", { name: "Agent draft 1" })
-    ).toBeInTheDocument()
-    expect(calls("POST", "/saved-agents")).toHaveLength(0)
-  })
-
-  it("opens the form filled when the home draft is edited in Manual", async () => {
-    const { user, router } = app("/agents", {
-      ...none,
+  it("drafts on the new agent page from the empty Studio", async () => {
+    const { user, calls, router } = app("/agents", {
+      "GET /agents": listedOf(["builtin"]),
       "POST /saved-agents/draft": answer(draft()),
     })
     await describeIt(user, "Watch checkout")
-    await user.click(
-      await screen.findByRole("button", { name: "Edit in Manual" })
-    )
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/agents/new")
     })
-    expect(await screen.findByLabelText("Name")).toHaveValue("Checkout watcher")
-    expect(screen.getByRole("button", { name: "Manual" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
+    expect(await draftPanel("Checkout watcher")).toBeInTheDocument()
+    expect(calls("POST", "/saved-agents/draft")).toHaveLength(1)
+    expect(calls("POST", "/saved-agents")).toHaveLength(0)
+  })
+
+  it("keeps the handed request when its draft fails", async () => {
+    const { user, router } = app("/agents", {
+      "GET /agents": listedOf(["builtin"]),
+      "POST /saved-agents/draft": problem(500, "internal", "Down"),
+    })
+    await describeIt(user, "Watch checkout")
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/agents/new")
+    })
+    await waitFor(() => {
+      expect(screen.getByLabelText("Describe the agent")).toHaveValue(
+        "Watch checkout"
+      )
+    })
+    expect(screen.getByRole("alert")).toBeInTheDocument()
+  })
+
+  it("asks for a request before leaving the empty Studio", async () => {
+    const { user, calls, router } = app("/agents", {
+      "GET /agents": listedOf(["builtin"]),
+    })
+    await user.click(
+      await screen.findByRole("button", { name: "Draft the agent" })
     )
+    expect(
+      await screen.findByText("Say what the agent should watch first.")
+    ).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe("/agents")
+    expect(calls("POST", "/saved-agents/draft")).toHaveLength(0)
   })
 
   it("shows no composer once an agent is saved", async () => {
     app("/agents", {
+      "GET /agents": listedOf(["builtin", "saved"]),
       "GET /saved-agents": {
         saved_agents: [savedAgent],
         next_cursor: null,
         total_count: 1,
       },
     })
-    await screen.findByRole("grid", { name: "Saved agents" })
+    await screen.findByRole("grid", { name: "Agents" })
     expect(screen.queryByLabelText("Describe the agent")).toBeNull()
   })
 
   it("shows a Viewer no composer", async () => {
-    app("/agents", none, asRole("viewer"))
-    await screen.findByText("No saved agents yet")
+    app("/agents", { "GET /agents": listedOf(["builtin"]) }, asRole("viewer"))
+    await screen.findByRole("grid", { name: "Agents" })
     expect(screen.queryByLabelText("Describe the agent")).toBeNull()
   })
 })

@@ -1,5 +1,4 @@
 import {
-  infiniteQueryOptions,
   queryOptions,
   useMutation,
   useQueryClient,
@@ -7,9 +6,8 @@ import {
 
 import { api } from "@/api/client"
 import { unwrap, type ProblemTexts } from "@/api/errors"
-import { savedAgentKeys } from "@/api/keys"
+import { agentKeys, savedAgentKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
-import { noCursor } from "@/lib/paging"
 
 export type SavedAgentTrigger = components["schemas"]["SavedAgentTrigger"]
 export type SavedAgentWake = components["schemas"]["SavedAgentWake"]
@@ -18,8 +16,6 @@ export type CreateTrigger =
   components["schemas"]["CreateSavedAgentTriggerRequest"]
 export type UpdateTrigger =
   components["schemas"]["UpdateSavedAgentTriggerRequest"]
-
-const wakePageSize = 20
 
 export function savedAgentTriggersQuery(id: string) {
   return queryOptions({
@@ -36,31 +32,13 @@ export function savedAgentTriggersQuery(id: string) {
   })
 }
 
-export function savedAgentWakesQuery(id: string) {
-  return infiniteQueryOptions({
-    queryKey: savedAgentKeys.wakes(id),
-    queryFn: ({ pageParam, signal }) =>
-      api
-        .GET("/saved-agents/{id}/wakes", {
-          params: {
-            path: { id },
-            query: {
-              limit: wakePageSize,
-              ...(pageParam === undefined ? {} : { cursor: pageParam }),
-            },
-          },
-          signal,
-        })
-        .then(unwrap),
-    initialPageParam: noCursor,
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
-    staleTime: 5_000,
-  })
-}
-
 function useRefresh() {
   const queryClient = useQueryClient()
-  return () => queryClient.invalidateQueries({ queryKey: savedAgentKeys.all })
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: savedAgentKeys.all }),
+      queryClient.invalidateQueries({ queryKey: agentKeys.all }),
+    ])
 }
 
 export function useCreateTrigger(id: string) {

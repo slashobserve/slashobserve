@@ -58,8 +58,8 @@ func newInstallEnv(t *testing.T) *installEnv {
 func (e *installEnv) insert(at time.Time, action, target string) string {
 	e.t.Helper()
 	id := trailtest.IDAt(at).String()
-	e.d.Exec(e.t, `INSERT INTO install_audit_events (id, occurred_at, category, action, outcome, status, actor_kind, actor_name, initiator, origin, target_name, server_id, server_version)
-VALUES ($1, $2, 'admin', $3, 'success', 200, 'user', 'Ada', 'person', 'web', nullif($4, ''), 'test', 'test')`, id, at, action, target)
+	e.d.Exec(e.t, `INSERT INTO audit_events (workspace_id, scope, id, occurred_at, category, action, outcome, status, actor_kind, actor_name, initiator, origin, target_name, server_id, server_version)
+VALUES (NULL, 'install', $1, $2, 'admin', $3, 'success', 200, 'user', 'Ada', 'person', 'web', nullif($4, ''), 'test', 'test')`, id, at, action, target)
 	return id
 }
 
@@ -81,13 +81,13 @@ func (e *installEnv) get(path string, query ...string) (int, string) {
 	return resp.StatusCode, string(raw)
 }
 
-func (e *installEnv) recorded(table string) []string {
+func (e *installEnv) recorded(scope string) []string {
 	e.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	e.rec.Run(ctx)
 	rows, err := e.d.SQLDB(e.t).QueryContext(e.t.Context(),
-		`SELECT outcome || ' ' || coalesce(reason, '-') || ' ' || coalesce(data->>'view', '-') FROM `+table+` WHERE action = 'audit.install_search' ORDER BY occurred_at, seq`)
+		`SELECT outcome || ' ' || coalesce(reason, '-') || ' ' || coalesce(data->>'view', '-') FROM audit_events WHERE scope = $1 AND action = 'audit.install_search' ORDER BY occurred_at, seq`, scope)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -134,10 +134,10 @@ func TestAnInstallAdminReadsOnlyTheInstallTrail(t *testing.T) {
 	}
 
 	want := []string{"success - events", "success - events", "success - event", "failed not_found event", "denied forbidden_role -"}
-	if got := e.recorded("install_audit_events"); !slices.Equal(got, want) {
+	if got := e.recorded("install"); !slices.Equal(got, want) {
 		t.Errorf("install trail recorded %q, want %q", got, want)
 	}
-	if got := e.recorded("audit_events"); len(got) != 0 {
+	if got := e.recorded("workspace"); len(got) != 0 {
 		t.Errorf("a workspace's trail recorded %q", got)
 	}
 }
