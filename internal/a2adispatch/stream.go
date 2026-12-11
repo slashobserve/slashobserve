@@ -206,7 +206,7 @@ func (d *Dispatcher) applyEvent(ctx context.Context, row dbsqlc.Agent, agent a2a
 	case a2a.MoveNone:
 		return true
 	case a2a.MoveWorking:
-		if time.Since(*renewed) < renewEvery {
+		if time.Since(*renewed) < d.renewEvery {
 			return true
 		}
 		*renewed = time.Now()

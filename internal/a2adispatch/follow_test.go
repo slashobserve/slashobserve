@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -719,6 +720,7 @@ func TestAPushAlreadyAppliedIsNotAppliedAgain(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, a2atest.Script{Push: true, States: []a2a.State{a2a.StateWorking}})
 	pushes := w.withPushes()
+	w.dispatcher().renewEvery = 0
 	run := w.ask(w.owner, "Why is checkout slow?")
 	w.pass()
 	bearer := pushes.bearerOf(run.ID)
@@ -757,6 +759,94 @@ func TestAPushAlreadyAppliedIsNotAppliedAgain(t *testing.T) {
 	post(statusBody(w.taskOf(run), "TASK_STATE_COMPLETED"), http.StatusNoContent)
 	if got := w.state(run.ID); got.State != string(revisions.StateFailed) || got.FailureCode.String != string(revisions.FailureNoToolCall) {
 		t.Errorf("a completed push left the run %s %q", got.State, got.FailureCode.String)
+	}
+}
+
+func TestWorkingPushesRenewARunAtMostOnceAnInterval(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{Push: true, States: []a2a.State{a2a.StateWorking}})
+	pushes := w.withPushes()
+	w.dispatcher().renewEvery = time.Hour
+	run := w.ask(w.owner, "Why is checkout slow?")
+	w.pass()
+	bearer := pushes.bearerOf(run.ID)
+	eventually(t, "the agent's pushes", func() bool { return len(pushes.deliveries()) >= 2 })
+	w.dispatcher().applying.Wait()
+	w.d.Exec(t, `UPDATE runs SET lease_until = clock_timestamp() + interval '5 seconds' WHERE id = $1`, run.ID)
+	before := w.snapshot(run.ID)
+	for range 3 {
+		if resp := pushes.post(run.ID, bearer, statusBody(w.taskOf(run), "TASK_STATE_WORKING")); resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("a working push was answered %d", resp.StatusCode)
+		}
+	}
+	w.dispatcher().applying.Wait()
+	if after := w.snapshot(run.ID); after != before {
+		t.Errorf("working pushes inside the interval renewed the run: %+v, then %+v", before, after)
+	}
+	completed := statusBody(w.taskOf(run), "TASK_STATE_COMPLETED")
+	if resp := pushes.post(run.ID, bearer, completed); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("a completed push was answered %d", resp.StatusCode)
+	}
+	w.dispatcher().applying.Wait()
+	if got := w.state(run.ID); got.State != string(revisions.StateFailed) {
+		t.Errorf("a completed push inside the interval left the run %s", got.State)
+	}
+}
+
+func TestAPushThatFindsEveryApplySlotTakenIsAnsweredAndLeftForTheNextPoll(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{Push: true, States: []a2a.State{a2a.StateWorking}})
+	pushes := w.withPushes()
+	run := w.ask(w.owner, "Why is checkout slow?")
+	w.pass()
+	bearer := pushes.bearerOf(run.ID)
+	eventually(t, "the agent's pushes", func() bool { return len(pushes.deliveries()) >= 2 })
+	w.dispatcher().applying.Wait()
+	w.dispatcher().slotWait = 50 * time.Millisecond
+	for range cap(w.dispatcher().applySlots) {
+		w.dispatcher().applySlots <- struct{}{}
+	}
+	completed := statusBody(w.taskOf(run), "TASK_STATE_COMPLETED")
+	if resp := pushes.post(run.ID, bearer, completed); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("a push with every slot taken was answered %d", resp.StatusCode)
+	}
+	w.dispatcher().applying.Wait()
+	if got := w.state(run.ID); got.State != string(revisions.StateRunning) {
+		t.Fatalf("a push with every slot taken moved the run to %s", got.State)
+	}
+	for range cap(w.dispatcher().applySlots) {
+		w.dispatcher().freeSlot()
+	}
+	if resp := pushes.post(run.ID, bearer, completed); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("the same push again was answered %d", resp.StatusCode)
+	}
+	w.dispatcher().applying.Wait()
+	if got := w.state(run.ID); got.State != string(revisions.StateFailed) {
+		t.Errorf("the push sent again once a slot was free left the run %s", got.State)
+	}
+}
+
+func TestARunLockWaitsOnlyAsLongAsItsContext(t *testing.T) {
+	t.Parallel()
+	var locks runLocks
+	id := pgtype.UUID{Bytes: [16]byte{7}, Valid: true}
+	unlock, err := locks.lock(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	short, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := locks.lock(short, id); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a second lock while held = %v", err)
+	}
+	unlock()
+	again, err := locks.lock(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again()
+	if len(locks.locks) != 0 {
+		t.Errorf("%d locks kept after every holder left", len(locks.locks))
 	}
 }
 

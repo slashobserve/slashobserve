@@ -95,6 +95,11 @@ type Dispatcher struct {
 	seen       *ttlcache.Cache[string, struct{}]
 	applying   sync.WaitGroup
 	applies    runLocks
+
+	renewEvery   time.Duration
+	pushRenewals renewals
+	applySlots   chan struct{}
+	slotWait     time.Duration
 }
 
 type dialed struct {
@@ -148,6 +153,9 @@ func New(c Config) *Dispatcher {
 		pushLimit:  ratelimit.Gate{PerClient: ratelimit.New(pushesPerClient, time.Minute, nil), Total: ratelimit.NewShared(pushesInTotal, time.Minute, c.Share)},
 		pushMisses: ratelimit.NewShared(pushMissesPerClient, time.Minute, nil),
 		seen:       ttlcache.New[string, struct{}](seenFor, seenBytes),
+		renewEvery: renewEvery,
+		applySlots: make(chan struct{}, appliesAtOnce),
+		slotWait:   slotWait,
 	}
 	d.passed()
 	return d

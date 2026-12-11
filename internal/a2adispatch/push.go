@@ -38,8 +38,12 @@ const (
 	// A client whose pushes keep failing verification is refused before it spends the total that real pushes share.
 	pushMissesPerClient = 30
 	applyFor            = 30 * time.Second
-	seenFor             = 10 * time.Minute
-	seenBytes           = 1 << 20
+	appliesAtOnce       = 16
+	// A delivery that finds every apply slot taken this long is answered and left to the run's next poll, since an agent may fail its task on any other answer.
+	slotWait    = 2 * time.Second
+	maxRenewals = 1024
+	seenFor     = 10 * time.Minute
+	seenBytes   = 1 << 20
 )
 
 type target struct {
@@ -88,9 +92,15 @@ func (d *Dispatcher) push(base context.Context, served workspace.Set, w http.Res
 		writeError(w, http.StatusBadRequest, "invalid_request", "the push is not an A2A task update")
 		return
 	}
-	if d.fresh(got, delivery) {
+	if d.moves(got, delivery) && d.takeSlot(ctx) {
+		if !d.fresh(got, delivery) {
+			d.freeSlot()
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		applyCtx, cancel := context.WithTimeout(workspace.With(context.WithoutCancel(base), got.in), applyFor)
 		d.applying.Go(func() {
+			defer d.freeSlot()
 			defer cancel()
 			if err := d.apply(applyCtx, got, delivery); err != nil {
 				d.logger.WarnContext(applyCtx, "apply an A2A push", logattrs.Failure("a2a_push_failed", err, slog.String("agent_request_id", got.run.ID.String()))...)
@@ -98,6 +108,21 @@ func (d *Dispatcher) push(base context.Context, served workspace.Set, w http.Res
 		})
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (d *Dispatcher) takeSlot(ctx context.Context) bool {
+	wait, cancel := context.WithTimeout(ctx, d.slotWait)
+	defer cancel()
+	select {
+	case d.applySlots <- struct{}{}:
+		return true
+	case <-wait.Done():
+		return false
+	}
+}
+
+func (d *Dispatcher) freeSlot() {
+	<-d.applySlots
 }
 
 func (d *Dispatcher) targetOf(ctx context.Context, served workspace.Set, workspaceID, runID string) (target, bool, error) {
@@ -139,25 +164,33 @@ func servedOf(served workspace.Set, id string) (workspace.Workspace, bool) {
 	return workspace.Workspace{}, false
 }
 
-// fresh marks a delivery as seen; a run no longer held, a task it does not follow or a delivery already seen changes nothing.
+func (d *Dispatcher) moves(got target, delivery a2a.Delivery) bool {
+	ev := delivery.Event
+	return held(got.run) && a2a.Outcome(ev.State) != a2a.MoveNone && (got.rec.TaskID == "" || ev.TaskID == got.rec.TaskID)
+}
+
+// fresh marks a delivery as seen; a delivery already seen, or a working one within renewEvery of the run's last renewal by a push, changes nothing.
 func (d *Dispatcher) fresh(got target, delivery a2a.Delivery) bool {
-	ev, run := delivery.Event, got.run
-	if !held(run) || a2a.Outcome(ev.State) == a2a.MoveNone || got.rec.TaskID != "" && ev.TaskID != got.rec.TaskID {
-		return false
-	}
-	key := runKey(run) + "\x00" + delivery.Key
+	key := runKey(got.run) + "\x00" + delivery.Key
 	d.seenMu.Lock()
-	defer d.seenMu.Unlock()
-	if _, _, seen := d.seen.Get(key); seen {
+	_, _, seen := d.seen.Get(key)
+	if !seen {
+		d.seen.Put(key, struct{}{}, int64(len(key)))
+	}
+	d.seenMu.Unlock()
+	if seen {
 		return false
 	}
-	d.seen.Put(key, struct{}{}, int64(len(key)))
-	return true
+	return a2a.Outcome(delivery.Event.State) != a2a.MoveWorking || d.pushRenewals.due(runKey(got.run), time.Now(), d.renewEvery)
 }
 
 // apply runs after the delivery is answered, because settling may call the agent back while it still waits on its push.
 func (d *Dispatcher) apply(ctx context.Context, got target, delivery a2a.Delivery) error {
-	defer d.applies.lock(got.run.ID)()
+	unlock, err := d.applies.lock(ctx, got.run.ID)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	run, err := d.runs.GetByID(ctx, got.run.ID)
 	if err != nil || !held(run) || run.ClaimEpoch != got.run.ClaimEpoch {
 		return err
@@ -230,29 +263,63 @@ type runLocks struct {
 }
 
 type runLock struct {
-	sync.Mutex
+	held    chan struct{}
 	waiting int
 }
 
-func (l *runLocks) lock(id pgtype.UUID) (unlock func()) {
+func (l *runLocks) lock(ctx context.Context, id pgtype.UUID) (unlock func(), err error) {
 	l.mu.Lock()
 	if l.locks == nil {
 		l.locks = map[pgtype.UUID]*runLock{}
 	}
 	got := l.locks[id]
 	if got == nil {
-		got = &runLock{}
+		got = &runLock{held: make(chan struct{}, 1)}
 		l.locks[id] = got
 	}
 	got.waiting++
 	l.mu.Unlock()
-	got.Lock()
-	return func() {
-		got.Unlock()
+	leave := func() {
 		l.mu.Lock()
 		if got.waiting--; got.waiting == 0 {
 			delete(l.locks, id)
 		}
 		l.mu.Unlock()
 	}
+	select {
+	case got.held <- struct{}{}:
+		return func() {
+			<-got.held
+			leave()
+		}, nil
+	case <-ctx.Done():
+		leave()
+		return nil, ctx.Err()
+	}
+}
+
+type renewals struct {
+	mu sync.Mutex
+	at map[string]time.Time
+}
+
+// due keeps only the renewals of the last interval once it holds maxRenewals, so its size follows the push rate.
+func (r *renewals) due(key string, now time.Time, every time.Duration) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if last, ok := r.at[key]; ok && now.Sub(last) < every {
+		return false
+	}
+	if r.at == nil {
+		r.at = map[string]time.Time{}
+	}
+	if len(r.at) >= maxRenewals {
+		for k, last := range r.at {
+			if now.Sub(last) >= every {
+				delete(r.at, k)
+			}
+		}
+	}
+	r.at[key] = now
+	return true
 }
