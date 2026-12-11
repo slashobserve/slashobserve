@@ -378,7 +378,7 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 
 An MCP client can hand a question to the built-in agent, as the person who connected it.
 `start_run` queues a run and answers at once, and `get_run` follows it.
-`cancel_run`, `retry_run`, `rerun_run`, `continue_run` and `conclude_run` control it, `list_runs` and `list_chats` find earlier work, `set_chat_scope` sets what a chat's runs read, and and `save_run_answer` keeps an answer.
+`cancel_run`, `retry_run`, `rerun_run`, `continue_run` and `conclude_run` control it, `list_runs` and `list_chats` find earlier work, `set_chat_scope` sets what a chat's runs read, and `save_run_answer` keeps an answer.
 `list_models` lists the models a run can use and the efforts each takes.
 The built-in agent needs a model provider on the server; without one, `start_run` answers `agent_unavailable`.
 

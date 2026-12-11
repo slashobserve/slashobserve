@@ -581,7 +581,7 @@ observe-id-observation:
       An answer whose request read data only Admins can query, such as the audit trail, is filed in the folder of the dashboard or observation it was about when only Admins can read that folder, else in the built-in Audit folder instead.
       Only the principal that made the request may call it; anyone else, an Admin included, gets 404 or 403 and nothing changes.
       The request gains `observation_id` and `url`, and `finding.observation_id` is set.
-      An answer that a thread share only showed on an observation's page is saved in that observation: the call answers 200 with `outcome` `kept`, and a later withdraw of the share leaves it there.
+      An answer that a thread share only showed on an observation's page is saved in that observation: the call answers 200 with `outcome` `kept`.
       A repeat call answers 200 with `replayed` true, `outcome` `unchanged` and the same observation.
       A request without an answer answers 409 `no_answer`.
     responses:
