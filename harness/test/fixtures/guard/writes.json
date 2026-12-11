@@ -186,6 +186,18 @@
         {"turn":{"saves":0}},
         {"call":{"name":"add_block","input":{"n":1}},"expect":{"verdict":"dispatch"}}
       ]
+    },
+    {
+      "name": "a reaction runs beside a read in flight and past the write cap, and counts as no write",
+      "start": {"mode":"investigate"},
+      "steps": [
+        {"turn":{"saves":0}},
+        {"call":{"name":"list_datasources","input":{}},"expect":{"verdict":"dispatch"}},
+        {"call":{"name":"react","input":{"emoji":"👀"}},"expect":{"verdict":"dispatch","phase":"write"}},
+        {"call":{"name":"react","input":{"emoji":"👀"}},"expect":{"verdict":"dispatch"}},
+        {"call":{"name":"unreact","input":{"emoji":"👀"}},"expect":{"verdict":"dispatch"}},
+        {"check":{"writes":0}}
+      ]
     }
   ]
 }

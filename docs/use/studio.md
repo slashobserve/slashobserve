@@ -156,7 +156,7 @@ The agent's tool list, folder scope, and cost cap hold for that run only, and ed
 The run record names the saved agent that it ran for, and the finding lands in the agent's observation.
 Each agent has one shared chat, made with the agent, and the run answers in a thread of it, under a message that reads "Run now by" and your name, and not in your Chats.
 If someone deleted the agent's observation, **Run now** makes a new one with the same name.
-Deleting an agent keeps its observation and findings.
+Deleting an agent keeps its observation and findings, and deletes its chat with the wakes and run replies in it.
 
 ### Runs as threads
 
@@ -410,7 +410,7 @@ A saved agent has the following fields:
   Empty means everything that the owner can read.
   A scope can hold only what the owner can read, and a run narrows every read to the scope.
   The agent's own observation stays writable so findings land.
-- **Tools**: the tools that a run can call, besides `save_answer`, `note_hypotheses`, and `list_more_tools`.
+- **Tools**: the tools that a run can call, besides `save_answer`, `note_hypotheses`, `list_more_tools`, `react`, and `unreact`.
   You can list only investigation tools that the owner can call, and the MCP source tools need a source that is open to the owner.
   A run that calls a tool outside the list gets a refusal with a plain reason and carries on.
 - **Tell**: the people and teams that the findings are for.

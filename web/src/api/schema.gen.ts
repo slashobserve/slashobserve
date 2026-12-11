@@ -1771,6 +1771,34 @@ export interface paths {
         patch: operations["editMessage"];
         trace?: never;
     };
+    "/messages/{message_id}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+                /** @description One emoji, percent-encoded, at most 64 bytes. A heart or other symbol with or without its emoji style mark (U+FE0F) is the same reaction, and the response names it in one form. */
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * React to a message with an emoji.
+         * @description Adds the caller's reaction to any message they can read: a message of a thread whose target they can view, a turn of a chat they own or, as an Admin, can read, or a message of the chat of a saved agent they can view. A person reacts as themselves; a service-account key reacts as its agent, never as a person. Reacting again with the same emoji answers 200 and changes nothing. A message has at most 20 different emojis, and a new one beyond that answers 422 `too_many_reactions`; anything but one emoji answers 422 `invalid_emoji`. A reaction never starts a run, never creates an Inbox item and is not audited; on a dashboard thread it sends `comment.updated` naming the message to the dashboard's event stream. On a thread it needs View on the thread's target.
+         */
+        put: operations["reactToMessage"];
+        post?: never;
+        /**
+         * Remove your reaction from a message.
+         * @description Removes the caller's own reaction with that emoji; nobody can remove another's reaction. Removing a reaction the caller does not have answers 200 and changes nothing. The rules on who may react, and the event sent on a dashboard thread, are those of adding a reaction.
+         */
+        delete: operations["unreactToMessage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboards/{id}/versions/{version}/panels/{panel_id}/data": {
         parameters: {
             query?: never;
@@ -2976,7 +3004,11 @@ export interface paths {
          */
         get: operations["listChatMessages"];
         put?: never;
-        post?: never;
+        /**
+         * Post a message in a chat, at its top level or in one of its threads.
+         * @description In one of your private chats the message is a new turn for the chat's responder, as `POST /observe` with `chat_id` and `thread_id` starts it: `kind` picks the run (`ask` by default, or `investigate`), and the answer carries `run`. Only the chat's owner posts there; an Admin who can read it gets 403 `chat_read_only`, and anyone else, an archived chat or an unknown id 404. In a dashboard's, observation's or proposal's shared chat the message goes to everyone who can read the subject, and an agent answers only when the message mentions it or `to` is `agent`, as on `POST /threads`: without `thread_id` it starts a thread on the subject, and with one it is a reply there, as on `POST /threads/{thread_id}/messages`. Writing there needs Comment on the subject, and a subject you cannot read answers 404. `thread_id` names the root message of one of the chat's threads; any other id answers 422 `invalid_thread`. `kind` is refused in a shared chat, and `block_id` and `reply_to_id` in a private one, with 422 `field_not_allowed`; `to` has no effect in a private chat, where every message goes to its responder. A saved agent's chat holds only its wakes and runs and answers 422 `chat_not_postable`. The body rules, mentions, `client_id`, `time_zone`, `model`, `effort` and `context` are those of `POST /threads/{thread_id}/messages`. The post is recorded as that route records it: a run queued in a private chat as `run.queue`, a shared chat's message as `thread.open` or `thread.message`.
+         */
+        post: operations["postChatMessage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3951,7 +3983,7 @@ export interface paths {
         put?: never;
         /**
          * Save an agent that watches part of your data and runs when someone presses Run now.
-         * @description Needs the Editor role. The caller becomes the owner, so a person owns the agent they save and a service-account key owns the agent it saves. Saving creates exactly one observation named after the agent; the agent's findings land there, and it follows the rules of every observation. `datasource_uids` and `folder_ids` narrow what its runs may read and must be readable by the owner (422 `scope_not_readable`); both empty means everything the owner can read. `tools` is the list of tools its runs may call besides `save_answer`, `note_hypotheses` and `list_more_tools`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner. `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`), and the model must have a price, or the budget could not be enforced (422 `model_unpriced`). `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies. `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet. A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`. `triggers` saves the agent's triggers in the same transaction: each is checked like `POST /saved-agents/{id}/triggers`, and one that is refused saves neither the agent nor its observation (422 `invalid_trigger`, `scope_not_readable` or `trigger_limit`). `build_new` true records, in the `saved_agent.create` event, that the person built the agent although a saved agent already watched the same rule; a draft made with `build_new` carries it. The agent starts `active` with the activation `manual`: it runs only when someone presses Run now. With `protocol` `a2a` the caller adds an outside agent from its card instead, which needs the Admin role. The server fetches the card through the outbound allowlist, keeps the first interface over JSONRPC or HTTP+JSON, and seals `secret` with the workspace's data key; the secret is never returned or logged. A card the server cannot use answers 422 with a code: `a2a_card_unreachable`, `a2a_card_refused` (a host off the allowlist, a private address without `allow_private`, or a URL that is not https), `a2a_card_invalid`, `a2a_no_supported_binding` or `a2a_auth_not_offered`. A workspace has at most 20 A2A agents (422 `a2a_agent_limit`). An A2A agent has no budget, so its `cost_cap_usd` and `monthly_cap_usd` are not enforced, and Run now answers 422 `a2a_runs_not_dispatched` until the server hands runs to A2A agents.
+         * @description Needs the Editor role. The caller becomes the owner, so a person owns the agent they save and a service-account key owns the agent it saves. Saving creates exactly one observation named after the agent; the agent's findings land there, and it follows the rules of every observation. `datasource_uids` and `folder_ids` narrow what its runs may read and must be readable by the owner (422 `scope_not_readable`); both empty means everything the owner can read. `tools` is the list of tools its runs may call besides `save_answer`, `note_hypotheses`, `list_more_tools`, `react` and `unreact`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner. `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`), and the model must have a price, or the budget could not be enforced (422 `model_unpriced`). `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies. `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet. A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`. `triggers` saves the agent's triggers in the same transaction: each is checked like `POST /saved-agents/{id}/triggers`, and one that is refused saves neither the agent nor its observation (422 `invalid_trigger`, `scope_not_readable` or `trigger_limit`). `build_new` true records, in the `saved_agent.create` event, that the person built the agent although a saved agent already watched the same rule; a draft made with `build_new` carries it. The agent starts `active` with the activation `manual`: it runs only when someone presses Run now. With `protocol` `a2a` the caller adds an outside agent from its card instead, which needs the Admin role. The server fetches the card through the outbound allowlist, keeps the first interface over JSONRPC or HTTP+JSON, and seals `secret` with the workspace's data key; the secret is never returned or logged. A card the server cannot use answers 422 with a code: `a2a_card_unreachable`, `a2a_card_refused` (a host off the allowlist, a private address without `allow_private`, or a URL that is not https), `a2a_card_invalid`, `a2a_no_supported_binding` or `a2a_auth_not_offered`. A workspace has at most 20 A2A agents (422 `a2a_agent_limit`). An A2A agent has no budget, so its `cost_cap_usd` and `monthly_cap_usd` are not enforced, and Run now answers 422 `a2a_runs_not_dispatched` until the server hands runs to A2A agents.
          */
         post: operations["createSavedAgent"];
         delete?: never;
@@ -8108,6 +8140,8 @@ export interface components {
                 code: "mention_target_unsupported" | "agent_unavailable" | "forbidden_role" | "too_many_runs";
                 message: string;
             } | null;
+            /** @description The message's reactions, one per emoji, in the order each emoji was first used; empty when nobody reacted. */
+            reactions: components["schemas"]["Reaction"][];
         };
         ThreadPage: {
             threads: components["schemas"]["Thread"][];
@@ -8137,6 +8171,26 @@ export interface components {
         };
         ThreadEnvelope: {
             thread: components["schemas"]["Thread"];
+        };
+        Reaction: {
+            emoji: string;
+            count: number;
+            /** @description Whether the caller is among those who reacted with this emoji. */
+            mine: boolean;
+            /** @description Who reacted with this emoji, earliest first; an agent's `id` is its agent. */
+            actors: {
+                /** @enum {string} */
+                kind: "person" | "agent";
+                /** Format: uuid */
+                id: string;
+                name: string;
+            }[];
+        };
+        MessageReactions: {
+            /** Format: uuid */
+            message_id: string;
+            /** @description The message's reactions, one per emoji, in the order each emoji was first used. */
+            reactions: components["schemas"]["Reaction"][];
         };
         ThreadMessageEnvelope: {
             thread: components["schemas"]["Thread"];
@@ -9461,6 +9515,41 @@ export interface components {
             chat: components["schemas"]["Chat"];
             turns: components["schemas"]["AgentRequest"][];
         };
+        ChatPosted: {
+            /** Format: uuid */
+            chat_id: string;
+            /**
+             * Format: uuid
+             * @description The posted message.
+             */
+            message_id: string;
+            /**
+             * Format: uuid
+             * @description The thread the message was posted in; null at the chat's top level.
+             */
+            thread_id: string | null;
+            /**
+             * @description Whom the message went to; `agent` when it started a run or asked one that refused.
+             * @enum {string}
+             */
+            to: "agent" | "everyone";
+            /** @description The run the message started. */
+            run: {
+                /** Format: uuid */
+                id: string;
+                status: string;
+                assigned_kind: string;
+            } | null;
+            /** @description Why the agent the message asked started no run. */
+            run_refusal: {
+                code: string;
+                message: string;
+            } | null;
+            /** @description True when `client_id` named a message already posted. */
+            replayed: boolean;
+            /** @description How many `context` references were left out because they could not be read or no longer exist; absent when none. */
+            context_dropped?: number;
+        };
         ChatMessages: {
             /** Format: uuid */
             chat_id: string;
@@ -10261,7 +10350,7 @@ export interface components {
             datasource_uids: string[];
             /** @description The folders whose dashboards and observations a run may read; empty for every folder the owner can read. Findings still land in the agent's own observation. */
             folder_ids: string[];
-            /** @description The tools a run may call besides `save_answer`, `note_hypotheses` and `list_more_tools`. A call to any other tool is refused with a plain reason. */
+            /** @description The tools a run may call besides `save_answer`, `note_hypotheses`, `list_more_tools`, `react` and `unreact`. A call to any other tool is refused with a plain reason. */
             tools: string[];
             tell: {
                 users: components["schemas"]["SavedAgentPerson"][];
@@ -17277,6 +17366,82 @@ export interface operations {
             500: components["responses"]["Internal"];
         };
     };
+    reactToMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+                /** @description One emoji, percent-encoded, at most 64 bytes. A heart or other symbol with or without its emoji style mark (U+FE0F) is the same reaction, and the response names it in one form. */
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message's reactions after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageReactions"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The emoji is not one emoji (`invalid_emoji`), or the message already has 20 different emojis (`too_many_reactions`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    unreactToMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+                /** @description One emoji, percent-encoded, at most 64 bytes. A heart or other symbol with or without its emoji style mark (U+FE0F) is the same reaction, and the response names it in one form. */
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message's reactions after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageReactions"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The emoji is not one emoji (`invalid_emoji`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
     getPanelData: {
         parameters: {
             query?: {
@@ -20684,6 +20849,90 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    postChatMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                    /**
+                     * Format: uuid
+                     * @description The root message of the thread to post in; absent or null posts at the chat's top level.
+                     */
+                    thread_id?: string | null;
+                    /**
+                     * @description In a private chat, the run the message starts; absent means `ask`.
+                     * @enum {string|null}
+                     */
+                    kind?: "ask" | "investigate" | null;
+                    /**
+                     * Format: uuid
+                     * @description In an observation's shared chat, the block the message is about.
+                     */
+                    block_id?: string | null;
+                    /**
+                     * Format: uuid
+                     * @description In a shared chat's thread, a message of that thread the post answers.
+                     */
+                    reply_to_id?: string | null;
+                    /**
+                     * @description In a shared chat, who the message is for; absent decides from the mentions and the thread's agent.
+                     * @enum {string}
+                     */
+                    to?: "agent" | "everyone";
+                    /**
+                     * Format: uuid
+                     * @description A UUID the caller makes for this message, so a resend returns the message already posted.
+                     */
+                    client_id?: string | null;
+                    /** @description The IANA time zone the person reads times in; a run this message starts writes its times in it. */
+                    time_zone?: string;
+                    /** @description The model the built-in agent runs on when this message asks it, one of `GET /models`. */
+                    model?: string;
+                    /** @description The effort the built-in agent runs with when this message asks it. */
+                    effort?: string;
+                    /** @description Typed references the message carries, at most 20, as on `POST /threads/{thread_id}/messages`. */
+                    context?: components["schemas"]["ContextRefInput"][];
+                };
+            };
+        };
+        responses: {
+            /** @description The message `client_id` names was already posted; it is returned as it was, with `replayed` true. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatPosted"];
+                };
+            };
+            /** @description The message was posted, with the run it started or the reason none was. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatPosted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["TooLarge"];
+            422: components["responses"]["ThreadRefused"];
+            429: components["responses"]["TooManyRequests"];
             500: components["responses"]["Internal"];
         };
     };

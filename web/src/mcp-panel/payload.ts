@@ -28,6 +28,17 @@ export const toolResultSchema = z.object({
 
 export type ToolResult = z.output<typeof toolResultSchema>
 
+const resolutionBase = "https://panel.invalid"
+
+export function isHttpUrl(value: string): boolean {
+  try {
+    const { protocol } = new URL(value, resolutionBase)
+    return protocol === "http:" || protocol === "https:"
+  } catch {
+    return false
+  }
+}
+
 const dataPanel = z.custom<DataPanel>(
   (value: unknown) =>
     isRecord(value) &&
@@ -45,7 +56,7 @@ const payloadSchema = z.looseObject({
   timezone: z.exactOptional(z.string()),
   from: z.string(),
   to: z.string(),
-  open_url: z.string(),
+  open_url: z.string().check(z.refine(isHttpUrl)),
 })
 
 export function payloadOf(result: ToolResult): PanelPayload | undefined {

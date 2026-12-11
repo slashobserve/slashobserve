@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -37,13 +38,9 @@ func conclusionOf(c answers.Conclusion) (conclusion, error) {
 }
 
 func (s *Service) WriteConclusion(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, c answers.Conclusion) (pgtype.UUID, bool, error) {
-	in, err := conclusionOf(c)
-	if err != nil {
-		return pgtype.UUID{}, false, err
-	}
 	who := actor.In(ctx, by, c.RunID.String())
 	if c.Into.Valid {
-		return c.Into, false, s.writeIntoObservation(ctx, q, by, who, c.Into, in)
+		return c.Into, false, s.writeIntoObservation(ctx, q, by, c.Into, c.RunID)
 	}
 	if c.RunID.Valid {
 		id, err := s.store.db.Queries().RunObservation(ctx, c.RunID)
@@ -52,11 +49,104 @@ func (s *Service) WriteConclusion(ctx context.Context, q *dbsqlc.Queries, by aut
 		case err != nil:
 			return pgtype.UUID{}, false, fmt.Errorf("read run observation: %w", err)
 		case id.Valid:
-			return id, false, s.writeIntoObservation(ctx, q, by, who, id, in)
+			return id, false, s.writeIntoObservation(ctx, q, by, id, c.RunID)
 		}
 	}
-	id, err := s.createForConclusion(ctx, q, by, who, c, in)
+	id, err := s.createForConclusion(ctx, q, by, who, c)
 	return id, err == nil, err
+}
+
+func (s *Service) HoldAnswer(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, runID, observationID pgtype.UUID) error {
+	parent, err := lockForAnswer(ctx, q, observationID)
+	if err != nil {
+		return err
+	}
+	copied, err := q.RunHasTextBlock(ctx, dbsqlc.RunHasTextBlockParams{ObservationID: parent.ID, RunID: runID})
+	if err != nil {
+		return fmt.Errorf("check run result: %w", err)
+	}
+	if copied {
+		return nil
+	}
+	_, err = q.RunBlockOfRun(ctx, dbsqlc.RunBlockOfRunParams{ObservationID: parent.ID, RunID: runID})
+	switch {
+	case err == nil:
+		return s.reindexTerms(ctx, q, parent)
+	case !errors.Is(err, pgx.ErrNoRows):
+		return fmt.Errorf("read run block: %w", err)
+	}
+	_, abilities, err := s.locate(ctx, by, parent.FolderID)
+	if err != nil {
+		return err
+	}
+	state, ok := addedState(abilities)
+	if !ok {
+		return folders.ErrForbidden
+	}
+	run, err := revisions.RunResult(q.GetRun(ctx, runID))
+	if err != nil {
+		return fmt.Errorf("read the run of the answer: %w", err)
+	}
+	under, err := positionUnder(ctx, q, parent.ID, run.Input.BlockID)
+	if err != nil {
+		return err
+	}
+	who := actor.In(ctx, by, runID.String())
+	if run.RunOrigin == "system" {
+		who = actor.In(ctx, by, "")
+	}
+	err = s.insertRunBlock(ctx, q, parent, runID, under, state, who)
+	if errors.Is(err, ErrTooManyBlocks) {
+		s.logger.WarnContext(ctx, "run block not added: the observation is full",
+			slog.String("agent_request_id", runID.String()), slog.String("observation_id", parent.ID.String()))
+		return nil
+	}
+	return err
+}
+
+func (s *Service) ReleaseAnswer(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, runID, observationID pgtype.UUID) error {
+	parent, err := lockForAnswer(ctx, q, observationID)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	block, err := q.RunBlockOfRun(ctx, dbsqlc.RunBlockOfRunParams{ObservationID: parent.ID, RunID: runID})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return s.reindexTerms(ctx, q, parent)
+	case err != nil:
+		return fmt.Errorf("read run block: %w", err)
+	}
+	var body runBody
+	if err := json.Unmarshal(block.Body, &body); err != nil {
+		return fmt.Errorf("decode run block: %w", err)
+	}
+	own, err := q.RunObservation(ctx, runID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("read run observation: %w", err)
+	}
+	shown := []string{string(BlockLive), string(BlockRequested)}
+	if len(body.Cites) > 0 || own == parent.ID || !slices.Contains(shown, block.State) {
+		return s.reindexTerms(ctx, q, parent)
+	}
+	event := activity.TypeObservationBlockRemoved
+	if block.State == string(BlockRequested) {
+		event = activity.TypeObservationBlockDiscarded
+	}
+	return s.dropBlock(ctx, q, parent, block, shown, actor.In(ctx, by, ""), event)
+}
+
+func lockForAnswer(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) (dbsqlc.Observation, error) {
+	locked, err := q.LockObservation(ctx, id)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return dbsqlc.Observation{}, ErrNotFound
+	case err != nil:
+		return dbsqlc.Observation{}, fmt.Errorf("lock observation: %w", err)
+	}
+	return locked, nil
 }
 
 func (s *Service) CommentTargets(ctx context.Context, by auth.Principal, q answers.TargetQuery) ([]answers.ObservationTarget, string, error) {
@@ -77,22 +167,19 @@ func (s *Service) CommentTargets(ctx context.Context, by auth.Principal, q answe
 	return out, listing.NextCursor, nil
 }
 
-func (s *Service) writeIntoObservation(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, who actor.Actor, id pgtype.UUID, in conclusion) error {
-	locked, err := q.LockObservation(ctx, id)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return ErrNotFound
-	case err != nil:
-		return fmt.Errorf("lock observation: %w", err)
+func (s *Service) writeIntoObservation(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, id, runID pgtype.UUID) error {
+	locked, err := lockForAnswer(ctx, q, id)
+	if err != nil {
+		return err
 	}
 	_, abilities, err := s.locate(ctx, by, locked.FolderID)
 	if err != nil {
 		return err
 	}
-	return s.writeConclusionBlocks(ctx, q, locked, abilities, who, in)
+	return checkConclusion(ctx, q, locked, abilities, runID)
 }
 
-func (s *Service) createForConclusion(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, who actor.Actor, c answers.Conclusion, in conclusion) (pgtype.UUID, error) {
+func (s *Service) createForConclusion(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, who actor.Actor, c answers.Conclusion) (pgtype.UUID, error) {
 	place, err := s.conclusionPlace(ctx, by, c)
 	if err != nil {
 		return pgtype.UUID{}, err
@@ -132,7 +219,7 @@ func (s *Service) createForConclusion(ctx context.Context, q *dbsqlc.Queries, by
 	if err := s.addConclusionRunBlock(ctx, q, created, c.RunID, state, who); err != nil {
 		return pgtype.UUID{}, err
 	}
-	if err := s.writeConclusionBlocks(ctx, q, created, place.abilities, who, in); err != nil {
+	if err := checkConclusion(ctx, q, created, place.abilities, c.RunID); err != nil {
 		return pgtype.UUID{}, err
 	}
 	if c.RunID.Valid {

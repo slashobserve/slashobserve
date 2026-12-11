@@ -3,8 +3,10 @@ package studio
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
@@ -15,6 +17,11 @@ import (
 func (s *Service) conversationOf(ctx context.Context, agentID pgtype.UUID) (pgtype.UUID, error) {
 	var id pgtype.UUID
 	err := s.store.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+		if _, err := q.LockSavedAgent(ctx, agentID); errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
 		if err := q.AddAgentConversation(ctx, agentID); err != nil {
 			return err
 		}
@@ -22,7 +29,10 @@ func (s *Service) conversationOf(ctx context.Context, agentID pgtype.UUID) (pgty
 		id, err = q.GetAgentConversation(ctx, agentID)
 		return err
 	})
-	if err != nil {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return pgtype.UUID{}, err
+	case err != nil:
 		return pgtype.UUID{}, fmt.Errorf("open the saved agent's conversation: %w", err)
 	}
 	return id, nil
