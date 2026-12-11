@@ -3017,6 +3017,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chats/{id}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pin, archive, mark read or mute a chat for yourself.
+         * @description Send the fields to change; a field left out stays as it is, and at least one is needed. Setting a field to the value it already has changes nothing. `pinned` keeps the chat at the top of your chat list, and `archived` takes it out of your lists; a private chat's pin and archive are its owner's, a shared chat's are yours alone, and archiving a private chat archives every request in it, so bringing it back with `archived` false restores them too. `read` marks the chat read now or unread, and `muted` dims it in the web app; neither changes the inbox. The answer is the state the chat has for you after the change. You may change a private chat you own, and a shared chat of a subject you can read when you wrote in it, were mentioned in it or started a run in it; an Admin who can read someone else's private chat gets 403 `chat_read_only`, anyone else and an unknown id 404. A service-account key may only pin or archive a private chat it owns; `read`, `muted` and a shared chat answer 403 `user_session_required`. Archiving a private chat is recorded in the audit trail as `chat.archive`.
+         */
+        put: operations["setChatState"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chats/{id}/pins": {
         parameters: {
             query?: never;
@@ -9430,6 +9452,27 @@ export interface components {
             effort?: string;
             /** @description The references the turn carries, as `context` on `POST /observe`; they are checked when queued and again when the turn starts, and a reference you can no longer read fails the turn. */
             context?: components["schemas"]["ContextRefInput"][];
+        };
+        ChatStateInput: {
+            /** @description true keeps the chat at the top of the caller's chat list, false returns it to its place by date. */
+            pinned?: boolean;
+            /** @description true removes the chat from the caller's lists, and for a private chat every request in it; false brings it back. */
+            archived?: boolean;
+            /** @description true marks the chat read now, false marks it unread. */
+            read?: boolean;
+            /** @description true mutes the chat for the caller, false unmutes it. A muted chat is dimmed in the web app; the inbox is unchanged. */
+            muted?: boolean;
+        };
+        ChatState: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            pinned_at: string | null;
+            /** Format: date-time */
+            archived_at: string | null;
+            /** Format: date-time */
+            read_at: string | null;
+            muted: boolean;
         };
         ChatList: {
             chats: components["schemas"]["Chat"][];
@@ -20823,6 +20866,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Chat"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["TooLarge"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    setChatState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatStateInput"];
+            };
+        };
+        responses: {
+            /** @description The chat's state for the caller. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatState"];
                 };
             };
             400: components["responses"]["BadRequest"];

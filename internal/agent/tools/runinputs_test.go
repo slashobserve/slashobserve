@@ -1,10 +1,14 @@
 package tools
 
 import (
+	"context"
+	"encoding/json"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
@@ -44,6 +48,8 @@ func TestARunOrChatInputIsRefusedNamingTheFieldToFix(t *testing.T) {
 		{"list_chats visibility", chats(listChatsInput{Visibility: "public"}), "visibility must be private or shared"},
 		{"list_chats saved agent", chats(listChatsInput{SavedAgent: "x"}), "saved_agent must be a UUID"},
 		{"open_chat without a subject", opens(openChatInput{}), "subject is required"},
+		{"set_chat_state chat id", states(setChatStateInput{ID: "x", Pinned: flag(true)}), "id must be a UUID"},
+		{"set_chat_state without a change", states(setChatStateInput{ID: id}), "send pinned, archived, read or muted"},
 		{"open_chat subject id", opens(openChatInput{Subject: &openChatSubject{Kind: "dashboard", ID: text("x")}}), "subject id must be a UUID"},
 		{"continue_run id", continues(continueRunInput{ID: "x"}), "id must be a UUID"},
 		{"continue_run note", continues(continueRunInput{ID: id, Note: text(strings.Repeat("n", revisions.MaxPromptRunes+1))}), "note"},
@@ -78,6 +84,8 @@ func TestARunOrChatInputIsRefusedNamingTheFieldToFix(t *testing.T) {
 		{"list_runs with every filter", runs(listRunsInput{Scope: "all", State: []string{"failed"}, Q: text("latency"), DashboardID: id, ObservationID: id, Anchored: true, Limit: limit(50)})},
 		{"list_chats with every filter", chats(listChatsInput{Scope: "mine", Q: text("latency"), DashboardID: id, ObservationID: id, Subject: "agent:" + id, Visibility: "shared", SavedAgent: id})},
 		{"list_chats about every dashboard", chats(listChatsInput{Subject: "dashboard"})},
+		{"set_chat_state with one field", states(setChatStateInput{ID: id, Muted: flag(false)})},
+		{"set_chat_state with every field", states(setChatStateInput{ID: id, Pinned: flag(true), Archived: flag(false), Read: flag(true), Muted: flag(true)})},
 		{"open_chat on home", opens(openChatInput{Subject: &openChatSubject{Kind: "home"}})},
 		{"open_chat on a dashboard", opens(openChatInput{Subject: &openChatSubject{Kind: "dashboard", ID: text(id)}, Visibility: "private"})},
 		{"continue_run with a note", continues(continueRunInput{ID: id, Note: text("look at the cart too")})},
@@ -102,6 +110,26 @@ func chats(in listChatsInput) func() (Result, bool) {
 
 func opens(in openChatInput) func() (Result, bool) {
 	return func() (Result, bool) { _, res, ok := in.parse(); return res, ok }
+}
+
+func states(in setChatStateInput) func() (Result, bool) {
+	return func() (Result, bool) { _, _, res, ok := in.parse(); return res, ok }
+}
+
+func flag(v bool) *bool { return &v }
+
+func TestSetChatStateTellsAKeyThatReadAndMuteNeedAPerson(t *testing.T) {
+	t.Parallel()
+	d := failingDeps(revisions.ErrChatStateNeedsPerson)
+	d.Logger = slog.New(slog.DiscardHandler)
+	key := auth.Principal{Kind: auth.KindServiceAccount, ID: "11111111-1111-4111-8111-111111111111", Name: "Bot", Role: auth.RoleViewer}
+	res, err := New(d).Call(auth.WithPrincipal(context.Background(), key), "set_chat_state", json.RawMessage(`{"id":"`+sweepID+`","muted":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body := errorOf(t, res); body.Code != codeUserSessionRequired {
+		t.Errorf("refusal = %+v, want %s", body, codeUserSessionRequired)
+	}
 }
 
 func continues(in continueRunInput) func() (Result, bool) {

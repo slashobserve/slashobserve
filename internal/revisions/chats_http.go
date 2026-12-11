@@ -58,6 +58,21 @@ type chatJSON struct {
 	ContextDropped int `json:"context_dropped,omitempty"`
 }
 
+type chatStateJSON struct {
+	ID         string  `json:"id"`
+	PinnedAt   *string `json:"pinned_at"`
+	ArchivedAt *string `json:"archived_at"`
+	ReadAt     *string `json:"read_at"`
+	Muted      bool    `json:"muted"`
+}
+
+type chatStateRequest struct {
+	Pinned   *bool `json:"pinned"`
+	Archived *bool `json:"archived"`
+	Read     *bool `json:"read"`
+	Muted    *bool `json:"muted"`
+}
+
 type queuedTurnJSON struct {
 	Prompt    string          `json:"prompt"`
 	Kind      string          `json:"kind"`
@@ -164,6 +179,16 @@ func (r *RunDesk) OpenChat(ctx context.Context, caller auth.Principal, in OpenCh
 		return nil, err
 	}
 	return marshalChat(shown)
+}
+
+func (r *RunDesk) SetChatState(ctx context.Context, caller auth.Principal, id pgtype.UUID, in ChatStateInput) (json.RawMessage, error) {
+	state, err := r.service.SetChatState(ctx, caller, id, in)
+	if err != nil {
+		return nil, err
+	}
+	return marshalChat(chatStateJSON{
+		ID: state.ID.String(), PinnedAt: httpapi.FormatOptionalTime(state.PinnedAt), ArchivedAt: httpapi.FormatOptionalTime(state.ArchivedAt), ReadAt: httpapi.FormatOptionalTime(state.ReadAt), Muted: state.Muted,
+	})
 }
 
 func (r *RunDesk) SetChatScope(ctx context.Context, caller auth.Principal, id pgtype.UUID, in ScopeInput) (json.RawMessage, error) {
@@ -363,6 +388,28 @@ func (h *ObserveHandler) openChat(c *gin.Context) {
 		return
 	}
 	c.Data(http.StatusCreated, "application/json; charset=utf-8", raw)
+}
+
+func (h *ObserveHandler) setChatState(c *gin.Context) {
+	id, ok := httpapi.UUIDParam(c, "id")
+	if !ok {
+		return
+	}
+	var req chatStateRequest
+	if !httpapi.DecodeBody(c, &req, maxRequestBytes) {
+		return
+	}
+	raw, err := h.runs.SetChatState(c.Request.Context(), httpapi.Caller(c), id, ChatStateInput{Pinned: req.Pinned, Archived: req.Archived, Read: req.Read, Muted: req.Muted})
+	var invalid *StartError
+	if errors.As(err, &invalid) {
+		httpapi.AbortText(c, http.StatusBadRequest, "invalid_request", invalid)
+		return
+	}
+	if err != nil {
+		h.service.fail(c, "set chat state", err, slog.String("chat_id", id.String()))
+		return
+	}
+	c.Data(http.StatusOK, "application/json; charset=utf-8", raw)
 }
 
 func (h *ObserveHandler) getChat(c *gin.Context) {

@@ -154,7 +154,7 @@ func TestToolsLeftOutOfRuns(t *testing.T) {
 		"create_agent_trigger", "create_public_link", "create_saved_agent", "draft_agent", "draft_query", "duplicate_dashboard", "edit_comment", "finish_draft", "finish_model_list",
 		"finish_run", "get_run_brief", "get_saved_agent", "list_agent_triggers", "list_agent_versions", "list_agent_wakes", "list_agents", "list_models", "list_public_links", "list_saved_agents", "make_dashboard", "merge_proposal", "open_chat", "open_thread", "pause_saved_agent", "post_message", "preview_share_answer",
 		"release_run", "reopen_thread", "reply_to_comment", "report_run", "rerun_run", "resolve_thread",
-		"restore_dashboard_version", "resume_saved_agent", "retry_run", "run_dashboard_health", "run_saved_agent", "save_run_answer", "set_chat_scope",
+		"restore_dashboard_version", "resume_saved_agent", "retry_run", "run_dashboard_health", "run_saved_agent", "save_run_answer", "set_chat_scope", "set_chat_state",
 		"share_answer", "show_panel", "start_run", "update_agent_trigger", "update_saved_agent",
 	}
 	if got := slices.Sorted(maps.Keys(leftOutOfRuns)); !slices.Equal(got, want) {

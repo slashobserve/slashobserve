@@ -205,6 +205,8 @@ func failureReplyFor(err error) (Reply, bool) {
 		return Reply{Status: http.StatusConflict, Code: folders.CodeProvisioned, Message: err.Error()}, true
 	case errors.Is(err, ErrNoActiveTurn), errors.Is(err, ErrQueuedTurnStarting), errors.Is(err, ErrChatReadOnly):
 		return chatReplyFor(err), true
+	case errors.Is(err, ErrChatStateNeedsPerson):
+		return Reply{Status: http.StatusForbidden, Code: CodeUserSessionRequired, Message: err.Error()}, true
 	case errors.Is(err, ErrForbidden):
 		return Reply{Status: http.StatusForbidden, Code: forbidden.Code, Message: forbidden.RoleMessage}, true
 	case errors.Is(err, ErrUnknownPanel):

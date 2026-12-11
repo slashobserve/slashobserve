@@ -708,7 +708,7 @@ The command refuses `--kind` in a shared chat and `--block` or `--reply-to` in a
 The server records every post in the audit trail as `message.post`.
 
 `chats pin <chat-id>` and `chats unpin <chat-id>` pin a chat of yours to the top of the list and take it back, as Pin and Unpin do on the Chats page.
-Pinning a pinned chat changes nothing, and only the chat's owner can do it.
+Pinning a pinned chat changes nothing, and only the chat's owner can do it; both call `PUT /api/v1/chats/{id}/state`.
 The id must be a chat id from `chats list`.
 The command refuses the id of a later turn or of any other request, with `is not one of your chats`.
 

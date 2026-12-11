@@ -21,5 +21,6 @@ var destructiveTools = map[string]bool{
 	nameClearHomeDashboard:      true,
 	nameCancelRun:               true,
 	nameSetChatScope:            true,
+	nameSetChatState:            true,
 	nameSetInboxItemDone:        true,
 }

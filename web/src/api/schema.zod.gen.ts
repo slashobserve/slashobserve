@@ -234,6 +234,8 @@ const schemaChatTurnSummary = z.strictObject({ id: z.string(), state: schemaRunS
 const schemaQueuedTurn = z.strictObject({ prompt: z.string(), kind: z.enum(["ask","revise","investigate"]), state: z.enum(["waiting","starting"]), context: z.array(schemaContextRef), created_at: z.string(), updated_at: z.string() })
 const schemaChat = z.strictObject({ id: z.string(), title: z.string(), visibility: z.enum(["private","shared"]), subject: z.strictObject({ kind: z.enum(["home","dashboard","observation","proposal","agent"]), id: z.nullable(z.string()) }), dashboard_id: z.nullable(z.string()), dashboard_title: z.nullable(z.string()), observation_id: z.nullable(z.string()), pinned_at: z.nullable(z.string()), created_at: z.string(), last_turn_at: z.string(), turns: z.number(), last_turn: z.nullable(schemaChatTurnSummary), owner: z.strictObject({ kind: z.enum(["user","service_account","workspace"]), name: z.string() }), read_only: z.boolean(), scope: z.nullable(schemaScope), queued_turn: z.nullable(schemaQueuedTurn), context_dropped: z.exactOptional(z.number()) })
 const schemaQueueTurnInput = z.strictObject({ prompt: z.string(), kind: z.enum(["ask","revise","investigate"]), model: z.exactOptional(z.string()), effort: z.exactOptional(z.string()), context: z.exactOptional(z.array(schemaContextRefInput)) })
+const schemaChatStateInput = z.strictObject({ pinned: z.exactOptional(z.boolean()), archived: z.exactOptional(z.boolean()), read: z.exactOptional(z.boolean()), muted: z.exactOptional(z.boolean()) })
+const schemaChatState = z.strictObject({ id: z.string(), pinned_at: z.nullable(z.string()), archived_at: z.nullable(z.string()), read_at: z.nullable(z.string()), muted: z.boolean() })
 const schemaChatList = z.strictObject({ chats: z.array(schemaChat), next_cursor: schemaNextCursor, total_count: schemaTotalCount })
 const schemaChatDetail = z.strictObject({ chat: schemaChat, turns: z.array(schemaAgentRequest) })
 const schemaChatPosted = z.strictObject({ chat_id: z.string(), message_id: z.string(), thread_id: z.nullable(z.string()), to: z.enum(["agent","everyone"]), run: z.nullable(z.strictObject({ id: z.string(), status: z.string(), assigned_kind: z.string() })), run_refusal: z.nullable(z.strictObject({ code: z.string(), message: z.string() })), replayed: z.boolean(), context_dropped: z.exactOptional(z.number()) })
@@ -672,6 +674,8 @@ export const componentSchemas = {
   QueuedTurn: schemaQueuedTurn,
   Chat: schemaChat,
   QueueTurnInput: schemaQueueTurnInput,
+  ChatStateInput: schemaChatStateInput,
+  ChatState: schemaChatState,
   ChatList: schemaChatList,
   ChatDetail: schemaChatDetail,
   ChatPosted: schemaChatPosted,
@@ -1015,6 +1019,7 @@ export const responseSchemas = {
   "/chats/{id}/messages": { get: { 200: schemaChatMessages, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError }, post: { 200: schemaChatPosted, 201: schemaChatPosted, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 422: schemaError, 429: schemaError, 500: schemaError } },
   "/chats/{id}/queued-turn": { put: { 200: schemaChat, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 500: schemaError }, delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },
   "/chats/{id}/scope": { put: { 200: schemaChat, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 500: schemaError } },
+  "/chats/{id}/state": { put: { 200: schemaChatState, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 500: schemaError } },
   "/chats/{id}/pins": { get: { 200: schemaEvidencePinList, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, post: { 201: schemaEvidencePin, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 500: schemaError } },
   "/observe/{id}": { get: { 200: schemaAgentRequestEnvelope, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError }, delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, patch: { 200: schemaAgentRequestEnvelope, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/observe/{id}/build": { get: { 200: z.strictObject({ build: schemaAgentBuild }), 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError } },

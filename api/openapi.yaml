@@ -287,6 +287,8 @@ paths:
     $ref: "./paths/chats.yaml#/chats-id-queued-turn"
   /chats/{id}/scope:
     $ref: "./paths/chats.yaml#/chats-id-scope"
+  /chats/{id}/state:
+    $ref: "./paths/chats.yaml#/chats-id-state"
   /chats/{id}/pins:
     $ref: "./paths/pins.yaml#/chats-id-pins"
   /observe/{id}:
@@ -7282,6 +7284,45 @@ components:
           items:
             $ref: "#/components/schemas/ContextRefInput"
           description: The references the turn carries, as `context` on `POST /observe`; they are checked when queued and again when the turn starts, and a reference you can no longer read fails the turn.
+    ChatStateInput:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        pinned:
+          type: boolean
+          description: true keeps the chat at the top of the caller's chat list, false returns it to its place by date.
+        archived:
+          type: boolean
+          description: true removes the chat from the caller's lists, and for a private chat every request in it; false brings it back.
+        read:
+          type: boolean
+          description: true marks the chat read now, false marks it unread.
+        muted:
+          type: boolean
+          description: true mutes the chat for the caller, false unmutes it. A muted chat is dimmed in the web app; the inbox is unchanged.
+    ChatState:
+      type: object
+      additionalProperties: false
+      required: [id, pinned_at, archived_at, read_at, muted]
+      properties:
+        id:
+          type: string
+          format: uuid
+        pinned_at:
+          type: string
+          format: date-time
+          nullable: true
+        archived_at:
+          type: string
+          format: date-time
+          nullable: true
+        read_at:
+          type: string
+          format: date-time
+          nullable: true
+        muted:
+          type: boolean
     ChatList:
       type: object
       additionalProperties: false

@@ -732,16 +732,17 @@ The CLI and MCP also manage chats and requests:
 | Read a chat | Chat page | `observe chats show <chat-id>` | `get_chat` |
 | Read a chat's messages | Chat page | `observe chats messages <chat-id>` | `read_chat` |
 | Post a message | Chat page | `observe chats post <chat-id>` | `post_message` |
-| Pin or unpin | Chat menu | `observe chats pin`, `observe chats unpin` | `pin_run`, `unpin_run` |
+| Pin or unpin | Chat menu | `observe chats pin`, `observe chats unpin` | `set_chat_state`, `pin_run`, `unpin_run` |
+| Mark read or unread, mute or unmute | - | - | `set_chat_state` |
 | Rename | Chat menu | `observe requests rename` | `rename_run` |
-| Delete (archive) | Chat menu | `observe chats archive`, `observe requests archive` | `archive_run` |
+| Delete (archive) | Chat menu | `observe chats archive`, `observe requests archive` | `set_chat_state`, `archive_run` |
 | Create observation | **Create observation** | `observe save-answer <request-id>` | `save_run_answer` |
 | Cancel | **Cancel run** | `observe cancel` | `cancel_run` |
 | Retry | **Try again** | `observe retry` | `retry_run` |
 
 The MCP tools and `observe requests rename` act on one request.
 Pass the id of the chat's first request to act on the whole chat.
-`observe chats pin`, `unpin` and `archive` take the chat id.
+`observe chats pin`, `unpin` and `archive` take the chat id, and `set_chat_state` takes it too; `set_chat_state` also brings an archived chat back and marks a chat read or muted.
 To list single requests rather than chats, use `observe requests list` or the MCP tool `list_runs`.
 See [CLI](cli.md#your-requests) and [MCP](mcp.md).
 
