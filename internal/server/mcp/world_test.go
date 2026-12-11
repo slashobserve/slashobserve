@@ -25,6 +25,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/audit/trail"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/claims"
+	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/datasource/auditsource"
@@ -218,7 +219,7 @@ func newWorld(t *testing.T, o options) *world {
 	props := proposals.New(d.DB, access, dash, logger)
 	dash.SetProposer(props.Propose)
 	props.LoadPrincipalsWith(people.Principal)
-	runs := revisions.NewService(d.DB, logger, revisions.WithPrincipals(people), revisions.WithAccess(access), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0), revisions.WithSpecs(dash))
+	runs := revisions.NewService(d.DB, logger, revisions.WithPrincipals(people), revisions.WithAccess(access), revisions.WithConversations(conversations.NewRuns()), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0), revisions.WithSpecs(dash))
 	served := workspace.NewServed(append([]workspace.Workspace{workspace.Default()}, o.served...)...)
 	cl := claims.New(claims.Config{DB: d.DB, Runs: runs, Listen: d.Listen, Served: served, Links: links.NewBase(publicURL, nil, false), InstanceID: instanceID, Logger: logger})
 	sess := &sessions{Service: runsession.New(runsession.Config{DB: d.DB, Runs: runs, Claims: cl, Builds: dash, Dashboards: dash, Statuses: registry, Datasources: registry, Steps: cl, Logger: logger})}

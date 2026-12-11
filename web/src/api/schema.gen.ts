@@ -2884,7 +2884,7 @@ export interface paths {
         put?: never;
         /**
          * Ask the agent a question, have it build a new dashboard, revise an existing one, or investigate.
-         * @description The request is queued and answers 202 at once; poll `GET /observe/{id}` until the status is `succeeded` or `failed`. `kind` says what the request may do: `ask`, the default, reads and answers; `revise` changes the dashboard named by `dashboard_id`; `investigate` reads data as an investigation, into the observation named by `observation_id` or privately. An `ask` without `dashboard_id` and `observation_id` builds a new dashboard (`intent` is `ask` until it saves one, then `apply`); the finished request carries the new `dashboard_id` and `url`. When the prompt only asks a question, such as which logs exist, the agent may answer with a finding instead: the request succeeds with `finding` set and `dashboard_id`, `result_version` and `observation_id` null, and `kind` stays `build`. That answer makes no observation: it stays on the request, read by the requester and Admins, until the requester saves it with `POST /observe/{id}/observation`. With `kind` `revise` and `dashboard_id` the agent revises that dashboard (`intent` is `apply`); `base_version` defaults to the dashboard's latest version. A revise changes nothing on the dashboard: whoever asked, the finished request succeeds with `result_kind` `proposal`, `result_version` null and `proposal_id` naming a proposal on `base_version`, whatever the requester's role. A requester who can edit the dashboard applies it with `POST /proposals/{proposal_id}/merge`, which saves it as the dashboard's next version, or discards it with `POST /proposals/{proposal_id}/discard`; for a requester who can only comment it waits for the dashboard's editors, as `awaits` and `waiting_for` on `GET /proposals/{proposal_id}` say. With `kind` `revise`, `applies_finding_id` in place of `prompt` applies an answer's suggested change: the finding must be the answer of a request you can read about `dashboard_id` (404 `not_found` otherwise, 400 `invalid_request` when it is about another dashboard, was answered in another chat than `chat_id` or suggests no change), and its `suggested_change` becomes the prompt, so sending both answers 400 `invalid_request`. While a request applying that finding is queued or running, or after it succeeded, another one answers 200 with `replayed` true and that request when it is yours, and 409 `already_applied` when it is someone else's. A revision whose prompt only asks a question may also end with a finding: the request succeeds with `finding` set, keeps its `dashboard_id`, and `result_version` stays null; it too makes no observation until its requester saves it. Every request you start here is a turn of a chat, which you and Admins can read and nobody else sees. With `chat_id` the request is the next turn of that chat of yours (404 `not_found` when it is someone else's, archived or unknown, and 403 `chat_read_only` for an Admin who can read it, because only its owner asks in it), and the chat must be about the same dashboard or observation as the request, or about none on both sides (400 `invalid_request`). Without `chat_id` a new chat starts under the request's own id, except a `revise`, which joins your most recent live chat on that dashboard when there is one; `new_chat` true always starts a new chat and excludes `chat_id` (400 `invalid_request`). The agent is given the earlier questions and answers of the chat (the last six turns, at most 8000 characters), read when the turn starts running, and the turns of one chat run one at a time in the order they were sent; a queued turn with a stop requested does not hold the next one back. `client_id` is a UUID the client picks once per message so a resend starts nothing new: a second request of yours with the same `client_id` answers 200 with `replayed` true and the request the first one started, and one with another prompt or another `chat_id` answers 422 `client_id_reused`. `anchor` points the turn at one spot on the dashboard or observation it is about, and needs `dashboard_id` or `observation_id`; `block_id` names a block of `observation_id` the turn is about, needs `observation_id`, and must be a block of that observation (404 `not_found`); with `anchor` it is the block the anchor sits on, under an anchor of a kind that can sit on a block, which `variable` cannot (400 `invalid_request`), and without it the turn is about the whole block. When a build in a chat about nothing saves a new dashboard, the chat becomes about that dashboard. With `kind` `investigate` the agent reads data and ends by saving a finding (`kind` is `investigate` on the request), optionally about `dashboard_id`, one of its panels (`panel_id`) and a window (`from` and `to`); with `observation_id` it writes into that observation and needs the Editor role or above and view access on the dashboard (403 `forbidden_role`). A caller may have at most 3 investigations queued or running (429 `too_many_requests`), and the instance at most 10 (429 `agent_busy`). An investigation with `observation_id` writes into that observation, and the request carries its id as `observation_id`, which is null for a reader who cannot open that observation; when the observation is full it says so in its first step, and its answer stays on the request. An investigation without `observation_id` is private: it opens no observation, `observation_id` is null and `investigation` true, the agent writes nothing shared, and its finding stays on the request, read only by the requester and Admins, until the requester saves it with `POST /observe/{id}/observation`. It needs what a private ask needs: Comment on the dashboard named by `dashboard_id`, and without one only a signed-in member (Viewer or above). It counts toward the investigation caps and runs the investigation loop like any investigation. A named `observation_id` must be visible to you (404 `not_found`) and allow at least commenting on it (403 `forbidden_role`). An `ask` with `dashboard_id` or `observation_id`, one of them, is a private ask about it: the agent reads data and answers with a finding, but writes nothing shared, so no observation is opened or written, no version is saved and the investigation caps do not apply. A private ask needs Comment on what it is about (403 `forbidden_role`), and its request and answer are read only by you and, read only, by Admins, until you share the answer into a comment thread, whose readers then read both, read only. `kind` must be `ask`, `revise` or `investigate`, `revise` needs `dashboard_id` and takes no `panel_id`, `from`, `to` or `observation_id`, `base_version` needs `revise`, `panel_id` needs `dashboard_id`, and `from` and `to` go together, must be relative times or epoch milliseconds, `from` must be before `to`, and the range may be at most 400 days; each broken rule answers 400 `invalid_request`. An `ask` without `dashboard_id` and `observation_id`, from Home or a chat about nothing, takes a window too: the agent reads data in it and states it in its answer, and a dashboard it builds keeps its own default time range. `datasource_uids` limits the run to those datasources: each must be one you can read (400 `invalid_request`), and the agent's data tools answer `out_of_scope_datasource` for any other one; `services` names the services the agent is told to focus on. Each takes at most 20 names of 1 to 200 characters. In a chat with a scope (`PUT /chats/{id}/scope`), each part of the scope the request does not send itself, the window, `time_zone`, `as_of`, `datasource_uids` and `services`, is taken from the chat, except that a `revise` takes no window and no `as_of`; a request that starts a new chat gives the new chat its own scope. The request records what it ran with as `scope`. `time_zone` names the IANA time zone the person reads times in, such as `Asia/Kolkata`: the agent writes every time in its answer in that zone with the zone's label, a retry or continue keeps it, and without it, or with `UTC`, times are written in UTC; an unknown zone answers 400 `invalid_request`. `as_of` sets the run's now, as epoch milliseconds or an RFC 3339 time, for replaying an incident that is over: every relative time the run resolves, such as `now-1h` in `from`, `to` or a query the agent runs, resolves to it, the agent is told that time, and the request and its finding carry it as `as_of`; it needs the Admin role (403 `forbidden_role`), a relative time, a time in the future, a `to` later than it, or a `revise` answers 400 `invalid_request`, it is for every `ask` and `investigate`, and a retry or continue keeps it, for an Admin only (403 `forbidden_role`), while a later turn of a chat passes `as_of` again or takes it from the chat's scope. `model` runs the request on one of the models of `GET /models`, by its `id` in `provider/model` form or its bare name, and any other answers 400 `model_not_allowed`, naming the allowed ones; without it the request runs on the default model. `effort` sets the reasoning effort, one of the `efforts` of the chosen model (the default model when `model` is left out), and any other answers 400 `effort_not_allowed`, naming the ones the model takes; without it the model's default, which for a question or investigation is `SLASHOBSERVE_LLM_QUESTION_EFFORT` when set. The request records the model it runs on as `model`, and the `effort` only when one was picked, so a request with none runs on the default in force when it is claimed. A retry, re-run, continue or resume keeps them, or takes the defaults when an Admin has since taken the model off the list or the model no longer takes the effort. The prompt is trimmed first, and the limit of 1 to 4000 characters applies to the trimmed text. Control characters other than newline, carriage return and tab, and the bidirectional override and isolate characters (U+202A to U+202E and U+2066 to U+2069), are refused, and so is text with no visible character, such as only zero-width characters (400 or 422 with a `reason`, see `docs/reference/text-rules.md`). A caller may have at most 3 new-dashboard requests queued or running (429 `too_many_requests`), the instance at most 20 (429 `agent_busy`), and a dashboard at most 5 revisions (429 `too_many_revisions`). Without a configured LLM provider the endpoint answers 503 `agent_unavailable` for a request the built-in agent took.
+         * @description The request is queued and answers 202 at once; poll `GET /observe/{id}` until the status is `succeeded` or `failed`. `kind` says what the request may do: `ask`, the default, reads and answers; `revise` changes the dashboard named by `dashboard_id`; `investigate` reads data as an investigation, into the observation named by `observation_id` or privately. An `ask` without `dashboard_id` and `observation_id` builds a new dashboard (`intent` is `ask` until it saves one, then `apply`); the finished request carries the new `dashboard_id` and `url`. When the prompt only asks a question, such as which logs exist, the agent may answer with a finding instead: the request succeeds with `finding` set and `dashboard_id`, `result_version` and `observation_id` null, and `kind` stays `build`. That answer makes no observation: it stays on the request, read by the requester and Admins, until the requester saves it with `POST /observe/{id}/observation`. With `kind` `revise` and `dashboard_id` the agent revises that dashboard (`intent` is `apply`); `base_version` defaults to the dashboard's latest version. A revise changes nothing on the dashboard: whoever asked, the finished request succeeds with `result_kind` `proposal`, `result_version` null and `proposal_id` naming a proposal on `base_version`, whatever the requester's role. A requester who can edit the dashboard applies it with `POST /proposals/{proposal_id}/merge`, which saves it as the dashboard's next version, or discards it with `POST /proposals/{proposal_id}/discard`; for a requester who can only comment it waits for the dashboard's editors, as `awaits` and `waiting_for` on `GET /proposals/{proposal_id}` say. With `kind` `revise`, `applies_finding_id` in place of `prompt` applies an answer's suggested change: the finding must be the answer of a request you can read about `dashboard_id` (404 `not_found` otherwise, 400 `invalid_request` when it is about another dashboard, was answered in another chat than `chat_id` or suggests no change), and its `suggested_change` becomes the prompt, so sending both answers 400 `invalid_request`. While a request applying that finding is queued or running, or after it succeeded, another one answers 200 with `replayed` true and that request when it is yours, and 409 `already_applied` when it is someone else's. A revision whose prompt only asks a question may also end with a finding: the request succeeds with `finding` set, keeps its `dashboard_id`, and `result_version` stays null; it too makes no observation until its requester saves it. Every request you start here is a turn of a chat, which you and Admins can read and nobody else sees. With `chat_id` the request is the next turn of that chat of yours (404 `not_found` when it is someone else's, archived or unknown, and 403 `chat_read_only` for an Admin who can read it, because only its owner asks in it), and the chat must be about the same dashboard or observation as the request, or about none on both sides (400 `invalid_request`). Without `chat_id` a new chat starts under the request's own id, except a `revise`, which joins your most recent live chat on that dashboard when there is one; `new_chat` true always starts a new chat and excludes `chat_id` (400 `invalid_request`). `thread_id` names a top-level message of a chat, and the request is posted and answered in that message's thread rather than wherever the chat would place it; `chat_id` defaults to that message's chat and must name it when sent, the same checks as `chat_id` then apply, and `thread_id` with `new_chat`, or one that is not a top-level message of a chat, answers 400 `invalid_request`. The agent is given the earlier questions and answers of the chat (the last six turns, at most 8000 characters), read when the turn starts running, and the turns of one chat run one at a time in the order they were sent; a queued turn with a stop requested does not hold the next one back. `client_id` is a UUID the client picks once per message so a resend starts nothing new: a second request of yours with the same `client_id` answers 200 with `replayed` true and the request the first one started, and one with another prompt or another `chat_id` answers 422 `client_id_reused`. `anchor` points the turn at one spot on the dashboard or observation it is about, and needs `dashboard_id` or `observation_id`; `block_id` names a block of `observation_id` the turn is about, needs `observation_id`, and must be a block of that observation (404 `not_found`); with `anchor` it is the block the anchor sits on, under an anchor of a kind that can sit on a block, which `variable` cannot (400 `invalid_request`), and without it the turn is about the whole block. When a build in a chat about nothing saves a new dashboard, the chat becomes about that dashboard. With `kind` `investigate` the agent reads data and ends by saving a finding (`kind` is `investigate` on the request), optionally about `dashboard_id`, one of its panels (`panel_id`) and a window (`from` and `to`); with `observation_id` it writes into that observation and needs the Editor role or above and view access on the dashboard (403 `forbidden_role`). A caller may have at most 3 investigations queued or running (429 `too_many_requests`), and the instance at most 10 (429 `agent_busy`). An investigation with `observation_id` writes into that observation, and the request carries its id as `observation_id`, which is null for a reader who cannot open that observation; when the observation is full it says so in its first step, and its answer stays on the request. An investigation without `observation_id` is private: it opens no observation, `observation_id` is null and `investigation` true, the agent writes nothing shared, and its finding stays on the request, read only by the requester and Admins, until the requester saves it with `POST /observe/{id}/observation`. It needs what a private ask needs: Comment on the dashboard named by `dashboard_id`, and without one only a signed-in member (Viewer or above). It counts toward the investigation caps and runs the investigation loop like any investigation. A named `observation_id` must be visible to you (404 `not_found`) and allow at least commenting on it (403 `forbidden_role`). An `ask` with `dashboard_id` or `observation_id`, one of them, is a private ask about it: the agent reads data and answers with a finding, but writes nothing shared, so no observation is opened or written, no version is saved and the investigation caps do not apply. A private ask needs Comment on what it is about (403 `forbidden_role`), and its request and answer are read only by you and, read only, by Admins, until you share the answer into a comment thread, whose readers then read both, read only. `kind` must be `ask`, `revise` or `investigate`, `revise` needs `dashboard_id` and takes no `panel_id`, `from`, `to` or `observation_id`, `base_version` needs `revise`, `panel_id` needs `dashboard_id`, and `from` and `to` go together, must be relative times or epoch milliseconds, `from` must be before `to`, and the range may be at most 400 days; each broken rule answers 400 `invalid_request`. An `ask` without `dashboard_id` and `observation_id`, from Home or a chat about nothing, takes a window too: the agent reads data in it and states it in its answer, and a dashboard it builds keeps its own default time range. `datasource_uids` limits the run to those datasources: each must be one you can read (400 `invalid_request`), and the agent's data tools answer `out_of_scope_datasource` for any other one; `services` names the services the agent is told to focus on. Each takes at most 20 names of 1 to 200 characters. In a chat with a scope (`PUT /chats/{id}/scope`), each part of the scope the request does not send itself, the window, `time_zone`, `as_of`, `datasource_uids` and `services`, is taken from the chat, except that a `revise` takes no window and no `as_of`; a request that starts a new chat gives the new chat its own scope. The request records what it ran with as `scope`. `time_zone` names the IANA time zone the person reads times in, such as `Asia/Kolkata`: the agent writes every time in its answer in that zone with the zone's label, a retry or continue keeps it, and without it, or with `UTC`, times are written in UTC; an unknown zone answers 400 `invalid_request`. `as_of` sets the run's now, as epoch milliseconds or an RFC 3339 time, for replaying an incident that is over: every relative time the run resolves, such as `now-1h` in `from`, `to` or a query the agent runs, resolves to it, the agent is told that time, and the request and its finding carry it as `as_of`; it needs the Admin role (403 `forbidden_role`), a relative time, a time in the future, a `to` later than it, or a `revise` answers 400 `invalid_request`, it is for every `ask` and `investigate`, and a retry or continue keeps it, for an Admin only (403 `forbidden_role`), while a later turn of a chat passes `as_of` again or takes it from the chat's scope. `model` runs the request on one of the models of `GET /models`, by its `id` in `provider/model` form or its bare name, and any other answers 400 `model_not_allowed`, naming the allowed ones; without it the request runs on the default model. `effort` sets the reasoning effort, one of the `efforts` of the chosen model (the default model when `model` is left out), and any other answers 400 `effort_not_allowed`, naming the ones the model takes; without it the model's default, which for a question or investigation is `SLASHOBSERVE_LLM_QUESTION_EFFORT` when set. The request records the model it runs on as `model`, and the `effort` only when one was picked, so a request with none runs on the default in force when it is claimed. A retry, re-run, continue or resume keeps them, or takes the defaults when an Admin has since taken the model off the list or the model no longer takes the effort. The prompt is trimmed first, and the limit of 1 to 4000 characters applies to the trimmed text. Control characters other than newline, carriage return and tab, and the bidirectional override and isolate characters (U+202A to U+202E and U+2066 to U+2069), are refused, and so is text with no visible character, such as only zero-width characters (400 or 422 with a `reason`, see `docs/reference/text-rules.md`). A caller may have at most 3 new-dashboard requests queued or running (429 `too_many_requests`), the instance at most 20 (429 `agent_busy`), and a dashboard at most 5 revisions (429 `too_many_revisions`). Without a configured LLM provider the endpoint answers 503 `agent_unavailable` for a request the built-in agent took.
          */
         post: operations["createObserveRequest"];
         delete?: never;
@@ -3938,7 +3938,10 @@ export interface paths {
     };
     "/saved-agents/backtest": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description How far back to replay, from 3600 (1 hour) to 2592000 (30 days). Default 604800 (7 days). */
+                window_seconds?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3946,8 +3949,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Replay a trigger of an agent that is not saved yet over the last 7 days.
-         * @description The same replay as a saved agent's trigger backtest, for a draft that has no agent yet. Takes the draft's trigger, the datasources the draft reads and its per-run budget, and saves nothing and starts no run. A rule must name one of the given datasources. The caller is the owner: the reads are made as the caller, who must be able to create saved agents. `estimated_spend_usd` is always null, since a draft has no past runs; `upper_bound_spend_usd` is `would_wake` times the given per-run budget, or the default budget when none is given.
+         * Replay a trigger of an agent that is not saved yet over a past window.
+         * @description The same replay as a saved agent's trigger backtest, for a draft that has no agent yet, over the same `window_seconds`. Takes the draft's trigger, the datasources the draft reads and its per-run budget, and saves nothing and starts no run. A rule must name one of the given datasources. The caller is the owner: the reads are made as the caller, who must be able to create saved agents. `estimated_spend_usd` is always null, since a draft has no past runs; `upper_bound_spend_usd` is `would_wake` times the given per-run budget, or the default budget when none is given.
          */
         post: operations["backtestDraftSavedAgentTrigger"];
         delete?: never;
@@ -4142,7 +4145,10 @@ export interface paths {
     };
     "/saved-agents/{id}/triggers/backtest": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description How far back to replay, from 3600 (1 hour) to 2592000 (30 days). Default 604800 (7 days). */
+                window_seconds?: number;
+            };
             header?: never;
             path: {
                 id: string;
@@ -4152,8 +4158,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Replay a draft trigger over the last 7 days.
-         * @description Takes the body of a new trigger and saves nothing. A rule reads one bounded series of the last 7 days as the owner and replays its hold time and cooldown over it; an event trigger counts the matching events the owner can see (up to 1000, then `truncated`); a schedule is counted from its interval. `would_wake` is what the cooldown would have allowed. `estimated_spend_usd` is the average cost of the agent's last runs times `would_wake`, null when it has no priced run yet, and `upper_bound_spend_usd` is `would_wake` times the agent's per-run cost cap. Open to the owner and Admins.
+         * Replay a draft trigger over a past window.
+         * @description Takes the body of a new trigger and saves nothing. It replays the last `window_seconds`, 7 days unless given. A rule reads one bounded series of that window as the owner and replays its hold time and cooldown over it; an event trigger counts the matching events the owner can see (up to 1000, then `truncated`); a schedule is counted from its interval. `would_wake` is what the cooldown would have allowed. `from` is the start of the window, or where a rule's series starts when it starts later, as when the datasource keeps less than the window, or the oldest event counted when the count is `truncated`. A rule over more than 7 days reads coarser steps, so the series stays within 2100 points. `estimated_spend_usd` is the average cost of the agent's last runs times `would_wake`, null when it has no priced run yet, and `upper_bound_spend_usd` is `would_wake` times the agent's per-run cost cap. Open to the owner and Admins.
          */
         post: operations["backtestSavedAgentTrigger"];
         delete?: never;
@@ -4203,6 +4209,28 @@ export interface paths {
          * @description Newest first. A `woke` entry names the run; a `refused` entry carries the `reason` code and its `reason_text`, such as the agent being paused, over budget or stopped, a cooldown, a duplicate, or the hop limit of 3. A refusal is recorded at most once for a trigger in its cooldown (at least ten minutes), so a flood of events leaves one entry. A rule's entry gets `resolved_at` when the rule is back to `ok`, or when its trigger is resumed or its rule edited while it is still firing. Every entry is also in the activity log as `saved_agent.woke` or `saved_agent.wake_refused`.
          */
         get: operations["listSavedAgentWakes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/saved-agents/{id}/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List a saved agent's runs as the threads of its chat, with refused wakes.
+         * @description Newest first, for the agent page's Runs tab. Each wake and each Run now posts a root message in the agent's shared chat, and its run answers in a thread under it; a `thread` entry is that thread with its latest run, the run's finding and the number of replies. A refused wake posts nothing in the chat and is listed as `not_woken`, with its reason. `show` narrows the list: `findings` keeps threads whose run ended with a finding that reports something, `quiet` keeps threads whose run succeeded with nothing to report, and `not_woken` keeps refused wakes. Anyone who can view the agent can read the list.
+         */
+        get: operations["listSavedAgentRunThreads"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5592,7 +5620,7 @@ export interface paths {
         };
         /**
          * List every agent the signed-in person can see.
-         * @description `agents` is one list of every agent the caller can see, each with its `kind`, `owner`, `state`, `last_run` and this month's spend: Observer, saved agents, the caller's own connected agents, the service accounts that take runs and A2A agents. Observer is first, then agents by last change, newest first. Everyone sees Observer and the service accounts that take runs; a saved or A2A agent is seen by its owner, by an Admin and by anyone who can see its observation's folder; a connected agent is seen by the person who connected it. Filter with `kind`, `owner` (a person's or service account's id) and `state`; while the built-in agent is off for the workspace, saved agents read and filter as `paused_admin`, as in `GET /saved-agents`; `limit` is 50 by default, `total_count` counts every agent that matches, regardless of the page, and `cursor` carries only the next offset. `GET /agents/connected` and `GET /agents/service-accounts` still list those two kinds with their seven day numbers, and `GET /saved-agents` still lists saved agents with their definitions. `observe_agent` names the configured provider and model (never an address or a key); `provider` and `model` are null while the agent is off. `runtime` is always `sidecar`, the `harness` process. Its `last_7_days` covers every run a person or a mention started with Observer in the workspace for an Admin (`scope` is `workspace`) and only the caller's own for anyone else (`scope` is `you`); runs of saved agents, other agents and the server itself are not Observer's. `last_7_days` counts the runs created in the last seven days assigned to the agent: `failed` leaves out canceled runs, `cost_usd` is the sum of the recorded run costs and null when finished runs exist and none has one, `unpriced_runs` counts the finished runs without a recorded cost, which the sum leaves out because an unknown price is never counted as zero, and `median_queue_wait_seconds` is the median time from request to start over the runs that started, null when none did. `observe_agent` is the signed-in person's view and is null for a service-account key, which reads `agents` alone: a key sees the agents it may see, and the saved agents it owns.
+         * @description `agents` is one list of every agent the caller can see, each with its `kind`, `owner`, `state`, `last_run` and this month's spend: Observer, saved agents, the caller's own connected agents, the service accounts that take runs and A2A agents. Observer is first, then agents by last change, newest first. Everyone sees Observer and the service accounts that take runs; a saved or A2A agent is seen by its owner, by an Admin and by anyone who can see its observation's folder; a connected agent is seen by the person who connected it. Each row also carries what Agent Studio's list shows for its kind: a saved or A2A agent's first three switched-on `triggers`, its `trigger_count` and `monthly_cap_usd`, a service account's or A2A agent's `role`, an A2A agent's `endpoint_host` and `write_mode`, a connected agent's `connected_at` and `grant_id`, a service account's `service_account_id`, and the last run's `result_kind`. Filter with `kind`, `owner` (a person's or service account's id), `state` and `q`, text in the name; while the built-in agent is off for the workspace, saved agents read and filter as `paused_admin`, as in `GET /saved-agents`; `limit` is 50 by default, `total_count` counts every agent that matches, regardless of the page, and `cursor` carries only the next offset. `GET /agents/connected` and `GET /agents/service-accounts` still list those two kinds with their seven day numbers, and `GET /saved-agents` still lists saved agents with their definitions. `observe_agent` names the configured provider and model (never an address or a key); `provider` and `model` are null while the agent is off. `runtime` is always `sidecar`, the `harness` process. Its `last_7_days` covers every run a person or a mention started with Observer in the workspace for an Admin (`scope` is `workspace`) and only the caller's own for anyone else (`scope` is `you`); runs of saved agents, other agents and the server itself are not Observer's. `last_7_days` counts the runs created in the last seven days assigned to the agent: `failed` leaves out canceled runs, `cost_usd` is the sum of the recorded run costs and null when finished runs exist and none has one, `unpriced_runs` counts the finished runs without a recorded cost, which the sum leaves out because an unknown price is never counted as zero, and `median_queue_wait_seconds` is the median time from request to start over the runs that started, null when none did. `observe_agent` is the signed-in person's view and is null for a service-account key, which reads `agents` alone: a key sees the agents it may see, and the saved agents it owns.
          */
         get: operations["listAgents"];
         put?: never;
@@ -6290,6 +6318,9 @@ export interface components {
                 /** Format: uuid */
                 id: string;
                 state: components["schemas"]["RunState"];
+                result_kind: components["schemas"]["RunResultKind"];
+                /** @description True when the run is an investigation. */
+                investigation: boolean;
                 /** Format: date-time */
                 created_at: string;
             } | null;
@@ -6297,6 +6328,39 @@ export interface components {
             month_cost_usd: number | null;
             /** @description How many finished runs of the month have no recorded cost, not counted in `month_cost_usd`. */
             month_unpriced_runs: number;
+            /** @description The monthly budget of a saved or A2A agent; null for the other kinds, which have no cap. */
+            monthly_cap_usd: number | null;
+            /** @description The first three switched-on triggers of a saved or A2A agent, oldest first; empty for the other kinds. */
+            triggers: components["schemas"]["AgentListTrigger"][];
+            /** @description How many switched-on triggers the agent has; 0 for kinds without triggers. */
+            trigger_count: number;
+            /**
+             * @description The role an A2A agent acts with, or a service account's role shown to an Admin only; null otherwise.
+             * @enum {string|null}
+             */
+            role: "admin" | "editor" | "commenter" | "viewer" | null;
+            /** @description The host of an A2A agent's endpoint; null for the other kinds. */
+            endpoint_host: string | null;
+            /**
+             * @description Whether an A2A agent's writes are direct or proposed; null for the other kinds.
+             * @enum {string|null}
+             */
+            write_mode: "direct" | "propose" | null;
+            /**
+             * Format: date-time
+             * @description When the person connected an `mcp` agent; null for the other kinds.
+             */
+            connected_at: string | null;
+            /**
+             * Format: uuid
+             * @description An `mcp` agent's connection, the id `GET /agents/connected` lists; null for the other kinds.
+             */
+            grant_id: string | null;
+            /**
+             * Format: uuid
+             * @description A `service_account` agent's service account, the id `GET /agents/service-accounts` lists; null for the other kinds.
+             */
+            service_account_id: string | null;
             /**
              * @description Only for kinds `mcp` and `service_account`; null for the rest. See `GET /agents/connected`.
              * @enum {string|null}
@@ -6309,6 +6373,13 @@ export interface components {
             last_seen_at: string | null;
             /** Format: date-time */
             updated_at: string;
+        };
+        AgentListTrigger: {
+            /** @enum {string} */
+            kind: "event" | "rule" | "schedule";
+            event: components["schemas"]["SavedAgentEventFilter"] | null;
+            rule: components["schemas"]["SavedAgentRuleFilter"] | null;
+            schedule: components["schemas"]["SavedAgentScheduleFilter"] | null;
         };
         AgentConnectedList: {
             connected: {
@@ -10311,6 +10382,16 @@ export interface components {
             run_id: string;
             /** @enum {string} */
             state: "queued" | "running" | "canceling" | "succeeded" | "failed" | "canceled";
+            /**
+             * Format: uuid
+             * @description The agent's shared chat, where the run answers.
+             */
+            chat_id: string;
+            /**
+             * Format: uuid
+             * @description The thread the run answers in, rooted at the "Run now by" message.
+             */
+            thread_id: string;
         };
         SavedAgentTool: {
             name: string;
@@ -10374,11 +10455,70 @@ export interface components {
             summary: string;
             /** Format: uuid */
             run_id: string | null;
+            /**
+             * Format: uuid
+             * @description The thread in the agent's shared chat, rooted at the wake message; null for a refused wake, which posts nothing, and for a wake from before chats that has no message.
+             */
+            thread_id: string | null;
             /** @description How many agents woke agents on the way here; the limit is 3. */
             hop: number;
         };
         SavedAgentWakes: {
             wakes: components["schemas"]["SavedAgentWake"][];
+            next_cursor: string | null;
+        };
+        SavedAgentRunThread: {
+            /**
+             * @description `thread` is a wake or Run now with its run in a thread of the agent's chat; `not_woken` is a refused wake, which posts nothing in the chat.
+             * @enum {string}
+             */
+            kind: "thread" | "not_woken";
+            /**
+             * Format: uuid
+             * @description The thread's root message. Null for `not_woken`.
+             */
+            thread_id: string | null;
+            /**
+             * Format: uuid
+             * @description The refused wake, as in the wake list. Null for `thread`.
+             */
+            firing_id: string | null;
+            /**
+             * @description `wake` for a trigger, `system` for Run now.
+             * @enum {string}
+             */
+            root_kind: "wake" | "system";
+            /** Format: date-time */
+            at: string;
+            /** @description The root message, such as the trigger's summary or "Run now by" and the person's name, or the refused wake's summary. */
+            text: string;
+            /** @description Who posted the root message. Null for `not_woken`. */
+            by: string | null;
+            /**
+             * Format: uuid
+             * @description The trigger that woke the agent. Null for Run now.
+             */
+            trigger_id: string | null;
+            trigger_kind: string | null;
+            /** @description Why a `not_woken` wake was refused, as in the wake list. */
+            reason: string | null;
+            reason_text: string | null;
+            /** @description The thread's latest run; a retry answers in the same thread. */
+            run: {
+                /** Format: uuid */
+                id: string;
+                state: string;
+            } | null;
+            /** @description The run's finding. `no_incident` true means it found nothing wrong. */
+            finding: {
+                title: string;
+                no_incident: boolean;
+            } | null;
+            /** @description Messages in the thread under its root. */
+            replies: number;
+        };
+        SavedAgentRunThreads: {
+            threads: components["schemas"]["SavedAgentRunThread"][];
             next_cursor: string | null;
         };
         SavedAgentTrigger: {
@@ -10444,7 +10584,7 @@ export interface components {
             truncated: boolean;
             /** @description True when the datasource held no span metrics for a rule. */
             no_data: boolean;
-            /** @description The rule's series at 5 minute steps; empty for other kinds. */
+            /** @description The rule's series at 5 minute steps, coarser for a window over 7 days; empty for other kinds. */
             series: {
                 /** Format: date-time */
                 at: string;
@@ -20052,6 +20192,11 @@ export interface operations {
                     new_chat?: boolean;
                     /**
                      * Format: uuid
+                     * @description A top-level message of a chat of yours; the request answers in that message's thread, and `chat_id` defaults to its chat. Not with `new_chat`.
+                     */
+                    thread_id?: string;
+                    /**
+                     * Format: uuid
                      * @description The observation a private ask is about, or the one an investigation writes into; without it an investigation is private, opens no observation and keeps its finding on the request until the requester saves it.
                      */
                     observation_id?: string;
@@ -22720,7 +22865,10 @@ export interface operations {
     };
     backtestDraftSavedAgentTrigger: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description How far back to replay, from 3600 (1 hour) to 2592000 (30 days). Default 604800 (7 days). */
+                window_seconds?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -23145,7 +23293,10 @@ export interface operations {
     };
     backtestSavedAgentTrigger: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description How far back to replay, from 3600 (1 hour) to 2592000 (30 days). Default 604800 (7 days). */
+                window_seconds?: number;
+            };
             header?: never;
             path: {
                 id: string;
@@ -23273,6 +23424,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SavedAgentWakes"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    listSavedAgentRunThreads: {
+        parameters: {
+            query?: {
+                show?: "all" | "findings" | "quiet" | "not_woken";
+                limit?: number;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of threads and refused wakes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgentRunThreads"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -26481,6 +26663,8 @@ export interface operations {
                 /** @description Only agents this person or service account owns. */
                 owner?: string;
                 state?: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access" | "unreachable";
+                /** @description Case-insensitive text found in the agent's name; leading and trailing whitespace is ignored, and the rest must be 1 to 200 characters. */
+                q?: string;
                 /** @description The page size, 1 to 250. The route says its default. */
                 limit?: components["parameters"]["PageLimit"];
                 /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */

@@ -94,12 +94,12 @@ func (s *Service) hideAnswers(ctx context.Context, q *dbsqlc.Queries, thread dbs
 func (s *Service) deleteShares(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, sc scope, thread dbsqlc.Thread, runs, asked []pgtype.UUID) error {
 	emit := emitter{scope: sc, thread: thread, actor: actorOf(ctx, by)}
 	if slices.Contains(asked, thread.ID) {
-		if err := q.DeleteThread(ctx, thread.ID); err != nil {
+		if err := deleteThread(ctx, q, thread.ID); err != nil {
 			return fmt.Errorf("delete the thread: %w", err)
 		}
 		return emit.deleted(ctx, q, thread.ID)
 	}
-	deleted, err := q.DeleteSharedMessages(ctx, dbsqlc.DeleteSharedMessagesParams{ThreadID: thread.ID, MessageIds: asked, RunIds: runs})
+	deleted, err := deleteSharedMessages(ctx, q, dbsqlc.DeleteSharedMessagesParams{ThreadID: thread.ID, MessageIds: asked, RunIds: runs})
 	if err != nil {
 		return fmt.Errorf("delete the shared messages: %w", err)
 	}

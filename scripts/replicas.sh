@@ -607,14 +607,14 @@ check_c2() {
 check_c3() {
   local n host leased
   eventually 20 "both servers to report 2 servers" fleet_is 2
-  [[ "$(psql_app "SELECT count(*) || '|' || count(DISTINCT id) FROM server_instances")" == "2|2" ]] ||
-    fail "server_instances does not hold 2 distinct rows"
+  [[ "$(psql_app "SELECT count(*) || '|' || count(DISTINCT id) FROM presence WHERE kind = 'server'")" == "2|2" ]] ||
+    fail "presence does not hold 2 distinct server rows"
   for n in 1 2; do
     host="$(docker inspect -f '{{.Config.Hostname}}' "${PROJECT}-server-$n")"
-    [[ "$(psql_app "SELECT count(*) FROM server_instances WHERE id LIKE '$host-%'")" == 1 ]] ||
-      fail "no server_instances row starts with the hostname $host of server $n"
+    [[ "$(psql_app "SELECT count(*) FROM presence WHERE kind = 'server' AND id LIKE '$host-%'")" == 1 ]] ||
+      fail "no presence server row starts with the hostname $host of server $n"
   done
-  leased="$(psql_app "SELECT count(*) FROM jobs WHERE leased_by <> '' AND NOT EXISTS (SELECT 1 FROM server_instances s WHERE s.id = jobs.leased_by)")"
+  leased="$(psql_app "SELECT count(*) FROM jobs WHERE leased_by <> '' AND NOT EXISTS (SELECT 1 FROM presence s WHERE s.kind = 'server' AND s.id = jobs.leased_by)")"
   [[ "$leased" == 0 ]] || fail "$leased jobs are leased by an id that is not a live server"
   pass "both servers count 2 servers and every job lease belongs to one of them"
 }
@@ -899,7 +899,7 @@ check_c9() {
   [[ "$(docker inspect -f '{{.State.ExitCode}}' "${PROJECT}-server-2")" == 0 ]] || fail "server 2 exited with code $(docker inspect -f '{{.State.ExitCode}}' "${PROJECT}-server-2")"
   server_log_has 2 'shutting down' || fail "server 2 did not log shutting down"
   eventually 15 "server 1 to count 1 server and take all 4 slots" survivor_alone
-  [[ "$(psql_app "SELECT count(*) FROM server_instances")" == 1 ]] || fail "server_instances still lists a stopped server"
+  [[ "$(psql_app "SELECT count(*) FROM presence WHERE kind = 'server'")" == 1 ]] || fail "presence still lists a stopped server"
   wait "$probe" || true
   total_probes="$(wc -l <"$TMP/c9-readyz.log" | tr -d ' ')"
   bad="$(grep -vc '^200$' "$TMP/c9-readyz.log" || true)"

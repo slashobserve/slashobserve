@@ -1,4 +1,4 @@
-import { panelWidth } from "@/components/dock/card-width"
+import { railPanelWidth } from "@/components/dock/panel-width"
 import { sidebarCollapsedWidth } from "@/shell/sidebar-width"
 import { isDataPanel, isPanelQuery, type DataPanel, type Panel } from "@/spec"
 
@@ -9,7 +9,7 @@ import { durationText, evidenceElementId, queryResultText } from "./run-record"
 const chatColumnWidth = 760
 const pageGutters = 48
 
-const railContentWidth = chatColumnWidth + pageGutters + panelWidth.initial
+const railContentWidth = chatColumnWidth + pageGutters + railPanelWidth
 
 export function shownSidebarWidth(sidebar: {
   width: number

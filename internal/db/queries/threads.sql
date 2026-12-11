@@ -1,6 +1,7 @@
 -- name: CreateThread :one
-INSERT INTO threads (dashboard_id, dashboard_version, panel_id, annotation_id, observation_id, proposal_id, anchor, block_id)
+INSERT INTO threads (id, created_at, updated_at, dashboard_id, dashboard_version, panel_id, annotation_id, observation_id, proposal_id, anchor, block_id)
 VALUES (
+  coalesce(sqlc.narg('id')::uuid, gen_random_uuid()), coalesce(sqlc.narg('created_at')::timestamptz, clock_timestamp()), coalesce(sqlc.narg('created_at')::timestamptz, clock_timestamp()),
   sqlc.narg('dashboard_id')::uuid, sqlc.narg('dashboard_version')::integer, sqlc.narg('panel_id')::text,
   sqlc.narg('annotation_id')::uuid, sqlc.narg('observation_id')::uuid, sqlc.narg('proposal_id')::uuid,
   sqlc.narg('anchor')::jsonb, sqlc.narg('block_id')::uuid
@@ -23,9 +24,6 @@ RETURNING *;
 
 -- name: SetMessageRunRefusal :exec
 UPDATE thread_messages SET run_refusal_code = @code::text, run_refusal_message = @message::text WHERE id = @id;
-
--- name: GetMessageByClient :one
-SELECT * FROM thread_messages WHERE author_kind = @author_kind AND author_id = @author_id AND client_id = @client_id;
 
 -- name: GetThread :one
 SELECT * FROM threads WHERE id = @id;
@@ -63,8 +61,8 @@ SELECT id FROM proposals WHERE id = @id FOR KEY SHARE;
 SELECT id FROM annotations WHERE id = @id FOR KEY SHARE;
 
 -- name: InsertRunReply :one
-INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name, origin, origin_client, run_id, run_assigned_kind, run_failed)
-SELECT @thread_id::uuid, @body::text, @author_kind::text, @author_id::uuid, @author_name::text,
+INSERT INTO thread_messages (id, created_at, updated_at, thread_id, body, author_kind, author_id, author_name, origin, origin_client, run_id, run_assigned_kind, run_failed)
+SELECT @id::uuid, @created_at::timestamptz, @created_at::timestamptz, @thread_id::uuid, @body::text, @author_kind::text, @author_id::uuid, @author_name::text,
   sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, @run_id::uuid, @run_assigned_kind::text, @run_failed::boolean
 WHERE NOT EXISTS (SELECT 1 FROM thread_messages WHERE run_id = @run_id::uuid AND thread_id = @thread_id::uuid)
   AND EXISTS (SELECT 1 FROM runs WHERE id = @run_id::uuid)
@@ -96,24 +94,8 @@ RETURNING id;
 -- name: GetRunProposalTitle :one
 SELECT title FROM proposals WHERE run_id = @run_id ORDER BY created_at DESC, id LIMIT 1;
 
--- name: ListMessagesByID :many
-SELECT * FROM thread_messages WHERE id = ANY(@ids::uuid[]);
-
--- name: GetMessage :one
-SELECT * FROM thread_messages WHERE id = @id;
-
 -- name: LockObservationBlock :one
 SELECT id FROM observation_blocks WHERE id = @id AND observation_id = @observation_id FOR KEY SHARE;
-
--- name: LockMessageInThread :one
-SELECT id FROM thread_messages WHERE id = @id AND thread_id = @thread_id FOR KEY SHARE;
-
--- name: ListReplyQuotes :many
-SELECT m.id AS message_id, q.id AS quoted_id, q.author_kind, q.author_id, q.author_name, q.origin, q.origin_client,
-  q.run_id, q.run_assigned_kind, left(q.body, 200)::text AS excerpt
-FROM thread_messages m
-JOIN thread_messages q ON q.id = m.reply_to_id
-WHERE m.id = ANY(@message_ids::uuid[]);
 
 -- name: EditMessage :one
 UPDATE thread_messages
@@ -136,30 +118,12 @@ SET status = @status::text,
 WHERE id = @id AND status <> @status::text
 RETURNING *;
 
--- name: ListThreadMessages :many
-SELECT sqlc.embed(m), sqlc.embed(t)
-FROM thread_messages m
-JOIN threads t ON t.id = m.thread_id
-WHERE (t.dashboard_id = sqlc.narg('dashboard_id')::uuid
-    OR t.annotation_id = sqlc.narg('annotation_id')::uuid
-    OR t.observation_id = sqlc.narg('observation_id')::uuid
-    OR t.proposal_id = sqlc.narg('proposal_id')::uuid)
-  AND (sqlc.narg('status')::text IS NULL OR t.status = sqlc.narg('status')::text)
-  AND (sqlc.narg('panel_id')::text IS NULL OR t.panel_id = sqlc.narg('panel_id')::text)
-  AND (sqlc.narg('cursor_created_at')::timestamptz IS NULL
-    OR (m.created_at, m.id) > (sqlc.narg('cursor_created_at')::timestamptz, sqlc.narg('cursor_id')::uuid))
-ORDER BY m.created_at, m.id
-LIMIT @row_limit;
-
 -- name: DeleteMentions :exec
 DELETE FROM thread_mentions WHERE message_id = @message_id;
 
 -- name: InsertMention :exec
 INSERT INTO thread_mentions (message_id, user_id, agent, agent_grant_id, agent_service_account_id, name)
 VALUES (@message_id::uuid, sqlc.narg('user_id')::uuid, sqlc.narg('agent')::text, sqlc.narg('agent_grant_id')::uuid, sqlc.narg('agent_service_account_id')::uuid, @name::text);
-
--- name: ListMentions :many
-SELECT * FROM thread_mentions WHERE message_id = ANY(@message_ids::uuid[]) ORDER BY message_id, agent NULLS LAST, name, user_id, agent_grant_id, agent_service_account_id;
 
 -- name: UserMentionNames :many
 SELECT u.id, u.name, u.email, coalesce(m.role, '')::text AS role, u.groups FROM users u
@@ -184,15 +148,6 @@ WHERE g.id = @id AND g.user_id = @user_id AND oauth_grant_live(g);
 -- name: MentionableServiceAccount :one
 SELECT name FROM service_accounts WHERE id = @id AND takes_runs;
 
--- name: ThreadTranscript :many
-SELECT m.*
-FROM thread_messages m
-WHERE m.thread_id = @thread_id
-  AND (sqlc.narg('before_id')::uuid IS NULL
-    OR (m.created_at, m.id) < (SELECT b.created_at, b.id FROM thread_messages b WHERE b.id = sqlc.narg('before_id')::uuid))
-ORDER BY m.created_at DESC, m.id DESC
-LIMIT @row_limit;
-
 -- name: CountObservationMessages :many
 SELECT t.observation_id, count(m.id)::int AS messages
 FROM threads t
@@ -205,11 +160,6 @@ DELETE FROM thread_messages WHERE id = @id;
 
 -- name: DeleteThread :exec
 DELETE FROM threads WHERE id = @id;
-
--- name: ThreadsWithOtherAuthors :many
-SELECT DISTINCT thread_id FROM thread_messages
-WHERE thread_id = ANY(@thread_ids::uuid[])
-  AND NOT (author_kind = @author_kind::text AND author_id = @author_id::uuid);
 
 -- name: RunsOfMessages :many
 SELECT DISTINCT ON (r.input ->> 'thread_message_id') (r.input ->> 'thread_message_id')::uuid AS thread_message_id, r.id,
@@ -245,12 +195,3 @@ SELECT EXISTS (SELECT 1 FROM oauth_grants WHERE id = @id AND oauth_grant_live(oa
 -- name: ListAnsweredRuns :many
 SELECT agent_request_id::uuid FROM findings WHERE agent_request_id = ANY(@run_ids::uuid[]);
 
--- name: CountThreadPeopleNotAdmins :one
-SELECT count(*)::int FROM users u
-LEFT JOIN workspace_members wm ON wm.user_id = u.id AND wm.state = 'active' AND wm.workspace_id = current_setting('slashobserve.workspace_id')::uuid
-WHERE coalesce(wm.role, '') <> 'admin' AND u.deactivated_at IS NULL AND u.id IN (
-  SELECT m.author_id FROM thread_messages m WHERE m.thread_id = @thread_id AND m.author_kind = 'user'
-  UNION
-  SELECT tm.user_id FROM thread_mentions tm JOIN thread_messages m ON m.id = tm.message_id
-  WHERE m.thread_id = @thread_id AND tm.user_id IS NOT NULL
-);

@@ -14,6 +14,8 @@ It takes builds through its `Builds` interface (`buildStore` in `internal/app/ap
 
 - A run's `state` changes only through `RunMachine` moves, and each queue query is fenced by `RunMachine.From(action)`.
 - Every claim names a `Claimant` and takes only rows of its assignee under the claim lock, which is per workspace (`workspace.LockKey`).
+- A run is the built-in agent's when it has no agent, or its agent has no grant, no service account and protocol `mcp`; the built-in claim, the module-off refusal and the daily limits say all three, and the sweep expires an unclaimed run whose agent has a grant, a service account or protocol `a2a` (`TestARunAssignedToAnA2AAgentIsNeverTreatedAsABuiltInRun`).
+  `assigned_kind` in `run_rows` still reads `builtin` for an A2A run until a migration changes it.
 - `Service.admit` is the one place a claimed run is checked.
 - The daily checks (`spend.go`) run only in `admit`, at a built-in run's first claim (`checksDailySpend`), because a release would skip them at the next claim.
   The daily spend limit is checked first, against `BuiltinSpendSince` from midnight UTC: the cost of finished built-in runs plus each running one's live session cost (`runs.session->'live'`, current attempt); over it the run fails with `daily_spend_limit` and no steps.
@@ -61,7 +63,7 @@ It takes builds through its `Builds` interface (`buildStore` in `internal/app/ap
 
 ## Scope
 
-- A chat's `scope` is written only by `SetChatScope` and by the request that creates the chat (`takeChat`).
+- A chat's `scope` is written only by `SetChatScope` and by the request that creates the chat (`takeChat`, which opens it through `Conversations.OpenChat`).
 - `inheritChatScope` is the one place a request takes its chat's scope, part by part for what it does not send; a `revise` takes no window and no `as_of`.
 - A run stores what it ran with in `scope`; its `context_from`, `context_to`, `time_zone` and `as_of` columns stay what the run uses, and retry, continue and re-run copy all of them (`againScope`).
 - A run's `context` column holds the typed references the sender attached (`askcontext.go`); `WithRequestedContext` is the one check, before anything is written.

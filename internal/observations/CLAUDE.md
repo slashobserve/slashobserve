@@ -12,3 +12,5 @@
 - An observation's `query_terms` row is written only by `Service`, in the block write's transaction after `LockObservation`, and holds the terms of every `live` panel block at version 0; the row lock is the guard, so the upsert always replaces an observation's row.
   `createObservation` writes the empty row, and `reindex` runs after a panel block is inserted, updated, kept or deleted.
   `BackfillTerms` takes the same `LockObservation` before it recomputes, so it never replaces what a block write just stored.
+- Publishing expands a live run block that cites no blocks into the answer it holds, read as the publisher through `ReadAnswersWith` (the answers service's `ForRequest`), only when that answer was saved into this observation and the run left no text block of its own.
+  Its evidence is frozen through the same `Freezer` as panel blocks, so a revision still stores only text and snapshot items and a public RCA link runs no query.

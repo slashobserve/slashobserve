@@ -104,7 +104,7 @@ func (s *Service) Series(ctx context.Context, req SeriesRequest) (SeriesAnswer, 
 	if !ok {
 		return SeriesAnswer{}, ErrNoData
 	}
-	text, err := seriesQuery(metrics, req.Signal, req.Service)
+	text, err := seriesQuery(metrics, req.Signal, req.Service, req.Step)
 	if err != nil {
 		return SeriesAnswer{}, err
 	}
@@ -150,12 +150,12 @@ func answerOf(frames []datasource.Frame) SeriesAnswer {
 	return out
 }
 
-func seriesQuery(m spanMetrics, signal, service string) (string, error) {
+func seriesQuery(m spanMetrics, signal, service string, step time.Duration) (string, error) {
 	matchers := serverSpans
 	if service != "" {
 		matchers += "," + serviceLabel + "=" + strconv.Quote(service)
 	}
-	window := promSeconds(seriesRateRange)
+	window := promSeconds(max(seriesRateRange, step))
 	by := "sum by (" + serviceLabel + ")"
 	calls := by + " (rate(" + m.calls + "{" + matchers + "}[" + window + "]))"
 	top := "topk(" + strconv.Itoa(MaxReadServices) + ", "

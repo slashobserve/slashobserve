@@ -130,7 +130,15 @@ func (s *Service) freeze(ctx context.Context, by auth.Principal, folder folders.
 	if err != nil {
 		return frozenSnapshot{}, err
 	}
-	d, from, to, err := wrapBlock(parent, source)
+	var body PanelBody
+	if err := json.Unmarshal(source.Body, &body); err != nil {
+		return frozenSnapshot{}, fmt.Errorf("decode panel block: %w", err)
+	}
+	return s.freezeBody(ctx, by, folder, parent, body)
+}
+
+func (s *Service) freezeBody(ctx context.Context, by auth.Principal, folder folders.Folder, parent dbsqlc.Observation, body PanelBody) (frozenSnapshot, error) {
+	d, from, to, err := wrapBody(parent, body)
 	if err != nil {
 		return frozenSnapshot{}, err
 	}
@@ -140,10 +148,6 @@ func (s *Service) freeze(ctx context.Context, by auth.Principal, folder folders.
 	}
 	if len(frozen.Data) > MaxSnapshotBytes {
 		return frozenSnapshot{}, ErrSnapshotTooLarge
-	}
-	var body PanelBody
-	if err := json.Unmarshal(source.Body, &body); err != nil {
-		return frozenSnapshot{}, fmt.Errorf("decode panel block: %w", err)
 	}
 	panel, query, err := splitQueries(body.Panel)
 	if err != nil {

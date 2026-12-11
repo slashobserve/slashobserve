@@ -17,11 +17,18 @@ import (
 
 type recorder struct {
 	statements []string
+	args       [][]any
+	execs      []string
 	missing    string
 	broken     bool
+	execFails  bool
 }
 
-func (r *recorder) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+func (r *recorder) Exec(_ context.Context, sql string, _ ...any) (pgconn.CommandTag, error) {
+	r.execs = append(r.execs, sql)
+	if r.execFails {
+		return pgconn.CommandTag{}, errors.New("connection reset")
+	}
 	return pgconn.CommandTag{}, nil
 }
 
@@ -29,19 +36,25 @@ func (r *recorder) Query(context.Context, string, ...any) (pgx.Rows, error) {
 	return nil, errors.New("no queries expected")
 }
 
-func (r *recorder) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row {
+func (r *recorder) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 	r.statements = append(r.statements, sql)
+	r.args = append(r.args, args)
 	return row{missing: r.missing != "" && strings.Contains(sql, r.missing), broken: r.broken}
 }
 
 type row struct{ missing, broken bool }
 
-func (r row) Scan(...any) error {
+func (r row) Scan(dest ...any) error {
 	if r.broken {
 		return errors.New("connection reset")
 	}
 	if r.missing {
 		return pgx.ErrNoRows
+	}
+	for _, d := range dest {
+		if u, ok := d.(*pgtype.UUID); ok {
+			*u = id(9)
+		}
 	}
 	return nil
 }

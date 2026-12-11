@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -17,10 +18,12 @@ import (
 )
 
 const (
-	BacktestWindow = 7 * 24 * time.Hour
-	backtestStep   = 5 * time.Minute
-	backtestEvents = 1000
-	backtestPage   = 200
+	DefaultBacktestWindow = 7 * 24 * time.Hour
+	MinBacktestWindow     = time.Hour
+	MaxBacktestWindow     = 30 * 24 * time.Hour
+	backtestStep          = 5 * time.Minute
+	backtestEvents        = 1000
+	backtestPage          = 200
 )
 
 type Backtest struct {
@@ -36,7 +39,11 @@ type Backtest struct {
 	NoData        bool
 }
 
-func (s *Service) Backtest(ctx context.Context, by auth.Principal, agentID pgtype.UUID, in TriggerInput) (Backtest, error) {
+func (s *Service) Backtest(ctx context.Context, by auth.Principal, agentID pgtype.UUID, in TriggerInput, window time.Duration) (Backtest, error) {
+	window, err := backtestWindow(window)
+	if err != nil {
+		return Backtest{}, err
+	}
 	row, err := s.open(ctx, by, agentID)
 	if err != nil {
 		return Backtest{}, err
@@ -48,7 +55,7 @@ func (s *Service) Backtest(ctx context.Context, by auth.Principal, agentID pgtyp
 	if err != nil {
 		return Backtest{}, &InvalidInputError{Code: CodeScopeNotRead, Message: "the owner of this agent is gone", Cause: err}
 	}
-	out, err := s.replay(ctx, owner, row, in)
+	out, err := s.replay(ctx, owner, row, in, window)
 	if err != nil {
 		return Backtest{}, err
 	}
@@ -60,11 +67,16 @@ type DraftBacktestInput struct {
 	Trigger        TriggerInput
 	DatasourceUIDs []string
 	CostCapUSD     *float64
+	Window         time.Duration
 }
 
 func (s *Service) BacktestDraft(ctx context.Context, by auth.Principal, in DraftBacktestInput) (Backtest, error) {
 	if !by.Role.AtLeast(auth.RoleEditor) {
 		return Backtest{}, forbiddenFor(ActionCreate)
+	}
+	window, err := backtestWindow(in.Window)
+	if err != nil {
+		return Backtest{}, err
 	}
 	datasources, err := cleanList("datasource_uids", in.DatasourceUIDs, MaxDatasources)
 	if err != nil {
@@ -74,7 +86,7 @@ func (s *Service) BacktestDraft(ctx context.Context, by auth.Principal, in Draft
 	if err != nil {
 		return Backtest{}, err
 	}
-	out, err := s.replay(ctx, by, dbsqlc.Agent{DatasourceUids: datasources}, in.Trigger)
+	out, err := s.replay(ctx, by, dbsqlc.Agent{DatasourceUids: datasources}, in.Trigger, window)
 	if err != nil {
 		return Backtest{}, err
 	}
@@ -82,20 +94,40 @@ func (s *Service) BacktestDraft(ctx context.Context, by auth.Principal, in Draft
 	return out, nil
 }
 
-func (s *Service) replay(ctx context.Context, owner auth.Principal, row dbsqlc.Agent, in TriggerInput) (Backtest, error) {
+const WindowProblem = "window_seconds must be a whole number from 3600 (1 hour) to 2592000 (30 days)"
+
+func BacktestWindowOf(raw string) (time.Duration, bool) {
+	seconds, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || seconds < int64(MinBacktestWindow/time.Second) || seconds > int64(MaxBacktestWindow/time.Second) {
+		return 0, false
+	}
+	return time.Duration(seconds) * time.Second, true
+}
+
+func backtestWindow(window time.Duration) (time.Duration, error) {
+	switch {
+	case window == 0:
+		return DefaultBacktestWindow, nil
+	case window < MinBacktestWindow || window > MaxBacktestWindow:
+		return 0, &InvalidInputError{Code: CodeInvalidTrigger, Message: WindowProblem}
+	}
+	return window, nil
+}
+
+func (s *Service) replay(ctx context.Context, owner auth.Principal, row dbsqlc.Agent, in TriggerInput, window time.Duration) (Backtest, error) {
 	clean, err := s.cleanTriggerOf(ctx, owner, row, in.Kind, in.Event, in.Rule, in.Schedule, in.CooldownSeconds, in.State, nil)
 	if err != nil {
 		return Backtest{}, err
 	}
 	now := s.now()
-	out := Backtest{Kind: clean.kind, From: now.Add(-BacktestWindow), To: now}
+	out := Backtest{Kind: clean.kind, From: now.Add(-window), To: now}
 	cooldown := time.Duration(clean.cooldown) * time.Second
 	switch clean.kind {
 	case KindSchedule:
-		out.Matching = int(BacktestWindow / (time.Duration(clean.schedule.IntervalSeconds) * time.Second))
+		out.Matching = int(window / (time.Duration(clean.schedule.IntervalSeconds) * time.Second))
 		out.WouldWake = out.Matching
 		if cooldown > 0 {
-			out.WouldWake = min(out.Matching, int(BacktestWindow/cooldown))
+			out.WouldWake = min(out.Matching, int(window/cooldown))
 		}
 	case KindEvent:
 		err = s.backtestEvents(ctx, owner, *clean.event, cooldown, &out)
@@ -148,14 +180,18 @@ func (s *Service) backtestEvents(ctx context.Context, owner auth.Principal, f Ev
 	}
 	out.Truncated = len(times) >= backtestEvents
 	slices.SortFunc(times, func(a, b time.Time) int { return a.Compare(b) })
+	if out.Truncated {
+		out.From = times[0]
+	}
 	out.Matching = len(times)
 	out.WouldWake = len(spaced(times, cooldown))
 	return nil
 }
 
 func (s *Service) backtestRule(ctx context.Context, owner auth.Principal, r RuleFilter, cooldown time.Duration, out *Backtest) error {
+	step := backtestStepFor(out.To.Sub(out.From))
 	answer, err := s.Rules.Series(s.ruleContext(ctx, owner), signals.SeriesRequest{
-		DatasourceUID: r.DatasourceUID, Signal: r.Signal, Service: r.Service, From: out.From, To: out.To, Step: backtestStep,
+		DatasourceUID: r.DatasourceUID, Signal: r.Signal, Service: r.Service, From: out.From, To: out.To, Step: step,
 	})
 	switch {
 	case errors.Is(err, signals.ErrNoData):
@@ -165,12 +201,20 @@ func (s *Service) backtestRule(ctx context.Context, owner auth.Principal, r Rule
 		return &InvalidInputError{Code: CodeScopeNotRead, Message: "the rule could not be read: " + signals.UnavailableMessage(err), Cause: err}
 	}
 	out.Series = answer.ByService[r.Service]
+	if len(out.Series) > 0 && out.Series[0].At.Sub(out.From) > step {
+		out.From = out.Series[0].At
+	}
 	out.Truncated = answer.Truncated
 	out.Threshold = &r.Threshold
 	fires := replayRule(out.Series, r)
 	out.Matching = len(fires)
 	out.WouldWake = len(spaced(fires, cooldown))
 	return nil
+}
+
+func backtestStepFor(window time.Duration) time.Duration {
+	perPoint := (window + signals.MaxSeriesPoints - 1) / signals.MaxSeriesPoints
+	return max(backtestStep, perPoint.Truncate(time.Minute)+time.Minute)
 }
 
 func replayRule(points []signals.Point, r RuleFilter) []time.Time {
