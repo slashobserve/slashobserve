@@ -76,19 +76,18 @@ WHERE m.id = ANY(@ids::uuid[])
     (SELECT f.id FROM folders f WHERE f.general AND c.subject_kind = 'home')
   ) = ANY(@folders::uuid[])));
 
--- name: InboxThreadPlaces :many
-SELECT mp.thread_id AS id, mp.conversation_id
+-- name: InboxPlaces :many
+SELECT mp.thread_id AS id, mp.conversation_id, mp.thread_id AS thread_id
 FROM thread_id_map mp
 JOIN conversations c ON c.id = mp.conversation_id
-WHERE mp.thread_id = ANY(@ids::uuid[])
-  AND (c.visibility = 'shared' OR (c.owner_kind = 'person' AND c.owner_id = @reader_id::uuid));
-
--- name: InboxRunPlaces :many
+WHERE mp.thread_id = ANY(@thread_ids::uuid[])
+  AND (c.visibility = 'shared' OR (c.owner_kind = 'person' AND c.owner_id = @reader_id::uuid))
+UNION ALL
 SELECT r.id, r.conversation_id,
-  coalesce((SELECT mp.thread_id FROM thread_id_map mp WHERE mp.message_id = r.thread_id), r.thread_id)::uuid AS thread_id
+  coalesce((SELECT mp.thread_id FROM thread_id_map mp WHERE mp.message_id = r.thread_id), r.thread_id)::uuid
 FROM runs r
 JOIN conversations c ON c.id = r.conversation_id
-WHERE r.id = ANY(@ids::uuid[])
+WHERE r.id = ANY(@run_ids::uuid[])
   AND (c.visibility = 'shared' OR (c.owner_kind = 'person' AND c.owner_id = @reader_id::uuid));
 
 -- name: InboxRunTexts :many

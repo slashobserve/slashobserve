@@ -131,20 +131,12 @@ func (s *Store) inboxPlaces(ctx context.Context, a folders.Audience, items []Inb
 			runs[item.TargetID] = true
 		}
 	}
-	q := s.db.Queries()
-	places := map[string]inboxPlace{}
-	threadRows, err := q.InboxThreadPlaces(ctx, dbsqlc.InboxThreadPlacesParams{Ids: uuidsOf(threads), ReaderID: a.ReaderID})
+	rows, err := s.db.Queries().InboxPlaces(ctx, dbsqlc.InboxPlacesParams{ThreadIds: uuidsOf(threads), RunIds: uuidsOf(runs), ReaderID: a.ReaderID})
 	if err != nil {
-		return nil, fmt.Errorf("list inbox thread places: %w", err)
+		return nil, fmt.Errorf("list inbox places: %w", err)
 	}
-	for _, r := range threadRows {
-		places[r.ID.String()] = inboxPlace{chat: r.ConversationID.String(), thread: r.ID.String()}
-	}
-	runRows, err := q.InboxRunPlaces(ctx, dbsqlc.InboxRunPlacesParams{Ids: uuidsOf(runs), ReaderID: a.ReaderID})
-	if err != nil {
-		return nil, fmt.Errorf("list inbox run places: %w", err)
-	}
-	for _, r := range runRows {
+	places := make(map[string]inboxPlace, len(rows))
+	for _, r := range rows {
 		place := inboxPlace{chat: r.ConversationID.String()}
 		if r.ThreadID.Valid {
 			place.thread = r.ThreadID.String()
@@ -155,11 +147,11 @@ func (s *Store) inboxPlaces(ctx context.Context, a folders.Audience, items []Inb
 }
 
 func (s *Store) describeInbox(ctx context.Context, a folders.Audience, items []InboxItem) error {
-	texts, err := s.loadInboxTexts(ctx, a, items)
+	places, err := s.inboxPlaces(ctx, a, items)
 	if err != nil {
 		return err
 	}
-	places, err := s.inboxPlaces(ctx, a, items)
+	texts, err := s.loadInboxTexts(ctx, a, items)
 	if err != nil {
 		return err
 	}

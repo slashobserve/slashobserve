@@ -1057,6 +1057,13 @@ func TestAnInboxItemNamesTheChatAndThreadItHappenedIn(t *testing.T) {
 			t.Errorf("the inbox lists no %s item", key)
 		}
 	}
+
+	e.d.Exec(t, `ALTER TABLE thread_id_map RENAME TO gone_thread_id_map`)
+	audience := folders.Audience{ReaderID: uid(t, w.ann.ID)}
+	err := e.store.describeInbox(t.Context(), audience, []InboxItem{{Event: Event{Type: TypeThreadReplied, TargetID: w.second}}})
+	if err == nil || !strings.HasPrefix(err.Error(), "list inbox places:") {
+		t.Errorf("describing an item when the thread map cannot be read = %v", err)
+	}
 }
 
 func TestTheInboxListsWhatNeedsEachPersonWithItsText(t *testing.T) {
