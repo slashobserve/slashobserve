@@ -39,6 +39,42 @@ func (q *Queries) GetCauseMessage(ctx context.Context, id pgtype.UUID) (GetCause
 	return i, err
 }
 
+const getChatLayerRoot = `-- name: GetChatLayerRoot :one
+SELECT m.id, m.kind, m.author_name, m.created_at, m.body,
+       coalesce((SELECT string_agg(r.emoji || ' ' || r.n, ', ' ORDER BY r.n DESC, r.emoji)
+                 FROM (SELECT x.emoji, count(*) AS n FROM message_reactions x WHERE x.message_id = m.id GROUP BY x.emoji) r), '')::text AS reactions
+FROM messages m
+WHERE m.conversation_id = $1::uuid AND m.id = $2::uuid AND m.thread_id IS NULL AND m.state = 'sent'
+`
+
+type GetChatLayerRootParams struct {
+	ConversationID pgtype.UUID
+	ID             pgtype.UUID
+}
+
+type GetChatLayerRootRow struct {
+	ID         pgtype.UUID
+	Kind       string
+	AuthorName string
+	CreatedAt  pgtype.Timestamptz
+	Body       string
+	Reactions  string
+}
+
+func (q *Queries) GetChatLayerRoot(ctx context.Context, arg GetChatLayerRootParams) (GetChatLayerRootRow, error) {
+	row := q.db.QueryRow(ctx, getChatLayerRoot, arg.ConversationID, arg.ID)
+	var i GetChatLayerRootRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.AuthorName,
+		&i.CreatedAt,
+		&i.Body,
+		&i.Reactions,
+	)
+	return i, err
+}
+
 const getDefinitionAgent = `-- name: GetDefinitionAgent :one
 SELECT a.name, coalesce(a.instructions, '')::text AS instructions, a.folder_ids, a.datasource_uids,
        (CASE
@@ -96,6 +132,111 @@ func (q *Queries) GetWakeFiring(ctx context.Context, id pgtype.UUID) (GetWakeFir
 	return i, err
 }
 
+const listChatLayerDigests = `-- name: ListChatLayerDigests :many
+SELECT m.id, m.digest
+FROM messages m
+WHERE m.conversation_id = $1::uuid AND m.thread_id IS NULL AND m.digest IS NOT NULL AND m.state = 'sent'
+  AND m.id <> $2::uuid AND m.created_at <= $3::timestamptz
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT $4::int
+`
+
+type ListChatLayerDigestsParams struct {
+	ConversationID pgtype.UUID
+	ThreadID       pgtype.UUID
+	Before         pgtype.Timestamptz
+	Most           int32
+}
+
+type ListChatLayerDigestsRow struct {
+	ID     pgtype.UUID
+	Digest []byte
+}
+
+func (q *Queries) ListChatLayerDigests(ctx context.Context, arg ListChatLayerDigestsParams) ([]ListChatLayerDigestsRow, error) {
+	rows, err := q.db.Query(ctx, listChatLayerDigests,
+		arg.ConversationID,
+		arg.ThreadID,
+		arg.Before,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChatLayerDigestsRow
+	for rows.Next() {
+		var i ListChatLayerDigestsRow
+		if err := rows.Scan(&i.ID, &i.Digest); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChatLayerMessages = `-- name: ListChatLayerMessages :many
+SELECT m.id, m.kind, m.author_name, m.created_at, m.body,
+       coalesce((SELECT string_agg(r.emoji || ' ' || r.n, ', ' ORDER BY r.n DESC, r.emoji)
+                 FROM (SELECT x.emoji, count(*) AS n FROM message_reactions x WHERE x.message_id = m.id GROUP BY x.emoji) r), '')::text AS reactions
+FROM messages m
+WHERE m.conversation_id = $1::uuid AND m.thread_id IS NULL AND m.state = 'sent' AND m.kind IN ('message', 'run')
+  AND m.id IS DISTINCT FROM $2::uuid AND m.created_at <= $3::timestamptz
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT $4::int
+`
+
+type ListChatLayerMessagesParams struct {
+	ConversationID pgtype.UUID
+	CauseID        pgtype.UUID
+	Before         pgtype.Timestamptz
+	Most           int32
+}
+
+type ListChatLayerMessagesRow struct {
+	ID         pgtype.UUID
+	Kind       string
+	AuthorName string
+	CreatedAt  pgtype.Timestamptz
+	Body       string
+	Reactions  string
+}
+
+func (q *Queries) ListChatLayerMessages(ctx context.Context, arg ListChatLayerMessagesParams) ([]ListChatLayerMessagesRow, error) {
+	rows, err := q.db.Query(ctx, listChatLayerMessages,
+		arg.ConversationID,
+		arg.CauseID,
+		arg.Before,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChatLayerMessagesRow
+	for rows.Next() {
+		var i ListChatLayerMessagesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.AuthorName,
+			&i.CreatedAt,
+			&i.Body,
+			&i.Reactions,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFolderNamesByID = `-- name: ListFolderNamesByID :many
 SELECT f.id, f.title, f.admins_only FROM folders f WHERE f.id = ANY($1::uuid[]) ORDER BY f.title, f.id
 `
@@ -116,6 +257,70 @@ func (q *Queries) ListFolderNamesByID(ctx context.Context, ids []pgtype.UUID) ([
 	for rows.Next() {
 		var i ListFolderNamesByIDRow
 		if err := rows.Scan(&i.ID, &i.Title, &i.AdminsOnly); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listThreadLayerMessages = `-- name: ListThreadLayerMessages :many
+SELECT m.id, m.kind, m.author_name, m.created_at, m.body,
+       coalesce((SELECT string_agg(r.emoji || ' ' || r.n, ', ' ORDER BY r.n DESC, r.emoji)
+                 FROM (SELECT x.emoji, count(*) AS n FROM message_reactions x WHERE x.message_id = m.id GROUP BY x.emoji) r), '')::text AS reactions,
+       (count(*) OVER ())::int AS total
+FROM messages m
+WHERE m.conversation_id = $1::uuid AND m.thread_id = $2::uuid AND m.state = 'sent'
+  AND m.id IS DISTINCT FROM $3::uuid AND m.created_at <= $4::timestamptz
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT $5::int
+`
+
+type ListThreadLayerMessagesParams struct {
+	ConversationID pgtype.UUID
+	ThreadID       pgtype.UUID
+	CauseID        pgtype.UUID
+	Before         pgtype.Timestamptz
+	Most           int32
+}
+
+type ListThreadLayerMessagesRow struct {
+	ID         pgtype.UUID
+	Kind       string
+	AuthorName string
+	CreatedAt  pgtype.Timestamptz
+	Body       string
+	Reactions  string
+	Total      int32
+}
+
+func (q *Queries) ListThreadLayerMessages(ctx context.Context, arg ListThreadLayerMessagesParams) ([]ListThreadLayerMessagesRow, error) {
+	rows, err := q.db.Query(ctx, listThreadLayerMessages,
+		arg.ConversationID,
+		arg.ThreadID,
+		arg.CauseID,
+		arg.Before,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListThreadLayerMessagesRow
+	for rows.Next() {
+		var i ListThreadLayerMessagesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.AuthorName,
+			&i.CreatedAt,
+			&i.Body,
+			&i.Reactions,
+			&i.Total,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
