@@ -1572,7 +1572,7 @@ export interface paths {
         };
         /**
          * List the comment threads on a dashboard, an annotation, an observation or a proposal.
-         * @description Pages through the messages of the target's threads, oldest first, and returns each message with the thread it belongs to. `limit` counts messages, so a thread can continue on the next page; `threads` holds only the threads that appear on this page. `can_comment` says whether the caller may start threads and write messages on the target. Reading needs View on the target: a dashboard follows its folder, an annotation on a dashboard follows that dashboard, a global annotation follows the General folder, an observation follows the folder it is in, and a proposal follows its dashboard. A target the caller cannot see answers 404, never 403.
+         * @description Pages through the messages of the target's threads, oldest first, and returns each message with the thread it belongs to. `limit` counts messages, so a thread can continue on the next page; `threads` holds only the threads that appear on this page. `can_comment` says whether the caller may start threads and write messages on the target. Reading needs View on the target: a dashboard follows its folder, an annotation on a dashboard follows that dashboard, a global annotation follows the General folder, an observation follows the folder it is in, and a proposal follows its dashboard. A target the caller cannot see answers 404, never 403. With `chat_id` the target is the subject of that shared chat, so the threads are the ones a chat's messages call its threads. A private chat, or a chat with no dashboard, observation or proposal as its subject, has no threads to list here and answers 422 `invalid_target` to anyone who may read it, and 404 to anyone who may not; read a private chat with `GET /chats/{id}/messages`.
          */
         get: operations["listThreads"];
         put?: never;
@@ -3010,7 +3010,7 @@ export interface paths {
         put?: never;
         /**
          * Post a message in a chat, at its top level or in one of its threads.
-         * @description In one of your private chats the message is a new turn for the chat's responder, as `POST /observe` with `chat_id` and `thread_id` starts it: `kind` picks the run (`ask` by default, or `investigate`), and the answer carries `run`. Only the chat's owner posts there; an Admin who can read it gets 403 `chat_read_only`, and anyone else, an archived chat or an unknown id 404. In a dashboard's, observation's or proposal's shared chat the message goes to everyone who can read the subject, and an agent answers only when the message mentions it or `to` is `agent`, as on `POST /threads`: without `thread_id` it starts a thread on the subject, and with one it is a reply there, as on `POST /threads/{thread_id}/messages`. Writing there needs Comment on the subject, and a subject you cannot read answers 404. `thread_id` names the root message of one of the chat's threads; any other id answers 422 `invalid_thread`. `kind` is refused in a shared chat, and `block_id` and `reply_to_id` in a private one, with 422 `field_not_allowed`; `to` has no effect in a private chat, where every message goes to its responder. In a saved agent's chat a message at the top level is a question for Observer: it runs as the person who posts, with the agent's instructions and scope as its definition, counts against Observer and not the agent's budget, answers inline in the chat and adds nothing to the person's Chats list. The agent's owner, Admins and anyone who can read the agent's observation can post there, and the run needs Comment on that observation; anyone else gets 404. `to` everyone, `thread_id`, `kind`, `block_id` and `reply_to_id` are refused there, and an A2A agent's chat answers 422 `chat_not_postable`. With the built-in agent off the post is refused as a private chat's is, with `agent_unavailable`, and stores nothing. The body rules, mentions, `client_id`, `time_zone`, `model`, `effort` and `context` are those of `POST /threads/{thread_id}/messages`. The post is recorded as that route records it: a run queued in a private chat as `run.queue`, a shared chat's message as `thread.open` or `thread.message`.
+         * @description In one of your private chats the message is a new turn for the chat's responder, as `POST /observe` with `chat_id` and `thread_id` starts it: `kind` picks the run (`ask` by default, or `investigate`), and the answer carries `run`. Only the chat's owner posts there; an Admin who can read it gets 403 `chat_read_only`, and anyone else, an archived chat or an unknown id 404. In a dashboard's, observation's or proposal's shared chat the message goes to everyone who can read the subject, and an agent answers only when the message mentions it or `to` is `agent`, as on `POST /threads`: without `thread_id` it starts a thread on the subject, and with one it is a reply there, as on `POST /threads/{thread_id}/messages`. Writing there needs Comment on the subject, and a subject you cannot read answers 404. `thread_id` names one of the chat's threads by its root message or by any message of it; any other id answers 422 `invalid_thread`. `kind` is refused in a shared chat, and `block_id` and `reply_to_id` in a private one, with 422 `field_not_allowed`; `to` has no effect in a private chat, where every message goes to its responder. In a saved agent's chat a message at the top level is a question for Observer: it runs as the person who posts, with the agent's instructions and scope as its definition, counts against Observer and not the agent's budget, answers inline in the chat and adds nothing to the person's Chats list. The agent's owner, Admins and anyone who can read the agent's observation can post there, and the run needs Comment on that observation; anyone else gets 404. `to` everyone, `thread_id`, `kind`, `block_id` and `reply_to_id` are refused there, and an A2A agent's chat answers 422 `chat_not_postable`. With the built-in agent off the post is refused as a private chat's is, with `agent_unavailable`, and stores nothing. The body rules, mentions, `client_id`, `time_zone`, `model`, `effort` and `context` are those of `POST /threads/{thread_id}/messages`. The post is recorded as that route records it: a run queued in a private chat as `run.queue`, a shared chat's message as `thread.open` or `thread.message`.
          */
         post: operations["postChatMessage"];
         delete?: never;
@@ -16885,9 +16885,11 @@ export interface operations {
     };
     listThreads: {
         parameters: {
-            query: {
-                /** @description The object to read, as `<kind>:<id>` with kind `dashboard`, `annotation`, `observation` or `proposal`. */
-                target: string;
+            query?: {
+                /** @description The object to read, as `<kind>:<id>` with kind `dashboard`, `annotation`, `observation` or `proposal`. Give this or `chat_id`. */
+                target?: string;
+                /** @description The shared chat of a dashboard, observation or proposal, in place of `target`; it lists the threads of that subject, read with the same rights as `target`. Giving both answers 422 `invalid_target`. */
+                chat_id?: string;
                 status?: "open" | "resolved" | "all";
                 /** @description Only threads on this panel; dashboards only. */
                 panel_id?: string;
@@ -16912,7 +16914,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
-            /** @description `target` is not `<kind>:<id>` (`invalid_target`), `status` is not open, resolved or all (`invalid_status`), or `panel_id` is not a panel id (`invalid_panel_id`). */
+            /** @description `target` is not `<kind>:<id>`, both `target` and `chat_id` are given, or `chat_id` names a chat with no shared subject (`invalid_target`), `status` is not open, resolved or all (`invalid_status`), or `panel_id` is not a panel id (`invalid_panel_id`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -20935,7 +20937,7 @@ export interface operations {
                     body: string;
                     /**
                      * Format: uuid
-                     * @description The root message of the thread to post in; absent or null posts at the chat's top level.
+                     * @description The root message of the thread to post in, or any message of it; absent or null posts at the chat's top level.
                      */
                     thread_id?: string | null;
                     /**

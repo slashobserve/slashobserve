@@ -12,13 +12,20 @@ threads:
       `can_comment` says whether the caller may start threads and write messages on the target.
       Reading needs View on the target: a dashboard follows its folder, an annotation on a dashboard follows that dashboard, a global annotation follows the General folder, an observation follows the folder it is in, and a proposal follows its dashboard.
       A target the caller cannot see answers 404, never 403.
+      With `chat_id` the target is the subject of that shared chat, so the threads are the ones a chat's messages call its threads.
+      A private chat, or a chat with no dashboard, observation or proposal as its subject, has no threads to list here and answers 422 `invalid_target` to anyone who may read it, and 404 to anyone who may not; read a private chat with `GET /chats/{id}/messages`.
     parameters:
       - name: target
         in: query
-        required: true
-        description: "The object to read, as `<kind>:<id>` with kind `dashboard`, `annotation`, `observation` or `proposal`."
+        description: "The object to read, as `<kind>:<id>` with kind `dashboard`, `annotation`, `observation` or `proposal`. Give this or `chat_id`."
         schema:
           type: string
+      - name: chat_id
+        in: query
+        description: The shared chat of a dashboard, observation or proposal, in place of `target`; it lists the threads of that subject, read with the same rights as `target`. Giving both answers 422 `invalid_target`.
+        schema:
+          type: string
+          format: uuid
       - name: status
         in: query
         schema:
@@ -57,7 +64,7 @@ threads:
       "404":
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "422":
-        description: "`target` is not `<kind>:<id>` (`invalid_target`), `status` is not open, resolved or all (`invalid_status`), or `panel_id` is not a panel id (`invalid_panel_id`)."
+        description: "`target` is not `<kind>:<id>`, both `target` and `chat_id` are given, or `chat_id` names a chat with no shared subject (`invalid_target`), `status` is not open, resolved or all (`invalid_status`), or `panel_id` is not a panel id (`invalid_panel_id`)."
         content:
           application/json:
             schema:
@@ -241,7 +248,7 @@ threads-threadid-messages:
     operationId: replyToThread
     x-audit: { action: thread.message, target: { kind: thread, id: path.thread_id } }
     x-surfaces:
-      mcp: [reply_to_comment]
+      mcp: [post_message]
       cli: [observe threads reply]
     summary: Add a message to a thread.
     description: >-
