@@ -6318,7 +6318,7 @@ export interface components {
                 title: string | null;
                 agent: {
                     /** @enum {string} */
-                    kind: "builtin" | "grant" | "service_account";
+                    kind: "builtin" | "grant" | "service_account" | "a2a";
                     name: string;
                 };
                 requested_by: {
@@ -8037,10 +8037,10 @@ export interface components {
                 id: string;
                 status: components["schemas"]["RunStatus"];
                 /**
-                 * @description Who takes the run, the built-in agent, a connected agent or a service account.
+                 * @description Who takes the run, the built-in agent, a connected agent, a service account or an A2A agent.
                  * @enum {string}
                  */
-                assigned_kind: "builtin" | "grant" | "service_account";
+                assigned_kind: "builtin" | "grant" | "service_account" | "a2a";
             } | null;
             /** @description The answer the run that wrote this reply saved, read from its finding, on a thread list only. Null for a person's message, a run that saved no answer, an answer the caller cannot read, and on every other route. The reply's `body` is only the status sentence. */
             answer?: {
@@ -8765,10 +8765,10 @@ export interface components {
             /** @description The tool calls the run made through the server, the same count as the run's `usage.tool_calls`; 0 when no usage was recorded. */
             calls: number;
             /**
-             * @description Who worked the run, as in `assigned_to`: the built-in agent, a connected agent acting for the person who connected it (`grant`), or a service account's agent.
+             * @description Who worked the run, as in `assigned_to`: the built-in agent, a connected agent acting for the person who connected it (`grant`), a service account's agent, or an A2A agent the server handed the run to (`a2a`).
              * @enum {string}
              */
-            assigned_kind: "builtin" | "grant" | "service_account";
+            assigned_kind: "builtin" | "grant" | "service_account" | "a2a";
             /** @description The distinct tools its steps name, in the order first used, at most 50, leaving out the agent's own notes and `report_run`. A run's own reported steps can name a tool too, so read this as what the run says it used. */
             tools: {
                 name: string;
@@ -9125,7 +9125,7 @@ export interface components {
             /** @description The outside agent this run waits for or runs on; null when the server's own agent runs it. */
             assigned_to: {
                 /** @enum {string} */
-                kind: "grant" | "service_account";
+                kind: "grant" | "service_account" | "a2a";
                 /** Format: uuid */
                 id: string;
                 /** @description The client name of the connected agent, or the service account's name; null when the client registered none or the assignee is gone. */

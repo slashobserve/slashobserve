@@ -1456,7 +1456,7 @@ components:
                 properties:
                   kind:
                     type: string
-                    enum: [builtin, grant, service_account]
+                    enum: [builtin, grant, service_account, a2a]
                   name:
                     type: string
               requested_by:
@@ -4642,8 +4642,8 @@ components:
               $ref: "#/components/schemas/RunStatus"
             assigned_kind:
               type: string
-              enum: [builtin, grant, service_account]
-              description: Who takes the run, the built-in agent, a connected agent or a service account.
+              enum: [builtin, grant, service_account, a2a]
+              description: Who takes the run, the built-in agent, a connected agent, a service account or an A2A agent.
         answer:
           type: object
           nullable: true
@@ -6039,9 +6039,9 @@ components:
           description: The tool calls the run made through the server, the same count as the run's `usage.tool_calls`; 0 when no usage was recorded.
         assigned_kind:
           type: string
-          enum: [builtin, grant, service_account]
+          enum: [builtin, grant, service_account, a2a]
           description: >-
-            Who worked the run, as in `assigned_to`: the built-in agent, a connected agent acting for the person who connected it (`grant`), or a service account's agent.
+            Who worked the run, as in `assigned_to`: the built-in agent, a connected agent acting for the person who connected it (`grant`), a service account's agent, or an A2A agent the server handed the run to (`a2a`).
         tools:
           type: array
           maxItems: 50
@@ -6754,7 +6754,7 @@ components:
           properties:
             kind:
               type: string
-              enum: [grant, service_account]
+              enum: [grant, service_account, a2a]
             id:
               type: string
               format: uuid

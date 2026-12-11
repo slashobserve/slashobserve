@@ -162,6 +162,16 @@ func (s *Service) eligible(ctx context.Context, c Claimer) error {
 			return ErrNotAWorker
 		}
 		return err
+	case revisions.AssignA2A:
+		id, err := db.ParseUUID(c.ID)
+		if err != nil {
+			return ErrNotAWorker
+		}
+		takes, err := s.db.Queries().A2AAgentTakesRuns(ctx, id)
+		if err == nil && !takes {
+			return ErrNotAWorker
+		}
+		return err
 	}
 	return ErrNotAWorker
 }

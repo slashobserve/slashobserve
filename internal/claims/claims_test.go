@@ -896,3 +896,52 @@ func TestAnUnavailableErrorReadsAsItsReason(t *testing.T) {
 		t.Errorf("Error = %q", got)
 	}
 }
+
+func (w *world) a2aAgent(owner auth.Principal, state string) pgtype.UUID {
+	w.t.Helper()
+	var id pgtype.UUID
+	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd, protocol, card_url, endpoint_url, state)
+		VALUES ('00000000-0000-0000-0000-000000000001', 'Pager bot '||$2, 'user', $1, '', 1, 'a2a', 'https://bot.example/card', 'https://bot.example/a2a', $2) RETURNING id`, owner.ID, state).Scan(&id); err != nil {
+		w.t.Fatal(err)
+	}
+	return id
+}
+
+func TestOnlyTheDispatcherTakesARunOfAnA2AAgentThatTakesRuns(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, func(c *Config) { c.InternalURL = &url.URL{Scheme: "http", Host: "server-1:8080"} })
+	ada := w.user("Ada")
+	pager, down := w.a2aAgent(ada, "active"), w.a2aAgent(ada, "unreachable")
+	row := w.ask(ada, prompt("Why is checkout slow?"))
+	w.d.Exec(t, `UPDATE runs SET agent_id = $1 WHERE id = $2`, pager, row.ID)
+
+	c := Claimer{Kind: revisions.AssignA2A, ID: pager.String()}
+	if _, err := w.svc.Claim(t.Context(), c, 0); !errors.Is(err, ErrNotAWorker) {
+		t.Errorf("polling as an A2A agent = %v, want refused", err)
+	}
+	for name, refused := range map[string]Claimer{
+		"a service account":        {Kind: revisions.AssignServiceAccount, ID: w.account("runner", true).String()},
+		"an unreachable A2A agent": {Kind: revisions.AssignA2A, ID: down.String()},
+		"an A2A agent bad id":      {Kind: revisions.AssignA2A, ID: "x"},
+		"an unknown A2A agent":     {Kind: revisions.AssignA2A, ID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}.String()},
+	} {
+		if _, found, err := w.svc.Take(t.Context(), refused); found || !errors.Is(err, ErrNotAWorker) {
+			t.Errorf("%s took a run: %v, %v", name, found, err)
+		}
+	}
+
+	taken, found, err := w.svc.Take(t.Context(), c)
+	if err != nil || !found || taken.Claimed.Row.ID != row.ID {
+		t.Fatalf("take = %+v, %v, %v", taken, found, err)
+	}
+	if taken.Session.URL != "https://so.example/mcp" || !strings.HasPrefix(taken.Session.Token, "sot_") {
+		t.Errorf("session = %+v", taken.Session)
+	}
+	access, found, err := w.svc.Authenticate(t.Context(), "bearer "+taken.Session.Token)
+	if err != nil || !found || access.Request.ID != row.ID.String() || access.Request.RequestedBy.Name != "Ada" {
+		t.Errorf("the run token authenticates as %+v, %v, %v", access.Request, found, err)
+	}
+	if _, found, err := w.svc.Take(t.Context(), c); found || err != nil {
+		t.Errorf("a second take = %v, %v", found, err)
+	}
+}

@@ -21,7 +21,10 @@ const (
 	AssignBuiltin        AssigneeKind = "builtin"
 	AssignGrant          AssigneeKind = "grant"
 	AssignServiceAccount AssigneeKind = "service_account"
+	AssignA2A            AssigneeKind = "a2a"
 )
+
+const MaxA2AInFlight = 10
 
 type Claimant struct {
 	Kind   AssigneeKind
@@ -78,6 +81,8 @@ func checkAssignee(ctx context.Context, q *dbsqlc.Queries, a Assignee, by auth.P
 		_, err = q.MentionableGrant(ctx, dbsqlc.MentionableGrantParams{ID: a.ID, UserID: personID})
 	case AssignServiceAccount:
 		_, err = q.MentionableServiceAccount(ctx, a.ID)
+	case AssignA2A:
+		_, err = q.AgentOfAssignee(ctx, dbsqlc.AgentOfAssigneeParams{Kind: string(AssignA2A), ID: a.ID})
 	default:
 		return nil
 	}

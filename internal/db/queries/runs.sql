@@ -34,7 +34,8 @@ RETURNING id;
 
 -- name: AgentOfAssignee :one
 SELECT a.id FROM agents a
-WHERE (@kind::text = 'grant' AND a.grant_id = @id::uuid) OR (@kind::text = 'service_account' AND a.service_account_id = @id::uuid);
+WHERE (@kind::text = 'grant' AND a.grant_id = @id::uuid) OR (@kind::text = 'service_account' AND a.service_account_id = @id::uuid)
+  OR (@kind::text = 'a2a' AND a.id = @id::uuid AND a.protocol = 'a2a');
 
 -- name: InsertAgentOfAssignee :one
 WITH named AS (
@@ -82,6 +83,9 @@ WITH running AS (
       WHEN 'builtin' THEN r.agent_id IS NULL OR EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol = 'mcp')
       WHEN 'grant' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.grant_id = sqlc.narg('assigned_id')::uuid)
       WHEN 'service_account' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.service_account_id = sqlc.narg('assigned_id')::uuid)
+      WHEN 'a2a' THEN r.agent_id = sqlc.narg('assigned_id')::uuid
+        AND EXISTS (SELECT 1 FROM agents a WHERE a.id = r.agent_id AND a.protocol = 'a2a')
+        AND (SELECT count(*) FROM runs o WHERE o.agent_id = r.agent_id AND o.state IN ('running', 'canceling') AND o.id <> r.id) < @a2a_in_flight::integer
       ELSE false END
     AND (r.dashboard_id IS NULL OR r.intent <> 'apply' OR NOT EXISTS (
       SELECT 1 FROM runs o
@@ -562,6 +566,7 @@ SELECT 1 FROM run;
 SELECT coalesce(
   (SELECT c.name FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id WHERE @kind::text = 'grant' AND g.id = @id::uuid),
   (SELECT s.name FROM service_accounts s WHERE @kind::text = 'service_account' AND s.id = @id::uuid),
+  (SELECT a.name FROM agents a WHERE @kind::text = 'a2a' AND a.id = @id::uuid AND a.protocol = 'a2a'),
   ''
 )::text AS name;
 
@@ -652,6 +657,7 @@ WHERE id = @id AND session IS NOT NULL AND (session ->> 'attempt')::integer = @a
 
 -- name: StoreRunSession :execrows
 UPDATE runs SET session = @state::jsonb || jsonb_build_object('attempt', @attempt::integer)
+  || CASE WHEN session ? 'a2a' THEN jsonb_build_object('a2a', session -> 'a2a') ELSE '{}'::jsonb END
 WHERE id = @id AND attempt = @attempt::integer AND claim_epoch = @claim_epoch::integer;
 
 -- name: GetRunSessionSettled :one
@@ -756,3 +762,11 @@ FROM run_rows r WHERE r.id = @id;
 -- name: TurnsKeptWithAdminsFrom :one
 SELECT EXISTS (SELECT 1 FROM unnest(@turn_ids::uuid[]) AS t(id) WHERE run_answer_kept_with_admins(t.id, ARRAY[r.dashboard_id, r.observation_id, r.subject_observation_id]))::boolean
 FROM run_rows r WHERE r.id = @id;
+
+-- name: GetRunA2A :one
+SELECT coalesce(session -> 'a2a', 'null'::jsonb)::jsonb AS a2a FROM runs
+WHERE id = @id AND claim_epoch = @claim_epoch;
+
+-- name: SetRunA2A :execrows
+UPDATE runs SET session = coalesce(session, '{}'::jsonb) || jsonb_build_object('a2a', @a2a::jsonb)
+WHERE id = @id AND claim_epoch = @claim_epoch AND state IN ('running', 'canceling');
