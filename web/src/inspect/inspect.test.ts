@@ -120,7 +120,7 @@ describe("framesToCsv", () => {
 describe("framesToCsv formula neutralising", () => {
   it.each([
     ["\tcmd", "'\tcmd"],
-    ["\rcmd", "\"'\rcmd\""],
+    ["\rcmd", '"\'\rcmd"'],
     [" =SUM(A1)", "' =SUM(A1)"],
     ["   @user", "'   @user"],
     [" +cmd", "' +cmd"],
