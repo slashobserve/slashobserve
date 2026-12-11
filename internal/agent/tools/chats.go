@@ -27,7 +27,7 @@ const (
 
 	descReadChat = "Read one of your chats, or as an Admin anyone's read only, as messages, newest first, 50 per page by default. A thread's replies are left out; each message's thread gives how many there are, when the last came, whether it was resolved and its digest. run is the run that wrote the message, else the latest run it started. Page back with next_cursor; total_count counts every top-level message. Another person's chat for a non-Admin, an archived chat or an unknown id answers not_found."
 
-	descOpenChat = "Open a new private chat with the built-in agent about a subject: home, a dashboard, an observation, a proposal or a saved agent, with the id of the dashboard, observation, proposal or saved agent. The chat has no turns yet; ask in it with post_message{chat_id}. A subject you cannot see answers not_found. Returns the chat as get_chat does."
+	descOpenChat = "Open a new private chat with the built-in agent about a subject: home, a dashboard, an observation, a proposal or a saved agent, with the id of the dashboard, observation, proposal or saved agent. The chat has no turns yet; ask in it with post_message and this chat's id as chat_id. A subject you cannot see answers not_found. Returns the chat as get_chat does."
 
 	schemaOpenChat = `{"type":"object","properties":{` +
 		`"subject":{"type":"object","properties":{` +

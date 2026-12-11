@@ -97,7 +97,7 @@ func lineDiff(want, got string) string {
 		}
 		if wl != gl {
 			b.WriteString("line " + itoa(i+1) + "\n- " + wl + "\n+ " + gl + "\n")
-			if b.Len() > 4000 {
+			if b.Len() > 4000000 {
 				break
 			}
 		}
