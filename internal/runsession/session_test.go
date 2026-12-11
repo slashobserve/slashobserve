@@ -692,6 +692,7 @@ func TestAContinuedInvestigationStartsFromTheStoppedRunsAgentStateAndLedger(t *t
 	if err := w.svc.NoteAgent(ctx, req, tools.AgentReport{State: &tools.AgentState{Session: []byte(`{"turn":9}`), Carry: carry}}); err != nil {
 		t.Fatal(err)
 	}
+	w.call(req, "react", tools.Result{Content: map[string]any{}, Reacted: true})
 	w.d.Exec(t, `UPDATE runs SET lease_until = now() - interval '1 second' WHERE id = $1`, w.id(req))
 	if err := w.runs.Sweep(ctx); err != nil {
 		t.Fatal(err)
@@ -703,6 +704,9 @@ func TestAContinuedInvestigationStartsFromTheStoppedRunsAgentStateAndLedger(t *t
 	answer, err := w.svc.Brief(ctx, again, "")
 	if err != nil || answer.AgentState == nil || !sameJSON(answer.AgentState.Carry, string(carry)) || !isNull(answer.AgentState.Session) {
 		t.Fatalf("the next attempt's brief = %+v, %v", answer.AgentState, err)
+	}
+	if state, _ := w.session(again); state.Reactions != 1 {
+		t.Errorf("the next attempt's reactions = %d, want the 1 of the last", state.Reactions)
 	}
 	var older int
 	if err := w.d.SQLDB(t).QueryRowContext(ctx, `SELECT count(*) FROM runs WHERE id = $1 AND (session ->> 'attempt')::integer < $2`, w.id(again), again.Attempt).Scan(&older); err != nil || older != 0 {
@@ -845,20 +849,30 @@ func TestARunThatChoseToBuildNewRecordsTheSkipOnceAtItsFirstCreate(t *testing.T)
 	}
 }
 
-func TestARunCountsTheReactionsItAddsAndAReactionIsNoWrite(t *testing.T) {
+func TestARunReservesEachReactionAndRefusesTheEleventh(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, nil)
 	req := w.claimed(w.user("Ada"), investigate("Why is checkout slow?"))
 	w.call(req, "react", tools.Result{Content: map[string]any{}, Reacted: true})
 	w.call(req, "react", tools.Result{Content: map[string]any{}, Reacted: true, IsError: true})
+	w.call(req, "react", tools.Result{Content: map[string]any{}})
 	w.call(req, "unreact", tools.Result{Content: map[string]any{}})
-	w.call(req, "react", tools.Result{Content: map[string]any{}, Reacted: true})
 	state, ok := w.session(req)
-	if !ok || state.Reactions != 2 || state.Wrote {
-		t.Errorf("session = reactions %d, wrote %v, %v", state.Reactions, state.Wrote, ok)
+	if !ok || state.Reactions != 1 || state.Wrote {
+		t.Fatalf("session = reactions %d, wrote %v, %v", state.Reactions, state.Wrote, ok)
 	}
-	run, err := w.svc.Scope(t.Context(), req)
-	if err != nil || run.Reactions != 2 {
-		t.Errorf("scope = %+v, %v", run.Reactions, err)
+	for range tools.MaxRunReactions - 1 {
+		w.call(req, "react", tools.Result{Content: map[string]any{}, Reacted: true})
+	}
+	dispatched := false
+	over, err := w.svc.Call(t.Context(), req, Call{Name: "react"}, func(context.Context) (tools.Result, error) {
+		dispatched = true
+		return tools.Result{Content: map[string]any{}, Reacted: true}, nil
+	})
+	if err != nil || !over.IsError || dispatched || !strings.Contains(string(over.Content), "reaction_limit") {
+		t.Errorf("the eleventh = %s, dispatched %v, %v", over.Content, dispatched, err)
+	}
+	if state, _ := w.session(req); state.Reactions != tools.MaxRunReactions {
+		t.Errorf("reactions = %d", state.Reactions)
 	}
 }

@@ -256,6 +256,7 @@ func (s *Service) create(ctx context.Context, q *dbsqlc.Queries, req revisions.R
 		return none, err
 	}
 	initial.Agent = before.carried()
+	initial.Reactions = before.Reactions
 	if req.Attempt == 1 && req.Continues && seedsFromContinued(revisions.SourceOf(row), initial.Build) {
 		if err := continuedFrom(ctx, q, id, &initial); err != nil {
 			return none, err
@@ -365,7 +366,6 @@ func (s *Service) Scope(ctx context.Context, req revisions.Request) (tools.Run, 
 		run.ParentVersion = sess.state.ParentVersion
 		run.Task, run.AllTools = sess.state.Task, sess.state.AllTools
 		run.ExistingChecked, run.Existing = sess.state.ExistingChecked, sess.state.Existing
-		run.Reactions = sess.state.Reactions
 		run.Access, run.WriteFolders = sess.access, sess.writes.Folders
 		if run.Mode != tools.ModeSuggest {
 			return nil

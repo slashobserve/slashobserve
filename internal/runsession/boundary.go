@@ -109,8 +109,10 @@ func (a Answer) Text() string {
 }
 
 type admitted struct {
-	phase string
-	hints *Hints
+	phase    string
+	hints    *Hints
+	reserved bool
+	refused  *tools.Result
 }
 
 func (a admitted) sweep() bool {
@@ -143,7 +145,11 @@ func (s *Service) Call(ctx context.Context, req revisions.Request, call Call, di
 	done := dispatched{start: time.Now()}
 	noted, readRestricted := datasource.NotingRestrictedReads(ctx)
 	noted, ranges := tools.NotingRanges(noted)
-	done.res, done.err = dispatch(tools.WithWriteScope(noted, scope))
+	if first.refused != nil {
+		done.res = *first.refused
+	} else {
+		done.res, done.err = dispatch(tools.WithWriteScope(noted, scope))
+	}
 	done.took = time.Since(done.start)
 	done.ranges = ranges()
 	if readRestricted() {
@@ -185,11 +191,27 @@ func (sess *session) admit(call Call) admitted {
 	if !out.sweep() {
 		sess.state.Counts.ToolCalls++
 	}
+	if tools.AddsReaction(call.Name) {
+		if sess.state.Reactions >= tools.MaxRunReactions {
+			refused := tools.ReactionLimitReached()
+			out.refused = &refused
+		} else {
+			sess.state.Reactions++
+			out.reserved = true
+		}
+	}
 	return out
+}
+
+func (s *State) releaseReaction(a admitted, d dispatched) {
+	if a.reserved && (d.err != nil || d.res.IsError || !d.res.Reacted) {
+		s.Reactions--
+	}
 }
 
 func (sess *session) settle(ctx context.Context, name string, a admitted, d dispatched) (Answer, error) {
 	state := &sess.state
+	state.releaseReaction(a, d)
 	if a.sweep() {
 		if d.err != nil {
 			return Answer{}, d.err
@@ -277,9 +299,6 @@ func (sess *session) settleOutcome(ctx context.Context, name string, d dispatche
 			state.ExistingChecked, state.Existing = true, mergeExisting(state.Existing, d.res.Existing.Matches)
 		}
 		sess.noteLapsedCheck(name, d)
-		if d.res.Reacted && !d.res.IsError {
-			state.Reactions++
-		}
 		if tools.Phase(name) == tools.PhaseWrite && !d.res.IsError && !tools.IsReaction(name) {
 			state.Wrote = true
 			state.noteCreated(d.res.Created)

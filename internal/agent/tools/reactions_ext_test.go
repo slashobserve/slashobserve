@@ -34,10 +34,13 @@ func TestARunReactsAsItsAgentOnlyInItsOwnConversation(t *testing.T) {
 	}
 	wantIn(t, took, `"reactions":[]`)
 
-	full := run
-	full.Reactions = tools.MaxRunReactions
-	wantCode(t, w.callIn(w.editor, full, "react", map[string]any{"emoji": "✅"}), "reaction_limit")
-	w.okIn(w.editor, full, "unreact", map[string]any{"emoji": "✅"})
+	if noop := w.okIn(w.editor, run, "unreact", map[string]any{"emoji": "✅"}); noop.Reacted {
+		t.Error("an unreact counts as a reaction")
+	}
+	w.okIn(w.editor, run, "react", map[string]any{"emoji": "✅"})
+	if twice := w.okIn(w.editor, run, "react", map[string]any{"emoji": "✅"}); twice.Reacted {
+		t.Error("reacting again with the same emoji counts against the run's limit")
+	}
 
 	id := w.dashboard(w.editor, w.general, "Shop")
 	opened := w.ok(w.editor, "open_thread", map[string]any{"target": "dashboard:" + id, "body": "Why is this flat?"})

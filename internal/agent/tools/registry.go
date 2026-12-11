@@ -294,7 +294,6 @@ type Run struct {
 	BuildNew        bool
 	ExistingChecked bool
 	Existing        []ExistingMatch
-	Reactions       int
 
 	PrivateInvestigation bool
 }

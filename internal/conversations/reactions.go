@@ -43,6 +43,7 @@ type Reactor struct {
 type MessageReactions struct {
 	MessageID pgtype.UUID
 	Reactions []Reaction
+	Changed   bool
 }
 
 type Reaction struct {
@@ -90,6 +91,7 @@ func (s *Service) toggleReaction(ctx context.Context, by auth.Principal, as Reac
 		return MessageReactions{}, err
 	}
 	var out []Reaction
+	var changed bool
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		who, err := reactorOf(ctx, q, by, as)
 		if err != nil {
@@ -98,7 +100,7 @@ func (s *Service) toggleReaction(ctx context.Context, by auth.Principal, as Reac
 		if err := lockReacted(ctx, q, who, messageID); err != nil {
 			return err
 		}
-		changed, err := applyReaction(ctx, q, who, messageID, emoji, on)
+		changed, err = applyReaction(ctx, q, who, messageID, emoji, on)
 		if err != nil {
 			return err
 		}
@@ -116,7 +118,7 @@ func (s *Service) toggleReaction(ctx context.Context, by auth.Principal, as Reac
 	if err != nil {
 		return MessageReactions{}, err
 	}
-	return MessageReactions{MessageID: messageID, Reactions: nonNilReactions(out)}, nil
+	return MessageReactions{MessageID: messageID, Reactions: nonNilReactions(out), Changed: changed}, nil
 }
 
 func lockReacted(ctx context.Context, q *dbsqlc.Queries, who reacting, messageID pgtype.UUID) error {

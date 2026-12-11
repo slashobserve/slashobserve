@@ -86,7 +86,7 @@ func (r *Registry) toggleReaction(ctx context.Context, input json.RawMessage, on
 			return invalid("message_id must be a UUID from list_threads or a chat"), nil
 		}
 	}
-	as, res, ok := reactorFor(ctx, run, inRun, on)
+	as, res, ok := reactorFor(ctx, run, inRun)
 	if !ok {
 		return res, nil
 	}
@@ -107,18 +107,15 @@ func (r *Registry) toggleReaction(ctx context.Context, input json.RawMessage, on
 		step = "Took back the reaction " + in.Emoji
 	}
 	res = success(step, out)
-	res.Reacted = on && inRun
+	res.Reacted = on && inRun && got.Changed
 	return res, nil
 }
 
-func reactorFor(ctx context.Context, run Run, inRun, on bool) (conversations.Reactor, Result, bool) {
+func reactorFor(ctx context.Context, run Run, inRun bool) (conversations.Reactor, Result, bool) {
 	if inRun {
 		id, err := db.ParseUUID(run.RequestID)
 		if err != nil {
 			return conversations.Reactor{}, invalid("this run has no id to react as"), false
-		}
-		if on && run.Reactions >= MaxRunReactions {
-			return conversations.Reactor{}, toolError(codeReactionLimit, "this run already reacted 10 times, the most one run may; answer in the finding instead"), false
 		}
 		return conversations.Reactor{RunID: id}, Result{}, true
 	}
@@ -131,6 +128,12 @@ func reactorFor(ctx context.Context, run Run, inRun, on bool) (conversations.Rea
 		return conversations.Reactor{}, toolError(codeAgentOnly, "this connection names no agent to react as"), false
 	}
 	return conversations.Reactor{Agent: revisions.Assignee{Kind: c.Kind, ID: id}}, Result{}, true
+}
+
+func AddsReaction(name string) bool { return name == nameReact }
+
+func ReactionLimitReached() Result {
+	return toolError(codeReactionLimit, "this run already reacted 10 times, the most one run may; answer in the finding instead")
 }
 
 func reactionFailure(err error) (Result, error) {
