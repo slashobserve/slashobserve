@@ -96,7 +96,8 @@
     "update_annotation",
     "update_block",
     "update_observation",
-    "update_saved_search"
+    "update_saved_search",
+    "whats_changed"
   ],
   "cases": [
     {
@@ -201,7 +202,8 @@
         "update_annotation",
         "update_block",
         "update_observation",
-        "update_saved_search"
+        "update_saved_search",
+        "whats_changed"
       ]
     },
     {
@@ -306,7 +308,8 @@
         "update_annotation",
         "update_block",
         "update_observation",
-        "update_saved_search"
+        "update_saved_search",
+        "whats_changed"
       ]
     },
     {

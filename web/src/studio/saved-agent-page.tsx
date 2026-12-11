@@ -288,7 +288,7 @@ function ScopedBody({ agent }: { agent: SavedAgent }) {
       <Section title="Tools">
         <Names
           items={agent.tools}
-          none="No tools beyond save_answer, note_hypotheses and list_more_tools"
+          none="No tools beyond save_answer, note_hypotheses, list_more_tools and whats_changed"
         />
       </Section>
       <Section title="Tell">

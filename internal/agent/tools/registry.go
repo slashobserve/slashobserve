@@ -195,6 +195,7 @@ type Deps struct {
 	StartHealthRun func(context.Context)
 	Annotations    *annotations.Service
 	Activity       *activity.Store
+	Changes        ChangeReader
 	Audit          *trail.Reader
 	Runs           RunDesk
 	RunControls    RunControls

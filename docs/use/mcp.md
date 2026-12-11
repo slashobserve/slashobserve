@@ -368,7 +368,7 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 - Agent versions: `list_agent_versions` lists the changes made to a saved agent's definition, newest first, each with who made it, the fields that changed and the whole definition before and after; it takes `id`, `limit` and `cursor`, and answers `next_cursor` and `total_count`. A version too long for one answer keeps only its changed fields in `before` and `after`, and then a clipped `instructions` with `truncated` true; the API route has the full text.
   A new trigger starts paused on a server with a real model provider.
 - Annotations: `list_annotations`, `create_annotation` and `update_annotation`; see [annotations](annotations.md).
-- Activity: `list_activity` reads the [activity](activity.md) log.
+- Activity: `list_activity` reads the [activity](activity.md) log, and `whats_changed` sums up what changed since a time.
 - Public links: `create_public_link` and `list_public_links` share a dashboard or an RCA revision with people who have no account; see [Public link tools](#public-link-tools).
 - Inbox: `list_inbox` and `set_inbox_item_done` read and clear a person's [inbox](inbox.md).
 - Access: `request_comment_access` asks for comment access and `list_access_requests` lists open requests.
@@ -766,6 +766,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `update_panels` | Viewer |
 | `update_saved_agent` | Viewer |
 | `update_saved_search` | Viewer |
+| `whats_changed` | Viewer |
 
 The lowest role is the one the web app needs for the same work, and folder access decides the rest, as in the web app.
 A person's client can create and change dashboards in their own My Dashboards, comment where they can comment, and query every datasource, whatever their role.
@@ -2164,6 +2165,16 @@ It covers dashboard saves, restores, moves and deletes, annotations, findings an
 - Narrow it with `dashboard_id`, `folder_id`, `observation_id`, `actor_id`, `types`, `since` and `until` (RFC 3339).
 - A page has 50 by default and at most 100, and pages with `next_cursor`.
 - It lists only the events of folders the key can see, plus the [admin changes](activity.md#admin-changes) when the key is an Admin's.
+- The built-in agent has it too.
+
+#### `whats_changed`
+
+Sums up what changed since a time in the folders the caller may read, oldest first: one line per kind of object, naming each changed object and how many changes it had.
+It is the same summary as the changes in a run's `run_input`, so an agent calls it when that summary left some out.
+
+- Pass `since` (RFC 3339), 7 days ago by default, and `cursor` from `next_cursor` with the same `since` for the next page.
+- A run reads only what its brief reads: a saved agent scoped to folders sees only those and the folders it writes, and an admins-only folder stays out unless the run writes there.
+- A saved agent can call it whatever its tool list says.
 - The built-in agent has it too.
 
 #### `list_inbox`

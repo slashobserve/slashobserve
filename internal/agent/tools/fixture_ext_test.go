@@ -61,6 +61,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/stars"
 	"github.com/slashobserve/slashobserve/internal/studio"
 	"github.com/slashobserve/slashobserve/internal/tctest"
+	"github.com/slashobserve/slashobserve/internal/transcript"
 	"github.com/slashobserve/slashobserve/internal/viewers"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
@@ -291,6 +292,7 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 		StartHealthRun: func(context.Context) {},
 		Annotations:    notes,
 		Activity:       activity.NewStore(d.DB, access),
+		Changes:        &transcript.Builder{Log: activity.NewStore(d.DB, access), Access: access},
 		Audit:          trail.NewReader(d.DB, logger),
 		Models:         models,
 		Runs:           revisions.NewRunDesk(runs, observe),
