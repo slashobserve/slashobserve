@@ -97,7 +97,11 @@ export function savedAgentToolsQuery(agentId?: string) {
 
 function useRefresh() {
   const queryClient = useQueryClient()
-  return () => queryClient.invalidateQueries({ queryKey: savedAgentKeys.all })
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: savedAgentKeys.all }),
+      queryClient.invalidateQueries({ queryKey: agentKeys.all }),
+    ])
 }
 
 export function useCreateSavedAgent() {
@@ -116,6 +120,28 @@ export function useUpdateSavedAgent(id: string) {
       api
         .PATCH("/saved-agents/{id}", { params: { path: { id } }, body })
         .then(unwrap),
+    onSettled: refresh,
+  })
+}
+
+export function useAddA2AAgent() {
+  const refresh = useRefresh()
+  return useMutation({
+    mutationFn: (body: CreateSavedAgent) =>
+      api.POST("/saved-agents", { body }).then(unwrap),
+    gcTime: 0,
+    onSettled: refresh,
+  })
+}
+
+export function useChangeA2AAgent(id: string) {
+  const refresh = useRefresh()
+  return useMutation({
+    mutationFn: (body: UpdateSavedAgent) =>
+      api
+        .PATCH("/saved-agents/{id}", { params: { path: { id } }, body })
+        .then(unwrap),
+    gcTime: 0,
     onSettled: refresh,
   })
 }
@@ -176,17 +202,13 @@ export function useResumeAllSavedAgents() {
 }
 
 export function useRunSavedAgent() {
-  const queryClient = useQueryClient()
+  const refresh = useRefresh()
   return useMutation({
     mutationFn: (id: string) =>
       api
         .POST("/saved-agents/{id}/run", { params: { path: { id } } })
         .then(unwrap),
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: savedAgentKeys.all }),
-        queryClient.invalidateQueries({ queryKey: agentKeys.all }),
-      ]),
+    onSettled: refresh,
   })
 }
 
@@ -212,6 +234,7 @@ export const savedAgentProblems: ProblemTexts = {
       "This model has no price, so the agent's budget cannot be enforced.",
     scope_not_readable: "The owner cannot read part of this scope.",
     tool_not_allowed: "The owner may not give this agent one of these tools.",
+    a2a_runs_not_dispatched: "This server doesn't hand runs to A2A agents yet.",
   },
   notFound: "This saved agent no longer exists.",
 }
