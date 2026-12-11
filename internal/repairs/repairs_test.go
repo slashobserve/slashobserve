@@ -263,6 +263,21 @@ func TestAStoreFailureAnswersInternal(t *testing.T) {
 	e.logs.AssertSafeFailure(t, e.logs.Records(t)[0], "internal", "does not exist")
 }
 
+func TestAFailureWhileQueuingARepairAnswersInternalAndLeavesNoRun(t *testing.T) {
+	t.Parallel()
+	for _, table := range []string{"conversations", "dashboard_versions", "messages"} {
+		t.Run(table, func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t, revisions.WithBuiltInAgent())
+			e.db.Exec(t, `ALTER TABLE `+table+` RENAME TO `+table+`_gone`)
+			wantError(t, e.api.do(t, "editor", http.MethodPost, "/api/v1/repairs", `{"dashboard_ids":["`+e.broken.String()+`"]}`), 500, "internal", "internal error")
+			if n := e.count(t, `SELECT count(*) FROM runs`); n != 0 {
+				t.Errorf("runs = %d", n)
+			}
+		})
+	}
+}
+
 const repairInSharedChat = `SELECT count(*) FROM runs r
 JOIN messages m ON m.id = r.message_id AND m.id = r.thread_id AND m.conversation_id = r.conversation_id
 JOIN conversations c ON c.id = r.conversation_id

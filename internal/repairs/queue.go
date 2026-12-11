@@ -83,22 +83,15 @@ func (b *Batch) Add(ctx context.Context, id pgtype.UUID) error {
 			reason = why
 			return errSkipped
 		}
-		post, err := repairPost(conversation, b.by)
+		queued, err = b.queue.revisions.Enqueue(revisions.WithPost(ctx, repairPost(conversation, b.by)), q, revisions.EnqueueParams{DashboardID: id, Prompt: prompt, BaseVersion: latest, By: b.by})
 		if err != nil {
 			return err
 		}
-		queued, err = b.queue.revisions.Enqueue(revisions.WithPost(ctx, post), q, revisions.EnqueueParams{DashboardID: id, Prompt: prompt, BaseVersion: latest, By: b.by})
-		if err != nil {
-			return err
-		}
-		if err := q.TouchConversation(ctx, conversation); err != nil {
-			return fmt.Errorf("mark the shared chat as changed: %w", err)
-		}
-		return nil
+		return q.TouchConversation(ctx, conversation)
 	})
 	switch {
 	case errors.Is(err, errSkipped):
-	case errors.Is(err, subject.ErrNotFound), db.IsForeignKeyViolation(err):
+	case db.IsForeignKeyViolation(err):
 		reason = ReasonNotFound
 	case err != nil:
 		return err
@@ -132,26 +125,19 @@ func Admit(ctx context.Context, q *dbsqlc.Queries, levels folders.Levels, id, fo
 }
 
 func openSharedChat(ctx context.Context, q *dbsqlc.Queries, dashboard pgtype.UUID) (pgtype.UUID, error) {
-	if _, err := subject.Lock(ctx, q, subject.Place{Kind: subject.Dashboard, ID: dashboard}, subject.Shared); err != nil {
-		return pgtype.UUID{}, err
-	}
 	conversation, err := subject.OpenShared(ctx, q, subject.Dashboard, dashboard)
 	if err != nil {
 		return pgtype.UUID{}, err
 	}
-	if _, err := subject.Lock(ctx, q, subject.Place{Conversation: conversation}, subject.Shared); err != nil {
-		return pgtype.UUID{}, err
-	}
-	return conversation, nil
+	_, err = subject.Lock(ctx, q, subject.Place{Kind: subject.Dashboard, ID: dashboard, Conversation: conversation}, subject.Shared)
+	return conversation, err
 }
 
-func repairPost(conversation pgtype.UUID, by auth.Principal) (revisions.Post, error) {
-	author, err := db.ParseUUID(by.ID)
-	if err != nil {
-		return revisions.Post{}, fmt.Errorf("repair requester id: %w", err)
-	}
+func repairPost(conversation pgtype.UUID, by auth.Principal) revisions.Post {
+	var author pgtype.UUID
+	_ = author.Scan(by.ID)
 	return revisions.Post{
 		ConversationID: conversation, Kind: revisions.PostSystem,
 		AuthorKind: string(by.Kind), AuthorID: author, AuthorName: by.Name, Body: "Repair requested",
-	}, nil
+	}
 }
