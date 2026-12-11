@@ -12,6 +12,28 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
+type runPlace struct {
+	conversation, message, thread pgtype.UUID
+}
+
+func placeRun(ctx context.Context, q *dbsqlc.Queries, p newRun, id, requesterID pgtype.UUID, origin string) (runPlace, error) {
+	switch post, posted := postFrom(ctx); {
+	case p.chat.Valid:
+		message, err := insertChatTurn(ctx, q, id, p, requesterID)
+		if err != nil {
+			return runPlace{}, err
+		}
+		thread, err := placeChatTurn(ctx, q, p, origin, message)
+		return runPlace{conversation: p.chat, message: message, thread: thread}, err
+	case posted:
+		message, thread, err := insertPost(ctx, q, post, p, origin)
+		return runPlace{conversation: post.ConversationID, message: message, thread: thread}, err
+	case p.thread.conversation.Valid:
+		return runPlace{conversation: p.thread.conversation, message: p.thread.message, thread: p.thread.id}, nil
+	}
+	return runPlace{}, nil
+}
+
 func placeChatTurn(ctx context.Context, q *dbsqlc.Queries, p newRun, origin string, message pgtype.UUID) (pgtype.UUID, error) {
 	req := place.Request{
 		Kind:       place.Kind(p.kind),
