@@ -44,6 +44,7 @@ type app struct {
 	show              showOptions
 	remove            deleteOptions
 	commentList       commentListOptions
+	threadShow        pageOptions
 	commentAdd        commentAddOptions
 	commentReply      commentReplyOptions
 	commentResolve    commentResolveOptions

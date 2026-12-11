@@ -19,6 +19,9 @@ const (
 	TypeProposalUpdated = "proposal.updated"
 
 	TypeRoleChanged = "role.changed"
+
+	TypeChatMessage  = "chat.message"
+	TypeThreadDigest = "thread.digest"
 )
 
 type Author struct {
@@ -36,7 +39,10 @@ func NewAuthor(kind, id, name string) *Author {
 
 type Event struct {
 	Type          string  `json:"type"`
-	DashboardID   string  `json:"dashboard_id"`
+	DashboardID   string  `json:"dashboard_id,omitempty"`
+	ChatID        string  `json:"chat_id,omitempty"`
+	ThreadID      string  `json:"thread_id,omitempty"`
+	MessageID     string  `json:"message_id,omitempty"`
 	Version       int     `json:"version,omitempty"`
 	ParentVersion *int    `json:"parent_version,omitempty"`
 	RestoredFrom  *int    `json:"restored_from,omitempty"`

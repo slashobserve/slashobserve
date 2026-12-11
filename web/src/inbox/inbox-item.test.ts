@@ -203,6 +203,10 @@ describe("itemLink", () => {
     [{ target: { kind: "run", id: "r1" } }, { to: "/c/r1" }],
     [{ target: { kind: "finding", id: "f1" } }, { to: "/findings/f1" }],
     [
+      { type: "finding.created", target: { kind: "run", id: "r1" } },
+      { to: "/findings/r1" },
+    ],
+    [
       { target: { kind: "dashboard", id: "d1" }, data: { title: "My API" } },
       { to: "/d/d1/my-api" },
     ],
@@ -328,6 +332,20 @@ describe("inbox item details", () => {
   it("labels reasons", () => {
     expect(reasonLabel("datasource_access")).toBe("Read access")
     expect(reasonLabel("saved_agent_wake")).toBe("Agent wake")
+    expect(reasonLabel("saved_agent_finding")).toBe("Agent finding")
+  })
+
+  it("reads a saved agent's finding as from the agent, with the finding as its excerpt", () => {
+    const found = {
+      type: "saved_agent.found" as const,
+      reason: "saved_agent_finding" as const,
+      target: { kind: "saved_agent" as const, id: "a1" },
+      data: { name: "Checkout watcher", text: "Checkout errors doubled" },
+      excerpt: "Checkout errors doubled",
+    }
+    expect(text(found)).toBe("Finding from Checkout watcher")
+    expect(itemExcerpt(inboxItem(found))).toBe("Checkout errors doubled")
+    expect(itemLink(inboxItem(found))).toEqual({ to: "/agents/saved/a1" })
   })
 
   describe("a saved agent's wake", () => {

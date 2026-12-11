@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/a2a/inbound"
 	"github.com/slashobserve/slashobserve/internal/accessrequests"
 	"github.com/slashobserve/slashobserve/internal/actions"
 	"github.com/slashobserve/slashobserve/internal/activity"
@@ -737,6 +738,8 @@ func Run(ctx context.Context, set extension.Set) error {
 	jobs.Register("agent_requests_sweep", time.Minute, scheduler.PerWorkspace(served, revisionsService.Sweep))
 	jobs.Register("saved_agent_budgets", time.Minute, scheduler.PerWorkspace(served, savedAgentsService.EnforceBudgets))
 	module.registerTriggerJob(jobs, served, savedAgentsService.EvaluateTriggers)
+	a2aTasks := a2aRuns{runs: revisionsService, findings: findingsService, base: linkBase, broker: broker, key: keyring, logger: logger}
+	module.registerA2APushJob(jobs, served, inbound.Deliver(a2aTasks, a2aPoster{client: egressClient}, time.Now, logger))
 	jobs.Register("query_terms_backfill", time.Minute, scheduler.PerWorkspace(served, func(ctx context.Context) error {
 		return errors.Join(dashboardsService.BackfillTerms(ctx), observationsService.BackfillTerms(ctx))
 	}))
@@ -840,6 +843,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			workspacesettings.NewHandler(workspaceSettings, logger),
 			repairs.NewHandler(repairs.New(repairs.Deps{DB: database, Access: folderAccess, Revisions: revisionsService, Links: linkBase, Logger: logger})),
 			stream.NewHandler(broker, dashboardsService, authService, folderAccess, folderAccess.RequireDashboard(folders.NeedView), logger),
+			stream.NewChatHandler(broker, authService, revisionsService, logger),
 			activity.NewHandler(activityStore, logger),
 			trail.NewHandler(auditReader, authService, logger),
 			agentsHandler,
@@ -894,7 +898,9 @@ func Run(ctx context.Context, set extension.Set) error {
 			Handler: mcp.NewHandler(toolRegistry, mcpCredentials{keys: authService, runs: claimsService, oauth: oauthServer, supervisor: supervisor}, mcp.Options{
 				PublicURL: cfg.PublicURL, ResourceMetadataURL: oauthServer.ResourceMetadataURL, Version: Version, Logger: logger, Runs: runSessions, PanelApp: mcp.BuiltPanel(),
 			}),
-		}}, oauthMounts(oauthServer), metricsMounts(cfg.Metrics, serverMetrics)),
+		}}, oauthMounts(oauthServer), metricsMounts(cfg.Metrics, serverMetrics), a2aMounts(cfg.PublicURL.String(), module,
+			a2aTasks,
+			a2aCallers{keys: authService, oauth: oauthServer}, logger)),
 		Redirects:     server.Redirects{GrafanaDashboard: grafanaService.DashboardRedirect(authService.RequestPrincipal)},
 		Metrics:       serverMetrics.HTTP(),
 		Audit:         recorder,
