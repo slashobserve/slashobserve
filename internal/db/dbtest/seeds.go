@@ -27,6 +27,11 @@ func itsSeq() string {
 	return "(SELECT seq FROM activity WHERE workspace_id = " + ws + ")"
 }
 
+var seedsBeforeAColumn = []struct{ table, column, sql string }{
+	{"findings", "answer_id", `INSERT INTO findings (workspace_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name)
+		VALUES (` + ws + `, ` + its("agent_requests") + `, 'Seed', 'Seed', now() - interval '1 hour', now(), 'user', ` + person + `, 'Seed')`},
+}
+
 var coreSeeds = []Seed{
 	{"users", `INSERT INTO users (oidc_issuer, oidc_subject, email) VALUES ('seed', ` + wsText + `, ` + wsText + ` || '@seed.test')`},
 	{"oauth_clients", `INSERT INTO oauth_clients (id, redirect_uris) VALUES (` + wsText + `, ARRAY['https://seed.test/callback'])`},
