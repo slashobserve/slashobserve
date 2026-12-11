@@ -15,9 +15,9 @@ const (
 	maxInstructionBytes = 256 << 10
 )
 
-var savedAgentStates = []string{"active", "paused", "paused_budget", "paused_admin", "stopped_lost_access"}
+var savedAgentStates = []string{"active", "paused", "paused_budget", "paused_admin", "stopped_lost_access", "unreachable"}
 
-const savedAgentStateList = "active, paused, paused_budget, paused_admin or stopped_lost_access"
+const savedAgentStateList = "active, paused, paused_budget, paused_admin, stopped_lost_access or unreachable"
 
 var agentKinds = []string{"builtin", "saved", "mcp", "service_account", "a2a"}
 
@@ -112,7 +112,7 @@ func (a *app) agentsCommand() *cobra.Command {
 		Args:  groupArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(a.agentsListCommand(), a.agentsGetCommand(), a.agentsCreateCommand(), a.agentsDraftCommand(), a.agentsUpdateCommand(), a.agentsMoveCommand("pause", "Pause an active saved agent", "pause stops Run now and ends any run already waiting for the agent.\nIt needs the owner or an Admin."),
+	cmd.AddCommand(a.agentsListCommand(), a.agentsGetCommand(), a.agentsCreateCommand(), a.agentsAddCommand(), a.agentsDraftCommand(), a.agentsUpdateCommand(), a.agentsMoveCommand("pause", "Pause an active saved agent", "pause stops Run now and ends any run already waiting for the agent.\nIt needs the owner or an Admin."),
 		a.agentsMoveCommand("resume", "Resume a paused or stopped saved agent", "resume checks again that the owner can read the agent's scope.\nIt needs the owner or an Admin."), a.agentsRunCommand(), a.agentsDeleteCommand(), a.agentsTriggersCommand(), a.agentsWakesCommand(), a.agentsVersionsCommand(),
 		a.agentsMoveAllCommand("pause-all", "Pause every saved agent in the workspace", "pause-all moves every active and budget-paused saved agent to paused_admin, so only a person's run starts them until resume-all.\nIt needs the Admin role, and no agent or MCP tool can do it."),
 		a.agentsMoveAllCommand("resume-all", "Resume every saved agent an Admin paused", "resume-all makes every paused_admin saved agent active again.\nIt needs the Admin role, and no agent or MCP tool can do it."))
@@ -121,7 +121,7 @@ func (a *app) agentsCommand() *cobra.Command {
 
 func (a *app) agentsListCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "list [--kind " + agentKindList + "] [--owner <id>] [--state active|paused|paused_budget|paused_admin|stopped_lost_access]",
+		Use:   "list [--kind " + agentKindList + "] [--owner <id>] [--state active|paused|paused_budget|paused_admin|stopped_lost_access|unreachable]",
 		Short: "List every agent you can see: Observer, saved, connected and A2A agents and service accounts",
 		Long:  "list shows one row per agent with its kind, owner, state, last run and this month's cost.\nA cost of `unknown` means finished runs exist and none has a recorded cost; the count of runs without one follows it.",
 		Args:  noArgs,

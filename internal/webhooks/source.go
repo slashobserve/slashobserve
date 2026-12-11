@@ -35,9 +35,8 @@ func (s source) next(ctx context.Context, a audience, types []string, from curso
 	return s.read(ctx, a, activity.Filter{Types: types}, from, limit)
 }
 
-func (s source) unexpired(ctx context.Context, a audience, types []string, now time.Time, from cursor, limit int) ([]activity.Event, error) {
-	page, _, err := s.read(ctx, a, activity.Filter{Types: types, Since: expiresBefore(now)}, from, limit)
-	return page, err
+func (s source) unexpired(ctx context.Context, a audience, types []string, now time.Time, from cursor, limit int) ([]activity.Event, cursor, error) {
+	return s.read(ctx, a, activity.Filter{Types: types, Since: expiresBefore(now)}, from, limit)
 }
 
 func (s source) read(ctx context.Context, a audience, f activity.Filter, from cursor, limit int) ([]activity.Event, cursor, error) {

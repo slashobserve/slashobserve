@@ -141,8 +141,12 @@ WITH emptied AS (
   WHERE c.dashboard_id = @dashboard_id
     AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = c.id AND r.dashboard_id IS DISTINCT FROM @dashboard_id)
   RETURNING c.id
+), private_emptied AS (
+  SELECT v.id FROM conversations v JOIN emptied e ON e.id = v.id WHERE v.visibility = 'private'
+), threads_cleared AS (
+  UPDATE runs r SET thread_id = NULL FROM private_emptied g WHERE r.conversation_id = g.id AND r.thread_id IS NOT NULL
 ), conversations_gone AS (
-  DELETE FROM conversations v USING emptied e WHERE v.id = e.id AND v.visibility = 'private'
+  DELETE FROM conversations v USING private_emptied g WHERE v.id = g.id
 )
 SELECT count(*) AS deleted FROM emptied;
 

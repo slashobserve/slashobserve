@@ -245,11 +245,41 @@ The server writes both actions to the audit trail as `saved_agent.pause_all` and
 A run on a paused agent starts nothing and says why.
 The 409 names the state and the reason, whether the agent is paused, over its monthly budget, paused by an Admin, or stopped.
 
+## Add an A2A agent
+
+An Admin can add an outside agent that speaks A2A 1.0 from its agent card.
+Send `protocol: a2a` and `card_url` to `POST /api/v1/saved-agents`, or run `observe agents add --a2a <card url>`.
+The card URL can be the card itself or the agent's base URL, where the server reads `/.well-known/agent-card.json`.
+
+The server fetches the card through the outbound domain allowlist and keeps the first interface over `JSONRPC` or `HTTP+JSON`.
+The agent's name defaults to the name on its card.
+An A2A agent takes these settings:
+
+- `auth_kind`: `bearer`, `api_key` or `oauth2_client_credentials`, or none.
+  `api_key` and `oauth2_client_credentials` need a matching scheme on the card.
+- `secret`, and `client_id` for OAuth.
+  The server seals the secret with the workspace's data key and never returns or logs it.
+- `role`: the role the agent acts with when it reads and writes through the server's MCP tools, `viewer` by default.
+- `write_mode`: `direct` saves its dashboard changes at once, and `propose` (the default) proposes them.
+- `allow_private`: lets the server reach the agent at a private address or over plain `http`.
+
+It also takes the datasource and folder scope, the Tell list and the triggers of a saved agent, and it can be paused, resumed and paused with every agent.
+It takes no instructions, tools, model, effort or budget, because it runs on its own service.
+A workspace has at most 20 A2A agents.
+Only an Admin adds, changes or removes one, and no MCP tool adds, changes, pauses or resumes one or adds or changes its triggers: those tools answer `a2a_agent_admin_only`.
+
+When the server can't use a card, the add answers 422 with one of these codes: `a2a_card_unreachable`, `a2a_card_refused`, `a2a_card_invalid`, `a2a_no_supported_binding` or `a2a_auth_not_offered`.
+A change to `card_url`, `allow_private` or the credential, or `refresh_card`, fetches the card again.
+When the new card sends a stored credential to another host (its endpoint, or its token URL for OAuth), the change answers 422 `a2a_secret_needed` unless it carries the secret again or clears `auth_kind`.
+To rotate an OAuth secret, send only `secret`; the stored `client_id` is kept.
+This server doesn't hand runs to A2A agents yet, so **Run now** and a trigger's wake are refused with `a2a_runs_not_dispatched`.
+
 ## Agent versions
 
 A saved agent has a version.
 It starts at 1, and it rises by one each time someone changes the agent's definition: its name, instructions, scope, tools, who it tells, model and effort, or either budget, or when a trigger is added or removed.
 Pausing, resuming, running and switching a trigger on or off don't change it.
+For an A2A agent, a change to its card or connection settings, or `refresh_card`, also raises it, and its definition shows `secret_set`, never the secret.
 
 `GET /api/v1/saved-agents/{id}/versions`, the `list_agent_versions` tool and `observe agents versions` list the changes, newest first.
 Each one names who made it and when, which fields changed, and the whole definition before and after, with its triggers.
@@ -284,7 +314,7 @@ The trigger routes are:
 
 The CLI has the following commands:
 
-- `observe agents list`, `get`, `draft`, `create`, `update`, `pause`, `resume`, `run`, `delete`, `pause-all`, and `resume-all`.
+- `observe agents list`, `get`, `draft`, `create`, `add`, `update`, `pause`, `resume`, `run`, `delete`, `pause-all`, and `resume-all`.
   The `create` and `update` commands take `--budget` and `--monthly-budget`.
 - `observe agents triggers` with `list`, `create`, `update`, `backtest`, and `delete`.
   For an agent that isn't saved yet, run `backtest` without an id and with `--agent-datasource` and `--budget`.
@@ -345,6 +375,7 @@ The following table lists the states of a saved agent.
 | `paused_budget` | The agent used its monthly budget. It runs again when the month turns or its budget is raised. |
 | `paused_admin` | An Admin paused every saved agent. Only a person's **Run now** starts the agent until an Admin resumes them all. |
 | `stopped_lost_access` | Stopped because the owner can no longer read a datasource or folder in the scope. |
+| `unreachable` | An A2A agent whose card or endpoint stopped answering. The server makes it active again when it answers, and an Admin can resume it to try again. |
 
 The server checks the scope when a run is queued and again when a worker claims it.
 If the owner lost access in between, the agent moves to `stopped_lost_access` and the run ends as failed with the reason `saved_agent_refused`.
@@ -356,6 +387,7 @@ The [states reference](../reference/states.md) lists every move.
 Anyone with the Editor role can save an agent.
 The owner and Admins can change, pause, resume, run, and delete the agent, and add, change, and delete its triggers.
 Admins can run another person's agent, and the run still starts as its owner.
+Only Admins can add, change, pause, resume, run and delete an A2A agent.
 Anyone who can view the agent's observation can read the agent, and only the owner and Admins see its last runs.
 
 ## See also

@@ -32,10 +32,10 @@ func (q *Queries) AgentRequestBuildHeld(ctx context.Context, arg AgentRequestBui
 }
 
 const deleteAgentRequestBuild = `-- name: DeleteAgentRequestBuild :execrows
-DELETE FROM agent_request_builds b
+DELETE FROM run_outputs b
 USING runs r
-WHERE b.agent_request_id = $1::uuid
-  AND r.id = b.agent_request_id AND r.state IN ('running', 'canceling') AND r.claim_epoch = $2::integer
+WHERE b.run_id = $1::uuid AND b.kind = 'draft' AND b.body ? 'spec'
+  AND r.id = b.run_id AND r.state IN ('running', 'canceling') AND r.claim_epoch = $2::integer
 `
 
 type DeleteAgentRequestBuildParams struct {
@@ -52,11 +52,11 @@ func (q *Queries) DeleteAgentRequestBuild(ctx context.Context, arg DeleteAgentRe
 }
 
 const deleteCommittedAgentRequestBuild = `-- name: DeleteCommittedAgentRequestBuild :execrows
-DELETE FROM agent_request_builds b
+DELETE FROM run_outputs b
 USING runs r
-WHERE b.agent_request_id = $1::uuid
-  AND b.saves = $2::integer AND b.base_version IS NOT DISTINCT FROM $3::integer
-  AND r.id = b.agent_request_id AND r.state IN ('running', 'canceling') AND r.claim_epoch = $4::integer
+WHERE b.run_id = $1::uuid AND b.kind = 'draft' AND b.body ? 'spec'
+  AND (b.body ->> 'saves')::integer = $2::integer AND b.ref_version IS NOT DISTINCT FROM $3::integer
+  AND r.id = b.run_id AND r.state IN ('running', 'canceling') AND r.claim_epoch = $4::integer
 `
 
 type DeleteCommittedAgentRequestBuildParams struct {
@@ -79,10 +79,19 @@ func (q *Queries) DeleteCommittedAgentRequestBuild(ctx context.Context, arg Dele
 	return result.RowsAffected(), nil
 }
 
+const deleteDashboardDrafts = `-- name: DeleteDashboardDrafts :exec
+DELETE FROM run_outputs WHERE kind = 'draft' AND ref_kind = 'dashboard' AND ref_id = $1
+`
+
+func (q *Queries) DeleteDashboardDrafts(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteDashboardDrafts, id)
+	return err
+}
+
 const deleteExpiredAgentRequestBuilds = `-- name: DeleteExpiredAgentRequestBuilds :execrows
-DELETE FROM agent_request_builds b
+DELETE FROM run_outputs b
 USING runs r
-WHERE r.id = b.agent_request_id
+WHERE b.kind = 'draft' AND b.body ? 'spec' AND r.id = b.run_id
   AND r.finished_at < clock_timestamp() - make_interval(days => $1::integer)
 `
 
@@ -95,10 +104,10 @@ func (q *Queries) DeleteExpiredAgentRequestBuilds(ctx context.Context, days int3
 }
 
 const deleteStoppedAgentRequestBuild = `-- name: DeleteStoppedAgentRequestBuild :execrows
-DELETE FROM agent_request_builds b
+DELETE FROM run_outputs b
 USING runs r
-WHERE b.agent_request_id = $1::uuid
-  AND r.id = b.agent_request_id AND EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND o.kind = 'version' AND coalesce((o.body ->> 'partial')::boolean, false))
+WHERE b.run_id = $1::uuid AND b.kind = 'draft' AND b.body ? 'spec'
+  AND r.id = b.run_id AND EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND o.kind = 'version' AND coalesce((o.body ->> 'partial')::boolean, false))
 `
 
 func (q *Queries) DeleteStoppedAgentRequestBuild(ctx context.Context, agentRequestID pgtype.UUID) (int64, error) {
@@ -110,37 +119,58 @@ func (q *Queries) DeleteStoppedAgentRequestBuild(ctx context.Context, agentReque
 }
 
 const getAgentRequestBuild = `-- name: GetAgentRequestBuild :one
-SELECT agent_request_id, dashboard_id, base_version, spec, unverified, summary, saves, panels, created_at, updated_at, planned_panels, folder_id, workspace_id FROM agent_request_builds WHERE agent_request_id = $1
+SELECT b.run_id AS agent_request_id, b.ref_id AS dashboard_id, b.ref_version AS base_version, (b.body -> 'spec')::jsonb AS spec, (b.body -> 'unverified')::jsonb AS unverified,
+  coalesce((b.body ->> 'planned_panels')::integer, 0)::integer AS planned_panels, coalesce(b.body ->> 'summary', '')::text AS summary,
+  coalesce((b.body ->> 'saves')::integer, 1)::integer AS saves, coalesce((b.body ->> 'panels')::integer, 0)::integer AS panels,
+  (SELECT f.id FROM folders f WHERE f.id = (b.body ->> 'folder_id')::uuid) AS folder_id, b.created_at, b.updated_at
+FROM run_outputs b
+WHERE b.run_id = $1 AND b.kind = 'draft' AND b.body ? 'spec'
 `
 
-func (q *Queries) GetAgentRequestBuild(ctx context.Context, agentRequestID pgtype.UUID) (AgentRequestBuild, error) {
+type GetAgentRequestBuildRow struct {
+	AgentRequestID pgtype.UUID
+	DashboardID    pgtype.UUID
+	BaseVersion    pgtype.Int4
+	Spec           []byte
+	Unverified     []byte
+	PlannedPanels  int32
+	Summary        string
+	Saves          int32
+	Panels         int32
+	FolderID       pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
+func (q *Queries) GetAgentRequestBuild(ctx context.Context, agentRequestID pgtype.UUID) (GetAgentRequestBuildRow, error) {
 	row := q.db.QueryRow(ctx, getAgentRequestBuild, agentRequestID)
-	var i AgentRequestBuild
+	var i GetAgentRequestBuildRow
 	err := row.Scan(
 		&i.AgentRequestID,
 		&i.DashboardID,
 		&i.BaseVersion,
 		&i.Spec,
 		&i.Unverified,
+		&i.PlannedPanels,
 		&i.Summary,
 		&i.Saves,
 		&i.Panels,
+		&i.FolderID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.PlannedPanels,
-		&i.FolderID,
-		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const getAgentRequestBuildView = `-- name: GetAgentRequestBuildView :one
-SELECT b.agent_request_id, b.dashboard_id, b.base_version, b.spec, b.unverified, b.planned_panels, b.summary, b.saves,
-  b.panels, b.created_at, b.updated_at,
+SELECT b.run_id AS agent_request_id, b.ref_id AS dashboard_id, b.ref_version AS base_version, (b.body -> 'spec')::jsonb AS spec, (b.body -> 'unverified')::jsonb AS unverified,
+  coalesce((b.body ->> 'planned_panels')::integer, 0)::integer AS planned_panels, coalesce(b.body ->> 'summary', '')::text AS summary,
+  coalesce((b.body ->> 'saves')::integer, 1)::integer AS saves, coalesce((b.body ->> 'panels')::integer, 0)::integer AS panels,
+  b.created_at, b.updated_at,
   r.requested_by_kind, r.requested_by_id, coalesce(r.input ->> 'origin', '')::text AS origin, coalesce(r.input ->> 'origin_client', '')::text AS origin_client
-FROM agent_request_builds b
-JOIN runs r ON r.id = b.agent_request_id
-WHERE b.agent_request_id = $1
+FROM run_outputs b
+JOIN runs r ON r.id = b.run_id
+WHERE b.run_id = $1 AND b.kind = 'draft' AND b.body ? 'spec'
 `
 
 type GetAgentRequestBuildViewRow struct {
@@ -185,67 +215,66 @@ func (q *Queries) GetAgentRequestBuildView(ctx context.Context, agentRequestID p
 }
 
 const insertAgentRequestBuild = `-- name: InsertAgentRequestBuild :one
-INSERT INTO agent_request_builds (
-  agent_request_id, dashboard_id, base_version, folder_id, spec, unverified, planned_panels, summary, panels
-)
-SELECT $1::uuid, $2::uuid, $3::integer, $4::uuid, $5::jsonb,
-  $6::jsonb, $7::integer, $8::text, $9::integer
-WHERE EXISTS (
-  SELECT 1 FROM runs r
-  WHERE r.id = $1::uuid AND r.state IN ('running', 'canceling') AND r.claim_epoch = $10::integer
+WITH next AS (
+  UPDATE runs r SET last_output_seq = r.last_output_seq + 1
+  WHERE r.id = $9::uuid AND r.state IN ('running', 'canceling') AND r.claim_epoch = $10::integer
     AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND ((o.kind = 'version' AND NOT coalesce((o.body ->> 'partial')::boolean, false)) OR (o.kind = 'proposal' AND o.ref_kind = 'proposal')))
+    AND NOT EXISTS (SELECT 1 FROM run_outputs x WHERE x.run_id = r.id AND x.kind = 'draft')
+    AND ($1::uuid IS NULL OR EXISTS (SELECT 1 FROM dashboards d WHERE d.id = $1::uuid))
+    AND ($8::uuid IS NULL OR EXISTS (SELECT 1 FROM folders f WHERE f.id = $8::uuid))
+  RETURNING r.id, r.last_output_seq
 )
-ON CONFLICT (agent_request_id) DO NOTHING
-RETURNING agent_request_id, dashboard_id, base_version, spec, unverified, summary, saves, panels, created_at, updated_at, planned_panels, folder_id, workspace_id
+INSERT INTO run_outputs (run_id, seq, kind, ref_kind, ref_id, ref_version, body)
+SELECT n.id, n.last_output_seq, 'draft',
+  CASE WHEN $1::uuid IS NOT NULL THEN 'dashboard' END, $1::uuid, $2::integer,
+  jsonb_build_object('spec', $3::jsonb, 'planned_panels', $4::integer, 'summary', $5::text, 'panels', $6::integer, 'saves', 1)
+    || CASE WHEN $7::jsonb IS NOT NULL THEN jsonb_build_object('unverified', $7::jsonb) ELSE '{}'::jsonb END
+    || CASE WHEN $8::uuid IS NOT NULL THEN jsonb_build_object('folder_id', $8::uuid) ELSE '{}'::jsonb END
+FROM next n
+ON CONFLICT DO NOTHING
+RETURNING (body ->> 'saves')::integer AS saves, (body ->> 'folder_id')::uuid AS folder_id, updated_at
 `
 
 type InsertAgentRequestBuildParams struct {
-	AgentRequestID pgtype.UUID
 	DashboardID    pgtype.UUID
 	BaseVersion    pgtype.Int4
-	FolderID       pgtype.UUID
 	Spec           []byte
-	Unverified     []byte
 	PlannedPanels  int32
 	Summary        string
 	Panels         int32
+	Unverified     []byte
+	FolderID       pgtype.UUID
+	AgentRequestID pgtype.UUID
 	ClaimEpoch     int32
 }
 
-func (q *Queries) InsertAgentRequestBuild(ctx context.Context, arg InsertAgentRequestBuildParams) (AgentRequestBuild, error) {
+type InsertAgentRequestBuildRow struct {
+	Saves     int32
+	FolderID  pgtype.UUID
+	UpdatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) InsertAgentRequestBuild(ctx context.Context, arg InsertAgentRequestBuildParams) (InsertAgentRequestBuildRow, error) {
 	row := q.db.QueryRow(ctx, insertAgentRequestBuild,
-		arg.AgentRequestID,
 		arg.DashboardID,
 		arg.BaseVersion,
-		arg.FolderID,
 		arg.Spec,
-		arg.Unverified,
 		arg.PlannedPanels,
 		arg.Summary,
 		arg.Panels,
+		arg.Unverified,
+		arg.FolderID,
+		arg.AgentRequestID,
 		arg.ClaimEpoch,
 	)
-	var i AgentRequestBuild
-	err := row.Scan(
-		&i.AgentRequestID,
-		&i.DashboardID,
-		&i.BaseVersion,
-		&i.Spec,
-		&i.Unverified,
-		&i.Summary,
-		&i.Saves,
-		&i.Panels,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.PlannedPanels,
-		&i.FolderID,
-		&i.WorkspaceID,
-	)
+	var i InsertAgentRequestBuildRow
+	err := row.Scan(&i.Saves, &i.FolderID, &i.UpdatedAt)
 	return i, err
 }
 
 const listAgentRequestBuildState = `-- name: ListAgentRequestBuildState :many
-SELECT q.id::uuid AS id, b.saves, b.panels, b.planned_panels, coalesce(b.spec ->> 'title', '')::text AS title, b.updated_at,
+SELECT q.id::uuid AS id, (b.saves IS NOT NULL)::boolean AS held, coalesce(b.saves, 0)::integer AS saves, coalesce(b.panels, 0)::integer AS panels,
+  coalesce(b.planned_panels, 0)::integer AS planned_panels, coalesce(b.title, '')::text AS title, b.updated_at,
   (SELECT c.id FROM runs c WHERE c.continues_id = q.id) AS continued_by,
   (SELECT t.id FROM runs t WHERE t.rerun_of = q.id AND t.input ? 'retry') AS retried_by,
   rp.id AS proposal_id, coalesce(rp.state, '')::text AS proposal_state, coalesce(rp.merged_version, 0)::integer AS proposal_merged_version,
@@ -256,7 +285,11 @@ SELECT q.id::uuid AS id, b.saves, b.panels, b.planned_panels, coalesce(b.spec ->
   EXISTS (SELECT 1 FROM run_events e WHERE e.run_id = q.id AND e.kind = 'step' AND coalesce(e.tool, '') <> '')::boolean AS made_calls
 FROM unnest($1::uuid[]) AS q(id)
 JOIN run_rows r ON r.id = q.id
-LEFT JOIN agent_request_builds b ON b.agent_request_id = q.id
+LEFT JOIN LATERAL (
+  SELECT (o.body ->> 'saves')::integer AS saves, (o.body ->> 'panels')::integer AS panels, (o.body ->> 'planned_panels')::integer AS planned_panels,
+    o.body #>> '{spec,title}' AS title, o.updated_at, o.ref_version AS base_version, o.ref_id AS dashboard_id
+  FROM run_outputs o WHERE o.run_id = q.id AND o.kind = 'draft' AND o.body ? 'spec'
+) b ON true
 LEFT JOIN LATERAL (
   SELECT p.id, p.state,
     (SELECT v.version FROM dashboard_versions v WHERE v.merged_proposal_id = p.id) AS merged_version,
@@ -267,9 +300,10 @@ LEFT JOIN LATERAL (
 
 type ListAgentRequestBuildStateRow struct {
 	ID                    pgtype.UUID
-	Saves                 pgtype.Int4
-	Panels                pgtype.Int4
-	PlannedPanels         pgtype.Int4
+	Held                  bool
+	Saves                 int32
+	Panels                int32
+	PlannedPanels         int32
 	Title                 string
 	UpdatedAt             pgtype.Timestamptz
 	ContinuedBy           pgtype.UUID
@@ -300,6 +334,7 @@ func (q *Queries) ListAgentRequestBuildState(ctx context.Context, ids []pgtype.U
 		var i ListAgentRequestBuildStateRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Held,
 			&i.Saves,
 			&i.Panels,
 			&i.PlannedPanels,
@@ -384,21 +419,29 @@ func (q *Queries) MarkRunCommitted(ctx context.Context, arg MarkRunCommittedPara
 }
 
 const moveAgentRequestBuild = `-- name: MoveAgentRequestBuild :execrows
-UPDATE agent_request_builds b
-SET agent_request_id = $1::uuid
-FROM runs r
-WHERE b.agent_request_id = $2::uuid
-  AND r.id = b.agent_request_id AND r.state = ANY($3::text[]) AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND o.kind = 'version' AND coalesce((o.body ->> 'partial')::boolean, false))
+WITH moving AS (
+  SELECT b.run_id, b.seq FROM run_outputs b
+  JOIN runs r ON r.id = b.run_id
+  WHERE b.run_id = $1::uuid AND b.kind = 'draft' AND b.body ? 'spec'
+    AND r.state = ANY($2::text[]) AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND o.kind = 'version' AND coalesce((o.body ->> 'partial')::boolean, false))
+), next AS (
+  UPDATE runs SET last_output_seq = last_output_seq + 1
+  WHERE id = $3::uuid AND EXISTS (SELECT 1 FROM moving)
+  RETURNING id, last_output_seq
+)
+UPDATE run_outputs b SET run_id = n.id, seq = n.last_output_seq
+FROM moving m, next n
+WHERE b.run_id = m.run_id AND b.seq = m.seq
 `
 
 type MoveAgentRequestBuildParams struct {
-	ToID       pgtype.UUID
 	FromID     pgtype.UUID
 	FromStates []string
+	ToID       pgtype.UUID
 }
 
 func (q *Queries) MoveAgentRequestBuild(ctx context.Context, arg MoveAgentRequestBuildParams) (int64, error) {
-	result, err := q.db.Exec(ctx, moveAgentRequestBuild, arg.ToID, arg.FromID, arg.FromStates)
+	result, err := q.db.Exec(ctx, moveAgentRequestBuild, arg.FromID, arg.FromStates, arg.ToID)
 	if err != nil {
 		return 0, err
 	}
@@ -406,23 +449,23 @@ func (q *Queries) MoveAgentRequestBuild(ctx context.Context, arg MoveAgentReques
 }
 
 const rebaseAgentRequestBuild = `-- name: RebaseAgentRequestBuild :execrows
-UPDATE agent_request_builds b
-SET base_version = $1::integer,
-  spec = $2::jsonb,
-  unverified = $3::jsonb,
-  panels = $4::integer,
+UPDATE run_outputs b
+SET ref_version = $1::integer,
+  body = (b.body - 'base_version' - 'unverified')
+    || jsonb_build_object('spec', $2::jsonb, 'panels', $3::integer)
+    || CASE WHEN $4::jsonb IS NOT NULL THEN jsonb_build_object('unverified', $4::jsonb) ELSE '{}'::jsonb END,
   updated_at = clock_timestamp()
 FROM runs r
-WHERE b.agent_request_id = $5::uuid
-  AND b.saves = $6::integer AND b.base_version = $7::integer
-  AND r.id = b.agent_request_id AND r.state IN ('running', 'canceling') AND r.claim_epoch = $8::integer
+WHERE b.run_id = $5::uuid AND b.kind = 'draft' AND b.body ? 'spec'
+  AND (b.body ->> 'saves')::integer = $6::integer AND b.ref_version = $7::integer
+  AND r.id = b.run_id AND r.state IN ('running', 'canceling') AND r.claim_epoch = $8::integer
 `
 
 type RebaseAgentRequestBuildParams struct {
 	BaseVersion         int32
 	Spec                []byte
-	Unverified          []byte
 	Panels              int32
+	Unverified          []byte
 	AgentRequestID      pgtype.UUID
 	ExpectedSaves       int32
 	ExpectedBaseVersion int32
@@ -433,8 +476,8 @@ func (q *Queries) RebaseAgentRequestBuild(ctx context.Context, arg RebaseAgentRe
 	result, err := q.db.Exec(ctx, rebaseAgentRequestBuild,
 		arg.BaseVersion,
 		arg.Spec,
-		arg.Unverified,
 		arg.Panels,
+		arg.Unverified,
 		arg.AgentRequestID,
 		arg.ExpectedSaves,
 		arg.ExpectedBaseVersion,
@@ -447,28 +490,26 @@ func (q *Queries) RebaseAgentRequestBuild(ctx context.Context, arg RebaseAgentRe
 }
 
 const updateAgentRequestBuild = `-- name: UpdateAgentRequestBuild :one
-UPDATE agent_request_builds b
-SET spec = $1::jsonb,
-  unverified = $2::jsonb,
-  planned_panels = $3::integer,
-  summary = $4::text,
-  panels = $5::integer,
-  saves = b.saves + 1,
+UPDATE run_outputs b
+SET body = (b.body - 'base_version' - 'unverified')
+    || jsonb_build_object('spec', $1::jsonb, 'planned_panels', $2::integer, 'summary', $3::text, 'panels', $4::integer,
+      'saves', (b.body ->> 'saves')::integer + 1)
+    || CASE WHEN $5::jsonb IS NOT NULL THEN jsonb_build_object('unverified', $5::jsonb) ELSE '{}'::jsonb END,
   updated_at = clock_timestamp()
 FROM runs r
-WHERE b.agent_request_id = $6::uuid
-  AND b.saves = $7::integer AND b.base_version IS NOT DISTINCT FROM $8::integer
-  AND r.id = b.agent_request_id AND r.state IN ('running', 'canceling') AND r.claim_epoch = $9::integer
+WHERE b.run_id = $6::uuid AND b.kind = 'draft' AND b.body ? 'spec'
+  AND (b.body ->> 'saves')::integer = $7::integer AND b.ref_version IS NOT DISTINCT FROM $8::integer
+  AND r.id = b.run_id AND r.state IN ('running', 'canceling') AND r.claim_epoch = $9::integer
   AND NOT EXISTS (SELECT 1 FROM run_outputs o WHERE o.run_id = r.id AND ((o.kind = 'version' AND NOT coalesce((o.body ->> 'partial')::boolean, false)) OR (o.kind = 'proposal' AND o.ref_kind = 'proposal')))
-RETURNING b.saves, b.folder_id, b.updated_at
+RETURNING (b.body ->> 'saves')::integer AS saves, (b.body ->> 'folder_id')::uuid AS folder_id, b.updated_at
 `
 
 type UpdateAgentRequestBuildParams struct {
 	Spec                []byte
-	Unverified          []byte
 	PlannedPanels       int32
 	Summary             string
 	Panels              int32
+	Unverified          []byte
 	AgentRequestID      pgtype.UUID
 	ExpectedSaves       int32
 	ExpectedBaseVersion pgtype.Int4
@@ -484,10 +525,10 @@ type UpdateAgentRequestBuildRow struct {
 func (q *Queries) UpdateAgentRequestBuild(ctx context.Context, arg UpdateAgentRequestBuildParams) (UpdateAgentRequestBuildRow, error) {
 	row := q.db.QueryRow(ctx, updateAgentRequestBuild,
 		arg.Spec,
-		arg.Unverified,
 		arg.PlannedPanels,
 		arg.Summary,
 		arg.Panels,
+		arg.Unverified,
 		arg.AgentRequestID,
 		arg.ExpectedSaves,
 		arg.ExpectedBaseVersion,
