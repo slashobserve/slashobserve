@@ -4,8 +4,9 @@ import { formatShortRelative } from "@/lib/time"
 export type Stats = components["schemas"]["AgentRunStats"]
 type ServiceAccountPresence =
   components["schemas"]["AgentServiceAccountList"]["service_accounts"][number]["presence"]
-export type Scope =
-  components["schemas"]["AgentsOverview"]["observe_agent"]["scope"]
+export type Scope = NonNullable<
+  components["schemas"]["AgentsOverview"]["observe_agent"]
+>["scope"]
 
 const usd = new Intl.NumberFormat("en-US", {
   style: "currency",

@@ -30,7 +30,20 @@ import {
 const grantId = "0a1b2c3d-0000-4000-8000-0000000000a1"
 const accountId = "0a1b2c3d-0000-4000-8000-0000000000b1"
 
-const observe = fixture(componentSchemas.AgentsOverview, {}).observe_agent
+const observe = {
+  enabled: true,
+  provider: "anthropic",
+  model: "claude",
+  runtime: "sidecar" as const,
+  scope: "you" as const,
+  last_7_days: {
+    runs: 0,
+    failed: 0,
+    cost_usd: 0,
+    unpriced_runs: 0,
+    median_queue_wait_seconds: null,
+  },
+}
 const connected = fixture(componentSchemas.AgentConnectedList, {
   connected: [{ grant_id: grantId, client_name: "Claude Code" }],
 }).connected

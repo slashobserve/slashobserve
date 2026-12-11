@@ -649,6 +649,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Connector: inboundmcp.MCPConnector{Trip: egressClient.CallTripper(), PrivateTrip: egressClient.PrivateCallTripper(), Version: Version}, Logger: logger,
 	})
 	var startHealthRun func(context.Context)
+	agentsHandler := agentsview.NewHandler(database, agentsview.Observe{Enabled: revisionsService.Available(), Provider: observeOpts.Provider, Model: observeOpts.Model}, logger)
 	toolRegistry := tools.New(tools.Deps{
 		StartHealthRun: func(ctx context.Context) { startHealthRun(ctx) },
 		Datasources:    registry,
@@ -663,6 +664,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Observations:   observationsService,
 		SavedSearches:  savedSearchesService,
 		SavedAgents:    savedAgentsService,
+		AgentList:      agentsHandler,
 		Objects:        objectKinds,
 		Health:         healthService,
 		Annotations:    annotationsService,
@@ -833,7 +835,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			stream.NewHandler(broker, dashboardsService, authService, folderAccess, folderAccess.RequireDashboard(folders.NeedView), logger),
 			activity.NewHandler(activityStore, logger),
 			trail.NewHandler(auditReader, authService, logger),
-			agentsview.NewHandler(database, agentsview.Observe{Enabled: revisionsService.Available(), Provider: observeOpts.Provider, Model: observeOpts.Model}, logger),
+			agentsHandler,
 			search.NewHandler(searchService, logger),
 			stream.NewActivityHandler(broker, activityStore, authService, logger),
 			stream.NewAuditHandler(broker, auditReader, authService, logger),

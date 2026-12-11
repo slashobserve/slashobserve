@@ -95,6 +95,7 @@ type run struct {
 	intent    string
 	origin    string
 	saved     string
+	calls     int
 }
 
 func (f fixture) run(r run) string {
@@ -106,6 +107,8 @@ func (f fixture) run(r run) string {
 	usage := ""
 	if r.cost != "" {
 		usage = `{"cost_usd": ` + r.cost + `}`
+	} else if r.calls > 0 {
+		usage = fmt.Sprintf(`{"model_calls": %d}`, r.calls)
 	}
 	intent := r.intent
 	if intent == "" {
@@ -182,7 +185,7 @@ func TestServiceAccountKeysCannotReadAnyAgentsRoute(t *testing.T) {
 	f := newFixture(t)
 	key := auth.Principal{Kind: auth.KindServiceAccount, ID: f.serviceAccount("ci", true), Name: "ci", Role: auth.RoleAdmin}
 	h := router(f.d, key, Observe{})
-	for _, path := range []string{"/api/v1/agents", "/api/v1/agents/connected", "/api/v1/agents/service-accounts", "/api/v1/agents/runs?kind=builtin", "/api/v1/agents/working"} {
+	for _, path := range []string{"/api/v1/agents/connected", "/api/v1/agents/service-accounts", "/api/v1/agents/runs?kind=builtin", "/api/v1/agents/working"} {
 		var body map[string]any
 		if code := get(t, h, path, &body); code != http.StatusForbidden || body["code"] != "user_session_required" {
 			t.Errorf("GET %s = %d %v, want 403 user_session_required", path, code, body)
@@ -197,11 +200,11 @@ func TestTheOverviewCountsOnlyTheCallersOwnRunsUnlessAdminAndNeverPricesAnUnpric
 	admin := f.user("root", auth.RoleAdmin)
 	carol := f.user("carol", auth.RoleViewer)
 	f.run(run{by: ada, state: "succeeded", cost: "0.25", waited: 2 * time.Second})
-	f.run(run{by: ada, state: "failed", waited: 4 * time.Second})
+	f.run(run{by: ada, state: "failed", waited: 4 * time.Second, calls: 1})
 	f.run(run{by: ada, state: "queued"})
 	f.run(run{by: ada, state: "succeeded", cost: "9", age: 8 * 24 * time.Hour})
 	f.run(run{by: admin, state: "succeeded", cost: "1", waited: 6 * time.Second})
-	f.run(run{by: carol, state: "failed"})
+	f.run(run{by: carol, state: "failed", calls: 1})
 
 	cases := []struct {
 		caller  auth.Principal
@@ -229,7 +232,7 @@ func TestTheOverviewCountsOnlyTheCallersOwnRunsUnlessAdminAndNeverPricesAnUnpric
 		if code := get(t, router(f.d, c.caller, c.observe), "/api/v1/agents", &body); code != http.StatusOK {
 			t.Fatalf("%s: status %d", c.caller.Name, code)
 		}
-		if !reflect.DeepEqual(body.ObserveAgent, c.want) {
+		if body.ObserveAgent == nil || !reflect.DeepEqual(*body.ObserveAgent, c.want) {
 			t.Errorf("%s: observe_agent = %+v, want %+v", c.caller.Name, js(body.ObserveAgent), js(c.want))
 		}
 	}
