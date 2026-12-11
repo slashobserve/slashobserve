@@ -843,6 +843,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			workspacesettings.NewHandler(workspaceSettings, logger),
 			repairs.NewHandler(repairs.New(repairs.Deps{DB: database, Access: folderAccess, Revisions: revisionsService, Links: linkBase, Logger: logger})),
 			stream.NewHandler(broker, dashboardsService, authService, folderAccess, folderAccess.RequireDashboard(folders.NeedView), logger),
+			stream.NewChatHandler(broker, authService, revisionsService, logger),
 			activity.NewHandler(activityStore, logger),
 			trail.NewHandler(auditReader, authService, logger),
 			agentsHandler,

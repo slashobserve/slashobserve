@@ -2993,6 +2993,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chats/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Stream live events for one chat as Server-Sent Events.
+         * @description The caller needs the same access as `GET /chats/{id}`: the chat's owner, or an Admin, who reads only; anyone else, an archived chat and an unknown id answer 404. The stream starts with `retry: 3000` and an `event: ready` whose data is `{"chat_id"}`. After that each frame is `event: <type>` with the event JSON as data, never the message text. `chat.message` is sent when a message is added to the chat, which a turn, a queued question that starts, or a post into a thread does, and carries `type`, `chat_id`, `message_id` and `thread_id` (only for a message in a thread). `thread.digest` is sent when a thread of the chat gets a new message, so its replies, last reply and digest on the chat's message can have changed, and carries `type`, `chat_id` and `thread_id`. A client reads the changed message or thread again with `GET /chats/{id}/messages`; the stream carries no text to show. `event: resync` with data `{"chat_id"}` means events may have been missed. A `: ping` comment arrives every 15 seconds, and the server ends the stream after 30 minutes. Before the server ends the stream it sends one last `event: closed` whose data is `{"reason"}`: `lifetime` after the 30 minutes, `access_lost` when the caller's credential or access to the chat is gone, `check_failed` when the credential or the access could not be checked twice in a row, `slow_subscriber` when the client read too slowly to keep up with the chat's events, and `stopping` when the server stops. A client reconnects at once after `lifetime`, stops after `access_lost`, and reconnects after a delay for every other reason, one it does not know included. Clients refetch the chat's messages on every `ready` and `resync`; events are never replayed, so `Last-Event-ID` is ignored. A caller may hold 20 chat streams and the process 1000.
+         */
+        get: operations["streamChatEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chats/{id}/queued-turn": {
         parameters: {
             query?: never;
@@ -20792,6 +20814,51 @@ export interface operations {
             422: components["responses"]["ThreadRefused"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["Internal"];
+        };
+    };
+    streamChatEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description An open `text/event-stream`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The caller already holds the maximum number of open chat streams (`too_many_streams` with `reason` `per_caller`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+            /** @description The process holds the maximum number of open streams (`too_many_streams` with `reason` `server_capacity`) or is shutting down (`shutting_down`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     queueChatTurn: {

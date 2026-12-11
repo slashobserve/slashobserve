@@ -30,6 +30,11 @@ type Listener func(ctx context.Context, channel string, onListening func(), hand
 type subscriberKey struct {
 	workspace   uuid.UUID
 	dashboardID string
+	chatID      string
+}
+
+func (k subscriberKey) resync() Event {
+	return Event{Type: TypeResync, DashboardID: k.dashboardID, ChatID: k.chatID}
 }
 
 type Broker struct {
@@ -96,12 +101,19 @@ func (b *Broker) Run(ctx context.Context) {
 }
 
 func (b *Broker) Subscribe(ctx context.Context, dashboardID string) (*Subscription, error) {
+	return b.subscribe(subscriberKey{workspace: workspaceOf(ctx), dashboardID: dashboardID})
+}
+
+func (b *Broker) SubscribeChat(ctx context.Context, chatID string) (*Subscription, error) {
+	return b.subscribe(subscriberKey{workspace: workspaceOf(ctx), chatID: chatID})
+}
+
+func (b *Broker) subscribe(key subscriberKey) (*Subscription, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
 		return nil, ErrClosed
 	}
-	key := subscriberKey{workspace: workspaceOf(ctx), dashboardID: dashboardID}
 	s := &Subscription{
 		broker: b,
 		key:    key,
@@ -159,7 +171,7 @@ func (b *Broker) listening() {
 	b.wakeFollowersLocked(nil)
 	for key, subs := range b.byID {
 		for s := range subs {
-			b.deliverLocked(s, Event{Type: TypeResync, DashboardID: key.dashboardID})
+			b.deliverLocked(s, key.resync())
 		}
 	}
 }
@@ -167,7 +179,7 @@ func (b *Broker) listening() {
 func (b *Broker) dispatch(ctx context.Context, payload string) {
 	var n notice
 	err := json.Unmarshal([]byte(payload), &n)
-	live := n.Event != nil && n.Type != "" && n.DashboardID != ""
+	live := n.Event != nil && n.Type != "" && (n.DashboardID != "" || n.ChatID != "")
 	if err != nil || (n.Seq <= 0 && !live) {
 		b.logger.Warn("skipping malformed event payload", slog.String("reason", malformedReason(err)))
 		return
@@ -185,7 +197,7 @@ func (b *Broker) dispatch(ctx context.Context, payload string) {
 	if !live {
 		return
 	}
-	for s := range b.byID[subscriberKey{workspace: in, dashboardID: n.DashboardID}] {
+	for s := range b.byID[subscriberKey{workspace: in, dashboardID: n.DashboardID, chatID: n.ChatID}] {
 		b.deliverLocked(s, *n.Event)
 	}
 }
@@ -211,14 +223,14 @@ func malformedReason(err error) string {
 	if err != nil {
 		return "not an event object"
 	}
-	return "missing type or dashboard_id"
+	return "missing type or dashboard_id or chat_id"
 }
 
 func (b *Broker) deliverLocked(s *Subscription, ev Event) {
 	select {
 	case s.events <- ev:
 	default:
-		b.logger.Debug("dropping slow event subscriber", slog.String("dashboard_id", s.key.dashboardID))
+		b.logger.Debug("dropping slow event subscriber", slog.String("dashboard_id", s.key.dashboardID), slog.String("chat_id", s.key.chatID))
 		s.dropped.Store(true)
 		b.removeLocked(s)
 		s.finish()
