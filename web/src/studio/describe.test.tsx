@@ -581,6 +581,23 @@ describe("Describe on the Studio home", () => {
     expect(calls("POST", "/saved-agents")).toHaveLength(0)
   })
 
+  it("keeps the handed request when its draft fails", async () => {
+    const { user, router } = app("/agents", {
+      "GET /agents": listedOf(["builtin"]),
+      "POST /saved-agents/draft": problem(500, "internal", "Down"),
+    })
+    await describeIt(user, "Watch checkout")
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/agents/new")
+    })
+    await waitFor(() => {
+      expect(screen.getByLabelText("Describe the agent")).toHaveValue(
+        "Watch checkout"
+      )
+    })
+    expect(screen.getByRole("alert")).toBeInTheDocument()
+  })
+
   it("asks for a request before leaving the empty Studio", async () => {
     const { user, calls, router } = app("/agents", {
       "GET /agents": listedOf(["builtin"]),

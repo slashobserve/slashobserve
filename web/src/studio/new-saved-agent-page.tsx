@@ -63,31 +63,27 @@ function carriedOf(draft: SavedAgentDraft | null, count: number): Carried {
     : { form: formOfDraft(draft), extras: extrasOfDraft(draft), count }
 }
 
+type Handed = { text: string; failed: boolean }
+
 export function NewSavedAgentPage() {
   const session = useDescribe()
   const queryClient = useQueryClient()
-  const [offered] = useState(() => {
-    const draft = queryClient.getQueryData<SavedAgentDraft>(
-      savedAgentKeys.draftHandoff
-    )
-    queryClient.removeQueries({ queryKey: savedAgentKeys.draftHandoff })
-    return draft ?? null
+  const [mode, setMode] = useState<Mode>("describe")
+  const [carried, setCarried] = useState<Carried>(() => carriedOf(null, 0))
+  const [handed, setHanded] = useState<Handed | null>(() => {
+    const text = queryClient.getQueryData<string>(savedAgentKeys.requestHandoff)
+    return text === undefined ? null : { text, failed: false }
   })
-  const [mode, setMode] = useState<Mode>(
-    offered === null ? "describe" : "manual"
-  )
-  const [carried, setCarried] = useState<Carried>(() => carriedOf(offered, 0))
-  const [handed] = useState(
-    () =>
-      queryClient.getQueryData<string>(savedAgentKeys.requestHandoff) ?? null
-  )
   const asked = useRef(false)
 
   useEffect(() => {
     if (handed === null || asked.current) return
     asked.current = true
     queryClient.removeQueries({ queryKey: savedAgentKeys.requestHandoff })
-    void session.ask(handed)
+    const { text } = handed
+    void session
+      .ask(text)
+      .then((drafted) => setHanded(drafted ? null : { text, failed: true }))
   }, [handed, queryClient, session])
 
   function editInManual(draft: SavedAgentDraft) {
@@ -104,7 +100,13 @@ export function NewSavedAgentPage() {
       />
       <div hidden={mode !== "describe"}>
         <div className="mb-4">{toggle}</div>
-        <DescribePanel session={session} examples onEdit={editInManual} />
+        <DescribePanel
+          session={session}
+          examples
+          asking={handed === null || handed.failed ? null : handed.text}
+          restoredText={handed?.failed === true ? handed.text : ""}
+          onEdit={editInManual}
+        />
       </div>
       <div hidden={mode !== "manual"}>
         <SavedAgentForm

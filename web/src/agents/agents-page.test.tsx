@@ -487,6 +487,16 @@ describe("Agent Studio list", () => {
     )
   })
 
+  it("keeps the list on a second page", async () => {
+    agentsApp(
+      "/agents?page=2",
+      { "GET /agents": listed([must(rows[0])], 51) },
+      asRole("editor")
+    )
+    await screen.findByRole("grid", { name: "Agents" })
+    expect(screen.queryByText("What should your first agent watch?")).toBeNull()
+  })
+
   it("keeps a held agent's state while a run of it is still going", async () => {
     agentsApp("/agents", {
       "GET /agents": listed([
@@ -670,6 +680,12 @@ describe("Agent Studio with the built-in agent off", () => {
     expect(screen.queryByRole("button", { name: "Pause all" })).toBeNull()
     expect(screen.queryByText(/paused by an Admin/)).toBeNull()
     expect(screen.queryByRole("button", { name: "Resume all" })).toBeNull()
+  })
+
+  it("keeps the list while only Observer is listed", async () => {
+    agentsApp("/agents", { ...off, "GET /agents": listed([must(rows[0])]) })
+    await screen.findByRole("grid", { name: "Agents" })
+    expect(screen.queryByText("What should your first agent watch?")).toBeNull()
   })
 
   it.each(["/agents/new", "/agents/saved/s1", "/agents/saved/s1/edit"])(

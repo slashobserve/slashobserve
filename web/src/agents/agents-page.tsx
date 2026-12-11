@@ -14,7 +14,7 @@ import { AgentList } from "./agent-list"
 import { isFiltered, type AgentListSearch } from "./agent-list-search"
 import { ConnectPanel, type ConnectKind } from "./connect-panel"
 import { EmptyStudio } from "./empty-studio"
-import { agentListPageQuery } from "./queries"
+import { agentListPageQuery, type AgentListItem } from "./queries"
 
 type Props = {
   search: AgentListSearch
@@ -31,15 +31,29 @@ function NewAgentLink() {
   )
 }
 
-function useOnlyBuiltIn(search: AgentListSearch, creates: boolean) {
+type Studio =
+  | { kind: "deciding" }
+  | { kind: "list" }
+  | { kind: "empty"; agents: readonly AgentListItem[] }
+
+function useStudioView(search: AgentListSearch, creates: boolean): Studio {
   const { page, pageSize } = pagingOf(search)
   const unfiltered = creates && !isFiltered(search) && page === 1
-  const rows = useQuery({
+  const query = useQuery({
     ...agentListPageQuery({}, 1, pageSize),
     enabled: unfiltered,
-  }).data?.agents
-  if (!unfiltered || rows === undefined) return null
-  return rows.every((row) => row.kind === "builtin") ? rows : null
+  })
+  if (!unfiltered) return { kind: "list" }
+  const rows = query.data?.agents
+  if (rows === undefined) {
+    return query.errorUpdateCount === 0
+      ? { kind: "deciding" }
+      : { kind: "list" }
+  }
+  if (!rows.every((row) => row.kind === "builtin")) return { kind: "list" }
+  return query.isStale && query.isFetching
+    ? { kind: "deciding" }
+    : { kind: "empty", agents: rows }
 }
 
 export function AgentsPage({ search, onSearch, onConnectingChange }: Props) {
@@ -47,7 +61,8 @@ export function AgentsPage({ search, onSearch, onConnectingChange }: Props) {
   const connectButton = useRef<HTMLButtonElement>(null)
   const studio = useServerOffers().studio
   const creates = studio && roleAtLeast(principal.role, "editor")
-  const onlyBuiltIn = useOnlyBuiltIn(search, creates)
+  const view = useStudioView(search, creates)
+  const listed = view.kind === "list"
 
   return (
     <>
@@ -57,20 +72,22 @@ export function AgentsPage({ search, onSearch, onConnectingChange }: Props) {
           <>
             <Button
               ref={connectButton}
-              variant={onlyBuiltIn === null ? "outline" : "ghost"}
+              variant={listed ? "outline" : "ghost"}
               onClick={() => onConnectingChange("mcp")}
             >
               <PlugIcon aria-hidden="true" />
               Connect an agent
             </Button>
-            {creates && onlyBuiltIn === null ? <NewAgentLink /> : null}
+            {creates && listed ? <NewAgentLink /> : null}
           </>
         }
       />
-      {onlyBuiltIn === null ? (
-        <AgentList search={search} onSearch={onSearch} />
+      {view.kind === "empty" ? (
+        <EmptyStudio agents={view.agents} />
       ) : (
-        <EmptyStudio agents={onlyBuiltIn} />
+        <div hidden={view.kind === "deciding"}>
+          <AgentList search={search} onSearch={onSearch} />
+        </div>
       )}
       {search.connect === undefined ? null : (
         <ConnectPanel

@@ -5,6 +5,7 @@ import { CalendarIcon, GaugeIcon, ZapIcon, type LucideIcon } from "lucide-react"
 
 import { savedAgentKeys } from "@/api/keys"
 import { ComposerDock } from "@/components/composer-dock"
+import { Badge } from "@/components/ui/badge"
 import { DescribeComposer } from "@/studio/describe-composer"
 import { requestProblem } from "@/studio/describe-state"
 import { SavedAgentStatus } from "@/studio/state"
@@ -42,9 +43,7 @@ function BuiltInRow({ row }: { row: AgentListItem }) {
           {row.name}
         </Link>
       )}
-      <span className="inline-flex h-6 items-center rounded-chip bg-muted px-1.5 text-11 whitespace-nowrap text-muted-foreground">
-        {agentKindText[row.kind]}
-      </span>
+      <Badge>{agentKindText[row.kind]}</Badge>
       <span className="ml-auto text-13">
         <SavedAgentStatus state={row.state} />
       </span>
@@ -83,12 +82,13 @@ export function EmptyStudio({ agents }: { agents: readonly AgentListItem[] }) {
                 <button
                   type="button"
                   className="flex h-11 w-full items-center gap-3 text-left text-13 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                  onClick={() =>
+                  onClick={() => {
+                    setProblem(null)
                     setSeed((current) => ({
                       text: starter.text,
                       count: current.count + 1,
                     }))
-                  }
+                  }}
                 >
                   <starter.icon
                     aria-hidden="true"
