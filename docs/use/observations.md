@@ -94,6 +94,7 @@ The folder box names that default before you pick one.
 
 Home has a **New observation** button in its top bar, which opens the same panel with an optional first note added.
 The command palette's **New observation** opens it.
+While the built-in agent is off, Home has no such button, and the palette's **New observation** opens the panel on the observations list instead.
 The note becomes the first text block, and links in it to a logs search, a trace or a dashboard panel of this app become panel blocks; see [Home](home.md#new-observation).
 
 An observation that an [investigation](investigate.md) opens is described under [Investigations write into an observation](#investigations-write-into-an-observation).

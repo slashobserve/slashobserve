@@ -33,6 +33,7 @@ type Props = {
   notice?: ReactNode
   railCovered?: boolean
   onUncoverRail?: () => void
+  scopeEnd?: ReactNode
   children?: ReactNode
 }
 
@@ -98,6 +99,7 @@ export function ChatHome({
   notice,
   railCovered = false,
   onUncoverRail,
+  scopeEnd,
   children,
 }: Props) {
   const { principal } = useRouteContext({ from: "/_authed" })
@@ -145,6 +147,7 @@ export function ChatHome({
             onChange={setScope}
             editable={!noDatasource}
             admin={principal.role === "admin"}
+            {...(scopeEnd === undefined ? {} : { end: scopeEnd })}
           />
         </div>
         <div className="flex flex-col gap-1.5 pt-[38px] narrow:pt-3">

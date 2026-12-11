@@ -1344,7 +1344,7 @@ To change one panel by hand, see [Edit a panel](edit-panel.md).
 ### The chat page's top bar
 
 A chat page's top bar reads "Chats / `<chat title>`", and the Ask page's reads "Chats / New chat"; **Chats** opens the Chats page.
-Home's reads "Home", with **New observation** beside **History** and no "Only you" chip; see [Home](home.md).
+Home's reads "Home", with **New observation** beside **History** while the built-in agent is on and no "Only you" chip; see [Home](home.md).
 On the right, beside **History** and **Evidence**, a chip says who reads the chat, "Only you" for your own (Admins can read it too), and **Share** opens the share panel for your latest answer in the chat, to a question or an investigation, as described in [Share an answer](#share-an-answer).
 **Share** stays off, with the reason, while the chat has no answer of yours to share, once that answer is shared, or once it is saved in an observation.
 On a phone the top bar is a back arrow to Chats, the title with "Only you" under it, and a share button; **History** is reached from the Chats page there.

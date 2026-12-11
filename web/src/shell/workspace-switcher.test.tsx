@@ -61,7 +61,7 @@ afterEach(() => {
 })
 
 describe("the workspace in a single-workspace server", () => {
-  it("names the workspace as text with nothing to open", async () => {
+  it("names the workspace with a greyed chevron and nothing to open", async () => {
     screenWidth(1400)
     renderApp("/agents", {
       principal: { ...ada, install_admin: true },
@@ -74,7 +74,9 @@ describe("the workspace in a single-workspace server", () => {
       },
     })
     const nav = await mainNav()
-    expect(await within(nav).findByText("Acme")).toBeVisible()
+    const name = await within(nav).findByText("Acme")
+    expect(name).toBeVisible()
+    expect(name.parentElement?.querySelector("svg.opacity-40")).not.toBeNull()
     expect(
       within(nav).queryByRole("button", { name: /^Workspace/ })
     ).not.toBeInTheDocument()
