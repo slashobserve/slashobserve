@@ -117,13 +117,15 @@ describe("event text", () => {
   })
 
   it.each([
-    ["finding.create", "run"],
-    ["finding.apply", "run"],
-    ["finding.apply", "finding"],
-  ])("links a %s on a %s to the answer", (action, kind) => {
+    ["finding.create", "run", "/findings/r1"],
+    ["finding.apply", "run", "/findings/r1"],
+    ["finding.apply", "finding", "/findings/r1"],
+    ["finding.pin", "observation", "/o/r1"],
+    ["run.share", "run", "/c/r1"],
+  ])("links a %s on a %s to %s", (action, kind, path) => {
     expect(
       targetPath(event({ action, target_kind: kind, target_id: "r1" }))
-    ).toBe("/findings/r1")
+    ).toBe(path)
   })
 
   it("links nothing once the target is gone or unnamed", () => {

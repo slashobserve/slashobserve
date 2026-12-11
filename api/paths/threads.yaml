@@ -466,7 +466,7 @@ threads-threadid-apply:
         format: uuid
   post:
     operationId: applySuggestedChange
-    x-audit: { action: finding.apply, target: { kind: finding } }
+    x-audit: { action: finding.apply, target: { kind: run } }
     x-surfaces:
       mcp: [apply_suggested_change]
       cli: [observe threads apply]

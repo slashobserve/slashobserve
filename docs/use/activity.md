@@ -483,7 +483,7 @@ The following list describes the `data` of each kind of event.
 - **Findings.**
   `finding.created` names the answer's run as its target, with `kind` `run`, and has `title`, and `agent_request_id` when the agent saved it.
   An answer saved without a run names the run the server made for it.
-  Events written before v0.1.8 name the finding instead, and the web app opens either as the run's answer.
+  Events written before v0.1.8 name the finding instead, and until v0.1.9 the web app opens either as the run's answer.
   `finding.pinned` has `annotation_id`.
   `finding.moved` has `title`, `from_folder_id`, which is null when the finding was in no folder, and `to_folder_id`.
 - **Saved searches.**

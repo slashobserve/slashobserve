@@ -112,7 +112,7 @@ Who can see a run is recorded by the `run.share` and `run.withdraw` events inste
 ### Details of event data
 
 - `finding.create`, `finding.apply` and a refused read of an answer name the answer's run as their target, with `target_kind` `run`.
-  Events recorded before v0.1.8 keep the finding as their target, and the web app opens either as the run's answer.
+  Events recorded before v0.1.8 keep the finding as their target, and until v0.1.9 the web app opens either as the run's answer.
   `run.share` and `run.withdraw` no longer carry `finding_id`, because the run they name is the answer's id.
 - `observation.view` records a time, as an RFC 3339 time, because an observation has no versions.
 - `observation.arrange` is an arrangement of an observation's blocks that changed something, and is not an `observation.update`.

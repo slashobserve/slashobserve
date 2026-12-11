@@ -3255,7 +3255,7 @@ components:
             id:
               type: string
               format: uuid
-              description: The id of the dashboard, annotation, finding, saved search, observation, proposal, comment thread or agent request the event is about.
+              description: The id of the dashboard, annotation, finding, saved search, observation, proposal, comment thread or agent request the event is about; a saved answer is named by its run.
         dashboard_id:
           type: string
           format: uuid
