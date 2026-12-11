@@ -158,7 +158,11 @@ func TestRetryAndRerunKeepTheChatModelAndEffortOfTheRequestTheyRepeat(t *testing
 }
 
 func TestMessageTextFollowsTheSharedTextRules(t *testing.T) {
-	s := boot(t, dbtest.New(t))
+	inBothModes(t, messageTextFollowsTheRules)
+}
+
+func messageTextFollowsTheRules(t *testing.T, mode agentMode) {
+	s := bootIn(t, dbtest.New(t), mode)
 	ada := s.member("Ada", "editor")
 	_, dash := s.folderAndDashboard(ada, "Checkout")
 	refused := map[string]string{
