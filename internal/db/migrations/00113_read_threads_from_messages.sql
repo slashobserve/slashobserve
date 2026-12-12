@@ -29,7 +29,7 @@ JOIN conversations v ON v.workspace_id = m.workspace_id AND v.id = m.conversatio
 WHERE m.thread_id IS NULL AND m.kind = 'message'
   AND v.visibility = 'shared' AND v.subject_kind <> 'agent'
   AND NOT (v.subject_kind <> 'home' AND COALESCE(v.dashboard_id, v.observation_id, v.proposal_id) IS NULL)
-  AND (v.observation_id IS NULL OR m.refs ? 'anchor')
+  AND (v.observation_id IS NULL OR COALESCE((m.refs -> 'anchor') - 'block_id', '{}'::jsonb) <> '{}'::jsonb)
 UNION ALL
 SELECT v.page_thread_id, v.id, NULL::uuid, v.workspace_id
 FROM conversations v
