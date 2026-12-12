@@ -305,7 +305,7 @@ func TestARepairStartsAsASystemThreadInTheDashboardsSharedChatAndOpensOneWhenThe
 			t.Errorf("%s got %d shared chats", name, n)
 		}
 	}
-	if n := e.count(t, `SELECT count(*) FROM conversations WHERE visibility = 'private'`) + e.count(t, `SELECT count(*) FROM chats`); n != 0 {
+	if n := e.count(t, `SELECT count(*) FROM conversations WHERE visibility = 'private'`); n != 0 {
 		t.Errorf("a repair opened %d private chats", n)
 	}
 }

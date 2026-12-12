@@ -22,12 +22,8 @@ type chatMessagesBody struct {
 		Kind    string            `json:"kind"`
 		Body    string            `json:"body"`
 		Context []json.RawMessage `json:"context"`
-		Actor   struct {
-			Kind  string  `json:"kind"`
-			Name  string  `json:"name"`
-			RunID *string `json:"run_id"`
-		} `json:"actor"`
-		Run *struct {
+		Actor   actorOut          `json:"actor"`
+		Run     *struct {
 			ID    string `json:"id"`
 			Kind  string `json:"kind"`
 			State string `json:"state"`

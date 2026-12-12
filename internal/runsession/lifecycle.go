@@ -355,11 +355,25 @@ func (s *Service) Brief(ctx context.Context, req revisions.Request, reason strin
 		return tools.BriefAnswer{}, tools.ErrRunEnded
 	}
 	if err == nil && answer.Brief != nil {
-		answer.Brief.RunInput = s.runInput(ctx, req, writes, access)
+		answer.Brief.RunInput = s.inputOf(ctx, req, writes, access)
 		answer.Brief.Request.ThreadContext = transcript.ThreadContextOf(answer.Brief.RunInput, answer.Brief.Request.ThreadContext)
-		s.keepSeen(ctx, req, answer.Brief.RunInput)
 	}
 	return answer, err
+}
+
+func (s *Service) Input(ctx context.Context, req revisions.Request) *transcript.RunInput {
+	writes, err := s.runWrites(ctx, req)
+	if err != nil {
+		s.failure(ctx, "run session could not read where the run writes, so its input is left out", "run_input_unbuilt", err, req)
+		return nil
+	}
+	return s.inputOf(ctx, req, writes, tools.RunAccess(req, writes))
+}
+
+func (s *Service) inputOf(ctx context.Context, req revisions.Request, writes tools.RunWrites, access datasource.Access) *transcript.RunInput {
+	in := s.runInput(ctx, req, writes, access)
+	s.keepSeen(ctx, req, in)
+	return in
 }
 
 func (s *Service) keepSeen(ctx context.Context, req revisions.Request, in *transcript.RunInput) {

@@ -18,6 +18,7 @@ type Actor struct {
 	Name   string
 	Origin origin.Origin
 	RunID  string
+	Agent  Agent
 }
 
 func Of(p auth.Principal, o origin.Origin, runID string) Actor {
@@ -119,8 +120,11 @@ func ClientName(raw string) string {
 const ObserverName = "Observer"
 
 func (a Actor) Label() string {
-	if a.RunID != "" {
+	switch {
+	case a.observerRun():
 		return ObserverName
+	case a.named():
+		return a.Agent.Name
 	}
 	return cmp.Or(a.Name, "Unknown")
 }
@@ -128,8 +132,10 @@ func (a Actor) Label() string {
 func (a Actor) LongLabel() string {
 	name := cmp.Or(a.Name, "Unknown")
 	switch {
-	case a.RunID != "":
+	case a.observerRun():
 		return ObserverName + " for " + name
+	case a.named():
+		return a.Agent.Name
 	case a.Origin.Kind == origin.MCP:
 		return name + " (via " + cmp.Or(ClientName(a.Origin.Client), "MCP") + ")"
 	}
@@ -178,15 +184,37 @@ func (a Actor) JSON() JSON {
 	return j
 }
 
+func (a Actor) observerRun() bool {
+	return a.Agent.Kind == AgentBuiltin || a.Agent.Kind == "" && a.RunID != ""
+}
+
+func (a Actor) named() bool {
+	switch a.Agent.Kind {
+	case AgentSaved, AgentA2A, AgentServiceAccount:
+		return a.Agent.Name != ""
+	}
+	return false
+}
+
 func (a Actor) agent() *AgentJSON {
 	switch {
-	case a.RunID != "":
-		return &AgentJSON{Kind: "builtin", Name: ObserverName}
+	case a.observerRun():
+		return &AgentJSON{Kind: AgentBuiltin, Name: ObserverName}
+	case a.named():
+		return &AgentJSON{Kind: a.Agent.Kind, Name: a.Agent.Name}
+	case a.Agent.Kind == AgentMCP:
+		return a.mcpAgent()
+	case a.Kind == auth.KindServiceAccount && a.Origin.Kind == origin.MCP:
+		return &AgentJSON{Kind: AgentServiceAccount, Name: cmp.Or(a.Name, "Service account")}
 	case a.Origin.Kind == origin.MCP:
-		client := ClientName(a.Origin.Client)
-		return &AgentJSON{Kind: "mcp", Name: cmp.Or(client, "MCP"), Client: nonEmpty(client)}
+		return a.mcpAgent()
 	}
 	return nil
+}
+
+func (a Actor) mcpAgent() *AgentJSON {
+	client := ClientName(a.Origin.Client)
+	return &AgentJSON{Kind: AgentMCP, Name: cmp.Or(client, "MCP"), Client: nonEmpty(client)}
 }
 
 func nonEmpty(s string) *string {

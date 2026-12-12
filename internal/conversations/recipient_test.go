@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/proposals"
 	"github.com/slashobserve/slashobserve/internal/revisions"
@@ -358,5 +359,25 @@ func TestAnA2AAgentDeletedWhileItsMentionIsWrittenIsAnInvalidMention(t *testing.
 	}
 	if err := mentionWriteError(nil); err != nil {
 		t.Errorf("no error = %v", err)
+	}
+}
+
+func TestATranscriptNamesTheAgentOfARunByKindAndKeepsPrivateNamesOut(t *testing.T) {
+	t.Parallel()
+	run := mustUUID(t, "99999999-9999-4999-8999-999999999999")
+	for _, c := range []struct {
+		kind, name, want string
+	}{
+		{actor.AgentBuiltin, "Observer", "Observer for ed"},
+		{actor.AgentSaved, "Checkout watcher", "Saved agent"},
+		{actor.AgentA2A, "Incident bot", "A2A agent"},
+		{actor.AgentServiceAccount, "pager", "pager"},
+		{actor.AgentMCP, "Cursor", "ed"},
+	} {
+		row := threadMessage{ID: mustUUID(t, "11111111-1111-4111-8111-111111111111"), Body: "Done.", AuthorKind: "user", AuthorName: "ed", RunID: run}
+		got := transcriptOf([]threadMessage{row}, actor.Agents{run: {Kind: c.kind, Name: c.name}}, nil)
+		if want := c.want + ": Done."; got != want {
+			t.Errorf("%s run: transcript = %q, want %q", c.kind, got, want)
+		}
 	}
 }

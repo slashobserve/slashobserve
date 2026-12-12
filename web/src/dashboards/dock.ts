@@ -26,10 +26,13 @@ export function dockOf(search: DashboardSearch, state: DockState): DockView {
   ) {
     return "chat"
   }
-  if (search.tab === "discussion") return "discussion"
-  if (state.open || search.tab === "activity" || search.thread !== undefined) {
-    return "activity"
+  if (
+    search.tab === "discussion" ||
+    (search.tab === undefined && search.thread !== undefined)
+  ) {
+    return "discussion"
   }
+  if (state.open || search.tab === "activity") return "activity"
   return null
 }
 

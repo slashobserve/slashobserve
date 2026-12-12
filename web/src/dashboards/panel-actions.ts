@@ -1,5 +1,3 @@
-import type { RefObject } from "react"
-
 import { useActivityStore } from "@/activity/activity-store"
 import { useAgentInfo } from "@/observe/queries"
 import { isDataPanel, type LayoutPanel } from "@/spec"
@@ -10,13 +8,9 @@ import type { DashboardSearch, useSetDashboardSearch } from "./search"
 
 type SetSearch = ReturnType<typeof useSetDashboardSearch>
 
-const focusFrames = 10
-
-function onActivityTab(state: DashboardSearch): DashboardSearch {
-  return state.tab === "activity" ? state : { ...state, tab: "activity" }
+function onDiscussionTab(state: DashboardSearch): DashboardSearch {
+  return state.tab === "discussion" ? state : { ...state, tab: "discussion" }
 }
-
-type Composer = RefObject<HTMLTextAreaElement | null>
 
 export type ConversationActions = { comment: boolean; ask: boolean }
 
@@ -39,27 +33,17 @@ export function useConversationActions(
   return conversationActionsFor(panel, canComment, agentAvailable)
 }
 
-function focusWhenMounted(field: Composer) {
-  function attempt(framesLeft: number) {
-    if (field.current !== null) {
-      field.current.focus()
-      return
-    }
-    if (framesLeft > 0) requestAnimationFrame(() => attempt(framesLeft - 1))
-  }
-  requestAnimationFrame(() => attempt(focusFrames))
-}
-
-export function focusComment(setSearch: SetSearch, field: Composer) {
-  useActivityStore.getState().setOpen(true)
-  setSearch(onActivityTab)
-  focusWhenMounted(field)
+export function focusComment(setSearch: SetSearch) {
+  const store = useActivityStore.getState()
+  store.setOpen(true)
+  setSearch(onDiscussionTab)
+  store.requestComposerFocus()
 }
 
 function commentOnPanel(setSearch: SetSearch, panelId: string) {
   useActivityStore.getState().setOpen(true)
   setSearch((state) => ({
-    ...onActivityTab(state),
+    ...onDiscussionTab(state),
     panel: panelId,
     edit: undefined,
   }))
@@ -70,15 +54,14 @@ export type CommentPlace = "canvas" | "pane"
 export function commentOnThisPanel(
   setSearch: SetSearch,
   panelId: string,
-  onCanvas: boolean,
-  paneField?: Composer
+  onCanvas: boolean
 ): CommentPlace {
   if (onCanvas) {
     openKeyDraft(panelId, "comment")
     return "canvas"
   }
   commentOnPanel(setSearch, panelId)
-  if (paneField) focusWhenMounted(paneField)
+  useActivityStore.getState().requestComposerFocus()
   return "pane"
 }
 

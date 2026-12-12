@@ -1361,15 +1361,20 @@ func (q *Queries) InsertAgentOfAssignee(ctx context.Context, arg InsertAgentOfAs
 }
 
 const insertRun = `-- name: InsertRun :one
-INSERT INTO runs (
-  id, conversation_id, message_id, thread_id, kind, intent, agent_id, requested_by_kind, requested_by_id, requested_by_name, origin,
-  dashboard_id, applies_run_id, continues_id, rerun_of, model, effort, input, conclude_requested_at
-) VALUES (
-  coalesce($1::uuid, gen_random_uuid()), $2::uuid, $3::uuid, $4::uuid, $5::text, $6::text,
-  coalesce($7::uuid, (SELECT a.id FROM agents a WHERE a.builtin AND a.owner_id IS NULL)), $8::text, $9::uuid, $10::text, $11::text,
-  $12::uuid, $13::uuid, $14::uuid, $15::uuid,
-  $16::text, $17::text, $18::jsonb, CASE WHEN $19::boolean THEN clock_timestamp() END
+WITH chosen AS (
+  SELECT coalesce($19::uuid, (SELECT a.id FROM agents a WHERE a.builtin AND a.owner_id IS NULL)) AS id
 )
+INSERT INTO runs (
+  id, conversation_id, message_id, thread_id, kind, intent, agent_id, agent_kind, agent_name, requested_by_kind, requested_by_id, requested_by_name, origin,
+  dashboard_id, applies_run_id, continues_id, rerun_of, model, effort, input, conclude_requested_at
+)
+SELECT
+  coalesce($1::uuid, gen_random_uuid()), $2::uuid, $3::uuid, $4::uuid, $5::text, $6::text,
+  chosen.id, i.kind, i.name, $7::text, $8::uuid, $9::text, $10::text,
+  $11::uuid, $12::uuid, $13::uuid, $14::uuid,
+  $15::text, $16::text, $17::jsonb, CASE WHEN $18::boolean THEN clock_timestamp() END
+FROM chosen
+LEFT JOIN agent_identities i ON i.agent_id = chosen.id
 RETURNING id
 `
 
@@ -1380,7 +1385,6 @@ type InsertRunParams struct {
 	ThreadID        pgtype.UUID
 	Kind            string
 	Intent          string
-	AgentID         pgtype.UUID
 	RequestedByKind string
 	RequestedByID   pgtype.UUID
 	RequestedByName string
@@ -1393,6 +1397,7 @@ type InsertRunParams struct {
 	Effort          pgtype.Text
 	Input           []byte
 	Conclude        bool
+	AgentID         pgtype.UUID
 }
 
 func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (pgtype.UUID, error) {
@@ -1403,7 +1408,6 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (pgtype.UU
 		arg.ThreadID,
 		arg.Kind,
 		arg.Intent,
-		arg.AgentID,
 		arg.RequestedByKind,
 		arg.RequestedByID,
 		arg.RequestedByName,
@@ -1416,6 +1420,7 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (pgtype.UU
 		arg.Effort,
 		arg.Input,
 		arg.Conclude,
+		arg.AgentID,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -3020,9 +3025,6 @@ WITH run AS (
 ), conversation AS (
   UPDATE conversations SET title = $2::text
   WHERE conversations.id = $3 AND $1::boolean
-), chat AS (
-  UPDATE chats SET title = $2::text
-  WHERE chats.id = $3 AND $1::boolean
 ), pinned AS (
   INSERT INTO person_state (user_id, kind, target_kind, target_id, pinned_at)
   SELECT run.requested_by_id, 'pin', t.kind, run.id, clock_timestamp()
@@ -3045,7 +3047,6 @@ type UpdateRunListFieldsParams struct {
 	Pinned   pgtype.Bool
 }
 
-// Unreferenced CTEs run last in reverse order, so conversation is listed first to lock chats before conversations like TouchChat.
 func (q *Queries) UpdateRunListFields(ctx context.Context, arg UpdateRunListFieldsParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, updateRunListFields,
 		arg.SetTitle,

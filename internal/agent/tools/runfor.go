@@ -13,6 +13,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/transcript"
 )
 
 const CodeAdminsOnlyDatasource = "admins_only_datasource"
@@ -88,6 +89,7 @@ type RunFinished struct {
 
 type RunSessions interface {
 	Brief(ctx context.Context, req revisions.Request, reason string) (BriefAnswer, error)
+	Input(ctx context.Context, req revisions.Request) *transcript.RunInput
 	NoteUsage(ctx context.Context, req revisions.Request, u revisions.Usage) (stop bool, err error)
 	Finish(ctx context.Context, req revisions.Request, in RunFinish) (RunFinished, error)
 	Progress(ctx context.Context, req revisions.Request) (*BuildProgress, error)

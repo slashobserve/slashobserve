@@ -397,7 +397,6 @@ export function PanelMenu({
           idle={idle}
           viewing={viewing}
           onCanvas={onCanvas}
-          composerRef={composerRef}
         />
       ) : null}
       <DropdownMenu>

@@ -102,10 +102,14 @@ func (s *Service) ChatMessages(ctx context.Context, by auth.Principal, chatID pg
 		last := rows[len(rows)-1]
 		page.NextCursor = httpapi.EncodeTimeCursor(last.CreatedAt.Time, last.ID.String())
 	}
+	authors := make([]*actor.Actor, 0, len(rows))
 	for _, row := range rows {
 		page.Messages = append(page.Messages, chatMessageOf(row))
 	}
-	return page, nil
+	for i := range page.Messages {
+		authors = append(authors, &page.Messages[i].Author)
+	}
+	return page, actor.Resolve(ctx, s.db.Queries(), s.access.Sight(by), authors...)
 }
 
 func (s *Service) readableChatMessages(ctx context.Context, by auth.Principal, chatID pgtype.UUID) (bool, error) {
@@ -131,17 +135,15 @@ func (s *Service) readableChatMessages(ctx context.Context, by auth.Principal, c
 }
 
 func chatMessageOf(row dbsqlc.ListChatMessagesRow) ChatMessage {
-	var writer pgtype.UUID
+	author := actor.Columns{Kind: row.AuthorKind, ID: row.AuthorID, Name: row.AuthorName, Origin: row.Origin, Client: row.OriginClient}
 	if row.WrittenByRun {
-		writer = builtinRunID(row.RunAssignedKind, row.RunID)
+		author.RunID = row.RunID
 	}
 	m := ChatMessage{
-		ID:   row.ID.String(),
-		Kind: row.Kind,
-		Body: row.Body,
-		Author: actor.FromColumns(actor.Columns{
-			Kind: row.AuthorKind, ID: row.AuthorID, Name: row.AuthorName, Origin: row.Origin, Client: row.OriginClient, RunID: writer,
-		}),
+		ID:        row.ID.String(),
+		Kind:      row.Kind,
+		Body:      row.Body,
+		Author:    actor.FromColumns(author),
 		CreatedAt: row.CreatedAt.Time.UTC(),
 		EditedAt:  timeOf(row.EditedAt),
 		Context:   contextOf(row.Refs),

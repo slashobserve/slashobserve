@@ -130,8 +130,6 @@ type Props = {
   entry: ThreadWithMessages
   target: string
   panelTitle: string | null
-  onSelectPanel?: (panelId: string) => void
-  focused?: boolean
   gate: AgentGate
   clientName: string
   onReplyHere: () => void
@@ -141,8 +139,6 @@ export function ThreadView({
   entry,
   target,
   panelTitle,
-  onSelectPanel,
-  focused,
   gate,
   clientName,
   onReplyHere,
@@ -169,12 +165,7 @@ export function ThreadView({
   const folded = resolved && !expanded
   const panelId = thread.panel_id
   const panel =
-    panelId !== null && panelTitle !== null
-      ? {
-          title: panelTitle,
-          onSelect: onSelectPanel && (() => onSelectPanel(panelId)),
-        }
-      : undefined
+    panelId !== null && panelTitle !== null ? { title: panelTitle } : undefined
 
   const statusRef = useCallback((node: HTMLButtonElement | null) => {
     statusButton.current = node
@@ -235,7 +226,6 @@ export function ThreadView({
       panel={panel}
       at={root.created_at}
       edited={root.edited_at !== null}
-      focused={focused}
       unread={thread.unread ? { onRead: readThread } : undefined}
     >
       <SharedAskCaption run={root.run ?? null} />

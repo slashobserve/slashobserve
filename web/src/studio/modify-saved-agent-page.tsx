@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link, useLocation, useNavigate } from "@tanstack/react-router"
 
 import { ApiError, loadProblemText, problemText } from "@/api/errors"
 import { ComposerDock } from "@/components/composer-dock"
@@ -24,17 +24,30 @@ import {
   type SavedAgent,
   type SavedAgentDraft,
 } from "./queries"
+import { carriedOf, carriedSession } from "./modify-carry"
 import { mayDo, savedAgentLink } from "./state"
-import { useDescribe, type Outcome } from "./use-describe"
+import { useDescribe, type DescribeSession, type Outcome } from "./use-describe"
 
 function versionText(base: number): string {
   return `Version ${base} to ${base + 1} · not applied`
 }
 
-function ModifyBody({ agent }: { agent: SavedAgent }) {
+type BodyProps = {
+  agent: SavedAgent
+  session: DescribeSession
+  variant: "page" | "panel"
+  onApplied: (saved: SavedAgent) => void
+  onApplying?: (applying: boolean) => void
+}
+
+export function ModifyBody({
+  agent,
+  session,
+  variant,
+  onApplied,
+  onApplying,
+}: BodyProps) {
   const queryClient = useQueryClient()
-  const navigate = useNavigate()
-  const session = useDescribe({ agentId: agent.id, baseVersion: agent.version })
   const apply = useApplySavedAgentDraft(agent.id)
   const [applyProblem, setApplyProblem] = useState<string | null>(null)
   const [composerFocus, setComposerFocus] = useState(0)
@@ -45,14 +58,14 @@ function ModifyBody({ agent }: { agent: SavedAgent }) {
     if (session.stale) redraftButton.current?.focus()
   }, [session.stale])
 
+  useEffect(() => {
+    onApplying?.(apply.isPending)
+  }, [apply.isPending, onApplying])
+
   function applyDraft(draft: SavedAgentDraft) {
     setApplyProblem(null)
     apply.mutate(draft, {
-      onSuccess: () =>
-        void navigate({
-          ...savedAgentLink(agent.id),
-          search: { tab: "setup" },
-        }),
+      onSuccess: onApplied,
       onError: (error) => {
         if (error instanceof ApiError && error.code === versionConflictCode) {
           session.markStale()
@@ -84,92 +97,142 @@ function ModifyBody({ agent }: { agent: SavedAgent }) {
 
   const empty = turns.length === 0 && !session.pending && !session.stale
 
+  const column = (
+    <>
+      {empty && variant === "page" ? (
+        <h2 className="pt-[38px] text-[28px] font-semibold tracking-[-0.01em] narrow:pt-3 narrow:text-[24px]">
+          What should change?
+        </h2>
+      ) : null}
+      {empty && variant === "panel" ? (
+        <p className="text-13 text-muted-foreground">
+          Say what should change on {agent.name} and Observer drafts it for you
+          to apply.
+        </p>
+      ) : null}
+      {turns.map((turn, index) => (
+        <div key={turn.draft.number} className="flex flex-col gap-3">
+          <Request text={turn.request} />
+          <ObserverSays>{replyText(turn.draft, index === 0)}</ObserverSays>
+        </div>
+      ))}
+      {session.stale ? (
+        <Alert variant="destructive">
+          <AlertDescription>
+            <p>
+              {agent.name} changed after this draft was made, so the draft no
+              longer fits it. Draft the change again from the agent as it is
+              now.
+            </p>
+            <Button
+              ref={redraftButton}
+              variant="outline"
+              size="sm"
+              className="text-foreground"
+              disabled={session.pending}
+              onClick={() => void redraft()}
+            >
+              Draft again
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {latest === null ? null : (
+        <DraftPanel
+          draft={latest}
+          drafting={session.pending}
+          saving={apply.isPending}
+          problem={applyProblem}
+          title={`Modify ${agent.name}`}
+          description={versionText(
+            latest.change?.base_version ?? agent.version
+          )}
+          saveLabel="Apply"
+          saveDisabled={session.stale}
+          inline={variant === "panel"}
+          changes={
+            latest.change === undefined ? null : (
+              <ChangeSummary change={latest.change} />
+            )
+          }
+          onSave={() => applyDraft(latest)}
+          onDiscard={() => {
+            setApplyProblem(null)
+            session.discard()
+          }}
+        />
+      )}
+      {session.pending ? (
+        <p role="status" className="text-13 text-muted-foreground">
+          Observer is drafting the change.
+        </p>
+      ) : null}
+      {session.notice === null ? null : (
+        <p role="status" className="text-13 text-muted-foreground">
+          {session.notice}
+        </p>
+      )}
+    </>
+  )
+  const composer = (
+    <DescribeComposer
+      revising={latest !== null}
+      changing
+      pending={session.pending || apply.isPending}
+      problem={session.problem}
+      focusToken={composerFocus}
+      onSend={(request) => {
+        setApplyProblem(null)
+        return session.stale
+          ? redraft(request).then((outcome) => outcome !== "failed")
+          : session.ask(request)
+      }}
+    />
+  )
+
+  if (variant === "panel") {
+    return (
+      <>
+        <div className="flex flex-1 flex-col gap-5">{column}</div>
+        <div className="sticky -bottom-4 -mx-4 -mb-4 bg-background px-4 pt-2 pb-3">
+          {composer}
+        </div>
+      </>
+    )
+  }
+
   return (
     <div className="flex min-h-full w-full flex-col items-center">
       <div className="flex w-full max-w-[820px] flex-1 flex-col gap-5 pb-8">
-        {empty ? (
-          <h2 className="pt-[38px] text-[28px] font-semibold tracking-[-0.01em] narrow:pt-3 narrow:text-[24px]">
-            What should change?
-          </h2>
-        ) : null}
-        {turns.map((turn, index) => (
-          <div key={turn.draft.number} className="flex flex-col gap-3">
-            <Request text={turn.request} />
-            <ObserverSays>{replyText(turn.draft, index === 0)}</ObserverSays>
-          </div>
-        ))}
-        {session.stale ? (
-          <Alert variant="destructive">
-            <AlertDescription>
-              <p>
-                {agent.name} changed after this draft was made, so the draft no
-                longer fits it. Draft the change again from the agent as it is
-                now.
-              </p>
-              <Button
-                ref={redraftButton}
-                variant="outline"
-                size="sm"
-                className="text-foreground"
-                disabled={session.pending}
-                onClick={() => void redraft()}
-              >
-                Draft again
-              </Button>
-            </AlertDescription>
-          </Alert>
-        ) : null}
-        {latest === null ? null : (
-          <DraftPanel
-            draft={latest}
-            drafting={session.pending}
-            saving={apply.isPending}
-            problem={applyProblem}
-            title={`Modify ${agent.name}`}
-            description={versionText(
-              latest.change?.base_version ?? agent.version
-            )}
-            saveLabel="Apply"
-            saveDisabled={session.stale}
-            changes={
-              latest.change === undefined ? null : (
-                <ChangeSummary change={latest.change} />
-              )
-            }
-            onSave={() => applyDraft(latest)}
-            onDiscard={() => {
-              setApplyProblem(null)
-              session.discard()
-            }}
-          />
-        )}
-        {session.pending ? (
-          <p role="status" className="text-13 text-muted-foreground">
-            Observer is drafting the change.
-          </p>
-        ) : null}
-        {session.notice === null ? null : (
-          <p role="status" className="text-13 text-muted-foreground">
-            {session.notice}
-          </p>
-        )}
+        {column}
       </div>
-      <ComposerDock>
-        <DescribeComposer
-          revising={latest !== null}
-          changing
-          pending={session.pending || apply.isPending}
-          problem={session.problem}
-          focusToken={composerFocus}
-          onSend={(request) => {
-            setApplyProblem(null)
-            return session.stale
-              ? redraft(request).then((outcome) => outcome !== "failed")
-              : session.ask(request)
-          }}
-        />
-      </ComposerDock>
+      <ComposerDock>{composer}</ComposerDock>
     </div>
+  )
+}
+
+function ModifyPage({ agent }: { agent: SavedAgent }) {
+  const navigate = useNavigate()
+  const state = useLocation({
+    select: (location) => carriedOf(location.state),
+  })
+  const [carried] = useState(() => carriedSession(state, agent))
+  const session = useDescribe(
+    { agentId: agent.id, baseVersion: agent.version },
+    carried
+  )
+  return (
+    <ModifyBody
+      agent={agent}
+      session={session}
+      variant="page"
+      onApplied={() =>
+        void navigate({
+          ...savedAgentLink(agent.id),
+          search: { tab: "setup" },
+        })
+      }
+    />
   )
 }
 
@@ -221,7 +284,7 @@ export function ModifySavedAgentPage({ id }: { id: string }) {
   return (
     <>
       <PageHeader title={`Modify ${agent.name}`} />
-      <ModifyBody key={agent.id} agent={agent} />
+      <ModifyPage key={agent.id} agent={agent} />
     </>
   )
 }

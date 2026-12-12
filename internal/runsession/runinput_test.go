@@ -202,3 +202,72 @@ func TestABriefShowsTheEarlierChatWhileTheRunStoresNoThreadContext(t *testing.T)
 		t.Errorf("the run stored thread_context %q, %v", stored, err)
 	}
 }
+
+func TestAClaimsInputIsTheInputOfItsBriefAndKeepsWhatItSaw(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, withInput(nil))
+	ada := w.user("Ada")
+	req := w.claimed(ada, inNewChat("Is checkout slow?"))
+	claimed := w.svc.Input(t.Context(), req)
+	if claimed == nil || claimed.Seen == nil {
+		t.Fatalf("claim input = %+v", claimed)
+	}
+	if state, _ := w.session(req); state.Seen == nil || *state.Seen != *claimed.Seen {
+		t.Errorf("kept %+v, want %+v", state.Seen, claimed.Seen)
+	}
+	got, err := w.svc.Brief(t.Context(), req, "")
+	if err != nil || got.Brief == nil || got.Brief.RunInput == nil {
+		t.Fatalf("brief = %+v, %v", got, err)
+	}
+	fromClaim, _ := json.Marshal(claimed)
+	fromBrief, _ := json.Marshal(got.Brief.RunInput)
+	if string(fromClaim) != string(fromBrief) {
+		t.Errorf("claim input %s\nbrief input %s", fromClaim, fromBrief)
+	}
+	w.finish(req, tools.RunFinish{Outcome: "failed"})
+	if at, want := w.chatBookmark(claimed.Run.Place.ChatID), fmt.Sprintf("%d/%d", claimed.Seen.Xid, claimed.Seen.Seq); at != want {
+		t.Errorf("bookmark %s, want %s", at, want)
+	}
+
+	if _, err := w.runs.SubmitSuggestion(t.Context(), w.dashboard(), 1, "p1", "Show it as a gauge", nil, ada); err != nil {
+		t.Fatal(err)
+	}
+	if alone := w.svc.Input(t.Context(), w.claim()); alone != nil {
+		t.Errorf("a suggestion's claim input = %+v", alone)
+	}
+}
+
+func TestAClaimWhoseInputCannotBeBuiltCarriesNone(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, withInput(failingLevels{}))
+	req := w.claimed(w.user("Ada"), inNewChat("Build a checkout dashboard"))
+	if in := w.svc.Input(t.Context(), req); in != nil {
+		t.Errorf("claim input = %+v", in)
+	}
+	if !strings.Contains(w.logs.String(), "run_input_unbuilt") {
+		t.Errorf("logged %s", w.logs.String())
+	}
+}
+
+func TestTheClaimInputOfASharedAdminRunIsThatOfItsBrief(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, withInput(nil))
+	foldertest.AdminsOnly(t, w.d, "Payroll")
+	ada := w.user("Ada")
+	w.d.Exec(t, `UPDATE workspace_members SET role = 'admin' WHERE user_id = $1`, ada.ID)
+	ada.Role = auth.RoleAdmin
+	req := w.claimed(ada, revise(w.dashboard()))
+	claimed := w.svc.Input(t.Context(), req)
+	got, err := w.svc.Brief(t.Context(), req, "")
+	if claimed == nil || err != nil || got.Brief == nil || got.Brief.RunInput == nil {
+		t.Fatalf("claim input %+v, brief %+v, %v", claimed, got, err)
+	}
+	if scope := claimed.Layers.Definition.Scope; strings.Contains(scope, "Payroll") || !strings.Contains(scope, "General") {
+		t.Errorf("scope %q", scope)
+	}
+	fromClaim, _ := json.Marshal(claimed)
+	fromBrief, _ := json.Marshal(got.Brief.RunInput)
+	if string(fromClaim) != string(fromBrief) {
+		t.Errorf("claim input %s\nbrief input %s", fromClaim, fromBrief)
+	}
+}

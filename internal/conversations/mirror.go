@@ -6,10 +6,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
-	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
 func mirrorCreateThread(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.CreateThreadParams) (dbsqlc.Thread, error) {
@@ -70,28 +68,4 @@ func mirrorDeleteThread(ctx context.Context, q *dbsqlc.Queries, thread pgtype.UU
 
 func mirrorDeleteMessage(ctx context.Context, q *dbsqlc.Queries, message pgtype.UUID) error {
 	return q.DeleteMessage(ctx, message)
-}
-
-func (r *Runs) OpenChat(ctx context.Context, q *dbsqlc.Queries, chat revisions.ChatOpening) error {
-	if chat.OwnerKind == string(auth.KindServiceAccount) {
-		if _, err := revisions.AgentOf(ctx, q, revisions.Assignee{Kind: revisions.AssignServiceAccount, ID: chat.OwnerID}); err != nil {
-			return fmt.Errorf("give the chat's owner an agent row: %w", err)
-		}
-	}
-	err := q.InsertChatConversation(ctx, dbsqlc.InsertChatConversationParams{
-		ID: chat.ID, OwnerKind: chat.OwnerKind, OwnerID: chat.OwnerID,
-		DashboardID: chat.DashboardID, ObservationID: chat.ObservationID, ProposalID: chat.ProposalID, AgentID: chat.AgentID, Scope: chat.Scope,
-	})
-	if err != nil {
-		return fmt.Errorf("create the chat's conversation: %w", err)
-	}
-	return mirrorCreateChat(ctx, q, dbsqlc.CreateChatParams{
-		ID: chat.ID, OwnerKind: chat.OwnerKind, OwnerID: chat.OwnerID,
-		DashboardID: chat.DashboardID, ObservationID: chat.ObservationID, Scope: chat.Scope,
-	})
-}
-
-func mirrorCreateChat(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.CreateChatParams) error {
-	_, err := q.CreateChat(ctx, params)
-	return err
 }

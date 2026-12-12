@@ -52,7 +52,7 @@ Workspace activity never makes a toast, and neither do items that arrived before
 One right panel shows at a time, and the newest one wins.
 Opening the Inbox hides the page's own panel, such as a dashboard's Chat and Activity, Inspect, or a History panel, and the panel comes back as it was when the Inbox closes.
 Opening another panel while the Inbox is open closes the Inbox, and so does moving to another page.
-While the Inbox hides a page's panel, that panel's button, such as **Activity** or the discussion button, shows as not pressed.
+While the Inbox hides a page's panel, that panel's button, such as **Activity** or **Observation**, shows as not pressed.
 Pressing that button, or selecting **Inspect** again, closes the Inbox and shows the panel as it was.
 
 Each row names who did what and the real title of the dashboard, observation, or proposal.
@@ -86,7 +86,7 @@ Each kind of item opens a different page:
 
 - A proposal item reads "proposed" followed by the proposal's title, and opens the proposal.
 - A mention or a reply opens the thread that it's in.
-  On a dashboard, that is the dashboard with the activity pane open on the thread (`thread=THREAD_ID` in the address).
+  On a dashboard, that is the dashboard with the Discussion tab open on the thread (`thread=THREAD_ID` in the address).
   On an observation and on a proposal, it is the page with its discussion open and the thread marked (`thread=THREAD_ID` in the address).
 - A closed proposal reads "merged your proposal" or "discarded your proposal" with its title, shows the reason given for a discard, and opens the proposal.
   The server posts the same notice as a comment in the proposal's discussion.

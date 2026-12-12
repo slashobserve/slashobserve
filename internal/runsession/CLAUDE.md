@@ -16,6 +16,7 @@ The one thing it keeps for a refusal is the state a tool reads: `State.ExistingC
 - `dashboards.ErrBuildLost` is a lease loss: drop the attempt's work and write nothing more.
 - `State.classifySave` (`outcome.go`) is the one decision of how a save settles the run.
 - `Hints` (`_meta["slashobserve.com/call"]`) are honored only for a run assigned to the built-in agent (`internal/server/mcp/run.go`).
+- `Input` is the one reader of a run's input (`inputOf`): `claim_run` carries it and `get_run_brief` returns it, and each keeps what it saw in `State.Seen`, so the later read wins and the bookmark moves only when the run ends.
 - `agent_state` from `report_run` is stored as `State.Agent` and returned only by `get_run_brief`, never logged or read by a route.
 - The first session of an investigation that continues or resumes another, or of a chat question that resumes one and has no build, is seeded by `continuedFrom` (`prior.go`) with that run's last agent state, marked `continued`, and its ledger; `keptAgentState` drops the mark at the next report, so the harness extends the budget once.
 - `NoteUsage` runs under its own `usageNoteTimeout`, below the harness's report timeout; when it expires the report still renews the lease.

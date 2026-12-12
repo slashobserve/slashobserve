@@ -23,7 +23,7 @@ The following table compares the three ways to ask and the one way to comment.
 
 | You want to | Use | Who reads it |
 | --- | --- | --- |
-| Ask the team, and the agent when you want it to answer in front of them | A comment thread, in the **Activity** tab of the side pane or on a spot with Comment mode. | Everyone who can read the thread. |
+| Ask the team, and the agent when you want it to answer in front of them | A comment thread, in the **Discussion** tab of the side pane or on a spot with Comment mode. | Everyone who can read the thread. |
 | Ask about the dashboard in a conversation of your own | The **Chat** tab of the side pane. | You and Admins. |
 | Ask about one part of one panel | Ask mode, the **Ask** button of a panel or the `a` key. | You and Admins. |
 
@@ -48,7 +48,7 @@ To comment on a spot, follow these steps:
 4. Write the comment and post it.
    The server saves it as a thread on that part of the panel, and a pin marks the spot.
 
-The composer sends like the Activity box, and its "To:" chip decides whether the agent reads the comment.
+The composer sends like the Discussion box, and its "To:" chip decides whether the agent reads the comment.
 A comment that mentions no agent goes to the team and starts nothing.
 Comment mode stays on for the next comment until you select **Select**, press `Esc`, or press `c` again.
 
@@ -58,7 +58,7 @@ You can also comment in these ways:
 - Click a panel's title bar to comment on its title.
 - To comment on the whole panel, put the pointer over a panel or select a panel, and then press `c`, select **Comment** in the panel's menu, or use its header button.
   Tabbing to the title and pressing `Enter` does the same.
-- In the full-size view and TV mode, there is no canvas to point at, so **Comment** opens the **Activity** tab of the side pane, scoped to the panel.
+- In the full-size view and TV mode, there is no canvas to point at, so **Comment** opens the **Discussion** tab of the side pane, writing on the panel.
 
 ### Comment mode
 
@@ -73,7 +73,7 @@ Comment mode behaves as follows:
 - While the layout has unsaved moves, the composer is hidden, and it comes back with your text once you save or discard the moves.
 - In the table view of a panel that isn't a table, a click or drag in Comment mode comments on the whole panel.
 - The copies of a repeated panel take no canvas comments.
-  Comment mode does nothing on a copy, **Comment** or `c` on a copy starts the comment in the activity pane, and pins show only on the first panel.
+  Comment mode does nothing on a copy, **Comment** or `c` on a copy starts the comment in the Discussion tab, and pins show only on the first panel.
 
 ## Ask about a spot
 
@@ -105,7 +105,7 @@ Ask mode behaves as follows:
 - The question is a turn of the dashboard's current chat, or of a new chat that becomes the current chat when there is none.
   The current chat is the one that you last opened in the Chat tab or asked in on the canvas.
 - Asking on the canvas never opens a closed side pane.
-  When the pane shows Activity or Chat, it switches to that chat, and the Chat tab shows the chat whenever you open it later.
+  When the pane shows Discussion, Activity or Chat, it switches to that chat, and the Chat tab shows the chat whenever you open it later.
 - The same turns show in the Chat tab.
 - When no model is connected, the box says so and can't send, and while you view an older version, the box asks you to open the latest one first.
 - The box closes on `Esc`, and once you send the question, also on its **Close** button, and the focus goes back to where it was.

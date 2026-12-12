@@ -33,6 +33,8 @@ try {
 
 export const dashboardPanelKind = "dashboard"
 
+const composerFocusWindowMs = 10_000
+
 type Persisted = {
   open: boolean
 }
@@ -42,12 +44,15 @@ type ActivityState = Persisted & {
   chats: Record<string, string>
   drafts: Record<string, string>
   targets: Record<string, string | null>
+  focusUntil: number
   setOpen: (open: boolean) => void
   setChat: (dashboardId: string, chatId: string) => void
   forgetChat: (dashboardId: string, chatId: string) => void
   forgetChats: () => void
   setDraft: (dashboardId: string, text: string) => void
   setTarget: (dashboardId: string, panelId: string | null) => void
+  requestComposerFocus: () => void
+  composerFocused: () => void
 }
 
 function sanitize(saved: unknown, current: ActivityState): ActivityState {
@@ -70,6 +75,7 @@ export const useActivityStore = create<ActivityState>()(
       chats: {},
       drafts: {},
       targets: {},
+      focusUntil: 0,
       setOpen: (open) =>
         set((state) =>
           open ? { open, openings: state.openings + 1 } : { open }
@@ -99,6 +105,9 @@ export const useActivityStore = create<ActivityState>()(
         set((state) => ({
           targets: { ...state.targets, [dashboardId]: panelId },
         })),
+      requestComposerFocus: () =>
+        set({ focusUntil: Date.now() + composerFocusWindowMs }),
+      composerFocused: () => set({ focusUntil: 0 }),
     }),
     {
       name: storageKey,
@@ -107,6 +116,10 @@ export const useActivityStore = create<ActivityState>()(
     }
   )
 )
+
+export function useComposerFocusWanted(): boolean {
+  return useActivityStore((state) => state.focusUntil > Date.now())
+}
 
 export function useDraft(dashboardId: string): string {
   return useActivityStore((state) =>

@@ -33,7 +33,7 @@ To work a question on a page from the web app, follow these steps:
 3. Choose **Add a block**, then **Text**, write what you know in Markdown, and choose **Add**.
 4. Choose **Add a block**, then **Panel**, then **From a dashboard**, and pick a data panel.
    The block is a live copy of the panel on the page's time range.
-5. Write in the **Discussion** pane on the right.
+5. Write in the discussion in the middle of the page.
    Mention `@observer` to ask the agent a question about the page.
 6. Choose **Resolve** and enter a one-line summary.
 7. Choose **Publish as RCA**, then **Publish revision 1**, to freeze the page.
@@ -145,7 +145,7 @@ A snapshot's caption says "Frozen" with the time range of its data.
 
 A panel block is drawn as a dashboard panel.
 Its panel menu has **View as table**, **Inspect**, **Download CSV** and **Save as PNG**, plus **Open in Logs**, **Open in Traces** or **Open in Metrics** on a data panel.
-**Inspect** opens the panel's data and query in the right pane in place of the discussion, and closing it brings the discussion back.
+**Inspect** opens the panel's data and query in the right pane in place of the observation, and closing it brings the observation back.
 
 A block that carries variables shows a picker above the panel for each one with stored options, starting at the values it was added with.
 A choice changes only what you see and is not saved.
@@ -154,7 +154,7 @@ A textbox, ad hoc filter or group by variable shows its stored value and cannot 
 ## Edit a panel block
 
 A panel block's panel menu has **Edit panel** for an editor and **Suggest an edit** for a commenter.
-It opens the same panel editor as a dashboard panel, in the right pane in place of the discussion.
+It opens the same panel editor as a dashboard panel, in the right pane in place of the observation.
 You get the query, the display and the JSON view, with a preview of the draft over the block's window and with the block's variables.
 The preview runs with exactly the access the block's own data has.
 It needs comment access to the observation and the datasource's access, and an Admins-only datasource runs only in an Admins-only folder.
@@ -288,14 +288,15 @@ When the observation came from your own chat and that chat is about nothing else
 ## Discuss beside the blocks
 
 The discussion is the observation's one comment thread.
-It sits in a pane on the right of the page at full height on a wide window, and below the blocks on a narrow one.
+It fills the middle of the page, with its message box fixed at the bottom, and the observation, with its title, state and blocks, sits in a pane on the right.
+On a window 760 pixels wide or less the pane starts hidden and opens over the page when you ask for it.
 Drag the pane's left edge to make it wider or narrower, as [Resize a right panel](web.md#resize-a-right-panel) describes; it keeps its own width.
-The **Discussion** button in the top row, which shows the number of messages, hides and shows the pane, and **Close panel** in the pane hides it.
-The pane's heading shows the marks of everyone who wrote in it, people and agents, each once.
+The **Observation** button in the top row hides and shows the pane, and **Hide the observation** in the pane hides it.
+A block's name in the discussion shows the pane again when it is hidden.
 
-The pane lists the messages together with the changes to the page, newest at the bottom.
+The discussion lists the messages together with the changes to the page, newest at the bottom.
 They are grouped under a heading for each day, and each entry shows its author's mark and the time of day.
-The pane reads up to 500 of the newest such events.
+The discussion reads up to 500 of the newest such events.
 The changes it lists are:
 
 - Who started the observation, with the title it was created with and its folder.
@@ -306,14 +307,14 @@ The changes it lists are:
 - Who moved, resolved, reopened, published or withdrew a revision of it.
 
 A removed block is drawn without a name, because the block is gone.
-A block's name scrolls the page to that block.
+A block's name scrolls the observation to that block.
 
-### Filter the pane
+### Filter the discussion
 
-Two lists under the heading filter what the pane shows.
+Two lists above the messages filter what the discussion shows.
 **Show** narrows it to messages only or changes only.
 **Block** narrows it to one block: that block's messages, the changes to it, and the replies that quote those messages.
-When nothing matches, the pane says so and **Clear filters** shows everything again.
+When nothing matches, the discussion says so and **Clear filters** shows everything again.
 
 ### Write a message
 

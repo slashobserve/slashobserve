@@ -257,7 +257,7 @@ With the title focused, `↑`, `↓`, `Home` and `End` move the selection throug
 The toolbar shows only what you can do:
 
 - **Comment**, when you can comment, opens the composer on the whole panel, as `c`, the panel menu's **Comment** and the **Comment** button in the panel's header do.
-  In the full-size view and TV mode it starts the comment in the activity pane instead.
+  In the full-size view and TV mode it starts the comment in the Discussion tab instead.
 - **Ask @observer**, when you can comment on the dashboard and a model is connected, opens the [ask box](ask-and-comment.md#ask-mode) on the whole panel, on a data panel, as `a`, the panel menu's **Ask** and the **Ask** button in the panel's header do.
   In the full-size view and TV mode it opens the dashboard's Chat tab instead, with the cursor in its box and a chip naming the panel, so the question is about that panel until you remove the chip.
 - **Edit query** opens the panel editor on its query when you can edit the dashboard, and reads **Suggest an edit** when you can only comment.
@@ -491,7 +491,7 @@ The panel editor opens as a sheet at the bottom of the screen, and the panel men
 
 ### Resize a right panel
 
-Every panel that opens on the right of a page, such as a dashboard's side panel, the discussion on an observation, the inbox, Inspect, **Connect an agent** or an agent's edit panel, has a handle on its left edge.
+Every panel that opens on the right of a page, such as a dashboard's side panel, the observation beside its discussion, the inbox, Inspect, **Connect an agent** or an agent's edit panel, has a handle on its left edge.
 Drag the handle to make the panel wider or narrower, or focus it and press the left arrow to widen it and the right arrow to narrow it, with `Shift` for larger steps.
 `Home` makes the panel as narrow as it goes, `End` as wide as it goes, and `Enter` or a double-click puts it back to its starting width.
 A panel starts 520 pixels wide, and the signals and evidence rails beside a chat start 384 pixels wide.
@@ -631,7 +631,7 @@ These pages read the following query strings:
 - `/inbox`: `view` and `filter` open the Inbox panel on that view and filter, and `item` scrolls to that item and highlights it.
 - `/o/<observation id>`: `rca=1` opens the Publish as RCA panel, and `thread=<thread id>` opens the discussion with that thread marked.
 - `/proposals/<proposal id>`: `thread=<thread id>` marks that thread in the discussion.
-- `/d/<dashboard id>/<slug>`: `thread=<thread id>` opens the activity pane on that comment thread.
+- `/d/<dashboard id>/<slug>`: `thread=<thread id>` opens the Discussion tab on that comment thread.
 - `/f/<folder id>`: the folder's page shows its dashboards with the same search and filters as the Dashboards list, its observations and its saved searches, and **Folder settings** for its name, access and deletion where you can manage it.
 - `/chats`: `q` and `state` reopen a search, and `scope=all` opens an Admin's Everyone view.
 - `/logs/<datasource uid>`: `q`, `ask`, `from` and `to` reopen a search or a question.

@@ -1,6 +1,5 @@
 import type { components } from "@/api/schema.gen"
 import type { Annotation } from "@/annotations/queries"
-import type { ThreadWithMessages } from "@/comments/thread-queries"
 import type { Answer } from "@/answers/queries"
 import type { VersionMeta } from "@/history/use-version-history"
 import type { RequestSummary } from "@/observe/queries"
@@ -27,13 +26,6 @@ export type RunningRequest = Pick<
 >
 
 export type TimelineEntry =
-  | {
-      kind: "thread"
-      key: string
-      at: string
-      panelId: string | null
-      thread: ThreadWithMessages
-    }
   | {
       kind: "request"
       key: string
@@ -108,17 +100,14 @@ export function currentStep(steps: readonly StepStamp[]): number {
   return steps.length - first
 }
 
-export type TimelineShow = "everything" | "open" | "changes"
-
 const kindOrder: Record<TimelineEntry["kind"], number> = {
-  thread: 0,
-  request: 1,
-  running: 2,
-  version: 3,
-  proposal: 4,
-  annotation: 5,
-  import: 6,
-  finding: 7,
+  request: 0,
+  running: 1,
+  version: 2,
+  proposal: 3,
+  annotation: 4,
+  import: 5,
+  finding: 6,
 }
 
 function timeOf(iso: string): number {
@@ -170,7 +159,6 @@ function runningEntry(request: RunningRequest): TimelineEntry {
 }
 
 export function buildTimeline(input: {
-  threads: readonly ThreadWithMessages[]
   requests: readonly Revision[]
   versions: readonly VersionMeta[]
   imported?: ImportedDashboard | null
@@ -181,23 +169,9 @@ export function buildTimeline(input: {
 }): TimelineEntry[] {
   const entries: TimelineEntry[] = []
 
-  for (const thread of input.threads) {
-    if (thread.messages.length === 0) continue
-    entries.push({
-      kind: "thread",
-      key: `thread:${thread.thread.id}`,
-      at: thread.thread.created_at,
-      panelId: thread.thread.panel_id,
-      thread,
-    })
-  }
-
-  const threadIds = new Set(input.threads.map((thread) => thread.thread.id))
   for (const request of input.requests) {
-    const inThread =
-      request.comment_id !== null && threadIds.has(request.comment_id)
-    if (inThread) continue
-    if (requestOrigin(request) !== "observe") {
+    const origin = requestOrigin(request)
+    if (origin !== "observe" && origin !== "comment") {
       entries.push({
         kind: "request",
         key: `request:${request.id}`,
@@ -275,13 +249,6 @@ export function buildTimeline(input: {
   return sortEntries(entries)
 }
 
-export function showsVersions(
-  show: TimelineShow,
-  panelId: string | null
-): boolean {
-  return show !== "open" && panelId === null
-}
-
 export function firstNewVersion(
   entries: readonly TimelineEntry[],
   known: ReadonlySet<number>
@@ -292,21 +259,6 @@ export function firstNewVersion(
     }
   }
   return null
-}
-
-function matchesShow(entry: TimelineEntry, show: TimelineShow): boolean {
-  if (entry.kind === "import") return show === "everything"
-  switch (show) {
-    case "everything":
-      return true
-    case "open":
-      return (
-        entry.kind === "proposal" ||
-        (entry.kind === "thread" && entry.thread.thread.status === "open")
-      )
-    case "changes":
-      return entry.kind !== "thread" || entry.thread.thread.revision !== null
-  }
 }
 
 function matchesPanel(entry: TimelineEntry, panelId: string | null): boolean {
@@ -325,12 +277,9 @@ function matchesPanel(entry: TimelineEntry, panelId: string | null): boolean {
 
 export function filterTimeline(
   entries: readonly TimelineEntry[],
-  show: TimelineShow,
   panelId: string | null
 ): TimelineEntry[] {
-  return entries.filter(
-    (entry) => matchesShow(entry, show) && matchesPanel(entry, panelId)
-  )
+  return entries.filter((entry) => matchesPanel(entry, panelId))
 }
 
 export function latestOf(times: readonly (string | null)[]): string | null {

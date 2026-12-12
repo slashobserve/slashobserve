@@ -97,13 +97,13 @@ func TestDeletingTheChatsOfADashboardClearsTheThreadsOfTheirRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	turn, err := chatTurnIn(w.a, q, chat.ID, w.user, "9a000000-0000-4000-8000-000000000001")
+	turn, err := chatTurnIn(w.a, q, chat, w.user, "9a000000-0000-4000-8000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
 	raw.Exec(t, `UPDATE runs SET dashboard_id = $2 WHERE id = $1`, turn.ID, board.ID)
 	threaded, err := q.InsertRun(w.a, dbsqlc.InsertRunParams{
-		ConversationID: chat.ID, MessageID: turn.MessageID, ThreadID: turn.MessageID, DashboardID: board.ID, Kind: "build", Intent: "ask",
+		ConversationID: chat, MessageID: turn.MessageID, ThreadID: turn.MessageID, DashboardID: board.ID, Kind: "build", Intent: "ask",
 		RequestedByKind: "user", RequestedByID: w.user, RequestedByName: "Ada", Origin: "mention", Input: []byte(`{}`),
 	})
 	if err != nil {

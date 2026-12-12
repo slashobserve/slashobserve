@@ -64,13 +64,10 @@ func TestATurnOnAChatNeverDeadlocksWithAnotherWriterOfThatChat(t *testing.T) {
 			const rounds, pairs = 25, 2
 			for round := range rounds {
 				turnSubject = chatSubject{}
-				w.d.Exec(t, `UPDATE chats SET dashboard_id = NULL, archived_at = NULL WHERE id = $1`, id)
 				w.d.Exec(t, `DELETE FROM person_state WHERE kind = 'archive'`)
-				w.d.Exec(t, `UPDATE conversations SET subject_kind = 'home', dashboard_id = NULL WHERE id = $1`, id)
-				w.d.Exec(t, `DELETE FROM chats WHERE id <> $1`, id)
+				w.d.Exec(t, `UPDATE conversations SET subject_kind = 'home', dashboard_id = NULL, archived_at = NULL WHERE id = $1`, id)
 				w.d.Exec(t, `DELETE FROM conversations WHERE visibility = 'private' AND id <> $1`, id)
 				if name == "OpenChat" && round%2 == 1 {
-					w.d.Exec(t, `UPDATE chats SET dashboard_id = $2 WHERE id = $1`, id, dashboard)
 					w.d.Exec(t, `UPDATE conversations SET subject_kind = 'dashboard', dashboard_id = $2 WHERE id = $1`, id, dashboard)
 					turnSubject = chatSubject{dashboard: dashboard}
 				}

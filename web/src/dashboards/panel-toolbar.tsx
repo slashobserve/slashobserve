@@ -46,7 +46,6 @@ type Props = {
   permissions: Pick<DashboardPermissions, "comment" | "edit"> & {
     propose: boolean
   }
-  composerRef: RefObject<HTMLTextAreaElement | null>
   from: string | undefined
   to: string | undefined
   idle: boolean
@@ -125,7 +124,6 @@ function ToolbarButton({
 export function PanelToolbar({
   panel,
   permissions,
-  composerRef,
   from,
   to,
   idle,
@@ -207,7 +205,7 @@ export function PanelToolbar({
           tooltip={finishFirst("Comment")}
           disabled={!idle}
           onClick={() => {
-            commentOnThisPanel(setSearch, panel.id, onCanvas, composerRef)
+            commentOnThisPanel(setSearch, panel.id, onCanvas)
           }}
         >
           <MessageSquarePlusIcon aria-hidden="true" />

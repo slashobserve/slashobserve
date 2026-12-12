@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react"
 import { useRouteContext } from "@tanstack/react-router"
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react"
 
@@ -12,6 +21,8 @@ import {
 import { sentence } from "@/api/errors"
 import { threadKeys } from "@/api/keys"
 import { AuthorStack } from "@/components/author-mark"
+import { scrollParent } from "@/chat/chat-scroll"
+import { ComposerDock } from "@/components/composer-dock"
 import { LoadProblem } from "@/components/load-problem"
 import { ScrollPane } from "@/components/scroll-pane"
 import { Button } from "@/components/ui/button"
@@ -29,7 +40,7 @@ import { MessageText } from "@/comments/message-text"
 import { useThreads, type Message } from "@/comments/thread-queries"
 import { Composer } from "@/conversation/composer"
 import { composerChipSelectClass } from "@/conversation/composer-parts"
-import { threadPlace, ungated } from "@/conversation/delivery"
+import { threadPlace, ungated, type GateInput } from "@/conversation/delivery"
 import {
   answerCoversBody,
   RunAnswer,
@@ -74,6 +85,7 @@ type DiscussionFeedProps = {
   }
   blocks?: {
     items: readonly BlockRef[]
+    noneLabel?: string
     anchor: string | null
     onAnchorChange: (blockId: string | null) => void
     onShow: (blockId: string) => void
@@ -85,6 +97,13 @@ type DiscussionFeedProps = {
   ) => ReactNode
   readOnlyAction?: ReactNode
   focusedThreadId?: string | undefined
+  composerRef?: Ref<HTMLTextAreaElement | null>
+  focus?: { wanted: boolean; onFocused: () => void }
+  draft?: { value: string; onChange: (text: string) => void }
+  gate?: Partial<GateInput>
+  notice?: ReactNode
+  runningRequestId?: string | undefined
+  layout?: "pane" | "page"
 }
 
 type DiscussionProps = Omit<
@@ -171,6 +190,13 @@ export function DiscussionFeed({
   messageActions,
   readOnlyAction,
   focusedThreadId,
+  composerRef,
+  focus,
+  draft,
+  gate,
+  notice,
+  runningRequestId,
+  layout = "pane",
 }: DiscussionFeedProps) {
   const { principal } = useRouteContext({ from: "/_authed" })
   const {
@@ -203,13 +229,22 @@ export function DiscussionFeed({
     () => threadParticipants(messages.map((message) => message.actor)),
     [messages]
   )
+  const panelOfThread = useMemo(
+    () =>
+      new Map(
+        threads.map(({ thread }) => [thread.id, thread.panel_id] as const)
+      ),
+    [threads]
+  )
   const entries = useMemo(
     () =>
       filterEntries(
         discussionEntries(messages, changes?.entries ?? []),
-        filter
+        filter,
+        (message) =>
+          message.block_id ?? panelOfThread.get(message.thread_id) ?? null
       ),
-    [messages, changes, filter]
+    [messages, changes, filter, panelOfThread]
   )
   const [resolvedShown, setResolvedShown] = useState(false)
   const foldedThreads = useMemo(
@@ -241,6 +276,11 @@ export function DiscussionFeed({
   const stickRef = useStickToBottom(
     `${shown.length}:${shown.at(-1)?.key ?? ""}`
   )
+  const stickPageRef = useCallback(
+    (node: HTMLElement | null) =>
+      stickRef(node === null ? null : scrollParent(node)),
+    [stickRef]
+  )
 
   const seen = useRef<Set<string> | null>(null)
   const [announcement, setAnnouncement] = useState({ text: "", count: 0 })
@@ -263,15 +303,34 @@ export function DiscussionFeed({
     }))
   }, [isPending, isError, messages, principal.id])
 
+  const subject = subjectOf(target)
+  const opensOnPanel =
+    replying === null && subject?.kind === "dashboard" && anchor !== null
   const model = useComposer({
-    subject: subjectOf(target),
-    place: threadPlace(posting?.thread.id ?? null, posting?.thread),
-    target: anchor === null ? undefined : { blockId: anchor },
-    gate: { ...ungated, canComment: canWrite },
+    subject,
+    place: opensOnPanel
+      ? threadPlace(null)
+      : threadPlace(posting?.thread.id ?? null, posting?.thread),
+    target:
+      anchor === null
+        ? undefined
+        : subject?.kind === "dashboard"
+          ? opensOnPanel
+            ? { panelId: anchor }
+            : undefined
+          : { blockId: anchor },
+    gate: { ...ungated, ...gate, canComment: canWrite },
     people,
     replyToId: replying?.id,
+    ...(draft === undefined ? {} : { draft }),
+    runningRequestId,
     onSent: () => setReplyingTo(null),
   })
+  const { field } = model
+  useImperativeHandle<HTMLTextAreaElement | null, HTMLTextAreaElement | null>(
+    composerRef,
+    () => field.current
+  )
 
   let disabledReason: string | null = null
   if (isPending) disabledReason = "Loading the discussion"
@@ -280,6 +339,16 @@ export function DiscussionFeed({
     disabledReason =
       "You can read this discussion. People who can comment write here."
   }
+
+  const focusWanted = focus?.wanted === true
+  const onFocused = focus?.onFocused
+  useEffect(() => {
+    const element = field.current
+    if (!focusWanted || disabledReason !== null || element === null) return
+    element.focus()
+    element.setSelectionRange(element.value.length, element.value.length)
+    onFocused?.()
+  }, [focusWanted, disabledReason, onFocused, field])
 
   let body: ReactNode
   if (isPending) {
@@ -338,10 +407,15 @@ export function DiscussionFeed({
               )?.thread
               const answer = shownAnswer(message, answerThread)
               const waitingOn = unansweredRun(message, messages)
+              const blockId =
+                message.block_id ??
+                (message.id === message.thread_id
+                  ? (answerThread?.panel_id ?? null)
+                  : null)
               const block =
-                message.block_id === null
+                blockId === null
                   ? undefined
-                  : blocks?.items.find((item) => item.id === message.block_id)
+                  : blocks?.items.find((item) => item.id === blockId)
               return (
                 <EntryFrame
                   key={entry.key}
@@ -462,70 +536,91 @@ export function DiscussionFeed({
     )
   }
 
+  const composer = (
+    <>
+      {isPending ||
+      isError ||
+      canWrite ||
+      readOnlyAction === undefined ? null : (
+        <div className="flex flex-col pb-2">{readOnlyAction}</div>
+      )}
+      <Composer
+        model={model}
+        size="line"
+        label="Message"
+        placeholder={placeholder ?? "Comment, or type @ to ask an agent"}
+        hint={hint}
+        notice={notice}
+        contextChips={
+          replying === null
+            ? []
+            : [
+                {
+                  id: "replying",
+                  label: `Replying to ${actorText(replying.actor)}`,
+                  removeLabel: "Stop replying",
+                  onRemove: () => {
+                    setReplyingTo(null)
+                    model.field.current?.focus()
+                  },
+                },
+              ]
+        }
+        chips={
+          blocks === undefined ||
+          (replying !== null && subject?.kind === "dashboard") ? undefined : (
+            <BlockSelect
+              label="Write on"
+              noneLabel={blocks.noneLabel ?? "On the whole page"}
+              optionPrefix="On "
+              blocks={blocks.items}
+              value={anchor}
+              onChange={blocks.onAnchorChange}
+              className={cn("max-w-full min-w-0", composerChipSelectClass)}
+            />
+          )
+        }
+        disabledReason={disabledReason}
+        runShown={(runId) =>
+          entries.some(
+            (entry) =>
+              entry.kind === "message" &&
+              unansweredRun(entry.message, messages)?.id === runId
+          )
+        }
+      />
+    </>
+  )
+  const status = (
+    <p role="status" className="sr-only">
+      {liveRegionText(announcement.text, announcement.count)}
+    </p>
+  )
+
+  if (layout === "page") {
+    return (
+      <div className="flex min-h-full flex-1 flex-col items-center">
+        <div ref={stickPageRef} className="w-full max-w-[820px] flex-1">
+          <div className="-mx-4">{body}</div>
+        </div>
+        <ComposerDock>{composer}</ComposerDock>
+        {status}
+      </div>
+    )
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ScrollPane ref={stickRef} className="flex-1">
         {body}
       </ScrollPane>
-      <div className="border-t px-4 pt-3 pb-4">
-        {isPending ||
-        isError ||
-        canWrite ||
-        readOnlyAction === undefined ? null : (
-          <div className="flex flex-col pb-2">{readOnlyAction}</div>
-        )}
-        <Composer
-          model={model}
-          size="line"
-          label="Message"
-          placeholder={placeholder ?? "Comment, or type @ to ask an agent"}
-          hint={hint}
-          contextChips={
-            replying === null
-              ? []
-              : [
-                  {
-                    id: "replying",
-                    label: `Replying to ${actorText(replying.actor)}`,
-                    removeLabel: "Stop replying",
-                    onRemove: () => {
-                      setReplyingTo(null)
-                      model.field.current?.focus()
-                    },
-                  },
-                ]
-          }
-          chips={
-            blocks === undefined ? undefined : (
-              <BlockSelect
-                label="Write on"
-                noneLabel="On the whole page"
-                optionPrefix="On "
-                blocks={blocks.items}
-                value={anchor}
-                onChange={blocks.onAnchorChange}
-                className={cn("max-w-full min-w-0", composerChipSelectClass)}
-              />
-            )
-          }
-          disabledReason={disabledReason}
-          runShown={(runId) =>
-            entries.some(
-              (entry) =>
-                entry.kind === "message" &&
-                unansweredRun(entry.message, messages)?.id === runId
-            )
-          }
-        />
-      </div>
-      <p role="status" className="sr-only">
-        {liveRegionText(announcement.text, announcement.count)}
-      </p>
+      <div className="border-t px-4 pt-3 pb-4">{composer}</div>
+      {status}
     </div>
   )
 }
 
-export function DiscussionParticipants({ target }: { target: string }) {
+function DiscussionParticipants({ target }: { target: string }) {
   const { threads } = useThreads(target)
   const participants = useMemo(
     () =>
