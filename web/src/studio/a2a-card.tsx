@@ -1,12 +1,7 @@
 import { RelativeTime } from "@/components/relative-time"
 
-import type { A2AConnection } from "./a2a"
+import { bindingText } from "./a2a"
 import type { SavedAgent } from "./queries"
-
-const bindingText: Record<A2AConnection["binding"], string> = {
-  JSONRPC: "JSON-RPC",
-  "HTTP+JSON": "HTTP+JSON",
-}
 
 export function A2ACardSummary({ agent }: { agent: SavedAgent }) {
   const a2a = agent.a2a
