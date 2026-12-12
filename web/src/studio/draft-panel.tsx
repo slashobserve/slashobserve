@@ -1,12 +1,14 @@
-import { useId, useState, type ReactNode } from "react"
+import { useId, useRef, useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { LoaderCircleIcon } from "lucide-react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { DockHeader } from "@/components/dock/dock-header"
+import { DockPanel } from "@/components/dock/dock-panel"
 import { foldersQuery } from "@/folders/queries"
-import { useNarrow } from "@/lib/use-narrow"
 import { SidePanel } from "@/shell/side-panel"
+import { useNarrow } from "@/lib/use-narrow"
 
 import { draftStatus } from "./draft-edit"
 import { DraftRows, type EditControls, type EditTarget } from "./draft-rows"
@@ -32,7 +34,8 @@ type Props = {
 
 function useEditControls(
   onEdit: Props["onEdit"],
-  number: number | undefined
+  number: number | undefined,
+  locked: boolean
 ): EditControls | undefined {
   const [open, setOpen] = useState<{
     target: EditTarget
@@ -44,7 +47,7 @@ function useEditControls(
   const active = open !== null && open.number === number ? open.target : null
   return {
     active,
-    busy,
+    frozen: busy || locked,
     problem,
     open: (target) => {
       setProblem(null)
@@ -70,7 +73,7 @@ function useEditControls(
   }
 }
 
-export function DraftPanel({
+function useDraftParts({
   draft,
   drafting,
   saving,
@@ -83,16 +86,13 @@ export function DraftPanel({
   saveLabel = "Save agent",
   saveDisabled = false,
   changes,
-  inline = false,
 }: Props) {
-  const narrow = useNarrow()
-  const titleId = useId()
   const folders = useQuery(foldersQuery()).data
-  const edit = useEditControls(onEdit, draft?.number)
+  const edit = useEditControls(onEdit, draft?.number, drafting || saving)
   const folderTitle = (id: string) =>
     folders?.find((f) => f.id === id)?.title ?? id
 
-  const busy = saving || drafting || (edit?.busy ?? false)
+  const busy = saving || drafting || (edit?.frozen ?? false)
   const title = givenTitle ?? draft?.name ?? "New agent"
   const description =
     draft === null ? undefined : (givenDescription ?? draftStatus(draft))
@@ -118,7 +118,7 @@ export function DraftPanel({
       </Button>
     </>
   )
-  const body = (
+  const content = (
     <>
       {problem === null ? null : (
         <Alert variant="destructive">
@@ -131,37 +131,65 @@ export function DraftPanel({
         <WakesOn draft={draft} folderTitle={folderTitle} edit={edit} />
       </div>
       {draft === null || draft.left_out.length === 0 ? null : (
-        <Muted>
-          Left out, because you cannot use it: {draft.left_out.join(", ")}.
-        </Muted>
+        <Muted>Left out: {draft.left_out.join(", ")}</Muted>
       )}
     </>
   )
+  return { title, description, controls, content }
+}
 
-  if (narrow || inline) {
-    if (draft === null) return null
-    return (
-      <section
-        aria-labelledby={titleId}
-        className="flex flex-col gap-4 rounded-card border p-4"
-      >
-        <header className="flex flex-wrap items-start justify-between gap-2">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <h2
-              id={titleId}
-              className="text-[15px] font-semibold wrap-anywhere"
-            >
-              {title}
-            </h2>
+function DraftCard(props: Props) {
+  const titleId = useId()
+  const { title, description, controls, content } = useDraftParts(props)
+  return (
+    <section
+      aria-labelledby={titleId}
+      className="flex flex-col gap-4 rounded-card border p-4"
+    >
+      <header className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h2 id={titleId} className="text-[15px] font-semibold wrap-anywhere">
+            {title}
+          </h2>
+          {description === undefined ? null : (
             <p className="text-13 text-muted-foreground">{description}</p>
-          </div>
-          <div className="flex items-center gap-1.5">{controls}</div>
-        </header>
-        {body}
-      </section>
-    )
-  }
+          )}
+        </div>
+        <div className="flex items-center gap-1.5">{controls}</div>
+      </header>
+      {content}
+    </section>
+  )
+}
 
+export function DraftDock(props: Props) {
+  const titleId = useId()
+  const heading = useRef<HTMLHeadingElement>(null)
+  const { title, description, controls, content } = useDraftParts(props)
+  return (
+    <DockPanel
+      panelKey="agent-draft"
+      labelledBy={titleId}
+      size={{ kind: "agent-draft", name: "draft", initial: 600 }}
+      stacked="container"
+    >
+      <DockHeader
+        headingId={titleId}
+        headingRef={heading}
+        title={title}
+        description={description}
+        controls={controls}
+        closeLabel="Close"
+      />
+      <div className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
+        {content}
+      </div>
+    </DockPanel>
+  )
+}
+
+function HostedPanel(props: Props) {
+  const { title, description, controls, content } = useDraftParts(props)
   return (
     <SidePanel
       title={title}
@@ -172,7 +200,16 @@ export function DraftPanel({
       description={description}
       controls={controls}
     >
-      {body}
+      {content}
     </SidePanel>
+  )
+}
+
+export function DraftPanel(props: Props) {
+  const narrow = useNarrow()
+  return narrow || props.inline === true ? (
+    <DraftCard {...props} />
+  ) : (
+    <HostedPanel {...props} />
   )
 }

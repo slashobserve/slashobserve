@@ -317,7 +317,7 @@ describe("Describe on the new agent page", () => {
     await describeIt(user, "Watch checkout")
     expect(
       await screen.findByText(
-        "Left out, because you cannot use it: datasource secret, tool create_dashboard."
+        "Left out: datasource secret, tool create_dashboard"
       )
     ).toBeInTheDocument()
   })
@@ -739,6 +739,77 @@ describe("Editing the draft in place", () => {
     expect(within(panel).getByRole("button", { name: "Done" })).toBeEnabled()
   })
 
+  it("freezes the composer and every edit control while an edit is in flight", async () => {
+    let release: (answer: Response) => void = () => undefined
+    const held = new Promise<Response>((resolve) => {
+      release = resolve
+    })
+    const { user, panel } = await open({ [patchRoute]: () => held })
+    await user.click(
+      within(panel).getByRole("button", { name: "Edit watches" })
+    )
+    const field = within(panel).getByRole("textbox", {
+      name: "What to watch and when to report",
+    })
+    await user.clear(field)
+    await user.type(field, "Edited.")
+    await user.click(within(panel).getByRole("button", { name: "Done" }))
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Ask for a change")).toHaveAttribute(
+        "readonly"
+      )
+    })
+    expect(
+      within(panel).getByRole("button", { name: "Edit budget" })
+    ).toBeDisabled()
+    expect(
+      within(panel).getByRole("button", { name: "Edit trigger" })
+    ).toBeDisabled()
+    expect(
+      within(panel).getByRole("button", { name: "Backtest" })
+    ).toBeDisabled()
+
+    release(edited({ instructions: "Edited.", changed: ["instructions"] }))
+    await within(panel).findByText("Draft 2 · edited by you · not saved")
+    expect(screen.getByLabelText("Ask for a change")).not.toHaveAttribute(
+      "readonly"
+    )
+    expect(
+      within(panel).getByRole("button", { name: "Edit budget" })
+    ).toBeEnabled()
+  })
+
+  it("freezes the edit controls while Observer is drafting", async () => {
+    let release: (answer: Response) => void = () => undefined
+    const held = new Promise<Response>((resolve) => {
+      release = resolve
+    })
+    const replies = [answer(draft()), held]
+    const made = app("/agents/new", {
+      "POST /saved-agents/draft": () => replies.shift(),
+    })
+    await describeIt(made.user, "Watch checkout")
+    const panel = await draftPanel("Checkout watcher")
+    await made.user.type(
+      screen.getByLabelText("Ask for a change"),
+      "Spend less"
+    )
+    await made.user.click(
+      screen.getByRole("button", { name: "Ask for the change" })
+    )
+    await waitFor(() => {
+      expect(
+        within(panel).getByRole("button", { name: "Edit budget" })
+      ).toBeDisabled()
+    })
+    release(answer(draft({ number: 2, changed: ["budget"] })))
+    await within(panel).findByText("Draft 2 · not saved")
+    expect(
+      within(panel).getByRole("button", { name: "Edit budget" })
+    ).toBeEnabled()
+  })
+
   it("saves the edited draft by its run", async () => {
     const { user, calls, panel } = await open({
       [patchRoute]: edited({
@@ -775,6 +846,44 @@ describe("The Manual form", () => {
     expect(screen.queryByText("Manual")).toBeNull()
     expect(screen.queryByRole("tab")).toBeNull()
     expect(screen.queryByLabelText("Name")).toBeNull()
+  })
+})
+
+describe("The new agent page layout", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  function screenWidth(width: number) {
+    const real = window.matchMedia.bind(window)
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => {
+      const max = /max-width:\s*(\d+)px/.exec(query)
+      return Object.defineProperty(real(query), "matches", {
+        value: max === null ? false : width <= Number(max[1]),
+      })
+    })
+  }
+
+  it("holds the draft panel in the page itself, beside the chat", async () => {
+    app("/agents/new")
+    const panel = await draftPanel("New agent")
+    expect(panel.closest("main")).not.toBeNull()
+    expect(
+      within(panel).getByRole("separator", { name: /Resize/ })
+    ).toBeInTheDocument()
+  })
+
+  it("stacks the draft card under the chat on a phone, with its rows not set before the first draft", async () => {
+    screenWidth(500)
+    app("/agents/new")
+    const card = await screen.findByRole("region", { name: "New agent" })
+    expect(within(card).getAllByText("Not set")).toHaveLength(6)
+    expect(
+      within(card).getByRole("button", { name: "Save agent" })
+    ).toBeDisabled()
+    expect(
+      screen.queryByRole("complementary", { name: "New agent" })
+    ).toBeNull()
   })
 })
 

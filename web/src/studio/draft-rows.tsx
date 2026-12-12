@@ -29,7 +29,7 @@ export type EditTarget = { row: RowId } | { trigger: number }
 
 export type EditControls = {
   active: EditTarget | null
-  busy: boolean
+  frozen: boolean
   problem: string | null
   open: (target: EditTarget) => void
   cancel: () => void
@@ -42,9 +42,11 @@ function isRow(target: EditTarget | null, row: RowId): boolean {
 
 export function EditButton({
   label,
+  disabled,
   onClick,
 }: {
   label: string
+  disabled: boolean
   onClick: () => void
 }) {
   return (
@@ -52,6 +54,7 @@ export function EditButton({
       size="icon-xs"
       aria-label={label}
       title={label}
+      disabled={disabled}
       className="text-muted-foreground"
       onClick={onClick}
     >
@@ -91,7 +94,11 @@ function Row({
       </dd>
       <dd className="flex">
         {edit === undefined ? null : (
-          <EditButton label={editLabel} onClick={() => edit.open({ row })} />
+          <EditButton
+            label={editLabel}
+            disabled={edit.frozen}
+            onClick={() => edit.open({ row })}
+          />
         )}
       </dd>
     </div>
@@ -163,7 +170,7 @@ export function DraftRows({
   ]
   const editor = {
     draft,
-    busy: edit?.busy ?? false,
+    busy: edit?.frozen ?? false,
     problem: edit?.problem ?? null,
     onDone: edit?.commit ?? (() => undefined),
     onCancel: edit?.cancel ?? (() => undefined),

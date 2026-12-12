@@ -78,7 +78,7 @@ function TriggerBacktest({
           <TriggerEditor
             trigger={trigger}
             datasourceUids={draft.datasource_uids}
-            busy={edit.busy}
+            busy={edit.frozen}
             problem={edit.problem}
             onCancel={edit.cancel}
             onDone={(next) =>
@@ -104,6 +104,7 @@ function TriggerBacktest({
           {edit === undefined ? null : (
             <EditButton
               label="Edit trigger"
+              disabled={edit.frozen}
               onClick={() => edit.open({ trigger: index })}
             />
           )}
@@ -178,7 +179,7 @@ export function WakesOn({
             </Select>
             <Button
               variant="outline"
-              disabled={replaying}
+              disabled={replaying || (edit?.frozen ?? false)}
               aria-busy={replaying}
               onClick={backtest}
             >
