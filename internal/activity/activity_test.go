@@ -940,7 +940,7 @@ func (e *env) inboxWorld(t *testing.T) inboxWorld {
 		return scalar[string](t, e.d, query+` RETURNING id::text`, args...)
 	}
 	message := func(thread, body string, p auth.Principal) string {
-		return insert(`INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'user', $3, $4)`, thread, body, p.ID, p.Name)
+		return insert(`INSERT INTO thread_messages (id, workspace_id, thread_id, body, author_kind, author_id, author_name) VALUES ($1, '00000000-0000-0000-0000-000000000001', $1, $2, 'user', $3, $4)`, thread, body, p.ID, p.Name)
 	}
 	conversation := insert(`INSERT INTO conversations (workspace_id, subject_kind, dashboard_id, visibility) VALUES ('00000000-0000-0000-0000-000000000001', 'dashboard', $1, 'shared')`, w.dash)
 	mirror := func(id, thread string, root any) {
@@ -1062,7 +1062,7 @@ func TestAnInboxItemNamesTheChatAndThreadItHappenedIn(t *testing.T) {
 		}
 	}
 
-	e.d.Exec(t, `ALTER TABLE thread_id_map RENAME TO gone_thread_id_map`)
+	e.d.Exec(t, `ALTER TABLE conversations RENAME TO gone_conversations`)
 	audience := folders.Audience{ReaderID: uid(t, w.ann.ID)}
 	err := e.store.describeInbox(t.Context(), audience, []InboxItem{{Event: Event{Type: TypeThreadReplied, TargetID: w.second}}})
 	if err == nil || !strings.HasPrefix(err.Error(), "list inbox places:") {

@@ -412,6 +412,8 @@ type Conversation struct {
 	LastMessageAt pgtype.Timestamptz
 	PinnedAt      pgtype.Timestamptz
 	ArchivedAt    pgtype.Timestamptz
+	PageThreadID  pgtype.UUID
+	ResponderRef  []byte
 }
 
 type Dashboard struct {
@@ -1597,6 +1599,13 @@ type Thread struct {
 	Anchor               []byte
 	BlockID              pgtype.UUID
 	WorkspaceID          pgtype.UUID
+}
+
+type ThreadHome struct {
+	ThreadID       pgtype.UUID
+	ConversationID pgtype.UUID
+	MessageID      pgtype.UUID
+	WorkspaceID    pgtype.UUID
 }
 
 type ThreadIDMap struct {

@@ -131,6 +131,11 @@ func writeMessage(ctx context.Context, q *dbsqlc.Queries, author actor.Actor, em
 		if err != nil {
 			return threadMessage{}, fmt.Errorf("map thread: %w", err)
 		}
+		if !home.root.Valid {
+			if err := q.SetConversationPageThread(ctx, dbsqlc.SetConversationPageThreadParams{ThreadID: m.threadID, ConversationID: home.conversation}); err != nil {
+				return threadMessage{}, fmt.Errorf("name the page thread: %w", err)
+			}
+		}
 	}
 	return readMessage(ctx, q, m.id)
 }
@@ -312,10 +317,18 @@ func writeResponder(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.Thread, p
 	if err != nil {
 		return fmt.Errorf("find the responder's agent row: %w", err)
 	}
-	if err := q.SetThreadConversationResponder(ctx, dbsqlc.SetThreadConversationResponderParams{ThreadID: row.ID, ResponderID: responder}); err != nil {
+	var ref []byte
+	if responder.Valid && params.AgentKind.String == string(revisions.AssignA2A) {
+		ref = a2aAgentRef(responder)
+	}
+	if err := q.SetThreadConversationResponder(ctx, dbsqlc.SetThreadConversationResponderParams{ThreadID: row.ID, ResponderID: responder, ResponderRef: ref}); err != nil {
 		return fmt.Errorf("set the conversation's responder: %w", err)
 	}
 	return nil
+}
+
+func a2aAgentRef(agent pgtype.UUID) []byte {
+	return []byte(`{"kind":"a2a","id":"` + agent.String() + `"}`)
 }
 
 func writeRefusal(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, refusal RunRefusal) error {

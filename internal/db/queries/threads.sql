@@ -138,6 +138,7 @@ GROUP BY c.observation_id;
 DELETE FROM thread_messages WHERE id = @id;
 
 -- name: DeleteThread :exec
+WITH mapped AS (DELETE FROM thread_id_map WHERE thread_id = @id)
 DELETE FROM threads WHERE id = @id;
 
 -- name: RunsOfMessages :many

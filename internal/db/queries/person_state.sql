@@ -69,18 +69,17 @@ WHERE kind = 'inbox_item' AND user_id = @user_id::uuid AND seq = @seq::bigint;
 -- name: MarkThreadRead :execrows
 INSERT INTO person_state (user_id, kind, target_kind, target_id, read_at)
 SELECT u.id, 'read', CASE WHEN mp.message_id IS NULL THEN 'conversation' ELSE 'message' END, coalesce(mp.message_id, mp.conversation_id), clock_timestamp()
-FROM users u, thread_id_map mp
+FROM users u, thread_homes mp
 WHERE u.id = @user_id::uuid AND mp.thread_id = @thread_id::uuid
 ON CONFLICT (workspace_id, user_id, kind, target_kind, target_id) DO UPDATE SET read_at = EXCLUDED.read_at, updated_at = now();
 
 -- name: UnreadThreads :many
-SELECT t.id
-FROM threads t
-LEFT JOIN thread_id_map mp ON mp.thread_id = t.id
-WHERE t.id = ANY(@thread_ids::uuid[])
+SELECT mp.thread_id AS id
+FROM thread_homes mp
+WHERE mp.thread_id = ANY(@thread_ids::uuid[])
   AND EXISTS (
-    SELECT 1 FROM thread_messages m
-    WHERE m.thread_id = t.id
+    SELECT 1 FROM messages m
+    WHERE m.id IN (SELECT thread_message_ids(mp.thread_id)) AND m.kind IN ('message', 'run') AND m.state = 'sent'
       AND NOT (m.run_id IS NULL AND m.author_kind = @reader_kind::text AND m.author_id = @reader_id::uuid)
       AND m.created_at > greatest(
         coalesce((SELECT r.read_at FROM person_state r
@@ -93,7 +92,7 @@ WHERE t.id = ANY(@thread_ids::uuid[])
 
 -- name: DeleteThreadReads :exec
 DELETE FROM person_state p
-USING thread_id_map mp
+USING thread_homes mp
 WHERE mp.thread_id = @thread_id::uuid AND p.kind = 'read'
   AND p.target_kind = CASE WHEN mp.message_id IS NULL THEN 'conversation' ELSE 'message' END
   AND p.target_id = coalesce(mp.message_id, mp.conversation_id);

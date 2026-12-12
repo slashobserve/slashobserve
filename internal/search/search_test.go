@@ -184,7 +184,6 @@ func TestSearchFindsEachKindOnlyWhereTheCallerMayLook(t *testing.T) {
 	observation := e.scalar(`INSERT INTO observations (workspace_id, folder_id, title, summary, created_by_kind, created_by_id, created_by_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'Checkout outage', 'checkout failed', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
 	conversation := e.conversation("dashboard", dash, "shared")
 	comment := e.message(conversation, "checkout is slow", "", "{}", "sent")
-	thread := e.scalar(`INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id, message_id) VALUES ($1, gen_random_uuid(), $2, $3) RETURNING thread_id::text`, defaultWorkspace, conversation, comment)
 	saved := e.scalar(`INSERT INTO saved_searches (workspace_id, kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
 VALUES ('00000000-0000-0000-0000-000000000001', 'logs', 'Checkout errors', 'loki', 'checkout', '{"columns":["msg"]}', 'now-1h', 'now', $1, 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
 
@@ -215,7 +214,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', 'logs', 'Checkout errors', 'loki
 		}
 	}
 	_, comments, _ := e.search("Ed", "q=slow&kind=comment")
-	if c := comments.Results[0]; c.Title != "Checkout Latency" || *c.ThreadID != thread || *c.Target != (targetJSON{Kind: KindDashboard, ID: dash, Title: "Checkout Latency"}) {
+	if c := comments.Results[0]; c.Title != "Checkout Latency" || *c.ThreadID != comment || *c.Target != (targetJSON{Kind: KindDashboard, ID: dash, Title: "Checkout Latency"}) {
 		t.Errorf("comment = %+v %+v", c, c.Target)
 	}
 	_, all, _ := e.search("Ed", "q=chec")

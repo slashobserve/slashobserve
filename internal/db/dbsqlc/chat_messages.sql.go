@@ -59,7 +59,7 @@ func (q *Queries) GetPostConversation(ctx context.Context, id pgtype.UUID) (GetP
 }
 
 const getThreadIDOfRoot = `-- name: GetThreadIDOfRoot :one
-SELECT thread_id FROM thread_id_map WHERE message_id = $1
+SELECT thread_id FROM thread_homes WHERE message_id = $1
 `
 
 func (q *Queries) GetThreadIDOfRoot(ctx context.Context, messageID pgtype.UUID) (pgtype.UUID, error) {

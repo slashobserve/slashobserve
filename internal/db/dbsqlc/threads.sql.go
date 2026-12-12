@@ -207,6 +207,7 @@ func (q *Queries) DeleteMessage(ctx context.Context, id pgtype.UUID) error {
 }
 
 const deleteThread = `-- name: DeleteThread :exec
+WITH mapped AS (DELETE FROM thread_id_map WHERE thread_id = $1)
 DELETE FROM threads WHERE id = $1
 `
 

@@ -30,10 +30,13 @@ ON CONFLICT DO NOTHING
 RETURNING id;
 
 -- name: GetThreadHome :one
-SELECT conversation_id, message_id FROM thread_id_map WHERE thread_id = @thread_id;
+SELECT conversation_id, message_id FROM thread_homes WHERE thread_id = @thread_id;
 
 -- name: InsertThreadHome :exec
 INSERT INTO thread_id_map (thread_id, conversation_id, message_id) VALUES (@thread_id, @conversation_id, sqlc.narg('message_id')::uuid);
+
+-- name: SetConversationPageThread :exec
+UPDATE conversations SET page_thread_id = @thread_id::uuid WHERE id = @conversation_id::uuid AND page_thread_id IS NULL;
 
 -- name: InsertThreadMessage :one
 INSERT INTO messages (id, conversation_id, thread_id, reply_to_id, kind, state, author_kind, author_id, author_name, author_email, origin, origin_client,
@@ -51,10 +54,6 @@ SELECT @id::uuid, @conversation_id::uuid, sqlc.narg('thread_id')::uuid, 'run', '
 WHERE NOT EXISTS (
     SELECT 1 FROM messages WHERE run_id = @run_id::uuid AND kind = 'run'
       AND conversation_id = @conversation_id::uuid AND thread_id IS NOT DISTINCT FROM sqlc.narg('thread_id')::uuid
-  )
-  AND NOT EXISTS (
-    SELECT 1 FROM thread_messages tm JOIN thread_id_map mp ON mp.thread_id = tm.thread_id
-    WHERE tm.run_id = @run_id::uuid AND mp.conversation_id = @conversation_id::uuid AND mp.message_id IS NOT DISTINCT FROM sqlc.narg('thread_id')::uuid
   )
   AND EXISTS (SELECT 1 FROM runs WHERE id = @run_id::uuid)
 RETURNING created_at;
@@ -92,8 +91,9 @@ UPDATE messages m SET
     (SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND a.id = m.agent_id AND t.agent_kind IN ('grant', 'service_account')
       AND NOT a.builtin AND a.owner_id IS NULL AND a.grant_id IS NULL AND a.service_account_id IS NULL)),
   agent_off = t.agent_off,
-  refs = CASE WHEN t.resolved_origin IS NULL AND t.resolved_origin_client IS NULL THEN m.refs - 'resolution'
-    ELSE m.refs || jsonb_build_object('resolution', jsonb_strip_nulls(jsonb_build_object('origin', t.resolved_origin, 'client', t.resolved_origin_client))) END,
+  refs = (CASE WHEN t.resolved_origin IS NULL AND t.resolved_origin_client IS NULL THEN m.refs - 'resolution'
+    ELSE m.refs || jsonb_build_object('resolution', jsonb_strip_nulls(jsonb_build_object('origin', t.resolved_origin, 'client', t.resolved_origin_client))) END - 'agent')
+    || CASE WHEN t.agent_kind = 'a2a' THEN jsonb_build_object('agent', jsonb_build_object('kind', 'a2a', 'id', t.agent_id)) ELSE '{}'::jsonb END,
   digest = CASE WHEN m.digest IS NULL THEN NULL WHEN t.resolved_at IS NULL THEN m.digest - 'resolved' ELSE m.digest || '{"resolved": true}'::jsonb END
 FROM threads t JOIN thread_id_map mp ON mp.thread_id = t.id
 WHERE t.id = @thread_id AND m.id = mp.message_id;
@@ -106,8 +106,8 @@ UPDATE messages SET digest = CASE WHEN resolved_at IS NULL THEN @digest::jsonb E
 WHERE id = @id;
 
 -- name: DeleteThreadMessages :exec
-WITH mapped AS (DELETE FROM thread_id_map mp WHERE mp.thread_id = @thread_id::uuid)
-DELETE FROM messages WHERE id IN (SELECT tm.id FROM thread_messages tm WHERE tm.thread_id = @thread_id::uuid);
+WITH unpaged AS (UPDATE conversations SET page_thread_id = NULL WHERE page_thread_id = @thread_id::uuid)
+DELETE FROM messages WHERE id IN (SELECT thread_message_ids(@thread_id::uuid));
 
 -- name: DeleteMessagesByID :exec
 DELETE FROM messages WHERE id = ANY(@ids::uuid[]);
@@ -180,6 +180,5 @@ WHERE m.kind IN ('message', 'run') AND m.state = 'sent'
 
 
 -- name: SetThreadConversationResponder :exec
-UPDATE conversations v SET responder_id = sqlc.narg('responder_id')::uuid
-FROM thread_id_map mp
-WHERE mp.thread_id = @thread_id::uuid AND mp.message_id IS NULL AND v.workspace_id = mp.workspace_id AND v.id = mp.conversation_id;
+UPDATE conversations SET responder_id = sqlc.narg('responder_id')::uuid, responder_ref = sqlc.narg('responder_ref')::jsonb
+WHERE page_thread_id = @thread_id::uuid;

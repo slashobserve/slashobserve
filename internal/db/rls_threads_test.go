@@ -172,15 +172,16 @@ func TestThreadsOfTwoWorkspacesStayApart(t *testing.T) {
 		t.Errorf("workspace A sees %d mentions of workspace B", n)
 	}
 
-	conversationB := rawScalar[string](t, raw, `INSERT INTO conversations (workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES ($1, 'home', 'private', 'person', $2) RETURNING id::text`, w.bID, w.user)
-	raw.Exec(t, `INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id) VALUES ($1, $2, $3)`, w.bID, threadB.ID, conversationB)
+	conversationB := rawScalar[string](t, raw, `INSERT INTO conversations (workspace_id, subject_kind, dashboard_id, visibility) VALUES ($1, 'dashboard', $2, 'shared') RETURNING id::text`, w.bID, boardB.ID)
+	raw.Exec(t, `INSERT INTO messages (id, workspace_id, conversation_id, author_kind, author_id, author_name, body) VALUES ($1, $2, $3, 'user', $4, 'Ada', 'hello')`, threadB.ID, w.bID, conversationB, w.user)
+	raw.Exec(t, `INSERT INTO messages (id, workspace_id, conversation_id, thread_id, author_kind, author_id, author_name, body) VALUES ($1, $2, $3, $4, 'user', $5, 'Ada', 'hello')`, messageB.ID, w.bID, conversationB, threadB.ID, w.user)
 	if n, err := q.MarkThreadRead(w.a, dbsqlc.MarkThreadReadParams{ThreadID: threadB.ID, UserID: w.user}); err != nil || n != 0 {
 		t.Errorf("workspace A read workspace B's thread: %d rows, %v", n, err)
 	}
 	if n, err := q.MarkThreadRead(w.b, dbsqlc.MarkThreadReadParams{ThreadID: threadB.ID, UserID: w.user}); err != nil || n != 1 {
 		t.Fatalf("workspace B read its own thread: %d rows, %v", n, err)
 	}
-	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM person_state WHERE kind = 'read' AND target_id = $1`, conversationB); got != w.bID {
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM person_state WHERE kind = 'read' AND target_id = $1`, threadB.ID); got != w.bID {
 		t.Errorf("a read made in workspace B landed in %s", got)
 	}
 	if n := w.countIn(w.a, t, `SELECT count(*) FROM person_state WHERE kind = 'read'`); n != 0 {

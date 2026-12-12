@@ -40,7 +40,7 @@ func (r *recorder) Query(context.Context, string, ...any) (pgx.Rows, error) {
 func (r *recorder) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 	r.statements = append(r.statements, sql)
 	r.args = append(r.args, args)
-	return row{missing: r.missing != "" && strings.Contains(sql, r.missing), broken: r.broken, page: r.page && strings.Contains(sql, "FROM thread_id_map")}
+	return row{missing: r.missing != "" && strings.Contains(sql, r.missing), broken: r.broken, page: r.page && strings.Contains(sql, "FROM thread_homes")}
 }
 
 type row struct{ missing, broken, page bool }
@@ -84,15 +84,15 @@ func TestLocksTakeSubjectThenChatThenThread(t *testing.T) {
 		want  []string
 		page  bool
 	}{
-		{"an observation thread", subject.Place{Kind: subject.Observation, ID: id(1), Thread: id(3)}, subject.Shared, []string{"observations:FOR KEY SHARE", "thread_id_map", "messages:FOR NO KEY UPDATE", "thread_roots"}, false},
-		{"a dashboard annotation thread", subject.Place{Kind: subject.Annotation, ID: id(1), Dashboard: id(2), Thread: id(3)}, subject.Shared, []string{"dashboards:FOR KEY SHARE", "annotations:FOR KEY SHARE", "thread_id_map", "messages:FOR NO KEY UPDATE", "thread_roots"}, false},
-		{"a proposal thread", subject.Place{Kind: subject.Proposal, ID: id(1), Dashboard: id(2), Thread: id(3)}, subject.Shared, []string{"dashboards:FOR KEY SHARE", "proposals:FOR KEY SHARE", "thread_id_map", "messages:FOR NO KEY UPDATE", "thread_roots"}, false},
+		{"an observation thread", subject.Place{Kind: subject.Observation, ID: id(1), Thread: id(3)}, subject.Shared, []string{"observations:FOR KEY SHARE", "thread_homes", "messages:FOR NO KEY UPDATE", "thread_roots"}, false},
+		{"a dashboard annotation thread", subject.Place{Kind: subject.Annotation, ID: id(1), Dashboard: id(2), Thread: id(3)}, subject.Shared, []string{"dashboards:FOR KEY SHARE", "annotations:FOR KEY SHARE", "thread_homes", "messages:FOR NO KEY UPDATE", "thread_roots"}, false},
+		{"a proposal thread", subject.Place{Kind: subject.Proposal, ID: id(1), Dashboard: id(2), Thread: id(3)}, subject.Shared, []string{"dashboards:FOR KEY SHARE", "proposals:FOR KEY SHARE", "thread_homes", "messages:FOR NO KEY UPDATE", "thread_roots"}, false},
 		{"a dashboard chat", subject.Place{Kind: subject.Dashboard, ID: id(2), Conversation: id(4)}, subject.Shared, []string{"dashboards:FOR KEY SHARE", "conversations:FOR NO KEY UPDATE"}, false},
 		{"an observation chat", subject.Place{Kind: subject.Observation, ID: id(1), Conversation: id(4)}, subject.Run, []string{"observations:FOR UPDATE", "conversations:FOR NO KEY UPDATE"}, false},
-		{"everything at once", subject.Place{Kind: subject.Observation, ID: id(1), Dashboard: id(2), Conversation: id(4), Thread: id(3)}, subject.Run, []string{"dashboards:FOR KEY SHARE", "observations:FOR UPDATE", "conversations:FOR NO KEY UPDATE", "thread_id_map", "messages:FOR NO KEY UPDATE", "thread_roots"}, false},
+		{"everything at once", subject.Place{Kind: subject.Observation, ID: id(1), Dashboard: id(2), Conversation: id(4), Thread: id(3)}, subject.Run, []string{"dashboards:FOR KEY SHARE", "observations:FOR UPDATE", "conversations:FOR NO KEY UPDATE", "thread_homes", "messages:FOR NO KEY UPDATE", "thread_roots"}, false},
 		{"a Home chat", subject.Place{Conversation: id(4)}, subject.Shared, []string{"conversations:FOR NO KEY UPDATE"}, false},
-		{"an observation's page discussion", subject.Place{Kind: subject.Observation, ID: id(1), Thread: id(3)}, subject.Shared, []string{"observations:FOR KEY SHARE", "thread_id_map", "conversations:FOR NO KEY UPDATE", "thread_roots"}, true},
-		{"an observation's page discussion in its locked chat", subject.Place{Kind: subject.Observation, ID: id(1), Conversation: id(9), Thread: id(3)}, subject.Shared, []string{"observations:FOR KEY SHARE", "conversations:FOR NO KEY UPDATE", "thread_id_map", "thread_roots"}, true},
+		{"an observation's page discussion", subject.Place{Kind: subject.Observation, ID: id(1), Thread: id(3)}, subject.Shared, []string{"observations:FOR KEY SHARE", "thread_homes", "conversations:FOR NO KEY UPDATE", "thread_roots"}, true},
+		{"an observation's page discussion in its locked chat", subject.Place{Kind: subject.Observation, ID: id(1), Conversation: id(9), Thread: id(3)}, subject.Shared, []string{"observations:FOR KEY SHARE", "conversations:FOR NO KEY UPDATE", "thread_homes", "thread_roots"}, true},
 	} {
 		r := &recorder{page: tc.page}
 		if _, err := subject.Lock(t.Context(), dbsqlc.New(r), tc.place, tc.mode); err != nil {
@@ -124,7 +124,7 @@ func TestALockedReplySubjectIsSkippedAndAGoneOneIsReported(t *testing.T) {
 			t.Errorf("%s gone = %v", from, err)
 		}
 	}
-	for _, from := range []string{"thread_id_map", "messages", "thread_roots"} {
+	for _, from := range []string{"thread_homes", "messages", "thread_roots"} {
 		r = &recorder{missing: "FROM " + from}
 		_, err := subject.Lock(t.Context(), dbsqlc.New(r), subject.Place{Kind: subject.Dashboard, ID: id(2), Thread: id(3)}, subject.Shared)
 		if !errors.Is(err, pgx.ErrNoRows) || errors.Is(err, subject.ErrNotFound) {
