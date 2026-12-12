@@ -92,7 +92,7 @@ func TestAPostInASharedChatOpensOrRepliesToOneOfItsThreads(t *testing.T) {
 	ada, grace := w.user(t, "Ada", auth.RoleEditor), w.user(t, "Grace", auth.RoleEditor)
 	board := w.dashboard(t, ada, w.general, "Checkout")
 	first := w.open(t, "Ada", `{"target":"dashboard:`+board.String()+`","body":"Looks off"}`)
-	root := w.uuid(t, `SELECT message_id FROM thread_id_map WHERE thread_id = $1`, id(t, first.Thread.ID))
+	root := w.uuid(t, `SELECT message_id FROM thread_homes WHERE thread_id = $1`, id(t, first.Thread.ID))
 	chat := w.uuid(t, `SELECT conversation_id FROM messages WHERE id = $1`, root).String()
 	path := "/api/v1/chats/" + chat + "/messages"
 
@@ -102,7 +102,7 @@ func TestAPostInASharedChatOpensOrRepliesToOneOfItsThreads(t *testing.T) {
 	if top.ChatID != chat || top.ThreadID != nil || top.To != "everyone" || top.Run != nil || top.RunRefusal != nil {
 		t.Errorf("top-level post = %+v", top)
 	}
-	if n := w.count(t, `SELECT count(*) FROM threads WHERE dashboard_id = $1`, board); n != 2 {
+	if n := w.count(t, `SELECT count(*) FROM thread_roots WHERE dashboard_id = $1`, board); n != 2 {
 		t.Errorf("threads on the dashboard = %d, want 2", n)
 	}
 
@@ -118,7 +118,7 @@ func TestAPostInASharedChatOpensOrRepliesToOneOfItsThreads(t *testing.T) {
 	_ = grace
 
 	other := w.open(t, "Ada", `{"target":"dashboard:`+w.dashboard(t, ada, w.general, "Payments").String()+`","body":"Elsewhere"}`)
-	elsewhere := w.uuid(t, `SELECT message_id FROM thread_id_map WHERE thread_id = $1`, id(t, other.Thread.ID))
+	elsewhere := w.uuid(t, `SELECT message_id FROM thread_homes WHERE thread_id = $1`, id(t, other.Thread.ID))
 	wantCode(t, w, "Grace", path, `{"body":"hi","thread_id":"`+elsewhere.String()+`"}`, http.StatusUnprocessableEntity, "invalid_thread")
 	rec = w.api.do(t, "Grace", http.MethodPost, path, `{"body":"Again","thread_id":"`+id(t, reply.MessageID).String()+`"}`)
 	wantStatus(t, rec, http.StatusCreated)
@@ -141,7 +141,7 @@ func TestAPostByThreadAloneFindsItsChat(t *testing.T) {
 	ada := w.user(t, "Ada", auth.RoleEditor)
 	board := w.dashboard(t, ada, w.general, "Checkout")
 	first := w.open(t, "Ada", `{"target":"dashboard:`+board.String()+`","body":"Looks off"}`)
-	root := w.uuid(t, `SELECT message_id FROM thread_id_map WHERE thread_id = $1`, id(t, first.Thread.ID))
+	root := w.uuid(t, `SELECT message_id FROM thread_homes WHERE thread_id = $1`, id(t, first.Thread.ID))
 
 	zone := "Asia/Kolkata"
 	posted, err := w.asks.Post(ctxAs(t, ada), ada, conversations.PostInput{ThreadID: root, Body: "Still off", TimeZone: &zone, To: conversations.ToEveryone})
@@ -172,7 +172,7 @@ func TestAPostByThreadAloneFindsItsChat(t *testing.T) {
 
 	obs := w.observation(t, ada, w.general, "Checkout latency")
 	page := w.open(t, "Ada", `{"target":"observation:`+obs.String()+`","body":"On the page"}`)
-	obsChat := w.uuid(t, `SELECT conversation_id FROM thread_id_map WHERE thread_id = $1`, id(t, page.Thread.ID)).String()
+	obsChat := w.uuid(t, `SELECT conversation_id FROM thread_homes WHERE thread_id = $1`, id(t, page.Thread.ID)).String()
 	rec := w.api.do(t, "Ada", http.MethodPost, "/api/v1/chats/"+obsChat+"/messages", `{"body":"And here"}`)
 	wantStatus(t, rec, http.StatusCreated)
 }

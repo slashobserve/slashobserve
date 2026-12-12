@@ -108,7 +108,7 @@ It takes builds through its `Builds` interface (`buildStore` in `internal/app/ap
   A refusal `queuedRefusalOf` names becomes a failed turn (`InsertRefusedChatTurn`), which turns the queued message, locked by `HasQueuedChatTurn`, into the sent turn and clears its queued-only fields, as a started turn's `InsertChatTurnMessage` does; any other error retries until `MaxQueuedTurnAttempts`, then fails the turn `internal`.
   Once due or claimed it no longer changes (409 `queued_turn_starting`), and archiving the chat deletes it.
 - `notifyPlaced` (`chatevents.go`) is the one place a run's message tells the chat's stream (`GET /chats/{id}/events`): `chat.message` with the chat, message and thread ids, and `thread.digest` when the message sits in a thread, in the transaction that places the run, never with message text; `CanReadChat` is the stream's access check, the same rule as `Chat`.
-- `sweep` retries missing thread replies for `ReplyRetryFor` (`ListRunsAwaitingReply`); a run counts as replied once its reply is a `thread_messages` row with its `run_id`, and an abandoned reply is a `note` event.
+- `sweep` retries missing thread replies for `ReplyRetryFor` (`ListRunsAwaitingReply`); a run counts as replied once its reply is a `messages` row with its `run_id`, and an abandoned reply is a `note` event.
 - No run resolves a thread, and without an LLM provider comments do not enqueue, so turning an agent on never replays old comments.
 
 ## Reads

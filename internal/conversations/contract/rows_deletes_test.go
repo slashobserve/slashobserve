@@ -59,7 +59,7 @@ func TestDeletingASubjectKeepsTheThreadMapInStep(t *testing.T) {
 	w.replyTo(w.bea, onNote, "it fixed checkout", "everyone")
 	kept := id(w.openThread(w.ada, "dashboard:"+dash, "still here", "everyone").json(t), "thread", "id")
 	w.want(w.ada, "DELETE", "/annotations/"+note, nil, 204)
-	if got := w.one(`SELECT count(*) FROM messages m JOIN thread_id_map mp ON mp.message_id = m.id OR mp.message_id = m.thread_id WHERE mp.thread_id = $1`, onNote); got != int64(0) {
+	if got := w.one(`SELECT count(*) FROM messages WHERE id = $1 OR thread_id = $1`, onNote); got != int64(0) {
 		t.Errorf("messages of the deleted annotation's thread = %v, want 0", got)
 	}
 	if got := w.one(`SELECT count(*) FROM messages WHERE id = $1`, kept); got != int64(1) {
@@ -69,7 +69,7 @@ func TestDeletingASubjectKeepsTheThreadMapInStep(t *testing.T) {
 	w.openThread(w.ada, "observation:"+obs, "page talk", "everyone")
 	w.want(w.ada, "DELETE", "/observations/"+obs, nil, 204)
 	w.want(w.ada, "DELETE", "/dashboards/"+dash, nil, 204)
-	if got := w.one(`SELECT (SELECT count(*) FROM thread_id_map) - (SELECT count(*) FROM threads)`); got != int64(0) {
-		t.Errorf("thread_id_map rows minus threads = %v, want 0", got)
+	if got := w.one(`SELECT count(*) FROM messages WHERE id = $1`, kept); got != int64(0) {
+		t.Errorf("the deleted dashboard's thread root = %v messages, want 0", got)
 	}
 }

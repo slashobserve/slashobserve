@@ -333,30 +333,6 @@ func (d *Database) Exec(t testing.TB, sql string, args ...any) {
 	}
 }
 
-func RequireMirrorAgrees(t testing.TB, d *Database) {
-	t.Helper()
-	ctx := context.WithoutCancel(t.Context())
-	conn, err := pgx.Connect(ctx, urlFor(d.name))
-	if err != nil {
-		t.Errorf("connect to check the thread mirror: %v", err)
-		return
-	}
-	defer func() { _ = conn.Close(ctx) }()
-	rows, err := conn.Query(ctx, `SELECT p FROM conversation_mirror_problems() p ORDER BY p`)
-	if err != nil {
-		t.Errorf("check the thread mirror: %v", err)
-		return
-	}
-	problems, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		t.Errorf("read the thread mirror problems: %v", err)
-		return
-	}
-	for _, p := range problems {
-		t.Errorf("thread mirror disagrees: %s", p)
-	}
-}
-
 func (d *Database) SQLDB(t testing.TB) *sql.DB {
 	t.Helper()
 	cfg, err := pgx.ParseConfig(urlFor(d.name))

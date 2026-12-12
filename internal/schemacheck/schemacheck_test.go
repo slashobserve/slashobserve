@@ -103,11 +103,12 @@ func TestSkippedRowsAreNotesAndNeverMakeTheReportFail(t *testing.T) {
 	logger, _ := logtest.New()
 	ctx := workspace.With(t.Context(), workspace.Default())
 	checker := New(d.DB, secretkeys.New(d.DB, sealed.Key("0123456789abcdef0123456789abcdef"), logger))
-	d.Exec(t, `INSERT INTO chats (id, owner_kind, owner_id, workspace_id) VALUES (gen_random_uuid(), 'service_account', gen_random_uuid(), $1)`, workspace.DefaultID)
+	d.Exec(t, `INSERT INTO runs (workspace_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin, state, failure_code, finished_at)
+		VALUES ($1, 'ask', 'ask', 'user', gen_random_uuid(), 'Ada', 'person', 'failed', 'interrupted_by_upgrade', now())`, workspace.DefaultID)
 
 	report, err := checker.Check(ctx)
-	if err != nil || !report.OK || len(report.Problems) != 0 || len(report.Notes) != 1 || !strings.HasPrefix(report.Notes[0], "1 chats owned by a service account with no agent") {
-		t.Fatalf("a skipped chat reads %+v, %v", report, err)
+	if err != nil || !report.OK || len(report.Problems) != 0 || len(report.Notes) != 1 || !strings.HasPrefix(report.Notes[0], "1 runs were copied as failed with interrupted_by_upgrade") {
+		t.Fatalf("an interrupted run reads %+v, %v", report, err)
 	}
 }
 

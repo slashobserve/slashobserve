@@ -90,7 +90,7 @@ func TestActivityOfAnOlderDatabaseKeepsItsFilesAndLandsInTheOneWorkspace(t *test
 
 func TestTakingTheActivityIndexesBackLeavesNoWorkspaceColumn(t *testing.T) {
 	t.Parallel()
-	raw := dbtest.New(t)
+	raw := newBeforeTheDrop(t)
 	if err := db.MigrateDownTo(t.Context(), raw.DB, beforeActivityMigrations); err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +234,7 @@ func TestActivityInboxAndAccessRequestsOfTwoWorkspacesStayApart(t *testing.T) {
 
 func TestTakingTheActivityMigrationBackKeepsTheDefaultWorkspacesRowsAndTheAuditTrail(t *testing.T) {
 	t.Parallel()
-	raw := dbtest.New(t)
+	raw := newBeforeTheDrop(t)
 	w := seedTwoWorkspaces(t, raw, raw.DB)
 	q := raw.Queries()
 	boardA := dashboardIn(w.a, t, q, folderIn(w.a, t, q, "Ops").ID, w.user, "Board")

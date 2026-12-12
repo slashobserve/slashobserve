@@ -103,31 +103,11 @@ func TestOAuthOfTwoWorkspacesStaysApart(t *testing.T) {
 		t.Errorf("a code of workspace A used for its own grant: %v", err)
 	}
 
-	opsB := folderIn(w.b, t, q, "Ops")
-	threadB, err := threadOnDashboard(w.b, q, dashboardIn(w.b, t, q, opsB.ID, w.user, "Board").ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	messageB, err := messageIn(w.b, q, threadB.ID, w.user, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	mention := func(ctx context.Context, grant pgtype.UUID) error {
-		return mentionIn(ctx, w.d, messageB.ID, "agent", pgtype.UUID{}, grant, pgtype.UUID{})
-	}
-	refused("a mention of workspace B naming workspace A's grant", mention(w.b, grantA.ID))
-	if err := mention(w.b, grantB.ID); err != nil {
-		t.Errorf("a mention of workspace B naming its own grant: %v", err)
-	}
-
 	if tag, err := scoped.Exec(w.b, `DELETE FROM oauth_grants WHERE id = $1`, grantB.ID); err != nil || tag.RowsAffected() != 1 {
 		t.Fatalf("workspace B deleted %v of its grants, %v", tag, err)
 	}
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM oauth_tokens WHERE workspace_id = $1`, w.bID); n != 0 {
 		t.Errorf("deleting the grant left %d of its tokens", n)
-	}
-	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM thread_mentions WHERE agent_grant_id = $1`, grantB.ID); n != 0 {
-		t.Errorf("deleting the grant left %d of its mentions", n)
 	}
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM oauth_grants WHERE id = $1`, grantA.ID); n != 1 {
 		t.Errorf("workspace B deleting its grant removed workspace A's: %d left", n)
@@ -239,7 +219,7 @@ func TestOAuthOfAnOlderDatabaseLandsInTheOneWorkspace(t *testing.T) {
 	files := `SELECT string_agg(relname || ':' || relfilenode, ',' ORDER BY relname) FROM pg_class WHERE relname IN (` + quoted + `)`
 	before := rawScalar[string](t, raw, files)
 
-	if _, err := d.Migrate(t.Context()); err != nil {
+	if err := migrateBeforeTheDrop(t, d); err != nil {
 		t.Fatal(err)
 	}
 	if after := rawScalar[string](t, raw, files); after != before {
@@ -288,7 +268,7 @@ func TestOAuthOfAnOlderDatabaseLandsInTheOneWorkspace(t *testing.T) {
 
 func TestTakingTheOAuthMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testing.T) {
 	t.Parallel()
-	raw := dbtest.New(t)
+	raw := newBeforeTheDrop(t)
 	w := seedTwoWorkspaces(t, raw, raw.DB)
 	q := raw.Queries()
 	client := rawScalar[string](t, raw, `INSERT INTO oauth_clients (name, redirect_uris) VALUES ('Cursor', ARRAY['https://a.example/cb']) RETURNING id`)

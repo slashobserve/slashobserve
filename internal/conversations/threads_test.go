@@ -78,7 +78,7 @@ func TestAViewerReadsThreadsButCannotWriteInThem(t *testing.T) {
 			wantError(t, rec, http.StatusForbidden, "forbidden_role", "")
 		})
 	}
-	if n := w.count(t, `SELECT count(*) FROM thread_messages`); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM messages WHERE kind IN ('message', 'run')`); n != 1 {
 		t.Errorf("messages = %d", n)
 	}
 }
@@ -119,7 +119,7 @@ func TestAHiddenTargetAnswersTheSame404AsAnUnknownOne(t *testing.T) {
 			}
 		})
 	}
-	if w.text(t, `SELECT body FROM thread_messages WHERE id = $1`, thread) != "Secret" {
+	if w.text(t, `SELECT body FROM messages WHERE id = $1`, thread) != "Secret" {
 		t.Error("the hidden message changed")
 	}
 }
@@ -166,7 +166,7 @@ func TestBadInputIsRefusedBeforeAnythingIsWritten(t *testing.T) {
 	}
 	wantError(t, w.api.do(t, "ed", "GET", "/api/v1/threads?target="+dash+"&panel_id=", ""), http.StatusBadRequest, "invalid_request", "panel_id must not be empty")
 	wantError(t, w.api.do(t, "ed", "GET", "/api/v1/threads/mentionable?target="+dash+"&limit=abc", ""), http.StatusBadRequest, "invalid_request", "")
-	if n := w.count(t, `SELECT count(*) FROM threads`); n != 0 {
+	if n := w.count(t, `SELECT count(*) FROM thread_roots`); n != 0 {
 		t.Errorf("threads = %d, want none", n)
 	}
 	if n := w.count(t, `SELECT count(*) FROM runs`); n != 0 {

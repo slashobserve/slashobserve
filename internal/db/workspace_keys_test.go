@@ -31,16 +31,6 @@ func TestAChildRowCannotNameAnotherWorkspacesParent(t *testing.T) {
 			own:    `INSERT INTO agent_trigger_firings (workspace_id, agent_id, trigger_id, trigger_kind, outcome, summary) VALUES ($1, (SELECT id FROM agents WHERE workspace_id = $1), (SELECT id FROM agent_triggers WHERE workspace_id = $1), 'event', 'woke', 'x')`,
 		},
 		{
-			name:   "an evidence pin naming another workspace's dashboard version",
-			naming: `INSERT INTO evidence_pins (workspace_id, chat_id, agent_request_id, evidence_id, pinned_by_id, dashboard_id, dashboard_version) SELECT $1, (SELECT id FROM chats WHERE workspace_id = $1), id, 'x', (SELECT id FROM users WHERE oidc_subject = $1::text), (SELECT dashboard_id FROM dashboard_versions WHERE workspace_id = $2), (SELECT version FROM dashboard_versions WHERE workspace_id = $2) FROM runs WHERE workspace_id = $1`,
-			own:    `INSERT INTO evidence_pins (workspace_id, chat_id, agent_request_id, evidence_id, pinned_by_id, dashboard_id, dashboard_version) SELECT $1, (SELECT id FROM chats WHERE workspace_id = $1), id, 'x', (SELECT id FROM users WHERE oidc_subject = $1::text), (SELECT dashboard_id FROM dashboard_versions WHERE workspace_id = $1), (SELECT version FROM dashboard_versions WHERE workspace_id = $1) FROM runs WHERE workspace_id = $1`,
-		},
-		{
-			name:   "an agent request committing another workspace's dashboard version",
-			naming: `UPDATE agent_requests SET committed_dashboard_id = (SELECT dashboard_id FROM dashboard_versions WHERE workspace_id = $2), committed_version = (SELECT version FROM dashboard_versions WHERE workspace_id = $2) WHERE workspace_id = $1`,
-			own:    `UPDATE agent_requests SET committed_dashboard_id = (SELECT dashboard_id FROM dashboard_versions WHERE workspace_id = $1), committed_version = (SELECT version FROM dashboard_versions WHERE workspace_id = $1) WHERE workspace_id = $1`,
-		},
-		{
 			name:   "an observation naming another workspace's run",
 			naming: `UPDATE observations SET run_id = (SELECT id FROM runs WHERE workspace_id = $2) WHERE workspace_id = $1`,
 			own:    `UPDATE observations SET run_id = (SELECT id FROM runs WHERE workspace_id = $1) WHERE workspace_id = $1`,

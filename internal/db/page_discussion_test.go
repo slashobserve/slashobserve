@@ -35,16 +35,13 @@ func TestTheMigrationMakesAPageDiscussionsFollowingAgentItsResponderAndDropsItsR
 		`INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id) VALUES ($1, $2, $3), ($1, $4, $5)`: {ws, pageThread, followedConv, offThread, offConv},
 	})
 
-	if _, err := d.Migrate(t.Context()); err != nil {
+	if err := migrateBeforeTheDrop(t, d); err != nil {
 		t.Fatal(err)
 	}
 	for conv, want := range map[uuid.UUID]string{followedConv: agent, offConv: "-"} {
 		if got := rawScalar[string](t, raw, `SELECT coalesce(responder_id::text, '-') FROM conversations WHERE id = $1`, conv); got != want {
 			t.Errorf("responder of %s = %s, want %s", conv, got, want)
 		}
-	}
-	if got := rawScalar[int64](t, raw, `SELECT count(*) FROM conversation_mirror_problems() AS p(what) WHERE what LIKE '%page threads%'`); got != 0 {
-		t.Errorf("page thread mirror problems after the migration = %d", got)
 	}
 	for thread, want := range map[uuid.UUID]string{
 		pageThread:  "open|false|service_account|false",

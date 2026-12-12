@@ -36,7 +36,7 @@ type eventData struct {
 
 type emitter struct {
 	scope  scope
-	thread dbsqlc.Thread
+	thread dbsqlc.ThreadRoot
 	actor  actor.Actor
 }
 

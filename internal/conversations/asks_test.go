@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
-	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
@@ -44,7 +43,7 @@ func TestAskingTheBuiltInAgentWithoutAModelProviderSavesTheMessageWithARefusal(t
 	if n := w.count(t, `SELECT count(*) FROM runs`); n != 0 {
 		t.Errorf("runs = %d", n)
 	}
-	if n := w.count(t, `SELECT count(*) FROM thread_messages WHERE run_refusal_code = 'agent_unavailable'`); n != 2 {
+	if n := w.count(t, `SELECT count(*) FROM messages WHERE refs #>> '{run_refusal,code}' = 'agent_unavailable'`); n != 2 {
 		t.Errorf("stored refusals = %d", n)
 	}
 }
@@ -343,7 +342,7 @@ func TestAnObservationsPageDiscussionAnswersThroughItsResponderAndIsNeverResolve
 	}
 	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+page.Thread.ID+"/resolve", ""), http.StatusConflict, "top_level", "")
 	wantError(t, w.api.do(t, "co", "POST", "/api/v1/threads/"+page.Thread.ID+"/resolve", `{"version":99}`), http.StatusConflict, "top_level", "")
-	if got := w.text(t, `SELECT status FROM threads WHERE id = $1`, page.Thread.ID); got != "open" {
+	if got := w.text(t, `SELECT status FROM thread_roots WHERE id = $1`, page.Thread.ID); got != "open" {
 		t.Errorf("status = %s", got)
 	}
 
@@ -376,7 +375,6 @@ func TestAnObservationsPageDiscussionAnswersThroughItsResponderAndIsNeverResolve
 	if got := responder(); got != "-" {
 		t.Errorf("responder after the page discussion was deleted = %s", got)
 	}
-	dbtest.RequireMirrorAgrees(t, w.db)
 }
 
 func TestAThreadWhoseServiceAccountIsDeletedAnswersThatItIsGone(t *testing.T) {
@@ -396,8 +394,5 @@ func TestAThreadWhoseServiceAccountIsDeletedAnswersThatItIsGone(t *testing.T) {
 	}
 	if fyi := w.reply(t, "ed", toEveryone.Thread.ID, `{"to":"everyone","body":"fyi"}`); fyi.Thread.Agent != nil || fyi.Thread.AgentOff || fyi.Message.RunRefusal != nil {
 		t.Errorf("a reply to everyone = %+v %+v", fyi.Thread, fyi.Message)
-	}
-	if got := w.count(t, `SELECT count(*) FROM conversation_mirror_problems() AS p(what) WHERE what LIKE '%thread_roots%'`); got != 0 {
-		t.Errorf("threads that read differently from thread_roots = %d", got)
 	}
 }

@@ -265,7 +265,7 @@ func TestSourcesConnectionsAndWebhooksOfAnOlderDatabaseLandInTheOneWorkspace(t *
 
 func TestTakingTheSourcesMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testing.T) {
 	t.Parallel()
-	raw := dbtest.New(t)
+	raw := newBeforeTheDrop(t)
 	w := seedTwoWorkspaces(t, raw, raw.DB)
 	q := raw.Queries()
 	for _, workspaceID := range []string{w.aID, w.bID} {

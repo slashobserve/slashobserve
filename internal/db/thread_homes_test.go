@@ -207,7 +207,7 @@ func TestTheThreadViewsReadFromMessagesAsTheIdMapReadThem(t *testing.T) {
 	before := rawScalar[string](t, raw, threadViewsSnapshot)
 	homesBefore, cardsBefore := rawScalar[string](t, raw, threadHomesBefore), rawScalar[string](t, raw, cardThreadsBefore)
 
-	if _, err := d.Migrate(t.Context()); err != nil {
+	if err := db.MigrateTo(t.Context(), d, mustVersion(t, "read_threads_from_messages")); err != nil {
 		t.Fatal(err)
 	}
 	if after := rawScalar[string](t, raw, threadViewsSnapshot); after != before {
@@ -269,7 +269,7 @@ func TestTheMigrationRefusesAThreadRootTheIdMapAndTheMessagesDisagreeOn(t *testi
 			seed(s)
 			s.seed(raw)
 
-			_, err := d.Migrate(t.Context())
+			err := db.MigrateTo(t.Context(), d, mustVersion(t, "read_threads_from_messages"))
 			if err == nil {
 				t.Fatal("the migration passed over a thread root the map and the messages disagree on")
 			}
@@ -302,7 +302,7 @@ func TestAThreadWhoseIdDiffersFromItsRootMessageKeepsItsIdForRepliesRunsAndPriva
 	privateRoot := s.root(oldMessage{conversation: privateTalk, refs: `{"anchor":{"kind":"answer","finding_id":"` + uuid.NewString() + `"}}`, legacy: privateThread})
 	s.seed(raw)
 
-	if _, err := d.Migrate(t.Context()); err != nil {
+	if err := db.MigrateTo(t.Context(), d, mustVersion(t, "read_threads_from_messages")); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {

@@ -108,100 +108,6 @@ type AgentIdentity struct {
 	FolderID    pgtype.UUID
 }
 
-type AgentRequest struct {
-	ID                     pgtype.UUID
-	DashboardID            pgtype.UUID
-	CommentID              pgtype.UUID
-	Prompt                 string
-	PanelID                pgtype.Text
-	BaseVersion            pgtype.Int4
-	Status                 string
-	Attempts               int32
-	CheckFailures          int32
-	LeaseUntil             pgtype.Timestamptz
-	ResultVersion          pgtype.Int4
-	Error                  pgtype.Text
-	RequestedByKind        string
-	RequestedByID          pgtype.UUID
-	RequestedByName        string
-	RequestedByEmail       pgtype.Text
-	CreatedAt              pgtype.Timestamptz
-	StartedAt              pgtype.Timestamptz
-	FinishedAt             pgtype.Timestamptz
-	Steps                  []byte
-	RunUsage               []byte
-	Origin                 pgtype.Text
-	OriginClient           pgtype.Text
-	Draft                  []byte
-	Suggestion             []byte
-	FailureCode            pgtype.Text
-	BuildSavedAt           pgtype.Timestamptz
-	CancelRequestedAt      pgtype.Timestamptz
-	CanceledByKind         pgtype.Text
-	CanceledByID           pgtype.UUID
-	CanceledByName         pgtype.Text
-	ContinuesID            pgtype.UUID
-	ContinueNote           pgtype.Text
-	ContextFrom            pgtype.Timestamptz
-	ContextTo              pgtype.Timestamptz
-	Title                  pgtype.Text
-	PinnedAt               pgtype.Timestamptz
-	ArchivedAt             pgtype.Timestamptz
-	Trigger                string
-	State                  string
-	ResultKind             string
-	AssignedKind           string
-	AssignedID             pgtype.UUID
-	ClaimedBy              pgtype.Text
-	ObservationID          pgtype.UUID
-	ThreadMessageID        pgtype.UUID
-	ThreadContext          pgtype.Text
-	ChatID                 pgtype.UUID
-	RetriesID              pgtype.UUID
-	TimeZone               pgtype.Text
-	ThreadRepliedAt        pgtype.Timestamptz
-	Anchor                 []byte
-	BlockID                pgtype.UUID
-	ClientID               pgtype.UUID
-	Intent                 string
-	Kind                   string
-	AppliesFindingID       pgtype.UUID
-	SubjectObservationID   pgtype.UUID
-	Investigation          bool
-	ReadRestricted         bool
-	AsOf                   pgtype.Timestamptz
-	ClaimEpoch             int32
-	ThreadReplyAbandonedAt pgtype.Timestamptz
-	CommittedKind          pgtype.Text
-	CommittedVersion       pgtype.Int4
-	CommittedDashboardID   pgtype.UUID
-	Scope                  []byte
-	RerunOf                pgtype.UUID
-	ConcludeRequestedAt    pgtype.Timestamptz
-	ExtraCalls             int32
-	Model                  pgtype.Text
-	Effort                 pgtype.Text
-	BuildNew               bool
-	WorkspaceID            pgtype.UUID
-	Context                []byte
-}
-
-type AgentRequestBuild struct {
-	AgentRequestID pgtype.UUID
-	DashboardID    pgtype.UUID
-	BaseVersion    pgtype.Int4
-	Spec           []byte
-	Unverified     []byte
-	Summary        string
-	Saves          int32
-	Panels         int32
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	PlannedPanels  int32
-	FolderID       pgtype.UUID
-	WorkspaceID    pgtype.UUID
-}
-
 type AgentTrigger struct {
 	ID              pgtype.UUID
 	WorkspaceID     pgtype.UUID
@@ -336,39 +242,6 @@ type CardThread struct {
 	ID             pgtype.UUID
 	ConversationID pgtype.UUID
 	WorkspaceID    pgtype.UUID
-}
-
-type Chat struct {
-	ID            pgtype.UUID
-	OwnerKind     string
-	OwnerID       pgtype.UUID
-	Title         pgtype.Text
-	DashboardID   pgtype.UUID
-	ObservationID pgtype.UUID
-	PinnedAt      pgtype.Timestamptz
-	ArchivedAt    pgtype.Timestamptz
-	CreatedAt     pgtype.Timestamptz
-	LastTurnAt    pgtype.Timestamptz
-	Scope         []byte
-	WorkspaceID   pgtype.UUID
-}
-
-type ChatQueuedTurn struct {
-	ChatID          pgtype.UUID
-	Prompt          string
-	Kind            string
-	ClientID        pgtype.UUID
-	RequestedByName string
-	Origin          pgtype.Text
-	DueAt           pgtype.Timestamptz
-	StartingUntil   pgtype.Timestamptz
-	StartAttempts   int32
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
-	Model           pgtype.Text
-	Effort          pgtype.Text
-	WorkspaceID     pgtype.UUID
-	Context         []byte
 }
 
 type ChatRow struct {
@@ -570,20 +443,6 @@ type DraftQuerySpend struct {
 	WindowStart  pgtype.Timestamptz
 	Calls        int32
 	WorkspaceID  pgtype.UUID
-}
-
-type EvidencePin struct {
-	ID               pgtype.UUID
-	ChatID           pgtype.UUID
-	AgentRequestID   pgtype.UUID
-	EvidenceID       string
-	DashboardID      pgtype.UUID
-	DashboardVersion pgtype.Int4
-	ObservationID    pgtype.UUID
-	BlockID          pgtype.UUID
-	PinnedByID       pgtype.UUID
-	PinnedAt         pgtype.Timestamptz
-	WorkspaceID      pgtype.UUID
 }
 
 type Finding struct {
@@ -1580,88 +1439,11 @@ type TeamMember struct {
 	WorkspaceID pgtype.UUID
 }
 
-type Thread struct {
-	ID                   pgtype.UUID
-	DashboardID          pgtype.UUID
-	DashboardVersion     pgtype.Int4
-	PanelID              pgtype.Text
-	FindingID            pgtype.UUID
-	AnnotationID         pgtype.UUID
-	Status               string
-	ResolvedAt           pgtype.Timestamptz
-	ResolvedByKind       pgtype.Text
-	ResolvedByID         pgtype.UUID
-	ResolvedByName       pgtype.Text
-	ResolvedOrigin       pgtype.Text
-	ResolvedOriginClient pgtype.Text
-	ResolvedRunID        pgtype.UUID
-	ResolvedByVersion    pgtype.Int4
-	CreatedAt            pgtype.Timestamptz
-	UpdatedAt            pgtype.Timestamptz
-	ObservationID        pgtype.UUID
-	ProposalID           pgtype.UUID
-	AgentKind            pgtype.Text
-	AgentID              pgtype.UUID
-	AgentOff             bool
-	Anchor               []byte
-	BlockID              pgtype.UUID
-	WorkspaceID          pgtype.UUID
-}
-
 type ThreadHome struct {
 	ThreadID       pgtype.UUID
 	ConversationID pgtype.UUID
 	MessageID      pgtype.UUID
 	WorkspaceID    pgtype.UUID
-}
-
-type ThreadIDMap struct {
-	WorkspaceID    pgtype.UUID
-	ThreadID       pgtype.UUID
-	ConversationID pgtype.UUID
-	MessageID      pgtype.UUID
-}
-
-type ThreadMention struct {
-	MessageID             pgtype.UUID
-	UserID                pgtype.UUID
-	Agent                 pgtype.Text
-	Name                  string
-	AgentGrantID          pgtype.UUID
-	AgentServiceAccountID pgtype.UUID
-	WorkspaceID           pgtype.UUID
-	A2aAgentID            pgtype.UUID
-}
-
-type ThreadMessage struct {
-	ID                 pgtype.UUID
-	ThreadID           pgtype.UUID
-	Body               string
-	AuthorKind         string
-	AuthorID           pgtype.UUID
-	AuthorName         string
-	AuthorEmail        pgtype.Text
-	Origin             pgtype.Text
-	OriginClient       pgtype.Text
-	CreatedAt          pgtype.Timestamptz
-	UpdatedAt          pgtype.Timestamptz
-	EditedAt           pgtype.Timestamptz
-	RunID              pgtype.UUID
-	RunAssignedKind    pgtype.Text
-	ReplyToID          pgtype.UUID
-	ObservationBlockID pgtype.UUID
-	ClientID           pgtype.UUID
-	RunFailed          bool
-	RunRefusalCode     pgtype.Text
-	RunRefusalMessage  pgtype.Text
-	WorkspaceID        pgtype.UUID
-}
-
-type ThreadRead struct {
-	UserID      pgtype.UUID
-	ThreadID    pgtype.UUID
-	ReadAt      pgtype.Timestamptz
-	WorkspaceID pgtype.UUID
 }
 
 type ThreadRoot struct {

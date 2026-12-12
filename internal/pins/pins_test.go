@@ -88,8 +88,7 @@ func (e *env) worldIn(t *testing.T, ws string, pat auth.Principal) world {
 
 func (e *env) build(t *testing.T, ws string, pat, other auth.Principal, folder string) world {
 	w := world{pat: pat}
-	w.chat = scalar[string](t, e.d, `INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ('`+ws+`', 'user', $1) RETURNING id::text`, w.pat.ID)
-	e.d.Exec(t, `INSERT INTO conversations (id, workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES ($1, '`+ws+`', 'home', 'private', 'person', $2)`, w.chat, w.pat.ID)
+	w.chat = scalar[string](t, e.d, `INSERT INTO conversations (workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES ('`+ws+`', 'home', 'private', 'person', $1) RETURNING id::text`, w.pat.ID)
 	w.run = scalar[string](t, e.d, `INSERT INTO runs (workspace_id, conversation_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin) VALUES ('`+ws+`', $2, 'ask', 'ask', 'user', $1, 'Pat', 'person') RETURNING id::text`, w.pat.ID, w.chat)
 	e.d.Exec(t, `INSERT INTO messages (id, workspace_id, conversation_id, author_kind, author_id, author_name, body) VALUES ($1, '`+ws+`', $2, 'user', $3, 'Pat', 'why')`, w.run, w.chat, w.pat.ID)
 	e.d.Exec(t, `UPDATE runs SET message_id = id WHERE id = $1`, w.run)

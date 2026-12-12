@@ -26,7 +26,7 @@ func (w *world) card(t *testing.T, by auth.Principal, kind, id string, budget in
 
 func (w *world) rootOf(t *testing.T, thread string) pgtype.UUID {
 	t.Helper()
-	return w.uuid(t, `SELECT message_id FROM thread_id_map WHERE thread_id = $1`, id(t, thread))
+	return w.uuid(t, `SELECT message_id FROM thread_homes WHERE thread_id = $1`, id(t, thread))
 }
 
 func (w *world) conversationOf(t *testing.T, root pgtype.UUID) pgtype.UUID {

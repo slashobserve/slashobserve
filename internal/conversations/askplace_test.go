@@ -16,7 +16,7 @@ func TestAMentionRunTakesItsConversationMessageAndThreadFromTheMessageThatAskedI
 	if first.Message.Run == nil || second.Message.Run == nil {
 		t.Fatalf("runs = %+v %+v", first.Message.Run, second.Message.Run)
 	}
-	root := w.text(t, `SELECT message_id::text FROM thread_id_map WHERE thread_id = $1`, first.Thread.ID)
+	root := w.text(t, `SELECT message_id::text FROM thread_homes WHERE thread_id = $1`, first.Thread.ID)
 
 	for _, tc := range []struct{ name, run, message string }{
 		{"the root", first.Message.Run.ID, first.Message.ID},
