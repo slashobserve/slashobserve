@@ -17,10 +17,11 @@ type participantsBody struct {
 		Thread    *struct {
 			Digest *struct {
 				Participants []struct {
-					Kind string `json:"kind"`
-					ID   string `json:"id"`
-					Name string `json:"name"`
-					Tint *int   `json:"tint"`
+					Kind      string  `json:"kind"`
+					ID        string  `json:"id"`
+					Name      string  `json:"name"`
+					AgentKind *string `json:"agent_kind"`
+					Client    *string `json:"client"`
 				} `json:"participants"`
 			} `json:"digest"`
 		} `json:"thread"`
@@ -67,9 +68,6 @@ func TestAChatMessageCarriesItsReactionsAndItsThreadsFirstFiveAuthors(t *testing
 	var names []string
 	for _, p := range root.Thread.Digest.Participants {
 		names = append(names, p.Kind+":"+p.Name)
-		if hasTint := p.Tint != nil && *p.Tint >= 1 && *p.Tint <= 6; hasTint != (p.Kind == "user") {
-			t.Errorf("participant %s:%s has tint %v", p.Kind, p.Name, p.Tint)
-		}
 	}
 	if want := []string{"user:ed", "user:grace", "user:bob", "agent:Triage", "user:cy"}; !slices.Equal(names, want) {
 		t.Errorf("participants = %v, want %v", names, want)

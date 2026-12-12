@@ -167,8 +167,7 @@ func (s *Service) threadParticipants(ctx context.Context, messages []ChatMessage
 	}
 	out := map[string][]digest.Participant{}
 	for _, row := range rows {
-		id := row.AuthorID.String()
-		out[row.RootID.String()] = append(out[row.RootID.String()], digest.Participant{Kind: row.AuthorKind, ID: id, Name: row.AuthorName, Tint: digest.PersonTint(row.AuthorKind, id)})
+		out[row.RootID.String()] = append(out[row.RootID.String()], digest.Participant{Kind: row.Kind, ID: optionalUUID(row.ID), Name: row.Name, AgentKind: nonEmpty(row.AgentKind), Client: nonEmpty(row.Client)})
 	}
 	return out, nil
 }
@@ -239,4 +238,19 @@ func timeOf(t pgtype.Timestamptz) *time.Time {
 	}
 	at := t.Time.UTC()
 	return &at
+}
+
+func optionalUUID(id pgtype.UUID) *string {
+	if !id.Valid {
+		return nil
+	}
+	text := id.String()
+	return &text
+}
+
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }

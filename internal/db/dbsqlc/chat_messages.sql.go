@@ -276,18 +276,28 @@ func (q *Queries) ListOneThreadMessageIDs(ctx context.Context, arg ListOneThread
 }
 
 const listThreadParticipants = `-- name: ListThreadParticipants :many
-SELECT p.root_id::uuid AS root_id, p.author_kind, p.author_id::uuid AS author_id, p.author_name::text AS author_name
+SELECT p.root_id::uuid AS root_id, p.kind::text AS kind, p.id::uuid AS id, p.name::text AS name, p.agent_kind::text AS agent_kind, p.client::text AS client
 FROM (
-  SELECT g.root_id, g.author_kind, g.author_id, g.author_name,
-    row_number() OVER (PARTITION BY g.root_id ORDER BY g.first_at, g.first_id) AS position
+  SELECT g.root_id, g.kind, g.id, g.name, g.agent_kind, g.client,
+    row_number() OVER (PARTITION BY g.root_id ORDER BY g.first_at, g.kind, g.id) AS position
   FROM (
-    SELECT COALESCE(m.thread_id, m.id) AS root_id, m.author_kind, m.author_id,
-      (array_agg(m.author_name ORDER BY m.created_at DESC, m.id DESC))[1] AS author_name,
-      min(m.created_at) AS first_at,
-      (array_agg(m.id ORDER BY m.created_at, m.id))[1] AS first_id
-    FROM messages m
-    WHERE COALESCE(m.thread_id, m.id) = ANY($1::uuid[]) AND m.state = 'sent' AND m.kind <> 'system'
-    GROUP BY COALESCE(m.thread_id, m.id), m.author_kind, m.author_id
+    SELECT w.root_id, w.kind, w.id, min(w.created_at) AS first_at,
+      (array_agg(w.name ORDER BY w.created_at DESC, w.message_id DESC))[1] AS name,
+      coalesce(max(w.agent_kind), '')::text AS agent_kind,
+      coalesce((array_agg(w.client ORDER BY w.created_at DESC, w.message_id DESC) FILTER (WHERE w.client IS NOT NULL))[1], '')::text AS client
+    FROM (
+      SELECT COALESCE(m.thread_id, m.id) AS root_id, m.id AS message_id, m.created_at,
+        (CASE WHEN ra.run_id IS NOT NULL THEN 'agent' ELSE m.author_kind END)::text AS kind,
+        (CASE WHEN ra.run_id IS NOT NULL THEN ra.agent_id ELSE m.author_id END)::uuid AS id,
+        coalesce(ra.name, ai.name, m.author_name)::text AS name,
+        coalesce(ra.kind, ai.kind)::text AS agent_kind,
+        m.origin_client AS client
+      FROM messages m
+      LEFT JOIN run_agents ra ON ra.run_id = m.run_id
+      LEFT JOIN agent_identities ai ON m.run_id IS NULL AND m.author_kind = 'agent' AND ai.agent_id = m.author_id
+      WHERE COALESCE(m.thread_id, m.id) = ANY($1::uuid[]) AND m.state = 'sent' AND m.kind IN ('message', 'run')
+    ) w
+    GROUP BY w.root_id, w.kind, w.id
   ) g
 ) p
 WHERE p.position <= $2::int
@@ -300,10 +310,12 @@ type ListThreadParticipantsParams struct {
 }
 
 type ListThreadParticipantsRow struct {
-	RootID     pgtype.UUID
-	AuthorKind string
-	AuthorID   pgtype.UUID
-	AuthorName string
+	RootID    pgtype.UUID
+	Kind      string
+	ID        pgtype.UUID
+	Name      string
+	AgentKind string
+	Client    string
 }
 
 func (q *Queries) ListThreadParticipants(ctx context.Context, arg ListThreadParticipantsParams) ([]ListThreadParticipantsRow, error) {
@@ -317,9 +329,11 @@ func (q *Queries) ListThreadParticipants(ctx context.Context, arg ListThreadPart
 		var i ListThreadParticipantsRow
 		if err := rows.Scan(
 			&i.RootID,
-			&i.AuthorKind,
-			&i.AuthorID,
-			&i.AuthorName,
+			&i.Kind,
+			&i.ID,
+			&i.Name,
+			&i.AgentKind,
+			&i.Client,
 		); err != nil {
 			return nil, err
 		}

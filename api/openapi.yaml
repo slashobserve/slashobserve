@@ -7284,24 +7284,30 @@ components:
     Participant:
       type: object
       additionalProperties: false
-      required: [kind, id, name, tint]
+      required: [kind, id, name, agent_kind, client]
       description: Who wrote in a chat, with what a mark needs.
       properties:
         kind:
           type: string
           enum: [user, service_account, agent]
+          description: "`agent` when a run wrote the message or an agent posted it, else the kind of the person or key that did."
         id:
           type: string
           format: uuid
+          nullable: true
+          description: The person, key or agent; null when a run's agent has no row.
         name:
           type: string
-          description: The name the author last wrote under.
-        tint:
-          type: integer
-          minimum: 1
-          maximum: 6
+          description: The name last written under, or the agent's name.
+        agent_kind:
+          type: string
           nullable: true
-          description: The person's mark tint, the one the web derives from the id; null for a service account or an agent.
+          enum: [builtin, saved, mcp, service_account, a2a]
+          description: The kind of agent, as `agent.kind` of `Actor`; null for a person, a key or an agent that no longer exists.
+        client:
+          type: string
+          nullable: true
+          description: The MCP client's display name last seen on its messages; null when there is none.
     QueuedTurn:
       type: object
       additionalProperties: false
