@@ -12,9 +12,9 @@ func TestTheCommentsOfAThreadWithALegacyIdTellTheRootFromTheReplies(t *testing.T
 	target := "dashboard:" + w.dashboard(w.editor, w.general, "Shop")
 	opened := w.ok(w.editor, "open_thread", map[string]any{"target": target, "body": "looks off"})
 	root, _ := opened.body["comment"].(map[string]any)["id"].(string)
+	w.ok(w.editor, "post_message", map[string]any{"thread_id": root, "body": "agreed"})
 	legacy := uuid.NewString()
 	w.exec(`UPDATE messages SET legacy_thread_id = $1 WHERE id = $2`, legacy, root)
-	w.ok(w.editor, "post_message", map[string]any{"thread_id": root, "body": "agreed"})
 
 	read := w.ok(w.viewer, "read_thread", map[string]any{"thread_id": legacy})
 	comments, _ := read.body["comments"].([]any)

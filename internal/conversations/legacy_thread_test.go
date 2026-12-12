@@ -180,7 +180,7 @@ func TestAPostInASharedChatRepliesToAThreadWithALegacyIdByItsRootMessage(t *test
 	w.giveLegacyID(t, root.Thread.ID)
 	chat := w.text(t, `SELECT conversation_id::text FROM messages WHERE id = $1`, root.Message.ID)
 
-	rec := w.api.do(t, "ed", http.MethodPost, "/api/v1/chats/"+chat+"/messages", `{"body":"It is the cache.","thread_id":"`+root.Message.ID+`","to":"everyone"}`)
+	rec := w.api.do(t, "ed", http.MethodPost, "/api/v1/chats/"+chat+"/messages", `{"body":"It is the cache.","thread_id":"`+root.Message.ID+`"}`)
 
 	wantStatus(t, rec, http.StatusCreated)
 	if n := w.count(t, `SELECT count(*) FROM messages WHERE thread_id = $1`, root.Message.ID); n != 1 {
