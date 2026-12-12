@@ -104,7 +104,16 @@ func NewSight(load func(context.Context) (Reader, error)) *Sight {
 	return &Sight{load: load}
 }
 
+type unnamedKey struct{}
+
+func WithoutPrivateNames(ctx context.Context) context.Context {
+	return context.WithValue(ctx, unnamedKey{}, true)
+}
+
 func (s *Sight) Reader(ctx context.Context) (Reader, error) {
+	if ctx.Value(unnamedKey{}) != nil {
+		return Reader{}, nil
+	}
 	if !s.loaded {
 		reader, err := s.load(ctx)
 		if err != nil {
