@@ -7,8 +7,7 @@ import { threadPlace, ungated, type Place } from "@/conversation/delivery"
 import { useComposer, type SentResult } from "@/conversation/use-composer"
 
 import { chatSubject } from "../conversation"
-import type { QueuedFollowUp } from "./thread-feed"
-import { threadWorking } from "./thread-model"
+import { threadWorking, type QueuedFollowUp } from "./thread-model"
 import type { ThreadState } from "./use-thread"
 
 export function ThreadComposer({
@@ -17,14 +16,12 @@ export function ThreadComposer({
   state,
   size,
   placeholder,
-  onQueued,
 }: {
   chatId: string
   threadId: string
   state: ThreadState
   size: ComposerSize
   placeholder: string
-  onQueued: (followUp: QueuedFollowUp | null) => void
 }) {
   const { principal } = useRouteContext({ from: "/_authed" })
   const queryClient = useQueryClient()
@@ -44,15 +41,16 @@ export function ThreadComposer({
         ? request.id
         : undefined,
     onSent: (sent: SentResult) => {
+      const queuedKey = chatKeys.threadQueued(chatId, threadId)
       if (sent.via === "queued") {
-        onQueued(
+        const followUp: QueuedFollowUp | null =
           sent.queued === null
             ? null
             : { prompt: sent.queued.prompt, at: sent.queued.created_at }
-        )
+        queryClient.setQueryData(queuedKey, followUp)
         return
       }
-      onQueued(null)
+      queryClient.setQueryData(queuedKey, null)
       void queryClient.invalidateQueries({
         queryKey: chatKeys.messages(chatId),
       })

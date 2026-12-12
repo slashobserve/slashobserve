@@ -6,7 +6,9 @@ import { chatMessage } from "@/test/chat-messages"
 import type { ObserveRequest } from "@/observe/queries"
 
 import {
+  queuedFollowUpFor,
   queuedLineText,
+  replyRunStatus,
   runAtText,
   runCardMeta,
   tabCounts,
@@ -112,7 +114,37 @@ describe("thread model", () => {
   })
 
   it("counts the replies and the evidence", () => {
-    expect(tabCounts(2, request())).toEqual({ thread: 2, evidence: 0 })
+    expect(tabCounts(2, request())).toEqual({
+      thread: 2,
+      steps: 0,
+      evidence: 0,
+    })
     expect(queuedLineText).toBe("Queued: starts when this step ends")
+  })
+
+  it("shows a queued follow-up only for the run that was working when it was sent", () => {
+    const followUp = { prompt: "Also check cart", at: "2026-12-09T13:50:00Z" }
+    const working = request({ state: "running", finished_at: null })
+    expect(queuedFollowUpFor(followUp, working)).toEqual(followUp)
+    expect(queuedFollowUpFor(followUp, request())).toBeNull()
+    expect(queuedFollowUpFor(null, working)).toBeNull()
+    expect(
+      queuedFollowUpFor(
+        followUp,
+        request({
+          state: "running",
+          finished_at: null,
+          started_at: "2026-12-09T14:10:00Z",
+        })
+      )
+    ).toBeNull()
+  })
+
+  it("reads a reply's run status when it still waits or works", () => {
+    expect(replyRunStatus({ run: { status: "queued" } })).toBe("queued")
+    expect(replyRunStatus({ run: { status: "running" } })).toBe("running")
+    expect(replyRunStatus({ run: { status: "succeeded" } })).toBeNull()
+    expect(replyRunStatus({ run: null })).toBeNull()
+    expect(replyRunStatus({})).toBeNull()
   })
 })

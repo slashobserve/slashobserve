@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react"
+import { skipToken, useQuery } from "@tanstack/react-query"
 import {
   ArrowLeftIcon,
   EllipsisIcon,
@@ -8,6 +9,7 @@ import {
 } from "lucide-react"
 
 import { loadProblemText } from "@/api/errors"
+import { chatKeys } from "@/api/keys"
 import { useRailStore } from "@/bench/rail-store"
 import { ComposerDock } from "@/components/composer-dock"
 import { LoadProblem } from "@/components/load-problem"
@@ -29,7 +31,7 @@ import { TopRowLead } from "@/shell/top-row-lead"
 import { TopRowTitle, topRowTitleClass } from "@/shell/top-row-title"
 
 import { PlaceLink, type ThreadPlace } from "./thread-place"
-import { QueuedLine, ThreadFeed, type QueuedFollowUp } from "./thread-feed"
+import { QueuedLine, ThreadFeed } from "./thread-feed"
 import { ThreadComposer } from "./thread-composer"
 import {
   ResolveButton,
@@ -39,8 +41,10 @@ import {
 } from "./thread-controls"
 import { ThreadEvidence } from "./thread-evidence"
 import {
+  queuedFollowUpFor,
   runAtText,
   tabCounts,
+  type QueuedFollowUp,
   threadStatusLine,
   threadTitle,
   threadWorking,
@@ -146,10 +150,17 @@ function ThreadTabsBody({
   tab: ThreadTab
   onTab: (tab: ThreadTab) => void
 }) {
-  const [queued, setQueued] = useState<QueuedFollowUp | null>(null)
   const { request, runId } = state
-  const counts = tabCounts(state.posted.length, request)
-  const waiting = threadWorking(request) ? queued : null
+  const counts = tabCounts(
+    state.root?.thread?.replies ?? state.posted.length,
+    request
+  )
+  const queued = useQuery<QueuedFollowUp | null>({
+    queryKey: chatKeys.threadQueued(chatId, threadId),
+    queryFn: skipToken,
+    initialData: null,
+  }).data
+  const waiting = queuedFollowUpFor(queued, request)
   const pick = useRailStore((store) => store.pick)
   const cite = (evidenceId: string) => {
     if (runId !== null) pick(runId, evidenceId)
@@ -180,8 +191,8 @@ function ThreadTabsBody({
               className={placement === "phone" ? "flex-1" : undefined}
             >
               {tabLabels[entry]}
-              {entry === "evidence" && counts.evidence > 0 ? (
-                <Count value={counts.evidence} selected={tab === entry} />
+              {counts[entry] > 0 ? (
+                <Count value={counts[entry]} selected={tab === entry} />
               ) : null}
             </TabsTrigger>
           ))}
@@ -227,7 +238,6 @@ function ThreadTabsBody({
                   : "Reply in this run"
                 : "Reply in this thread"
             }
-            onQueued={setQueued}
           />
         </Dock>
       )}

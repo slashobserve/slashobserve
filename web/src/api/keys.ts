@@ -132,6 +132,14 @@ export const chatKeys = {
     [...observeKeys.mineAll(), "chat", id, "messages"] as const,
   thread: (chatId: string, threadId: string) =>
     [...observeKeys.mineAll(), "chat", chatId, "thread", threadId] as const,
+  threadQueued: (chatId: string, threadId: string) =>
+    [
+      ...observeKeys.mineAll(),
+      "chat",
+      chatId,
+      "thread-queued",
+      threadId,
+    ] as const,
   lists: () => [...observeKeys.mineAll(), "chats"] as const,
   details: () => [...observeKeys.mineAll(), "chat"] as const,
   responder: (id: string) =>

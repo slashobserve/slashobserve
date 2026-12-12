@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { api } from "@/api/client"
@@ -8,7 +9,7 @@ import { observeRequestQuery } from "@/observe/queries"
 
 import { useChatMessages, useLoadUntil } from "../chat-messages"
 import { useChat } from "../chats-queries"
-import { threadWorking } from "./thread-model"
+import { replyRunStatus, threadWorking } from "./thread-model"
 
 export type ThreadReply = components["schemas"]["Message"]
 
@@ -25,7 +26,10 @@ function useReplies(chatId: string, threadId: string, live: boolean) {
         })
         .then(unwrap),
     retry: false,
-    refetchInterval: live ? livePollMs : false,
+    refetchInterval: (query) =>
+      live || query.state.data?.messages.some((m) => replyRunStatus(m) !== null)
+        ? livePollMs
+        : false,
   })
 }
 
@@ -49,7 +53,21 @@ export function useThread(chatId: string, threadId: string) {
     enabled: runId !== null,
     retry: false,
   }).data
-  const replies = useReplies(chatId, threadId, threadWorking(request))
+  const working = threadWorking(request)
+  const replies = useReplies(chatId, threadId, working)
+  const queryClient = useQueryClient()
+  const wasWorking = useRef(working)
+  useEffect(() => {
+    if (wasWorking.current && !working) {
+      void queryClient.invalidateQueries({
+        queryKey: chatKeys.thread(chatId, threadId),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: chatKeys.messages(chatId),
+      })
+    }
+    wasWorking.current = working
+  }, [working, queryClient, chatId, threadId])
   const chat = useChat(chatId)
   const posted = replies.data?.messages.filter((message) => !message.is_root)
   return {

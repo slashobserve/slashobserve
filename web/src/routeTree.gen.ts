@@ -65,6 +65,7 @@ import { Route as AuthedDDashboardIdChar123SlugChar125RouteImport } from './rout
 import { Route as AuthedDashboardsDashboardIdIndexRouteImport } from './routes/_authed/dashboards/$dashboardId/index'
 import { Route as AuthedDashboardsDashboardIdVersionsRouteImport } from './routes/_authed/dashboards/$dashboardId/versions'
 import { Route as AuthedShellChatCRequestIdRouteImport } from './routes/_authed/_shell/_chat/c/$requestId'
+import { Route as AuthedShellChatChatsChatIdRouteRouteImport } from './routes/_authed/_shell/_chat/chats/$chatId/route'
 import { Route as AuthedShellExploreLogsIndexRouteImport } from './routes/_authed/_shell/explore/logs/index'
 import { Route as AuthedShellExploreLogsDatasourceUidRouteImport } from './routes/_authed/_shell/explore/logs/$datasourceUid'
 import { Route as AuthedShellExploreMetricsIndexRouteImport } from './routes/_authed/_shell/explore/metrics/index'
@@ -379,6 +380,12 @@ const AuthedShellChatCRequestIdRoute =
     path: '/c/$requestId',
     getParentRoute: () => AuthedShellChatRoute,
   } as any)
+const AuthedShellChatChatsChatIdRouteRoute =
+  AuthedShellChatChatsChatIdRouteRouteImport.update({
+    id: '/chats/$chatId',
+    path: '/chats/$chatId',
+    getParentRoute: () => AuthedShellChatRoute,
+  } as any)
 const AuthedShellExploreLogsIndexRoute =
   AuthedShellExploreLogsIndexRouteImport.update({
     id: '/explore/logs/',
@@ -423,9 +430,9 @@ const AuthedShellProposalsProposalIdPreviewRoute =
   } as any)
 const AuthedShellChatChatsChatIdIndexRoute =
   AuthedShellChatChatsChatIdIndexRouteImport.update({
-    id: '/chats/$chatId/',
-    path: '/chats/$chatId/',
-    getParentRoute: () => AuthedShellChatRoute,
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthedShellChatChatsChatIdRouteRoute,
   } as any)
 const AuthedShellAgentsSavedSavedAgentIdIndexRoute =
   AuthedShellAgentsSavedSavedAgentIdIndexRouteImport.update({
@@ -453,9 +460,9 @@ const AuthedShellOObservationIdRcaRevisionRoute =
   } as any)
 const AuthedShellChatChatsChatIdTThreadIdRoute =
   AuthedShellChatChatsChatIdTThreadIdRouteImport.update({
-    id: '/chats/$chatId/t/$threadId',
-    path: '/chats/$chatId/t/$threadId',
-    getParentRoute: () => AuthedShellChatRoute,
+    id: '/t/$threadId',
+    path: '/t/$threadId',
+    getParentRoute: () => AuthedShellChatChatsChatIdRouteRoute,
   } as any)
 const AuthedShellAgentsSavedSavedAgentIdRunsThreadIdRoute =
   AuthedShellAgentsSavedSavedAgentIdRunsThreadIdRouteImport.update({
@@ -516,6 +523,7 @@ export interface FileRoutesByFullPath {
   '/settings/': typeof AuthedShellSettingsIndexRoute
   '/traces/': typeof AuthedShellTracesIndexRoute
   '/dashboards/$dashboardId/': typeof AuthedDashboardsDashboardIdIndexRoute
+  '/chats/$chatId': typeof AuthedShellChatChatsChatIdRouteRouteWithChildren
   '/c/$requestId': typeof AuthedShellChatCRequestIdRoute
   '/explore/logs/$datasourceUid': typeof AuthedShellExploreLogsDatasourceUidRoute
   '/explore/metrics/$datasourceUid': typeof AuthedShellExploreMetricsDatasourceUidRoute
@@ -657,6 +665,7 @@ export interface FileRoutesById {
   '/_authed/_shell/settings/': typeof AuthedShellSettingsIndexRoute
   '/_authed/_shell/traces/': typeof AuthedShellTracesIndexRoute
   '/_authed/dashboards/$dashboardId/': typeof AuthedDashboardsDashboardIdIndexRoute
+  '/_authed/_shell/_chat/chats/$chatId': typeof AuthedShellChatChatsChatIdRouteRouteWithChildren
   '/_authed/_shell/_chat/c/$requestId': typeof AuthedShellChatCRequestIdRoute
   '/_authed/_shell/explore/logs/$datasourceUid': typeof AuthedShellExploreLogsDatasourceUidRoute
   '/_authed/_shell/explore/metrics/$datasourceUid': typeof AuthedShellExploreMetricsDatasourceUidRoute
@@ -727,6 +736,7 @@ export interface FileRouteTypes {
     | '/settings/'
     | '/traces/'
     | '/dashboards/$dashboardId/'
+    | '/chats/$chatId'
     | '/c/$requestId'
     | '/explore/logs/$datasourceUid'
     | '/explore/metrics/$datasourceUid'
@@ -867,6 +877,7 @@ export interface FileRouteTypes {
     | '/_authed/_shell/settings/'
     | '/_authed/_shell/traces/'
     | '/_authed/dashboards/$dashboardId/'
+    | '/_authed/_shell/_chat/chats/$chatId'
     | '/_authed/_shell/_chat/c/$requestId'
     | '/_authed/_shell/explore/logs/$datasourceUid'
     | '/_authed/_shell/explore/metrics/$datasourceUid'
@@ -1286,6 +1297,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedShellChatCRequestIdRouteImport
       parentRoute: typeof AuthedShellChatRoute
     }
+    '/_authed/_shell/_chat/chats/$chatId': {
+      id: '/_authed/_shell/_chat/chats/$chatId'
+      path: '/chats/$chatId'
+      fullPath: '/chats/$chatId'
+      preLoaderRoute: typeof AuthedShellChatChatsChatIdRouteRouteImport
+      parentRoute: typeof AuthedShellChatRoute
+    }
     '/_authed/_shell/explore/logs/': {
       id: '/_authed/_shell/explore/logs/'
       path: '/explore/logs'
@@ -1337,10 +1355,10 @@ declare module '@tanstack/react-router' {
     }
     '/_authed/_shell/_chat/chats/$chatId/': {
       id: '/_authed/_shell/_chat/chats/$chatId/'
-      path: '/chats/$chatId'
+      path: '/'
       fullPath: '/chats/$chatId/'
       preLoaderRoute: typeof AuthedShellChatChatsChatIdIndexRouteImport
-      parentRoute: typeof AuthedShellChatRoute
+      parentRoute: typeof AuthedShellChatChatsChatIdRouteRoute
     }
     '/_authed/_shell/agents/saved/$savedAgentId/': {
       id: '/_authed/_shell/agents/saved/$savedAgentId/'
@@ -1372,10 +1390,10 @@ declare module '@tanstack/react-router' {
     }
     '/_authed/_shell/_chat/chats/$chatId/t/$threadId': {
       id: '/_authed/_shell/_chat/chats/$chatId/t/$threadId'
-      path: '/chats/$chatId/t/$threadId'
+      path: '/t/$threadId'
       fullPath: '/chats/$chatId/t/$threadId'
       preLoaderRoute: typeof AuthedShellChatChatsChatIdTThreadIdRouteImport
-      parentRoute: typeof AuthedShellChatRoute
+      parentRoute: typeof AuthedShellChatChatsChatIdRouteRoute
     }
     '/_authed/_shell/agents/saved/$savedAgentId/runs/$threadId': {
       id: '/_authed/_shell/agents/saved/$savedAgentId/runs/$threadId'
@@ -1387,21 +1405,36 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AuthedShellChatChatsChatIdRouteRouteChildren {
+  AuthedShellChatChatsChatIdIndexRoute: typeof AuthedShellChatChatsChatIdIndexRoute
+  AuthedShellChatChatsChatIdTThreadIdRoute: typeof AuthedShellChatChatsChatIdTThreadIdRoute
+}
+
+const AuthedShellChatChatsChatIdRouteRouteChildren: AuthedShellChatChatsChatIdRouteRouteChildren =
+  {
+    AuthedShellChatChatsChatIdIndexRoute: AuthedShellChatChatsChatIdIndexRoute,
+    AuthedShellChatChatsChatIdTThreadIdRoute:
+      AuthedShellChatChatsChatIdTThreadIdRoute,
+  }
+
+const AuthedShellChatChatsChatIdRouteRouteWithChildren =
+  AuthedShellChatChatsChatIdRouteRoute._addFileChildren(
+    AuthedShellChatChatsChatIdRouteRouteChildren,
+  )
+
 interface AuthedShellChatRouteChildren {
   AuthedShellChatAskRoute: typeof AuthedShellChatAskRoute
   AuthedShellChatIndexRoute: typeof AuthedShellChatIndexRoute
+  AuthedShellChatChatsChatIdRouteRoute: typeof AuthedShellChatChatsChatIdRouteRouteWithChildren
   AuthedShellChatCRequestIdRoute: typeof AuthedShellChatCRequestIdRoute
-  AuthedShellChatChatsChatIdIndexRoute: typeof AuthedShellChatChatsChatIdIndexRoute
-  AuthedShellChatChatsChatIdTThreadIdRoute: typeof AuthedShellChatChatsChatIdTThreadIdRoute
 }
 
 const AuthedShellChatRouteChildren: AuthedShellChatRouteChildren = {
   AuthedShellChatAskRoute: AuthedShellChatAskRoute,
   AuthedShellChatIndexRoute: AuthedShellChatIndexRoute,
+  AuthedShellChatChatsChatIdRouteRoute:
+    AuthedShellChatChatsChatIdRouteRouteWithChildren,
   AuthedShellChatCRequestIdRoute: AuthedShellChatCRequestIdRoute,
-  AuthedShellChatChatsChatIdIndexRoute: AuthedShellChatChatsChatIdIndexRoute,
-  AuthedShellChatChatsChatIdTThreadIdRoute:
-    AuthedShellChatChatsChatIdTThreadIdRoute,
 }
 
 const AuthedShellChatRouteWithChildren = AuthedShellChatRoute._addFileChildren(

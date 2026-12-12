@@ -18,14 +18,16 @@ import { observeRequestQuery, type ObserveRequest } from "@/observe/queries"
 import { ChatMessageRow } from "../chat-message-row"
 import { clockTime, runKindWord } from "../message-model"
 import { RunCard } from "./run-card"
-import { queuedLineText } from "./thread-model"
+import {
+  queuedLineText,
+  replyRunStatus,
+  type QueuedFollowUp,
+} from "./thread-model"
 import {
   repliesUnreadable,
   type ThreadReply,
   type ThreadState,
 } from "./use-thread"
-
-export type QueuedFollowUp = { prompt: string; at: string }
 
 function Separator({ label }: { label: string }) {
   return (
@@ -98,6 +100,7 @@ function Reply({
   message: ThreadReply
   queryKey: readonly unknown[]
 }) {
+  const status = replyRunStatus(message)
   return (
     <article
       aria-label={`${message.actor.label}, ${clockTime(message.created_at)}`}
@@ -134,6 +137,11 @@ function Reply({
               queryKey={queryKey}
             />
           </div>
+        )}
+        {status === null ? null : (
+          <p role="status" className="mt-1 text-13 text-muted-foreground">
+            {status === "queued" ? queuedLineText : "Working"}
+          </p>
         )}
       </div>
     </article>

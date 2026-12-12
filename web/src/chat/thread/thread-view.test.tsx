@@ -3,15 +3,14 @@ import { screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { componentSchemas } from "@/api/schema.zod.gen"
-import type { ObserveRequest } from "@/observe/queries"
 import { PhoneHeaderHostContext } from "@/shell/phone-header"
 import { TitleHostContext } from "@/shell/top-row-title"
-import { fixture, type Partially } from "@/test/api-fixtures"
+import { fixture } from "@/test/api-fixtures"
 import { chatMessage, chatMessages } from "@/test/chat-messages"
+import { reply, request, routes } from "@/test/thread-fixtures"
 import {
   ActionsHost,
   LeadHost,
-  editor,
   fakeApi,
   problem,
   renderSignedIn,
@@ -21,128 +20,6 @@ import { ThreadPane } from "./thread-pane"
 import { ThreadView } from "./thread-view"
 
 afterEach(() => vi.restoreAllMocks())
-
-const agent = fixture(componentSchemas.AgentInfo, {
-  available: true,
-  model: "m1",
-  effort: null,
-})
-
-function request(patch: Partially<ObserveRequest> = {}): ObserveRequest {
-  return fixture(componentSchemas.AgentRequest, {
-    id: "r1",
-    kind: "investigate",
-    state: "succeeded",
-    status: "succeeded",
-    started_at: "2026-12-09T13:41:00Z",
-    finished_at: "2026-12-09T13:43:10Z",
-    requested_by: { kind: "user", id: editor.id, name: "Ada" },
-    steps: [
-      fixture(componentSchemas.AgentStep, {
-        message: "Queried checkout 5xx rate by route",
-        status: "ok",
-        duration_ms: 2100,
-      }),
-    ],
-    live_text: null,
-    usage: null,
-    allowed_actions: ["rerun"],
-    can_cancel: false,
-    read_only: false,
-    from: "2026-12-09T13:40:00Z",
-    to: "2026-12-09T14:00:00Z",
-    scope: null,
-    finding: fixture(componentSchemas.Finding, {
-      id: "f1",
-      title: "payment timed out after its 13:40 deploy",
-      markdown: "payment timed out",
-      claims: [
-        {
-          text: "payment started timing out at 13:42",
-          evidence: ["evidence-1"],
-          inferred: false,
-        },
-      ],
-      evidence: [{ id: "evidence-1", title: "payment request timeouts" }],
-      evidence_windows: [],
-      observation_id: null,
-      ruled_out: ["Redis failover"],
-      hypotheses: [],
-      confidence: "high",
-      from: "2026-12-09T13:40:00Z",
-      to: "2026-12-09T14:00:00Z",
-      as_of: null,
-      checked: [],
-      not_checked: [],
-    }),
-    ...patch,
-  })
-}
-
-function root(resolvedAt: string | null = null) {
-  return chatMessage({
-    id: "m1",
-    body: "Why did checkout 5xx jump at 13:40?",
-    created_at: "2026-12-09T13:41:00Z",
-    run: { id: "r1", kind: "investigate", state: "succeeded" },
-    thread: {
-      replies: 1,
-      last_reply_at: null,
-      resolved_at: resolvedAt,
-      digest: {
-        v: 1,
-        root: "Why did checkout 5xx jump at 13:40?",
-        run: { id: "r1", state: "succeeded", result_kind: "answer" },
-        answer: { title: "payment timed out after its 13:40 deploy" },
-      },
-    },
-  })
-}
-
-function reply() {
-  return fixture(componentSchemas.Message, {
-    id: "m2",
-    thread_id: "m1",
-    is_root: false,
-    body: "Rolled payment back",
-    created_at: "2026-12-09T13:58:00Z",
-    can_edit: false,
-    can_delete: false,
-    mentions: [],
-    reactions: [],
-  })
-}
-
-function routes(
-  run: ObserveRequest,
-  extra: Record<string, unknown> = {},
-  resolvedAt: string | null = null
-) {
-  return {
-    "GET /agent": agent,
-    "GET /chats/c1/messages": chatMessages([root(resolvedAt)]),
-    "GET /chats/c1": fixture(componentSchemas.ChatDetail, {
-      chat: fixture(componentSchemas.Chat, {
-        id: "c1",
-        title: "Checkout incident",
-        visibility: "private",
-        dashboard_id: null,
-        observation_id: null,
-        read_only: false,
-        queued_turn: null,
-      }),
-      turns: [],
-    }),
-    "GET /threads/m1/messages": fixture(componentSchemas.ThreadPage, {
-      threads: [],
-      messages: [reply()],
-      next_cursor: null,
-      can_comment: true,
-    }),
-    "GET /observe/r1": { request: run },
-    ...extra,
-  }
-}
 
 function Hosts({ children }: { children: ReactNode }) {
   const [title, setTitle] = useState<HTMLElement | null>(null)
@@ -400,6 +277,35 @@ describe("thread in the centre", () => {
     await renderSignedIn(centre())
     await screen.findByRole("heading", { level: 1 })
     expect(screen.queryByRole("button", { name: /panel, / })).toBeNull()
+  })
+
+  it("shows the closing reply count on the Thread tab", async () => {
+    fakeApi(routes(request()))
+    await renderSignedIn(centre())
+    const tab = await screen.findByRole("tab", { name: /^Thread/ })
+    expect(within(tab).getByText("1")).toBeVisible()
+  })
+
+  it("shows a queued run of a reply from the server's data", async () => {
+    fakeApi(
+      routes(request(), {
+        "GET /threads/m1/messages": fixture(componentSchemas.ThreadPage, {
+          threads: [],
+          messages: [
+            {
+              ...reply(),
+              run: { id: "r9", status: "queued", assigned_kind: "builtin" },
+            },
+          ],
+          next_cursor: null,
+          can_comment: true,
+        }),
+      })
+    )
+    await renderSignedIn(centre())
+    expect(
+      await screen.findByText("Queued: starts when this step ends")
+    ).toBeVisible()
   })
 
   it("shows a thread that is missing", async () => {
