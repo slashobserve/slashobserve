@@ -2197,7 +2197,7 @@ It is the same summary as the changes in a run's `run_input`, so an agent calls 
 #### `list_inbox`
 
 Lists the [inbox](inbox.md) of the person who signed in to the connected agent: what asks something of them.
-Each item has the `reason`, whether it is `unread` and its `state` (`unread`, `read` or `done`), and the result has `unread_count`.
+Each item has the `reason`, whether it is `unread` and its `state` (`unread`, `read` or `done`), the `chat_id` and `thread_id` it happened in (or null), and the result has `unread_count`.
 
 - Pass `view` (`for_you`, `proposals`, `mentions` or `everything`, `for_you` by default), `filter`, `limit` and `cursor` from `next_cursor`.
   `filter` is `open` by default, `unread` for the open items that are unread, or `done` for the items marked done.

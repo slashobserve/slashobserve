@@ -80,6 +80,8 @@ function inboxItem(partial: Partially<InboxItem>): InboxItem {
     target_title: null,
     excerpt: null,
     question: null,
+    chat_id: null,
+    thread_id: null,
     dashboard_id: null,
     folder_id: null,
     created_at: "2026-12-01T10:00:00Z",

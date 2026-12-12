@@ -3392,7 +3392,7 @@ components:
     InboxItem:
       type: object
       additionalProperties: false
-      required: [seq, type, target, dashboard_id, folder_id, actor, data, created_at, reason, unread, state, target_title, excerpt, question]
+      required: [seq, type, target, dashboard_id, folder_id, actor, data, created_at, reason, unread, state, target_title, excerpt, question, chat_id, thread_id]
       description: An activity event as `listActivity` returns it, with why it is in the inbox and whether it is unread.
       properties:
         seq:
@@ -3453,6 +3453,16 @@ components:
           type: string
           nullable: true
           description: The first line of the thread message an agent run answered, cut to a title of at most 60 characters, on a `thread.replied` item the run wrote, and the first line of the question a failed run was asked on its `run_failed` item; null for every other item, when that message is gone, and when the caller cannot read the thread.
+        chat_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The chat the item happened in, on a `thread.mentioned`, `thread.replied`, `run.failed` or `run.succeeded` item whose thread or run lives in a chat the caller may read (a shared chat, or a private one they own); null for every other item.
+        thread_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The thread inside `chat_id` that the item happened in, the id `GET /threads/{thread_id}/messages` takes; null when the item has no chat or the run was not in a thread.
     InboxList:
       type: object
       additionalProperties: false
