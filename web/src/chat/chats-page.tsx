@@ -12,9 +12,9 @@ import {
   GitPullRequestArrowIcon,
   HouseIcon,
   LockIcon,
-  MessageSquareIcon,
   PanelsTopLeftIcon,
   PinIcon,
+  PlusIcon,
   UsersIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -57,6 +57,7 @@ import {
   aboutLabel,
   dashboardChoices,
   readersLabel,
+  threadsText,
 } from "./chat-rows"
 import { chatTarget } from "./chat-target"
 import { useChats, type Chat } from "./chats-queries"
@@ -67,6 +68,7 @@ import {
   type ChatsSearch,
   type ChatVisibility,
 } from "./chats-search"
+import { ParticipantMarks } from "./participant-marks"
 
 type Props = {
   search: ChatsSearch
@@ -79,7 +81,7 @@ const kindPrefix = "kind:"
 const dashboardPrefix = "dashboard:"
 const allVisibilities = "all"
 
-const aboutIcons: Record<ChatAbout, LucideIcon> = {
+const aboutIcons: Record<Chat["subject"]["kind"], LucideIcon> = {
   home: HouseIcon,
   dashboard: PanelsTopLeftIcon,
   observation: FileTextIcon,
@@ -118,7 +120,7 @@ export function ChatsPage({ search, onSearch }: Props) {
 
   const newChat = (
     <Link to="/" className={cn(buttonVariants())}>
-      <MessageSquareIcon aria-hidden="true" />
+      <PlusIcon aria-hidden="true" />
       New chat
     </Link>
   )
@@ -199,9 +201,7 @@ export function ChatsPage({ search, onSearch }: Props) {
               }
             />
           ) : (
-            <EmptyState title="No chats yet" action={newChat}>
-              Ask for a dashboard to start one.
-            </EmptyState>
+            <EmptyState title="No chats yet" action={newChat} />
           )}
         </div>
       ) : (
@@ -344,7 +344,7 @@ function AboutFilter({
         })
       }}
     >
-      <SelectTrigger aria-label="About" className="w-56">
+      <SelectTrigger aria-label="About" className="w-47.5">
         <SelectValue />
       </SelectTrigger>
       <SelectContent alignItemWithTrigger={false} align="start">
@@ -507,21 +507,23 @@ function ChatTable({
         cell: (chat) => <ReadersLabel chat={chat} />,
       },
       {
-        id: "turns",
-        header: "Turns",
-        width: 80,
+        id: "threads",
+        header: "Threads",
+        width: 120,
         cell: (chat) => (
-          <span className="text-muted-foreground">
-            {chat.turns.toLocaleString()}
+          <span className="whitespace-nowrap text-muted-foreground tabular-nums">
+            {threadsText(chat.threads)}
           </span>
         ),
       },
       {
         id: "lastMessage",
         header: "Last message",
-        width: 140,
+        width: 170,
+        align: "right",
         cell: (chat) => (
-          <span className="whitespace-nowrap text-muted-foreground">
+          <span className="flex items-center gap-2 whitespace-nowrap text-muted-foreground">
+            <ParticipantMarks participants={chat.participants} />
             <RelativeTime iso={chat.last_turn_at} />
           </span>
         ),

@@ -1,5 +1,9 @@
+import { markOf, savedAgentMark, type AuthorMarkModel } from "@/lib/author"
+
 import type { Chat } from "./chats-queries"
-import type { ChatAbout } from "./chats-search"
+
+type Participant = Chat["participants"][number]
+type Threads = Chat["threads"]
 
 export const noSubjectLabel = "No dashboard or observation"
 const unseenDashboardLabel = "A dashboard you cannot see"
@@ -40,7 +44,7 @@ export function subjectLabel(subject: Subject): string | null {
   }
 }
 
-export const aboutKindLabels: Record<ChatAbout, string> = {
+export const aboutKindLabels: Record<Chat["subject"]["kind"], string> = {
   home: "Home",
   dashboard: "Dashboard",
   observation: "Observation",
@@ -55,6 +59,43 @@ export function aboutLabel(
     return dashboardLabel(chat) ?? unseenDashboardLabel
   }
   return aboutKindLabels[chat.subject.kind]
+}
+
+export function threadsText({ total, running, open, resolved }: Threads) {
+  if (running > 0) {
+    return running === total
+      ? `${total} · running`
+      : `${total} · ${running} running`
+  }
+  if (total > 0 && resolved === total) return `${total} · resolved`
+  if (resolved > 0 && open > 0) return `${total} · ${open} open`
+  return String(total)
+}
+
+export function participantMark(participant: Participant): AuthorMarkModel {
+  const { agent_kind: agentKind, client, name } = participant
+  const id = participant.id ?? name
+  if (participant.kind === "agent") {
+    if (agentKind === null) return savedAgentMark(name)
+    return markOf({
+      kind: "user",
+      id,
+      name,
+      origin: null,
+      client,
+      run_id: null,
+      agent: { kind: agentKind, name, client },
+    })
+  }
+  return markOf({
+    kind: participant.kind,
+    id,
+    name,
+    origin: null,
+    client,
+    run_id: null,
+    agent: null,
+  })
 }
 
 export function readersLabel(
