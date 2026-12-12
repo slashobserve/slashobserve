@@ -1,12 +1,6 @@
 import { lineRule, textError } from "@/lib/user-text"
 
-import type {
-  CreateSavedAgent,
-  SavedAgent,
-  SavedAgentDraft,
-  UpdateSavedAgent,
-} from "./queries"
-import type { CreateTrigger } from "./triggers"
+import type { CreateSavedAgent, SavedAgent, UpdateSavedAgent } from "./queries"
 
 const maxNameLength = 120
 const maxCostCapUsd = 10000
@@ -26,20 +20,6 @@ export type FormState = {
   monthlyBudget: string
 }
 
-const emptyForm: FormState = {
-  name: "",
-  instructions: "",
-  datasources: [],
-  folders: [],
-  tools: [],
-  tellUsers: [],
-  tellTeams: [],
-  model: "",
-  effort: "",
-  budget: "1",
-  monthlyBudget: "50",
-}
-
 export function formOf(agent: SavedAgent): FormState {
   return {
     name: agent.name,
@@ -54,28 +34,6 @@ export function formOf(agent: SavedAgent): FormState {
     budget: String(agent.cost_cap_usd),
     monthlyBudget: String(agent.monthly_cap_usd),
   }
-}
-
-export function formOfDraft(draft: SavedAgentDraft): FormState {
-  return {
-    ...emptyForm,
-    name: draft.name,
-    instructions: draft.instructions,
-    datasources: draft.datasource_uids,
-    folders: draft.folder_ids,
-    tools: draft.tools,
-    budget: String(draft.cost_cap_usd),
-    monthlyBudget: String(draft.monthly_cap_usd),
-  }
-}
-
-export type DraftExtras = {
-  triggers: readonly CreateTrigger[]
-  buildNew: boolean
-}
-
-export function extrasOfDraft(draft: SavedAgentDraft): DraftExtras {
-  return { triggers: draft.triggers, buildNew: draft.build_new }
 }
 
 function amountOf(text: string, most: number): number | null {
@@ -97,6 +55,33 @@ export type FormField = "name" | "instructions" | "budget" | "monthlyBudget"
 
 export type FormProblem = { field: FormField | null; message: string }
 
+export function budgetProblem(
+  budget: string,
+  monthlyBudget: string
+): FormProblem | null {
+  const perRun = budgetOf(budget)
+  if (perRun === null) {
+    return {
+      field: "budget",
+      message: `The budget per run is more than $0 and at most $${maxCostCapUsd}.`,
+    }
+  }
+  const monthly = monthlyBudgetOf(monthlyBudget)
+  if (monthly === null) {
+    return {
+      field: "monthlyBudget",
+      message: `The budget per month is more than $0 and at most $${maxMonthlyCapUsd}.`,
+    }
+  }
+  if (perRun > monthly) {
+    return {
+      field: "budget",
+      message: "The budget per run cannot be more than the budget per month.",
+    }
+  }
+  return null
+}
+
 export function formProblem(form: FormState): FormProblem | null {
   if (form.name.trim() === "") {
     return { field: "name", message: "Give the agent a name." }
@@ -109,35 +94,15 @@ export function formProblem(form: FormState): FormProblem | null {
       message: "Say what the agent should watch and when to report.",
     }
   }
-  if (budgetOf(form.budget) === null) {
-    return {
-      field: "budget",
-      message: `The budget per run is more than $0 and at most $${maxCostCapUsd}.`,
-    }
-  }
-  const monthly = monthlyBudgetOf(form.monthlyBudget)
-  if (monthly === null) {
-    return {
-      field: "monthlyBudget",
-      message: `The budget per month is more than $0 and at most $${maxMonthlyCapUsd}.`,
-    }
-  }
-  if ((budgetOf(form.budget) ?? 0) > monthly) {
-    return {
-      field: "budget",
-      message: "The budget per run cannot be more than the budget per month.",
-    }
-  }
+  const budget = budgetProblem(form.budget, form.monthlyBudget)
+  if (budget !== null) return budget
   if (form.effort !== "" && form.model === "") {
     return { field: null, message: "Pick a model to set an effort." }
   }
   return null
 }
 
-export function createBody(
-  form: FormState,
-  { triggers, buildNew }: DraftExtras
-): CreateSavedAgent {
+function createBody(form: FormState): CreateSavedAgent {
   return {
     name: form.name.trim(),
     instructions: form.instructions.trim(),
@@ -150,14 +115,12 @@ export function createBody(
     monthly_cap_usd: monthlyBudgetOf(form.monthlyBudget) ?? 50,
     ...(form.model === "" ? {} : { model: form.model }),
     ...(form.effort === "" ? {} : { effort: form.effort }),
-    ...(triggers.length === 0 ? {} : { triggers: [...triggers] }),
-    ...(buildNew ? { build_new: true } : {}),
   }
 }
 
 export function updateBody(form: FormState): UpdateSavedAgent {
   return {
-    ...createBody(form, { triggers: [], buildNew: false }),
+    ...createBody(form),
     model: form.model,
     effort: form.effort,
   }

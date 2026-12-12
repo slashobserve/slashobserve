@@ -138,3 +138,104 @@ func TestAnUnsetScheduleIntervalMatchesTheShortestOne(t *testing.T) {
 		t.Error("an unset schedule interval does not match the shortest one")
 	}
 }
+
+func rowOf(rows []ChangeRow, field, state string) *ChangeRow {
+	for i := range rows {
+		if rows[i].Field == field && rows[i].State == state {
+			return &rows[i]
+		}
+	}
+	return nil
+}
+
+func TestAProposalListsOneRowForEachFieldAndTriggerThatMoves(t *testing.T) {
+	folder := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}
+	user := pgtype.UUID{Bytes: [16]byte{2}, Valid: true}
+	kept, dropped := eventInput("dashboard.created"), schedule(300)
+	base := Base{
+		Agent: Agent{
+			Name: "Checkout", Instructions: "Watch checkout.", DatasourceUIDs: []string{"prom"}, Tools: []string{"query"},
+			Tell: Tell{Teams: []Person{{ID: "team-1", Name: "Checkout team"}}}, Model: ptr("sonnet"), CostCapUSD: 1, MonthlyCapUSD: 10, Version: 3,
+		},
+		Triggers: []Trigger{
+			{ID: "11111111-1111-1111-1111-111111111111", Kind: KindEvent, Event: kept.Event},
+			{ID: "22222222-2222-2222-2222-222222222222", Kind: KindSchedule, Schedule: dropped.Schedule},
+		},
+	}
+	cheaper, monthly := 0.5, 10.0
+	in := Input{
+		Name: "Cart", Instructions: "Watch the cart.", DatasourceUIDs: []string{"prom", "loki"}, FolderIDs: []pgtype.UUID{folder}, Tools: []string{},
+		TellUserIDs: []pgtype.UUID{user}, Model: ptr(""), Effort: ptr("high"), CostCapUSD: &cheaper, MonthlyCapUSD: &monthly,
+		Triggers: []TriggerInput{kept, ruleInput("cart", 5)},
+	}
+	p := base.Propose(in)
+	if len(p.Rows) != 9 {
+		t.Fatalf("rows %+v", p.Rows)
+	}
+	if row := rowOf(p.Rows, RowName, RowChanged); row == nil || row.Before != "Checkout" || row.After != "Cart" {
+		t.Errorf("name row %+v", row)
+	}
+	if row := rowOf(p.Rows, RowInstructions, RowChanged); row == nil || row.After != "Watch the cart." {
+		t.Errorf("instructions row %+v", row)
+	}
+	reads := rowOf(p.Rows, RowReads, RowAdded)
+	if reads == nil || !slices.Equal(reads.Before.(ReadsValue).DatasourceUIDs, []string{"prom"}) || !slices.Equal(reads.After.(ReadsValue).DatasourceUIDs, []string{"prom", "loki"}) || len(reads.After.(ReadsValue).FolderIDs) != 1 {
+		t.Errorf("reads row %+v", reads)
+	}
+	if row := rowOf(p.Rows, RowTools, RowRemoved); row == nil || len(row.After.([]string)) != 0 || len(row.Before.([]string)) != 1 {
+		t.Errorf("tools row %+v", row)
+	}
+	tell := rowOf(p.Rows, RowTell, RowAdded)
+	if tell == nil || !slices.Equal(tell.Before.(TellValue).TeamIDs, []string{"team-1"}) || !slices.Equal(tell.After.(TellValue).TeamIDs, []string{"team-1"}) || len(tell.After.(TellValue).UserIDs) != 1 {
+		t.Errorf("tell row %+v", tell)
+	}
+	model := rowOf(p.Rows, RowModel, RowChanged)
+	if model == nil || *model.Before.(ModelValue).Model != "sonnet" || model.After.(ModelValue).Model != nil || *model.After.(ModelValue).Effort != "high" {
+		t.Errorf("model row %+v", model)
+	}
+	if row := rowOf(p.Rows, RowBudget, RowChanged); row == nil || row.Before.(BudgetValue) != (BudgetValue{CostCapUSD: 1, MonthlyCapUSD: 10}) || row.After.(BudgetValue) != (BudgetValue{CostCapUSD: 0.5, MonthlyCapUSD: 10}) {
+		t.Errorf("budget row %+v", row)
+	}
+	removed := rowOf(p.Rows, RowTrigger, RowRemoved)
+	if removed == nil || *removed.TriggerID != "22222222-2222-2222-2222-222222222222" || removed.After != nil || removed.Before.(TriggerRequest).Kind != KindSchedule {
+		t.Errorf("removed trigger row %+v", removed)
+	}
+	added := rowOf(p.Rows, RowTrigger, RowAdded)
+	if added == nil || *added.TriggerIndex != 1 || added.Before != nil || added.After.(TriggerRequest).Kind != KindRule || added.After.(TriggerRequest).Rule.Service != "cart" {
+		t.Errorf("added trigger row %+v", added)
+	}
+}
+
+func TestAListRowIsAddedWhenItOnlyGainsItemsRemovedWhenItOnlyLosesThemAndChangedWhenBoth(t *testing.T) {
+	base := Base{Agent: Agent{Name: "Checkout", Instructions: "Watch checkout.", DatasourceUIDs: []string{"prom", "loki"}, Tools: []string{"a", "b"}, Version: 1}}
+	for _, c := range []struct {
+		name  string
+		tools []string
+		reads []string
+		want  string
+	}{
+		{"gains", []string{"a", "b", "c"}, []string{"prom", "loki", "tempo"}, RowAdded},
+		{"loses", []string{"a"}, []string{"prom"}, RowRemoved},
+		{"swaps", []string{"a", "c"}, []string{"prom", "tempo"}, RowChanged},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := base.Propose(Input{Name: "Checkout", Instructions: "Watch checkout.", DatasourceUIDs: c.reads, Tools: c.tools})
+			if rowOf(p.Rows, RowTools, c.want) == nil || rowOf(p.Rows, RowReads, c.want) == nil {
+				t.Errorf("rows %+v, want tools and reads %s", p.Rows, c.want)
+			}
+		})
+	}
+}
+
+func TestAnAddedValueIsAddedAndAClearedOneRemoved(t *testing.T) {
+	bare := Base{Agent: Agent{Name: "Checkout", Instructions: "Watch checkout.", CostCapUSD: 1, MonthlyCapUSD: 10, Version: 1}}
+	p := bare.Propose(Input{Name: "Checkout", Instructions: "Watch checkout.", DatasourceUIDs: []string{"prom"}, Tools: []string{"query"}, Model: ptr("sonnet")})
+	for _, field := range []string{RowReads, RowTools, RowModel} {
+		if rowOf(p.Rows, field, RowAdded) == nil {
+			t.Errorf("no added %s row in %+v", field, p.Rows)
+		}
+	}
+	if p := bare.Propose(Input{Name: "Checkout", Instructions: "Watch checkout."}); len(p.Rows) != 0 {
+		t.Errorf("no change listed rows %+v", p.Rows)
+	}
+}

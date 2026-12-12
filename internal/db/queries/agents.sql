@@ -17,8 +17,8 @@ WHERE r.assigned_kind = @assigned_kind::text AND r.run_origin <> 'system'
 WITH listed AS (
   SELECT a.id, a.name, a.kind, (CASE WHEN @module_off::boolean AND a.kind = 'saved' AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END)::text AS state, a.updated_at, a.grant_id, a.service_account_id,
          a.monthly_cap_usd, a.write_mode, a.endpoint_url, coalesce(sa.role, a.role, '')::text AS role, g.created_at AS connected_at,
-         coalesce(a.owner_id, g.user_id) AS owner_id,
-         (CASE WHEN a.owner_id IS NOT NULL THEN a.owner_kind WHEN g.user_id IS NOT NULL THEN 'user' END)::text AS owner_kind
+         coalesce(a.owner_id, g.user_id, sa.created_by) AS owner_id,
+         (CASE WHEN a.owner_id IS NOT NULL THEN a.owner_kind WHEN g.user_id IS NOT NULL OR sa.created_by IS NOT NULL THEN 'user' END)::text AS owner_kind
   FROM (SELECT x.*, CASE
         WHEN x.protocol = 'a2a' THEN 'a2a'
         WHEN x.grant_id IS NOT NULL THEN 'mcp'
@@ -37,7 +37,7 @@ WITH listed AS (
         OR o.folder_id = ANY(@folders::uuid[]))))
     AND (sqlc.narg('kind')::text IS NULL OR a.kind = sqlc.narg('kind')::text)
     AND (sqlc.narg('state')::text IS NULL OR (CASE WHEN @module_off::boolean AND a.kind = 'saved' AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = sqlc.narg('state')::text)
-    AND (sqlc.narg('owner')::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = sqlc.narg('owner')::uuid)
+    AND (sqlc.narg('owner')::uuid IS NULL OR coalesce(a.owner_id, g.user_id, sa.created_by) = sqlc.narg('owner')::uuid)
     AND (sqlc.narg('q')::text IS NULL OR strpos(lower(a.name), lower(sqlc.narg('q')::text)) > 0)
     AND (sqlc.narg('kinds')::text[] IS NULL OR a.kind = ANY(sqlc.narg('kinds')::text[]))
     AND (sqlc.narg('kinds')::text[] IS NULL OR a.kind <> 'a2a' OR a.state IN ('active', 'paused_admin'))
@@ -121,7 +121,7 @@ FROM (SELECT x.*, CASE
         OR o.folder_id = ANY(@folders::uuid[]))))
     AND (sqlc.narg('kind')::text IS NULL OR a.kind = sqlc.narg('kind')::text)
     AND (sqlc.narg('state')::text IS NULL OR (CASE WHEN @module_off::boolean AND a.kind = 'saved' AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = sqlc.narg('state')::text)
-    AND (sqlc.narg('owner')::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = sqlc.narg('owner')::uuid)
+    AND (sqlc.narg('owner')::uuid IS NULL OR coalesce(a.owner_id, g.user_id, sa.created_by) = sqlc.narg('owner')::uuid)
     AND (sqlc.narg('q')::text IS NULL OR strpos(lower(a.name), lower(sqlc.narg('q')::text)) > 0)
     AND (sqlc.narg('kinds')::text[] IS NULL OR a.kind = ANY(sqlc.narg('kinds')::text[]))
     AND (sqlc.narg('kinds')::text[] IS NULL OR a.kind <> 'a2a' OR a.state IN ('active', 'paused_admin'))

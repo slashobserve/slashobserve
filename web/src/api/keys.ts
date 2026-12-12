@@ -611,7 +611,8 @@ export const savedAgentKeys = {
   list: () => ["saved-agents", "list"] as const,
   every: () => ["saved-agents", "list", "every"] as const,
   detail: (id: string) => ["saved-agents", "detail", id] as const,
-  tools: (agentId: string) => ["saved-agents", "tools", agentId] as const,
+  tools: (agentId?: string) =>
+    ["saved-agents", "tools", agentId ?? "new"] as const,
   triggers: (id: string) => ["saved-agents", "triggers", id] as const,
   versions: (id: string) => ["saved-agents", "versions", id] as const,
   threads: (id: string, show: string) =>

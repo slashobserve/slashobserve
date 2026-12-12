@@ -23,6 +23,7 @@ type Proposal struct {
 	Change Change
 	Fields []string
 	Added  []int
+	Rows   []ChangeRow
 }
 
 func (s *Service) ChangeBase(ctx context.Context, by auth.Principal, id pgtype.UUID) (Base, error) {
@@ -89,6 +90,7 @@ func (b Base) Propose(in Input) Proposal {
 		p.Fields = append(p.Fields, "triggers")
 	}
 	p.Change.BaseVersion = a.Version
+	p.Rows = b.rowsOf(p)
 	return p
 }
 
