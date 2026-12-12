@@ -10,7 +10,7 @@ LEFT JOIN person_state ic ON ic.kind = 'inbox_cursor' AND ic.user_id = @reader_i
 LEFT JOIN person_state st ON st.kind = 'inbox_item' AND st.user_id = @reader_id::uuid AND st.seq = a.seq
 WHERE NOT inbox_superseded(a, @reader_id::uuid)
   AND (a.type NOT IN ('thread.mentioned', 'thread.replied') OR a.data->>'message_id' IS NULL
-    OR EXISTS (SELECT 1 FROM thread_messages m WHERE m.id = (a.data->>'message_id')::uuid))
+    OR EXISTS (SELECT 1 FROM messages m WHERE m.id = (a.data->>'message_id')::uuid AND m.kind IN ('message', 'run') AND m.state = 'sent'))
   AND a.xid < pg_snapshot_xmin(pg_current_snapshot())
   AND a.created_at >= now() - interval '30 days'
   AND (a.folder_id = ANY(@folders::uuid[])
@@ -37,7 +37,7 @@ FROM (
   LEFT JOIN person_state st ON st.kind = 'inbox_item' AND st.user_id = @reader_id::uuid AND st.seq = a.seq
   WHERE NOT inbox_superseded(a, @reader_id::uuid)
     AND (a.type NOT IN ('thread.mentioned', 'thread.replied') OR a.data->>'message_id' IS NULL
-      OR EXISTS (SELECT 1 FROM thread_messages m WHERE m.id = (a.data->>'message_id')::uuid))
+      OR EXISTS (SELECT 1 FROM messages m WHERE m.id = (a.data->>'message_id')::uuid AND m.kind IN ('message', 'run') AND m.state = 'sent'))
     AND a.xid < pg_snapshot_xmin(pg_current_snapshot())
     AND a.created_at >= now() - interval '30 days'
     AND (a.folder_id = ANY(@folders::uuid[])
@@ -61,17 +61,37 @@ WHERE p.id = ANY(@proposal_ids::uuid[]) AND (@admin::boolean OR d.folder_id = AN
 
 -- name: InboxThreadTexts :many
 SELECT m.id, m.body, q.body AS question
-FROM thread_messages m
-JOIN threads t ON t.id = m.thread_id
+FROM messages m
+JOIN conversations c ON c.id = m.conversation_id
+LEFT JOIN messages root ON root.id = coalesce(m.thread_id, m.id)
 LEFT JOIN run_rows r ON r.id = m.run_id
-LEFT JOIN thread_messages q ON q.id = r.thread_message_id AND q.thread_id = m.thread_id
+LEFT JOIN messages q ON q.id = r.thread_message_id AND q.conversation_id = m.conversation_id
+  AND (q.thread_id IS NOT DISTINCT FROM m.thread_id OR q.id = m.thread_id OR q.thread_id = m.id)
 WHERE m.id = ANY(@ids::uuid[])
-  AND (@admin::boolean OR coalesce(
-    (SELECT d.folder_id FROM dashboards d WHERE d.id = t.dashboard_id),
-    (SELECT o.folder_id FROM observations o WHERE o.id = t.observation_id),
-    (SELECT d.folder_id FROM proposals p JOIN dashboards d ON d.id = p.dashboard_id WHERE p.id = t.proposal_id),
-    (SELECT coalesce(d.folder_id, (SELECT f.id FROM folders f WHERE f.general)) FROM annotations a LEFT JOIN dashboards d ON d.id = a.dashboard_id WHERE a.id = t.annotation_id)
-  ) = ANY(@folders::uuid[]));
+  AND m.kind IN ('message', 'run') AND m.state = 'sent'
+  AND message_thread_id(m.id, m.conversation_id, m.thread_id) IS NOT NULL
+  AND (@admin::boolean OR (c.visibility = 'shared'
+    AND coalesce(root.refs #>> '{anchor,kind}', '') <> 'answer' AND root.refs #> '{anchor,finding_id}' IS NULL
+    AND coalesce(
+    (SELECT d.folder_id FROM dashboards d WHERE d.id = c.dashboard_id),
+    (SELECT o.folder_id FROM observations o WHERE o.id = c.observation_id),
+    (SELECT d.folder_id FROM proposals p JOIN dashboards d ON d.id = p.dashboard_id WHERE p.id = c.proposal_id),
+    (SELECT f.id FROM folders f WHERE f.general AND c.subject_kind = 'home')
+  ) = ANY(@folders::uuid[])));
+
+-- name: InboxPlaces :many
+SELECT mp.thread_id AS id, mp.conversation_id, mp.thread_id AS thread_id
+FROM thread_id_map mp
+JOIN conversations c ON c.id = mp.conversation_id
+WHERE mp.thread_id = ANY(@thread_ids::uuid[])
+  AND (c.visibility = 'shared' OR (c.owner_kind = 'person' AND c.owner_id = @reader_id::uuid))
+UNION ALL
+SELECT r.id, r.conversation_id,
+  coalesce((SELECT mp.thread_id FROM thread_id_map mp WHERE mp.message_id = r.thread_id), r.thread_id)::uuid
+FROM runs r
+JOIN conversations c ON c.id = r.conversation_id
+WHERE r.id = ANY(@run_ids::uuid[])
+  AND (c.visibility = 'shared' OR (c.owner_kind = 'person' AND c.owner_id = @reader_id::uuid));
 
 -- name: InboxRunTexts :many
 SELECT r.id, coalesce(r.error, '')::text AS error, r.prompt, r.dashboard_id, r.subject_observation_id, r.observation_id, r.thread_message_id, r.trigger FROM run_rows r WHERE r.id = ANY(@ids::uuid[]);

@@ -23,6 +23,7 @@ inbox:
       `question` is the first line of the thread message an agent run answered, cut to a title of at most 60 characters, on the item for that run's reply; it is null when that message was deleted or withdrawn.
       On a `run_failed` item it is the first line of the question the run was asked cut the same way (the thread message for a run asked in a thread, null once it is gone or unreadable, else the prompt; "a panel repair" for a health repair), and `target_title` is the title of the dashboard or observation the run was about.
       `target_title` is the title of the dashboard, observation or proposal an item is about, and `excerpt` is the start of the comment for a `mention` or `reply`, the reason of a discarded proposal for `proposal_closed`, the note of an `access_request`, or the reason of a `datasource_access` item, as plain text; the rest of an item carries no comment, message or finding text, as in the activity log.
+      `chat_id` and `thread_id` say where a `mention`, `reply`, `run_failed` or `repaired` item happened: the chat, and the thread inside it that `GET /threads/{thread_id}/messages` reads; either is null when the item has none, and both are null when the chat is private to someone else.
       A comment that mentions the caller and replies in a thread the caller wrote in is one `mention` item, not two.
       Only signed-in people may call it: a service-account key gets 403 `user_session_required`.
     parameters:

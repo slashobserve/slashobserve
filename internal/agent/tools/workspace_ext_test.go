@@ -40,7 +40,11 @@ func TestCommentToolsKeepAThreadOnADashboard(t *testing.T) {
 		items = w.ok(carl, "list_inbox", nil).list("items")
 		return len(items) > 0
 	})
-	seq := items[0].(map[string]any)["seq"]
+	item := items[0].(map[string]any)
+	if item["chat_id"] == nil || item["thread_id"] != item["target"].(map[string]any)["id"] {
+		t.Errorf("a reply item names its chat and thread = %v %v, want a chat and the thread it replies in", item["chat_id"], item["thread_id"])
+	}
+	seq := item["seq"]
 	done := w.ok(carl, "set_inbox_item_done", map[string]any{"seq": seq})
 	if done.body["done"] != true {
 		t.Errorf("set_inbox_item_done = %s", done.raw)

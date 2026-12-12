@@ -364,6 +364,8 @@ type InvestigateParams struct {
 	Private         bool
 	Investigate     bool
 
+	Place ThreadPlace
+
 	chat     chatChoice
 	thread   priorThread
 	clientID pgtype.UUID
@@ -434,7 +436,7 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 	row, err := insertRun(ctx, q, newRun{
 		id:        slot.turn,
 		chat:      slot.chat,
-		thread:    p.thread,
+		thread:    p.threadOf(),
 		kind:      askKind(p.investigation()),
 		intent:    IntentAsk,
 		by:        p.By,

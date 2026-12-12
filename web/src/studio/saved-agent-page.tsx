@@ -1,7 +1,13 @@
 import { useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { BotIcon, FileIcon, PauseIcon, PlayIcon } from "lucide-react"
+import {
+  BotIcon,
+  FileIcon,
+  PauseIcon,
+  PlayIcon,
+  SparklesIcon,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { ApiError, loadProblemText, problemText } from "@/api/errors"
@@ -155,6 +161,16 @@ function Actions({ agent }: { agent: SavedAgent }) {
   return (
     <>
       {a2a ? <SavedAgentStatus state={agent.state} /> : null}
+      {!a2a && mayDo(agent, "update") ? (
+        <Link
+          to="/agents/saved/$savedAgentId/modify"
+          params={{ savedAgentId: agent.id }}
+          className={cn(buttonVariants({ variant: "outline" }))}
+        >
+          <SparklesIcon aria-hidden="true" />
+          Modify agent
+        </Link>
+      ) : null}
       {!mayDo(agent, "update") ? null : a2a ? (
         <EditA2AButton agent={agent} />
       ) : (
@@ -344,7 +360,7 @@ function Setup({ agent }: { agent: SavedAgent }) {
           <Chips
             items={agent.tools}
             mono
-            none="Only save_answer, note_hypotheses, list_more_tools, react and unreact"
+            none="Only save_answer, note_hypotheses, list_more_tools, react, unreact and whats_changed"
           />
         </CardRow>
         <CardRow label="Tell">

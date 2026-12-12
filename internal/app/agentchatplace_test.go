@@ -15,6 +15,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/observations"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/studio"
 )
 
@@ -23,6 +24,16 @@ type allowAnyTool struct{}
 func (allowAnyTool) Check(context.Context, auth.Principal, []string) error { return nil }
 
 func (allowAnyTool) Allowable(context.Context, auth.Principal) []studio.ToolInfo { return nil }
+
+type noRuns struct{}
+
+func (noRuns) Start(context.Context, auth.Principal, revisions.StartRequest) (revisions.Started, error) {
+	return revisions.Started{}, nil
+}
+
+func (noRuns) SavedAgentRuns(context.Context, string, int) ([]revisions.SavedAgentRun, error) {
+	return nil, nil
+}
 
 type knownPeople map[string]auth.Principal
 
@@ -47,7 +58,7 @@ func TestAnAgentsChatIsReadByWhoCanSeeTheAgentAndTheFolderItsObservationIsIn(t *
 	}
 	admin, editor, viewer := person("Ada", auth.RoleAdmin), person("Ed", auth.RoleEditor), person("Vic", auth.RoleViewer)
 	agents := studio.New(studio.Config{
-		DB: d.DB, Access: access, Observations: notes, Tools: allowAnyTool{}, Principals: people,
+		DB: d.DB, Access: access, Observations: notes, Tools: allowAnyTool{}, Principals: people, Runs: noRuns{},
 		DatasourceReadable: func(context.Context, auth.Principal, string) bool { return true },
 		Choice:             func(context.Context, *string, *string) (string, error) { return "", nil },
 		Priced:             func(context.Context, *string) (bool, error) { return true, nil },
@@ -78,9 +89,7 @@ func TestAnAgentsChatIsReadByWhoCanSeeTheAgentAndTheFolderItsObservationIsIn(t *
 		t.Fatal(err)
 	}
 	audit := foldertest.AdminsOnly(t, d, "Audit")
-	if _, err := notes.Move(t.Context(), admin, observation, audit); err != nil {
-		t.Fatalf("move the observation: %v", err)
-	}
+	d.Exec(t, `UPDATE observations SET folder_id = $1 WHERE id = $2`, audit, observation)
 	place, err := read(t.Context(), admin, agent)
 	if err != nil || !place.AdminsOnly || place.Folder != audit.String() {
 		t.Errorf("an Admin reads the chat of an agent in an admins-only folder as %+v, %v", place, err)

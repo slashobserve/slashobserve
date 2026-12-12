@@ -63,6 +63,7 @@ type RunDesk interface {
 	Chats(ctx context.Context, by auth.Principal, filter revisions.ChatFilter, page httpapi.PageRequest) (json.RawMessage, error)
 	Chat(ctx context.Context, by auth.Principal, id pgtype.UUID) (json.RawMessage, error)
 	OpenChat(ctx context.Context, by auth.Principal, in revisions.OpenChatInput) (json.RawMessage, error)
+	SetChatState(ctx context.Context, by auth.Principal, id pgtype.UUID, in revisions.ChatStateInput) (json.RawMessage, error)
 	SetChatScope(ctx context.Context, by auth.Principal, id pgtype.UUID, in revisions.ScopeInput) (json.RawMessage, error)
 }
 

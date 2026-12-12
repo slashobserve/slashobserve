@@ -399,6 +399,55 @@ chats-id-scope:
         $ref: "../openapi.yaml#/components/responses/TooLarge"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
+chats-id-state:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  put:
+    operationId: setChatState
+    x-audit: { none: "the caller's own view state of a chat; archiving a private chat records chat.archive as DELETE does", target: { kind: chat, id: path.id } }
+    x-surfaces:
+      mcp: [set_chat_state]
+      cli: [observe chats pin, observe chats unpin]
+    summary: Pin, archive, mark read or mute a chat for yourself.
+    description: >-
+      Send the fields to change; a field left out stays as it is, and at least one is needed.
+      Setting a field to the value it already has changes nothing.
+      `pinned` keeps the chat at the top of your chat list, and `archived` takes it out of your lists; a private chat's pin and archive are its owner's, a shared chat's are yours alone, and archiving a private chat archives every request in it, so bringing it back with `archived` false restores them too.
+      `read` marks the chat read now or unread, and `muted` dims it in the web app; neither changes the inbox.
+      The answer is the state the chat has for you after the change.
+      You may change a private chat you own, and a shared chat of a subject you can read when you wrote in it, were mentioned in it or started a run in it; an Admin who can read someone else's private chat gets 403 `chat_read_only`, anyone else and an unknown id 404.
+      A service-account key may only pin or archive a private chat it owns; `read`, `muted` and a shared chat answer 403 `user_session_required`.
+      Archiving a private chat is recorded in the audit trail as `chat.archive`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ChatStateInput"
+    responses:
+      "200":
+        description: The chat's state for the caller.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/ChatState"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "413":
+        $ref: "../openapi.yaml#/components/responses/TooLarge"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
 chats-id-queued-turn:
   parameters:
     - name: id

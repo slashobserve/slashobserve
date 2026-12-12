@@ -160,6 +160,30 @@ describe("mentions", () => {
     expect(agentToken({ kind: "service_account", id: bot, name: "" })).toBe(
       `@[agent](service_account:${bot})`
     )
+    expect(agentToken({ kind: "a2a", id: bot, name: "Triage" })).toBe(
+      `@[Triage](agent:${bot})`
+    )
+  })
+
+  it("reads an agent token as an A2A mention", () => {
+    expect(mentionSegments(`ask @[Triage](agent:${bot}) now`)).toEqual([
+      { kind: "text", text: "ask " },
+      {
+        kind: "mention",
+        ref: { kind: "a2a", id: bot },
+        name: "Triage",
+        raw: `@[Triage](agent:${bot})`,
+      },
+      { kind: "text", text: " now" },
+    ])
+    expect(mentionedAgents(`@[Triage](agent:${bot}) @observe`)).toEqual([
+      { key: `a2a:${bot}`, name: "Triage" },
+      { key: "agent:observe", name: "Observer" },
+    ])
+    expect(toDisplay(`@[Triage](agent:${bot})`)).toEqual({
+      text: "@Triage",
+      picks: [{ display: "@Triage", token: `@[Triage](agent:${bot})` }],
+    })
   })
 
   it("names each mentioned agent once", () => {
@@ -182,6 +206,7 @@ describe("mentions", () => {
         observeAgent,
         { kind: "grant", id: "g1", name: "Cursor" },
         { kind: "service_account", id: "s1", name: "CI" },
+        { kind: "a2a", id: "a1", name: "Triage" },
       ]
     )
     expect(
@@ -190,10 +215,11 @@ describe("mentions", () => {
       ["agent:observe", "Observer", "@observer"],
       ["grant:g1", "Cursor", "Your agent"],
       ["service_account:s1", "CI", "Service account"],
+      ["a2a:a1", "Triage", "A2A agent"],
       [`user:${ada}`, "Ada", "ada@example.com"],
       [`user:${bot}`, "Unnamed", null],
     ])
-    expect(matchingOptions(options, "  ").length).toBe(5)
+    expect(matchingOptions(options, "  ").length).toBe(6)
     expect(
       matchingOptions(options, "AD").map((option) => option.label)
     ).toEqual(["Ada"])
@@ -334,13 +360,15 @@ describe("mentions", () => {
         observeAvailable: true,
         connected: [{ grant_id: "g1", client_name: "Cursor" }],
         serviceAccounts: [{ id: "s1", name: "CI" }],
+        a2aAgents: [{ id: "a1", name: "Triage" }],
       }).map((agent) => agent.kind)
-    ).toEqual(["observe", "grant", "service_account"])
+    ).toEqual(["observe", "grant", "service_account", "a2a"])
     expect(
       mentionableAgents({
         observeAvailable: false,
         connected: [],
         serviceAccounts: [],
+        a2aAgents: [],
       })
     ).toEqual([])
   })

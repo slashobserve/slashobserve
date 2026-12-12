@@ -89,6 +89,17 @@ func TestRunToolsStartListAndControlARequestersRuns(t *testing.T) {
 	}
 	wantCode(t, w.call(w.editor, "open_chat", map[string]any{"subject": map[string]any{"kind": "dashboard", "id": unknownID}}), "not_found")
 	wantCode(t, w.call(w.editor, "open_chat", map[string]any{"subject": map[string]any{"kind": "home", "id": id}}), "invalid_request")
+	state := w.ok(w.editor, "set_chat_state", map[string]any{"id": opened.str("id"), "pinned": true, "read": true, "muted": true})
+	if state.body["pinned_at"] == nil || state.body["read_at"] == nil || state.body["muted"] != true || state.body["archived_at"] != nil {
+		t.Errorf("set_chat_state = %s", state.raw)
+	}
+	if listed := w.ok(w.editor, "list_chats", map[string]any{"pinned": true}); len(listed.list("chats")) == 0 {
+		t.Errorf("a pinned chat is not listed: %s", listed.raw)
+	}
+	wantIn(t, w.ok(w.editor, "set_chat_state", map[string]any{"id": opened.str("id"), "pinned": false, "archived": true}), `"pinned_at":null`)
+	wantIn(t, w.ok(w.editor, "set_chat_state", map[string]any{"id": opened.str("id"), "archived": false}), `"archived_at":null`)
+	wantCode(t, w.call(w.editor, "set_chat_state", map[string]any{"id": opened.str("id")}), "invalid_request")
+	wantCode(t, w.call(w.viewer, "set_chat_state", map[string]any{"id": opened.str("id"), "pinned": true}), "not_found")
 	if read := w.ok(w.editor, "read_chat", map[string]any{"id": chat}); len(read.list("messages")) == 0 || read.body["read_only"] != false {
 		t.Errorf("read_chat = %s", read.raw)
 	}

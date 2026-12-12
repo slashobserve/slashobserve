@@ -7,10 +7,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/claims"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/transcript"
 )
 
 type failingRuns struct{ err error }
@@ -54,6 +56,10 @@ func (f failingRuns) Chat(context.Context, auth.Principal, pgtype.UUID) (json.Ra
 }
 
 func (f failingRuns) OpenChat(context.Context, auth.Principal, revisions.OpenChatInput) (json.RawMessage, error) {
+	return nil, f.err
+}
+
+func (f failingRuns) SetChatState(context.Context, auth.Principal, pgtype.UUID, revisions.ChatStateInput) (json.RawMessage, error) {
 	return nil, f.err
 }
 
@@ -133,6 +139,10 @@ func (f failingDrafts) Find(context.Context, string, string, int) (ContextFound,
 	return ContextFound{}, f.err
 }
 
+func (f failingDrafts) Since(context.Context, transcript.Reading, activity.Position, time.Time, int) (transcript.Summary, error) {
+	return transcript.Summary{}, f.err
+}
+
 func (f failingDrafts) Call(context.Context, string, string, json.RawMessage) (ContextResult, error) {
 	return ContextResult{}, f.err
 }
@@ -141,7 +151,7 @@ func failingDeps(err error) Deps {
 	runs, claimed, drafts := failingRuns{err}, failingClaims{err}, failingDrafts{err}
 	return Deps{
 		Runs: runs, RunControls: runs, Claims: claimed, RunSessions: claimed, LiveText: claimed,
-		Drafts: drafts, DraftQueue: drafts, DraftBudget: drafts, MCPSources: drafts,
+		Drafts: drafts, DraftQueue: drafts, DraftBudget: drafts, MCPSources: drafts, Changes: drafts,
 		StartHealthRun: func(context.Context) {},
 	}
 }

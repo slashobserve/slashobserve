@@ -254,11 +254,10 @@ func (b *Builder) changes(ctx context.Context, q Reads, src Source, own string, 
 	if err != nil {
 		return err
 	}
-	audience, err := folders.AudienceOf(src.Requester, levels)
+	audience, err := titledAudience(src.Requester, levels, reader, src.WriteFolders)
 	if err != nil {
-		return fmt.Errorf("read the requester's audience: %w", err)
+		return err
 	}
-	audience.Folders = titledFolders(levels, reader, src.WriteFolders)
 	now := time.Now
 	if b.Now != nil {
 		now = b.Now
@@ -267,14 +266,21 @@ func (b *Builder) changes(ctx context.Context, q Reads, src Source, own string, 
 	if err != nil {
 		return fmt.Errorf("read what changed: %w", err)
 	}
-	for _, g := range summary.Groups {
-		in.Layers.Changes = append(in.Layers.Changes, g.line())
-	}
+	in.Layers.Changes = append(in.Layers.Changes, summary.Lines()...)
 	in.LeftOut.Changes = leftOutIf(summary.Cut)
 	if owned {
 		in.Seen = bookmarkAt(src, own, summary.Position)
 	}
 	return nil
+}
+
+func titledAudience(requester auth.Principal, levels folders.Levels, reader objects.Reader, write []pgtype.UUID) (folders.Audience, error) {
+	audience, err := folders.AudienceOf(requester, levels)
+	if err != nil {
+		return folders.Audience{}, fmt.Errorf("read the requester's audience: %w", err)
+	}
+	audience.Folders = titledFolders(levels, reader, write)
+	return audience, nil
 }
 
 // titledFolders keeps the folders whose changes the run may name: a change line carries its object's title.

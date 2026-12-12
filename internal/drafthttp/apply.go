@@ -22,6 +22,7 @@ import (
 
 type Applier interface {
 	ApplyAgentDraft(ctx context.Context, agentID string, draft tools.AgentDraft) (studio.Agent, error)
+	ApplyAgentDraftRun(ctx context.Context, agentID, runID string, baseVersion *int) (studio.Agent, error)
 }
 
 type ApplyHandler struct {
@@ -38,7 +39,9 @@ func (h *ApplyHandler) Register(api auth.Routes) {
 }
 
 type applyRequest struct {
-	Draft *tools.AgentDraft `json:"draft"`
+	Draft       *tools.AgentDraft `json:"draft"`
+	RunID       string            `json:"run_id"`
+	BaseVersion *int              `json:"base_version"`
 }
 
 var conflictCodes = []string{studio.CodeVersionConflict, studio.CodeStopped, studio.CodeBudgetSpent}
@@ -48,11 +51,21 @@ func (h *ApplyHandler) apply(c *gin.Context) {
 	if !httpapi.DecodeBody(c, &body, maxAgentBodyBytes) {
 		return
 	}
-	if body.Draft == nil {
-		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "draft is required")
+	if (body.Draft == nil) == (body.RunID == "") {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "send either draft or run_id")
 		return
 	}
-	saved, err := h.applier.ApplyAgentDraft(c.Request.Context(), c.Param("id"), *body.Draft)
+	if body.Draft != nil && body.BaseVersion != nil {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "base_version goes with run_id; a draft carries its own change.base_version")
+		return
+	}
+	var saved studio.Agent
+	var err error
+	if body.Draft != nil {
+		saved, err = h.applier.ApplyAgentDraft(c.Request.Context(), c.Param("id"), *body.Draft)
+	} else {
+		saved, err = h.applier.ApplyAgentDraftRun(c.Request.Context(), c.Param("id"), body.RunID, body.BaseVersion)
+	}
 	if err != nil {
 		h.fail(c, err)
 		return
@@ -70,6 +83,8 @@ func (h *ApplyHandler) fail(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, studio.ErrNotFound):
 		httpapi.AbortError(c, http.StatusNotFound, "not_found", studio.ErrNotFound.Error())
+	case errors.Is(err, studio.ErrDraftNotFound):
+		httpapi.AbortError(c, http.StatusNotFound, "not_found", studio.ErrDraftNotFound.Error())
 	case errors.Is(err, studio.ErrTriggerNotFound):
 		httpapi.AbortError(c, http.StatusConflict, studio.CodeVersionConflict, "a trigger the draft removes is gone; draft the change again")
 	case errors.As(err, &bad):

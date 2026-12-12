@@ -48,13 +48,14 @@ saved-agents:
       The caller becomes the owner, so a person owns the agent they save and a service-account key owns the agent it saves.
       Saving creates exactly one observation named after the agent; the agent's findings land there, and it follows the rules of every observation.
       `datasource_uids` and `folder_ids` narrow what its runs may read and must be readable by the owner (422 `scope_not_readable`); both empty means everything the owner can read.
-      `tools` is the list of tools its runs may call besides `save_answer`, `note_hypotheses`, `list_more_tools`, `react` and `unreact`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner.
+      `tools` is the list of tools its runs may call besides `save_answer`, `note_hypotheses`, `list_more_tools`, `react`, `unreact` and `whats_changed`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner.
       `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`), and the model must have a price, or the budget could not be enforced (422 `model_unpriced`).
       `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies.
       `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet.
       A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`.
       `triggers` saves the agent's triggers in the same transaction: each is checked like `POST /saved-agents/{id}/triggers`, and one that is refused saves neither the agent nor its observation (422 `invalid_trigger`, `scope_not_readable` or `trigger_limit`).
       `build_new` true records, in the `saved_agent.create` event, that the person built the agent although a saved agent already watched the same rule; a draft made with `build_new` carries it.
+      `draft_run_id`, sent alone, creates the agent from the stored draft of a new agent that the caller drafted, with any edit made to it, and every check above applies; a draft of a change to an agent answers 400, and a run that is not the caller's draft answers 404.
       The agent starts `active` with the activation `manual`: it runs only when someone presses Run now.
       With `protocol` `a2a` the caller adds an outside agent from its card instead, which needs the Admin role.
       The server fetches the card through the outbound allowlist, keeps the first interface over JSONRPC or HTTP+JSON, and seals `secret` with the workspace's data key; the secret is never returned or logged.
@@ -509,11 +510,13 @@ saved-agents-id-apply-draft:
       mcp: [merge_agent_draft]
     summary: Apply a drafted change to a saved agent as one version.
     description: >-
-      Send a draft that `POST /saved-agents/draft` returned with this agent's `agent_id`, as it is or as edited, with every field: one left out would clear it, so an incomplete draft answers 400.
+      Send the `run_id` of a draft that `POST /saved-agents/draft` returned with this agent's `agent_id`, and the server applies the draft stored on that run, with any edit made to it by `PATCH /saved-agents/drafts/{run_id}`; `base_version` then refuses a draft made from another version of the agent.
+      Or send the draft itself, as it was returned or as edited, with every field: one left out would clear it, so an incomplete draft answers 400.
+      Send one of `draft` and `run_id`, not both; a `run_id` that is not the caller's draft answers 404.
       `change.remove_triggers` must name every existing trigger the draft leaves out.
       The server compares the draft with the agent again and applies the fields that differ, the triggers to add and the triggers to remove in one transaction, as one new version recorded on one `saved_agent.update` event.
       Everything is checked the way `PATCH /saved-agents/{id}` and `POST /saved-agents/{id}/triggers` check it, as the agent's owner.
-      When the agent has moved past the draft's `change.base_version`, or one of its triggers changed after the draft was made, it answers 409 `version_conflict` and changes nothing.
+      When the agent has moved past the draft's `change.base_version`, or one of its triggers changed after the draft was made, it answers 409 `version_conflict` and changes nothing; applying a draft raises the version, so the same draft cannot be applied twice.
       A removed trigger loses its rule state and wake history, and a trigger whose filter or cooldown changed is removed and added again.
       The owner or an Admin may call it; an A2A agent answers 422 `invalid_saved_agent`, because it is changed field by field.
       It makes no model call, so it answers with the built-in agent off too.
