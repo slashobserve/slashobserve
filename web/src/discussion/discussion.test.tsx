@@ -155,6 +155,23 @@ describe("discussion model", () => {
     expect(model.posting.canWrite).toBe(true)
   })
 
+  it("leaves a thread on a panel out of the page thread", () => {
+    const onPanel = thread({ id: "t4", panel_id: "p1" })
+    expect(
+      discussionModel([{ thread: onPanel, messages: [] }], true, null).posting
+    ).toEqual({ thread: null, canWrite: true })
+    expect(
+      discussionModel(
+        [
+          { thread: onPanel, messages: [] },
+          { thread: page, messages: [] },
+        ],
+        true,
+        null
+      ).posting.thread?.thread
+    ).toBe(page)
+  })
+
   it("posts into the quoted thread when replying, if it allows replies", () => {
     const threads = [
       { thread: block, messages: [] },
@@ -234,6 +251,17 @@ describe("filterEntries", () => {
   )
   const keys = (filter: typeof noFilter) =>
     filterEntries(entries, filter).map((entry) => entry.key)
+
+  it("matches a message to a block through the given lookup", () => {
+    const onPanel = message({ id: "m4", thread_id: "m4" })
+    expect(
+      filterEntries(
+        discussionEntries([onPanel, other], []),
+        { show: "everything", blockId: "p1" },
+        (item) => (item.id === "m4" ? "p1" : null)
+      ).map((entry) => entry.key)
+    ).toEqual(["message:m4"])
+  })
 
   it.each([
     [
@@ -376,6 +404,40 @@ describe("Discussion", () => {
     expect(screen.getByText("Replying to Grace")).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Stop replying" }))
     expect(screen.queryByText("Replying to Grace")).not.toBeInTheDocument()
+  })
+
+  it("hides the panel to write on while replying to a dashboard message", async () => {
+    serveThreads({
+      threads: [thread({ id: "m1" })],
+      messages: [message({ id: "m1", thread_id: "m1", body: "First" })],
+      can_comment: true,
+    })
+    const { user } = renderAuthed(
+      <DiscussionFeed
+        target="dashboard:d1"
+        hint=""
+        emptyText="Nothing yet"
+        blocks={{
+          items: [{ id: "p1", title: "Errors" }],
+          anchor: "p1",
+          onAnchorChange: () => {},
+          onShow: () => {},
+        }}
+        messageActions={(_, { reply }) =>
+          reply === null ? null : (
+            <button type="button" onClick={reply}>
+              Reply
+            </button>
+          )
+        }
+      />
+    )
+    await user.click(await screen.findByRole("button", { name: "Reply" }))
+    expect(screen.queryByRole("combobox", { name: "Write on" })).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Stop replying" }))
+    expect(
+      screen.getByRole("combobox", { name: "Write on" })
+    ).toBeInTheDocument()
   })
 
   describe("reactions", () => {

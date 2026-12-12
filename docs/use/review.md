@@ -3,7 +3,9 @@ title: Comments, agent requests and versions
 description: Review a dashboard with comments, send changes to the agent, and compare or restore saved versions.
 ---
 
-Every dashboard keeps its comments, the requests that people sent to the agent, and its saved versions in one place, the **Activity** tab of its side panel.
+Every dashboard keeps its conversation in the **Discussion** tab of its side panel, and its changes in the **Activity** tab beside it.
+Discussion holds the comments and the questions to the agent.
+Activity holds the changes: saved versions, agent requests that edit the dashboard, proposals, annotations and the import.
 Use this page to discuss a panel with the team, ask the agent a question, and compare or restore an earlier version.
 
 Versions are immutable and linear.
@@ -13,18 +15,18 @@ Each save adds the next version number, and nothing edits or deletes an earlier 
 
 Make sure you have the following:
 
-- To read the Activity tab and compare versions: permission to view the dashboard.
+- To read the Discussion and Activity tabs and compare versions: permission to view the dashboard.
 - To comment or ask the agent: Comment on the dashboard's folder, as [Who can comment](#who-can-comment) describes.
 - To ask the agent: a model for the server, as [LLM providers](../connect/llm-providers.md) describes.
 - To restore a version: Edit on the dashboard's folder.
 
 ## Comment on a panel and ask the agent
 
-1. At the top right of a dashboard, select **Activity**.
+1. At the top right of a dashboard, select **Activity**, and then the **Discussion** tab.
    The side panel opens, and the button shows the number of open comments.
-2. At the bottom of the card, in **On**, select a panel, or leave "The whole dashboard".
-3. In the box labelled "Comment or request", enter your comment and press Enter.
-   Your comment appears at the bottom of the timeline.
+2. At the bottom of the card, in **Write on**, select a panel, or leave "On the whole dashboard".
+3. In the box labelled "Message", enter your comment and press Enter.
+   Your comment appears at the bottom of the discussion.
 4. Optional: To ask the agent instead, mention it, for example `@observer why did the error rate rise at 09:12?`.
    The send button then reads "Send and ask Observer".
 5. Wait for the answer.
@@ -37,11 +39,12 @@ When you ask a question, the agent changes nothing: it reads the dashboard and i
 
 From a terminal or an agent, `observe threads` (observe v0.1.8 or later) and the comment tools of [MCP](mcp.md) do the same work.
 
-## Open the Activity tab
+## Open the side panel
 
 At the top right of a dashboard, select **Activity** to open the side panel.
-The side panel has two tabs, **Chat** and **Activity**, and the address keeps the open tab as `tab=chat` or `tab=activity`.
+The side panel has three tabs, **Chat**, **Discussion** and **Activity**, and the address keeps the open tab as `tab=chat`, `tab=discussion` or `tab=activity`.
 [Chat with the agent](chat.md#in-the-dashboards-chat-tab) describes the Chat tab.
+An address with `thread=<thread id>` and no `tab` opens the Discussion tab on that thread.
 
 ## Delete a dashboard
 
@@ -52,35 +55,40 @@ The command asks for confirmation and needs Edit on the folder.
 The `observe dashboards delete` command does the same from the [CLI](cli.md).
 Anyone who has the dashboard open sees a toast that says it was deleted.
 
+## The discussion
+
+The Discussion tab lists every comment thread of the dashboard in the order that the messages were written.
+A message shows the author's name and what it did, such as "commented" or "replied", and, when the comment is about a panel, "On `<panel>`" with a **Show** button.
+The name is the same label that versions use.
+A comment written through an MCP client reads "Ada", with "Via Claude Code" in the tooltip on the name, and a thread that the agent resolved after a request reads "Resolved by Observer, asked by Ada".
+
+- Selecting **Show `<panel>`** scrolls to the panel and highlights it.
+- A comment on a panel that no longer exists shows no panel.
+- Replies sit in the same list, each with its author's name and what it did.
+  An agent's reply speaks as the agent, such as "Observer", and the tooltip on the name says "Asked by Ada".
+- A message that arrives while the card is open slides in, and the messages already there stay put.
+- Resolved threads fold away behind "N resolved threads".
+
+An empty discussion says "No messages yet. Ask a question or leave a note."
+
 ## The activity timeline
 
-The Activity tab holds comments, agent requests, proposals, annotations, and saved versions.
+The Activity tab holds the changes to the dashboard: agent requests that edit it, proposals, annotations, saved versions, saved answers, and the import.
+It holds no comment.
+When someone else's comments in the discussion are unread, a link at the top reads "N new in Discussion" and opens the Discussion tab.
 The tab sorts entries by time and groups them under a heading for each day ("Today", "Yesterday", or a date).
 Each entry shows its author's mark and the time of day, such as 14:32, or "Just now" for the first minute.
 To see the full date, hover over the time.
 
-Two menus filter the list.
-**Show** switches between Everything, Open comments, and Changes only, and **Panel** narrows the list to one panel.
-An empty list says "No activity yet." and suggests that you comment on a panel from its menu or write below.
-Filters that match nothing say "No activity matches these filters."
+The **Panel** menu narrows the list to one panel.
+An empty list says "No activity yet."
+A panel with no entry says "No activity matches these filters."
 
-The entries come in six kinds.
-
-### Comment threads
-
-A thread shows the author's name with no verb and, when the comment is about a panel, "on `<panel>`".
-The name is the same label that versions use.
-A comment written through an MCP client reads "Ada", with "Via Claude Code" in the tooltip on the name, and a thread that the agent resolved after a request reads "Resolved by Observer, asked by Ada".
-
-- Selecting the panel name scrolls to the panel and highlights it.
-- A comment on a panel that no longer exists reads "on a removed panel".
-- Replies sit under the first message, each with its author's name and no verb.
-  An agent's reply speaks as the agent, such as "Observer", and the tooltip on the name says "Asked by Ada".
-- A message that arrives while the card is open slides in, and the messages already there stay put.
+The entries come in these kinds.
 
 ### Agent requests
 
-An agent request that someone sent from a comment appears inside its thread, as one status line per run under the message that asked.
+An agent request that someone sent from a comment appears inside its thread in the Discussion tab, as one status line per run under the message that asked.
 The status line is one of the following:
 
 - "Observer is working on it · View the run" while the agent works, with a Stop button beside it that only the person who asked sees.
@@ -101,7 +109,7 @@ The card never shows the hypothesis ledger, which only the person who asked and 
 **View the run** opens the run's conversation at `/c/<id>`.
 A reply of the built-in agent that carries no answer has the same link.
 
-A request that no loaded thread holds shows "`<name>` asked the agent" and one of these states:
+A request that someone did not send from a comment shows "`<name>` asked the agent" in the Activity tab, with one of these states:
 
 - "Sent to the agent".
 - "Resolved by version N".
@@ -128,7 +136,7 @@ A version saved by merging a proposal adds "Proposed by `<name>`, merged by `<na
 
 The card loads the 50 newest versions and the 50 newest saved answers first.
 When the dashboard has more, **Show more** at the top of the list adds the next 50 of each and moves focus to the oldest version that it added.
-The button appears while the filters keep versions or saved answers in the list, so it is hidden under **Open comments** and, for versions, when you select a panel.
+The button appears while the panel you chose keeps versions or saved answers in the list, so, for versions, it is hidden when you select a panel.
 A saved answer that you cannot read or that was deleted is left out of the list.
 The list shows saved answers from the activity log, so an answer older than the activity retention (`SLASHOBSERVE_ACTIVITY_RETENTION`, 180 days by default) and an answer kept only with Admins do not appear in it.
 They stay in their observation and at their links.
@@ -153,7 +161,8 @@ The card lists the 50 newest annotations of the dashboard.
 
 ## Comment on a panel or the dashboard
 
-At the bottom of the card, the form "Add to the activity" has an **On** menu with "The whole dashboard" and every panel title, and a box labelled "Comment or request".
+At the bottom of the Discussion tab, the form has a **Write on** menu with "On the whole dashboard" and "On `<panel>`" for every panel, and a box labelled "Message".
+The box keeps the text that you have not sent, and the panel you chose, while you move between tabs.
 Write the comment and press Enter, or select **Send** (the up arrow).
 Shift+Enter adds a line, and Cmd+Enter (Ctrl+Enter elsewhere) also sends.
 On a touch device, Enter adds a line and **Send** sends.
@@ -182,16 +191,16 @@ To start from a panel, use any of the following methods:
 - Select **Comment** in the toolbar of the selected panel.
 
 On the dashboard, each method opens a small composer on the panel, and the comment is saved as a thread on the whole panel.
-In the full-size view and TV mode, the card opens scoped to that panel with the cursor in the box instead.
+In the full-size view and TV mode, the side panel opens on the Discussion tab, writing on that panel, with the cursor in the box instead.
 
-In the full-size view and TV mode, press `c` outside a field to open the pane and put the cursor in this box.
+In the full-size view and TV mode, press `c` outside a field to open the Discussion tab and put the cursor in this box.
 Elsewhere on the dashboard, `c` turns on Comment mode, as [Ask and comment on a dashboard](ask-and-comment.md#comment-mode) describes.
 
 **Ask** is available on a data panel when you can comment and a model is connected.
 It is in the header, on the `a` key, and in the same menu.
 It opens the [ask box](ask-and-comment.md#ask-mode) on the whole panel, which is a private question in your chat rather than a thread.
 In the full-size view and TV mode, it opens the dashboard's Chat tab with the panel as the question's target.
-A panel with open comments shows a badge, "N open comments on `<title>`".
+A panel with open comments shows a badge, "N open comments on `<title>`", and selecting it opens the Discussion tab writing on that panel.
 
 ### Who can comment
 
@@ -224,7 +233,7 @@ Editing never reopens a resolved thread and never changes who wrote the comment.
 The @ button next to a comment box opens a list.
 Entering `@` at the start of the box or after a space opens the same list.
 The list holds the built-in agent (Observer, `@observer`, and `@observe` still works), your own connected agents, and the people who can see what the comment is about.
-It works in the Activity box, in thread replies, in an observation's discussion, and in the edit box.
+It works in the Discussion box, in thread replies, in an observation's discussion, and in the edit box.
 
 The button opens a search field for a name or an email.
 When you enter `@`, the letters that you enter stay in the box and narrow the list.
@@ -259,7 +268,7 @@ Text that an agent wrote, such as a reply from a run or a message from a connect
 You can delete your own comment or reply while you can still comment.
 **Delete** in the message's menu asks for confirmation.
 The dialog reads "Delete this comment?", or "Delete this thread?" when the deletion removes the whole thread, and it says that you can't undo it.
-**Delete** is in the menu of comments in the Activity card, in an observation's discussion, and in the Inbox pane.
+**Delete** is in the menu of comments in the Discussion tab, in an observation's discussion, and in the Inbox pane.
 
 The following rules apply:
 
@@ -291,15 +300,15 @@ A connected agent runs on its own model.
 ### From the form
 
 Write your question, mention `@observer`, and send.
-To tell the agent which panel you mean, select a panel in **On**.
+To tell the agent which panel you mean, select a panel in **Write on**.
 The server attaches the comment to the latest version and the panel that you chose.
 
 ### From a thread
 
 1. On a comment, select **Reply**.
-   The box at the bottom of the card shows "Replying in" and the panel or dashboard, and **On** hides.
+   The box at the bottom of the card shows "Replying to `<name>`", and the reply goes in that thread whatever **Write on** says.
 2. Write the instruction with the mention, and send.
-   The box stays in the thread, so the next message goes there too until you remove the "Replying in" chip.
+   The box stays in the thread, so the next message goes there too until you remove the "Replying to" chip.
 
 The agent gets the earlier messages of the thread as context, the last 20 and at most 8000 characters.
 An earlier answer of the agent appears in full, with its title and text, not as the short reply that announced it.

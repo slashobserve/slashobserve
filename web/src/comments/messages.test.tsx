@@ -507,7 +507,7 @@ describe("small comment pieces", () => {
     await waitFor(() => expect(container).toBeEmptyDOMElement())
   })
 
-  it("opens the activity on a panel from its comment badge", async () => {
+  it("opens the discussion on a panel from its comment badge", async () => {
     const { user, router } = renderAuthed(
       <>
         <PanelCommentBadge panelId="p1" title="CPU" count={2} />
@@ -519,7 +519,10 @@ describe("small comment pieces", () => {
       await screen.findByRole("button", { name: "2 open comments on CPU" })
     )
     await waitFor(() =>
-      expect(router.state.location.search).toEqual({ panel: "p1" })
+      expect(router.state.location.search).toEqual({
+        tab: "discussion",
+        panel: "p1",
+      })
     )
     expect(useActivityStore.getState().open).toBe(true)
     expect(screen.queryByRole("button", { name: /RAM/ })).toBeNull()

@@ -696,7 +696,6 @@ export const PanelContainer = memo(function PanelContainer({
           <PanelToolbar
             panel={panel}
             permissions={permissions}
-            composerRef={composerRef}
             from={rangeFrom}
             to={rangeTo}
             idle={!layoutSession}

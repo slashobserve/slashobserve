@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it } from "vitest"
 import { ApiError } from "@/api/errors"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import type { Chat } from "@/chat/chats-queries"
-import type { ThreadWithMessages } from "@/comments/thread-queries"
 import type { VersionMeta } from "@/history/use-version-history"
 import type { ProposalSummary } from "@/proposals/queries"
 import type { Revision } from "@/revisions/queries"
@@ -28,7 +27,6 @@ import {
   filterTimeline,
   firstNewVersion,
   latestOf,
-  showsVersions,
   type RunningRequest,
 } from "./timeline-model"
 
@@ -48,26 +46,6 @@ function revision(partial: Partially<Revision>): Revision {
     created_at: "2026-12-04T10:00:00Z",
     ...partial,
   })
-}
-
-function thread(
-  id: string,
-  partial: Partially<ThreadWithMessages["thread"]> = {},
-  messages = 1
-): ThreadWithMessages {
-  return {
-    thread: fixture(componentSchemas.Thread, {
-      id,
-      status: "open",
-      panel_id: null,
-      revision: null,
-      created_at: "2026-12-04T09:00:00Z",
-      ...partial,
-    }),
-    messages: Array.from({ length: messages }, (_, index) =>
-      fixture(componentSchemas.Message, { id: `${id}-${String(index)}` })
-    ),
-  }
 }
 
 function version(n: number, partial: Partially<VersionMeta> = {}): VersionMeta {
@@ -143,7 +121,6 @@ describe("buildTimeline", () => {
     })
     const merged = proposal({ id: "p2", state: "merged" })
     const entries = buildTimeline({
-      threads: [thread("t1"), thread("t2", {}, 0)],
       requests: [
         revision({ id: "r1", status: "running" }),
         revision({ id: "r2", comment_id: "t1" }),
@@ -175,7 +152,6 @@ describe("buildTimeline", () => {
       "version:5",
       "import",
       "running:i1",
-      "thread:t1",
       "request:r1",
       "request:r4",
       "running:r1",
@@ -190,7 +166,6 @@ describe("buildTimeline", () => {
 
   it("starts a running entry just after the request it belongs to", () => {
     const [entry] = buildTimeline({
-      threads: [],
       requests: [],
       versions: [],
       investigations: [{ ...running, started_at: null }],
@@ -201,7 +176,6 @@ describe("buildTimeline", () => {
 
 describe("cutAtLoaded", () => {
   const entries = buildTimeline({
-    threads: [thread("t1", {}, 1)],
     requests: [],
     versions: [
       version(3, { created_at: "2026-12-04T12:00:00Z" }),
@@ -223,11 +197,7 @@ describe("cutAtLoaded", () => {
 
   it("drops the versions and answers older than the cut and keeps the rest", () => {
     const shown = cutAtLoaded(entries, "2026-12-03T12:00:00Z")
-    expect(keys(shown).filter((key) => !key.startsWith("thread"))).toEqual([
-      "version:2",
-      "version:3",
-    ])
-    expect(shown.some((entry) => entry.kind === "thread")).toBe(true)
+    expect(keys(shown)).toEqual(["version:2", "version:3"])
   })
 })
 
@@ -242,10 +212,6 @@ describe("latestOf", () => {
 
 describe("filterTimeline", () => {
   const entries = buildTimeline({
-    threads: [
-      thread("open", { panel_id: "p1" }),
-      thread("done", { status: "resolved", revision: { id: "r1" } }),
-    ],
     requests: [revision({ panel_id: "p2" })],
     versions: [version(1)],
     imported: {
@@ -254,40 +220,15 @@ describe("filterTimeline", () => {
     },
     proposals: [proposal({})],
   })
-  const keys = (
-    show: "everything" | "open" | "changes",
-    panel: string | null
-  ) => filterTimeline(entries, show, panel).map((entry) => entry.key)
+  const keys = (panel: string | null) =>
+    filterTimeline(entries, panel).map((entry) => entry.key)
 
   it.each([
-    [
-      "everything",
-      null,
-      [
-        "import",
-        "thread:done",
-        "thread:open",
-        "request:r1",
-        "version:1",
-        "proposal:p1",
-      ],
-    ],
-    ["open", null, ["thread:open", "proposal:p1"]],
-    [
-      "changes",
-      null,
-      ["thread:done", "request:r1", "version:1", "proposal:p1"],
-    ],
-    ["everything", "p2", ["import", "request:r1", "proposal:p1"]],
-    ["everything", "p1", ["thread:open", "proposal:p1"]],
-  ] as const)("shows %s on panel %s", (show, panel, expected) => {
-    expect(keys(show, panel)).toEqual(expected)
-  })
-
-  it("lists versions only for the whole dashboard outside open comments", () => {
-    expect(showsVersions("everything", null)).toBe(true)
-    expect(showsVersions("open", null)).toBe(false)
-    expect(showsVersions("changes", "p1")).toBe(false)
+    [null, ["import", "request:r1", "version:1", "proposal:p1"]],
+    ["p2", ["import", "request:r1", "proposal:p1"]],
+    ["p1", ["proposal:p1"]],
+  ])("shows panel %s", (panel, expected) => {
+    expect(keys(panel)).toEqual(expected)
   })
 
   it("finds the first version not seen before", () => {
