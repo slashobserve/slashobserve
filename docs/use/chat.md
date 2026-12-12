@@ -586,7 +586,7 @@ To manage your chats, follow these steps:
 
 1. Open `/chats`.
    A table lists your private chats on every subject and the shared chats you took part in, with the columns Chat, About, Who reads, Threads and Last message.
-   Threads reads "4 · 1 running", "3 · 1 open", "1 · resolved" or just the count when every thread is open, and Last message shows who wrote in the chat as round marks before the time.
+   Threads reads "4 · 1 running", "3 · 1 open" or "1 · resolved", and Last message shows who wrote in the chat as round marks before the time.
    A saved agent's shared chat is not listed, because its runs are on the agent's page.
    The chats you pinned come first, then the rest, each part with the chat asked in most recently first.
 2. Search to find chats whose title or any of whose prompts contains the text, ignoring case.

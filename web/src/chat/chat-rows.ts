@@ -57,6 +57,25 @@ export function aboutLabel(
   return aboutKindLabels[chat.subject.kind]
 }
 
+export function newestChat(chats: readonly Chat[]): Chat | undefined {
+  return chats.reduce<Chat | undefined>(
+    (newest, chat) =>
+      newest === undefined ||
+      Date.parse(chat.last_turn_at) > Date.parse(newest.last_turn_at)
+        ? chat
+        : newest,
+    undefined
+  )
+}
+
+export function chatToAutoOpen(
+  chatId: string | undefined,
+  newestId: string | undefined,
+  drafting: boolean
+): string | undefined {
+  return chatId === undefined && !drafting ? newestId : undefined
+}
+
 export function threadsText({ total, running, open, resolved }: Threads) {
   if (running > 0) {
     return running === total
@@ -64,7 +83,7 @@ export function threadsText({ total, running, open, resolved }: Threads) {
       : `${total} · ${running} running`
   }
   if (total > 0 && resolved === total) return `${total} · resolved`
-  if (resolved > 0 && open > 0) return `${total} · ${open} open`
+  if (open > 0) return `${total} · ${open} open`
   return String(total)
 }
 

@@ -99,7 +99,7 @@ describe("ChatsPage rows", () => {
     expect(
       within(rowOf("Add 5xx panel")).getByText("1 · resolved")
     ).toBeVisible()
-    expect(within(rowOf("Cart cache")).getByText("2")).toBeVisible()
+    expect(within(rowOf("Cart cache")).getByText("2 · 2 open")).toBeVisible()
   })
 
   it("shows who wrote in a chat beside its last message", async () => {

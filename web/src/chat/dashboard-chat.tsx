@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { LockIcon, PlusIcon } from "lucide-react"
@@ -12,8 +12,13 @@ import { ungated } from "@/conversation/delivery"
 import { useComposer } from "@/conversation/use-composer"
 import { observeRequestQuery, type ObserveRequest } from "@/observe/queries"
 
-import { readersLabel } from "./chat-rows"
-import { useChat, useChats } from "./chats-queries"
+import {
+  aboutLabel,
+  chatToAutoOpen,
+  newestChat,
+  readersLabel,
+} from "./chat-rows"
+import { useChat, useChats, type Chat } from "./chats-queries"
 import { Conversation } from "./conversation"
 import {
   panelChips,
@@ -23,7 +28,7 @@ import {
   type ChatPanel,
 } from "./panel-target"
 
-const latestOnly = 1
+const listedChats = 50
 const newChatId = "new"
 
 export type OpenChat = (chatId: string, options?: { replace?: boolean }) => void
@@ -44,17 +49,18 @@ export function DashboardChat({
   panel = null,
 }: Props) {
   const fresh = chatId === newChatId
+  const [draft, setDraft] = useState("")
+  const drafting = draft.trim() !== ""
   const { chats, query } = useChats(
     { dashboardId, visibility: "private" },
-    latestOnly
+    listedChats
   )
-  const latestId = chats.at(0)?.id
+  const latestId = newestChat(chats)?.id
   const openId = fresh ? undefined : (chatId ?? latestId)
+  const autoOpenId = chatToAutoOpen(chatId, latestId, drafting)
   useEffect(() => {
-    if (chatId === undefined && latestId !== undefined) {
-      onOpenChat(latestId, { replace: true })
-    }
-  }, [chatId, latestId, onOpenChat])
+    if (autoOpenId !== undefined) onOpenChat(autoOpenId, { replace: true })
+  }, [autoOpenId, onOpenChat])
   const open = useChat(openId)
   const turnLink =
     open.error instanceof ApiError && open.error.code === "not_found"
@@ -115,6 +121,7 @@ export function DashboardChat({
             dashboardId={dashboardId}
             dashboardTitle={dashboardTitle}
             panel={panel}
+            draft={{ value: draft, onChange: setDraft }}
             onSent={(request) =>
               onOpenChat(request.chat_id ?? request.id, { replace: true })
             }
@@ -129,7 +136,9 @@ export function DashboardChat({
               panel={elsewhere ? null : panel}
               onSent={follow}
             />
-            {elsewhere ? <ElsewhereNote chatId={openId} /> : null}
+            {open.data !== undefined && elsewhere ? (
+              <ElsewhereNote chat={open.data.chat} />
+            ) : null}
           </>
         )}
       </div>
@@ -141,11 +150,13 @@ function NewChat({
   dashboardId,
   dashboardTitle,
   panel,
+  draft,
   onSent,
 }: {
   dashboardId: string
   dashboardTitle: string
   panel: ChatPanel | null
+  draft: { value: string; onChange: (text: string) => void }
   onSent: (request: ObserveRequest) => void
 }) {
   const contextChips = [
@@ -161,6 +172,7 @@ function NewChat({
     place: { kind: "chat", chatId: null },
     target: panelTarget(panel),
     contextChips,
+    draft,
     gate: ungated,
     onSent: (sent) => (sent.via === "chat" ? onSent(sent.request) : undefined),
   })
@@ -181,16 +193,16 @@ function NewChat({
   )
 }
 
-function ElsewhereNote({ chatId }: { chatId: string }) {
+function ElsewhereNote({ chat }: { chat: Chat }) {
   return (
-    <p className="flex-none border-t py-3 text-13 text-muted-foreground">
-      This chat is not about this dashboard.{" "}
+    <p className="flex flex-none items-center gap-1.5 border-t py-3 text-13 text-muted-foreground">
+      Another chat
       <Link
         to="/c/$requestId"
-        params={{ requestId: chatId }}
+        params={{ requestId: chat.id }}
         className="text-foreground underline underline-offset-4"
       >
-        Continue it on the chat page
+        About {aboutLabel(chat)}
       </Link>
     </p>
   )

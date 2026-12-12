@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react"
+import { screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import { componentSchemas } from "@/api/schema.zod.gen"
@@ -27,27 +27,24 @@ function chat(patch: Partially<Chat>): Chat {
 }
 
 function serve(chats: Chat[]) {
-  const [first] = chats
   fakeApi({
     "GET /chats": fixture(componentSchemas.ChatList, {
       chats,
       next_cursor: null,
       total_count: chats.length,
     }),
-    ...(first === undefined
-      ? {}
-      : {
-          [`GET /chats/${first.id}`]: { chat: first, turns: [] },
-        }),
+    ...Object.fromEntries(
+      chats.map((each) => [`GET /chats/${each.id}`, { chat: each, turns: [] }])
+    ),
   })
 }
 
-function renderChat(onOpenChat = vi.fn()) {
+function renderChat(onOpenChat = vi.fn(), chatId: string | undefined = "c1") {
   return renderSignedIn(
     <DashboardChat
       dashboardId="d1"
       dashboardTitle="Checkout"
-      chatId="c1"
+      chatId={chatId}
       onOpenChat={onOpenChat}
     />
   )
@@ -81,5 +78,38 @@ describe("DashboardChat", () => {
     await renderChat()
 
     expect(await screen.findByText("Only Grace")).toBeVisible()
+  })
+
+  it("opens the chat with the newest last message, whatever is pinned", async () => {
+    serve([
+      chat({
+        id: "c1",
+        pinned_at: "2026-11-01T00:00:00Z",
+        last_turn_at: "2026-11-20T09:00:00Z",
+      }),
+      chat({ id: "c2", last_turn_at: "2026-11-25T09:00:00Z" }),
+    ])
+    const onOpenChat = vi.fn()
+    await renderChat(onOpenChat, undefined)
+
+    await waitFor(() =>
+      expect(onOpenChat).toHaveBeenCalledWith("c2", { replace: true })
+    )
+  })
+
+  it("names another dashboard's chat in a link to its page", async () => {
+    serve([
+      chat({
+        id: "c1",
+        dashboard_id: "d9",
+        dashboard_title: "Payments",
+        subject: { kind: "dashboard", id: "d9" },
+      }),
+    ])
+    await renderChat()
+
+    const link = await screen.findByRole("link", { name: "About Payments" })
+    expect(link).toHaveAttribute("href", "/c/c1")
+    expect(screen.queryByText(/This chat is not about/)).toBeNull()
   })
 })
