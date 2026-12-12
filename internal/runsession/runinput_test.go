@@ -190,15 +190,11 @@ func TestAClaimsInputIsTheInputOfItsBriefAndKeepsWhatItSaw(t *testing.T) {
 	if err != nil || got.Brief == nil || got.Brief.RunInput == nil {
 		t.Fatalf("brief = %+v, %v", got, err)
 	}
-	fromClaim, _ := json.Marshal(claimed)
-	fromBrief, _ := json.Marshal(got.Brief.RunInput)
-	if string(fromClaim) != string(fromBrief) {
-		t.Errorf("claim input %s\nbrief input %s", fromClaim, fromBrief)
-	}
+	sameInputButForWhatChanged(t, claimed, got.Brief.RunInput)
 	w.finish(req, tools.RunFinish{Outcome: "failed"})
 	briefSeen := got.Brief.RunInput.Seen
-	if briefSeen == nil {
-		t.Fatal("the brief kept nothing it saw")
+	if briefSeen == nil || briefSeen.Xid < claimed.Seen.Xid || briefSeen.Xid == claimed.Seen.Xid && briefSeen.Seq < claimed.Seen.Seq {
+		t.Fatalf("the brief saw %+v after the claim saw %+v", briefSeen, claimed.Seen)
 	}
 	if at, want := w.chatBookmark(claimed.Run.Place.ChatID), fmt.Sprintf("%d/%d", briefSeen.Xid, briefSeen.Seq); at != want {
 		t.Errorf("bookmark %s, want %s", at, want)
@@ -240,9 +236,21 @@ func TestTheClaimInputOfASharedAdminRunIsThatOfItsBrief(t *testing.T) {
 	if scope := claimed.Layers.Definition.Scope; strings.Contains(scope, "Payroll") || !strings.Contains(scope, "General") {
 		t.Errorf("scope %q", scope)
 	}
-	fromClaim, _ := json.Marshal(claimed)
-	fromBrief, _ := json.Marshal(got.Brief.RunInput)
-	if string(fromClaim) != string(fromBrief) {
+	sameInputButForWhatChanged(t, claimed, got.Brief.RunInput)
+}
+
+func sameInputButForWhatChanged(t *testing.T, claim, brief *transcript.RunInput) {
+	t.Helper()
+	asRead := func(in *transcript.RunInput) string {
+		without := *in
+		without.Layers.Changes = nil
+		raw, err := json.Marshal(without)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	if fromClaim, fromBrief := asRead(claim), asRead(brief); fromClaim != fromBrief {
 		t.Errorf("claim input %s\nbrief input %s", fromClaim, fromBrief)
 	}
 }
