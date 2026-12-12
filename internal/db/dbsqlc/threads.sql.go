@@ -240,19 +240,21 @@ func (q *Queries) LockDashboardKeyShareSkipLocked(ctx context.Context, id pgtype
 }
 
 const lockMentionableAgentRow = `-- name: LockMentionableAgentRow :one
-SELECT a.name, (a.protocol = 'a2a')::boolean AS a2a
+SELECT a.name, (a.protocol = 'a2a')::boolean AS a2a,
+  (a.owner_id IS NOT NULL AND a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol <> 'a2a')::boolean AS saved
 FROM agents a WHERE a.id = $1 FOR KEY SHARE
 `
 
 type LockMentionableAgentRowRow struct {
-	Name string
-	A2a  bool
+	Name  string
+	A2a   bool
+	Saved bool
 }
 
 func (q *Queries) LockMentionableAgentRow(ctx context.Context, id pgtype.UUID) (LockMentionableAgentRowRow, error) {
 	row := q.db.QueryRow(ctx, lockMentionableAgentRow, id)
 	var i LockMentionableAgentRowRow
-	err := row.Scan(&i.Name, &i.A2a)
+	err := row.Scan(&i.Name, &i.A2a, &i.Saved)
 	return i, err
 }
 
@@ -377,7 +379,8 @@ func (q *Queries) MentionCandidates(ctx context.Context, arg MentionCandidatesPa
 }
 
 const mentionableAgentRow = `-- name: MentionableAgentRow :one
-SELECT a.name, (a.builtin AND a.owner_id IS NULL)::boolean AS observer, a.grant_id, a.service_account_id, (a.protocol = 'a2a')::boolean AS a2a
+SELECT a.name, (a.builtin AND a.owner_id IS NULL)::boolean AS observer, a.grant_id, a.service_account_id, (a.protocol = 'a2a')::boolean AS a2a,
+  (a.owner_id IS NOT NULL AND a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol <> 'a2a')::boolean AS saved
 FROM agents a WHERE a.id = $1
 `
 
@@ -387,6 +390,7 @@ type MentionableAgentRowRow struct {
 	GrantID          pgtype.UUID
 	ServiceAccountID pgtype.UUID
 	A2a              bool
+	Saved            bool
 }
 
 func (q *Queries) MentionableAgentRow(ctx context.Context, id pgtype.UUID) (MentionableAgentRowRow, error) {
@@ -398,6 +402,7 @@ func (q *Queries) MentionableAgentRow(ctx context.Context, id pgtype.UUID) (Ment
 		&i.GrantID,
 		&i.ServiceAccountID,
 		&i.A2a,
+		&i.Saved,
 	)
 	return i, err
 }

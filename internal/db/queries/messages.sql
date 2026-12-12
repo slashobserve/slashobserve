@@ -71,9 +71,9 @@ UPDATE messages SET refs = refs || jsonb_build_object('run_refusal', jsonb_build
 UPDATE messages m SET refs = (m.refs - 'mentions') || COALESCE((SELECT jsonb_build_object('mentions', jsonb_agg(
     CASE WHEN x.user_id IS NOT NULL THEN jsonb_build_object('kind', 'user', 'id', x.user_id, 'name', x.name)
     ELSE jsonb_strip_nulls(jsonb_build_object('kind', 'agent', 'name', x.name, 'id', (SELECT a.id FROM agents a WHERE a.workspace_id = m.workspace_id AND (
-        (x.agent IS NOT NULL AND a.builtin AND a.owner_id IS NULL) OR a.grant_id = x.grant_id OR a.service_account_id = x.service_account_id OR a.id = x.a2a_agent_id))))
+        (x.agent IS NOT NULL AND a.builtin AND a.owner_id IS NULL) OR a.grant_id = x.grant_id OR a.service_account_id = x.service_account_id OR a.id = x.a2a_agent_id OR a.id = x.saved_agent_id))))
     END ORDER BY x.name, x.user_id))
-  FROM jsonb_to_recordset(@mentions::jsonb) AS x(user_id uuid, agent text, grant_id uuid, service_account_id uuid, a2a_agent_id uuid, name text) HAVING count(*) > 0), '{}'::jsonb)
+  FROM jsonb_to_recordset(@mentions::jsonb) AS x(user_id uuid, agent text, grant_id uuid, service_account_id uuid, a2a_agent_id uuid, saved_agent_id uuid, name text) HAVING count(*) > 0), '{}'::jsonb)
 WHERE m.id = @id;
 
 -- name: GetDigestRoot :one
@@ -142,12 +142,13 @@ SELECT m.id AS message_id,
   (e.mention ->> 'name')::text AS name,
   a.grant_id AS agent_grant_id,
   a.service_account_id AS agent_service_account_id,
-  (CASE WHEN a.protocol = 'a2a' THEN a.id END)::uuid AS a2a_agent_id
+  (CASE WHEN a.protocol = 'a2a' THEN a.id END)::uuid AS a2a_agent_id,
+  (CASE WHEN a.owner_id IS NOT NULL AND a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol <> 'a2a' THEN a.id END)::uuid AS saved_agent_id
 FROM messages m
 CROSS JOIN LATERAL jsonb_array_elements(COALESCE(m.refs -> 'mentions', '[]'::jsonb)) AS e(mention)
 LEFT JOIN agents a ON e.mention ->> 'kind' = 'agent' AND a.id = (e.mention ->> 'id')::uuid
 WHERE m.id = ANY(@message_ids::uuid[])
-  AND (e.mention ->> 'kind' = 'user' OR (a.builtin AND a.owner_id IS NULL) OR a.grant_id IS NOT NULL OR a.service_account_id IS NOT NULL OR a.protocol = 'a2a')
+  AND (e.mention ->> 'kind' = 'user' OR (a.builtin AND a.owner_id IS NULL) OR a.grant_id IS NOT NULL OR a.service_account_id IS NOT NULL OR a.protocol = 'a2a' OR a.owner_id IS NOT NULL)
 ORDER BY m.id, e.mention ->> 'kind', e.mention ->> 'name', e.mention ->> 'id';
 
 -- name: ThreadsWithOtherAuthors :many
@@ -186,7 +187,8 @@ SET agent_id = COALESCE(
       (sqlc.narg('agent_kind')::text = 'builtin' AND a.builtin AND a.owner_id IS NULL)
       OR (sqlc.narg('agent_kind')::text = 'grant' AND a.grant_id = sqlc.narg('agent_id')::uuid)
       OR (sqlc.narg('agent_kind')::text = 'service_account' AND a.service_account_id = sqlc.narg('agent_id')::uuid)
-      OR (sqlc.narg('agent_kind')::text = 'a2a' AND a.id = sqlc.narg('agent_id')::uuid))),
+      OR (sqlc.narg('agent_kind')::text = 'a2a' AND a.id = sqlc.narg('agent_id')::uuid)
+      OR (sqlc.narg('agent_kind')::text = 'saved' AND a.id = sqlc.narg('agent_id')::uuid AND a.owner_id IS NOT NULL AND a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol <> 'a2a'))),
     (SELECT a.id FROM agents a WHERE a.workspace_id = m.workspace_id AND a.id = m.agent_id AND sqlc.narg('agent_kind')::text IN ('grant', 'service_account')
       AND NOT a.builtin AND a.owner_id IS NULL AND a.grant_id IS NULL AND a.service_account_id IS NULL)),
   agent_off = @agent_off::boolean,
