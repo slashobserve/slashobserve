@@ -3,6 +3,7 @@ package config_test
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -107,12 +108,44 @@ func TestTheDailySpendLimitCapsTheSettingAndNothingElse(t *testing.T) {
 func TestEveryWorkspaceSettingNamesItsVariableAndDefault(t *testing.T) {
 	t.Parallel()
 	infos := config.WorkspaceSettingInfos()
-	if len(infos) != 6 {
+	if len(infos) != 9 {
 		t.Fatalf("%d settings", len(infos))
 	}
+	withoutVariable := []string{config.KeyPrivateChatConnectedAgents, config.KeyPrivateChatServiceAccounts, config.KeyPrivateChatA2AAgents}
 	for _, info := range infos {
-		if !strings.HasPrefix(info.Environment, "SLASHOBSERVE_") || info.Default == "" {
+		if info.Default == "" || (info.Environment == "") != slices.Contains(withoutVariable, info.Key) || (info.Environment != "" && !strings.HasPrefix(info.Environment, "SLASHOBSERVE_")) {
 			t.Errorf("%+v", info)
+		}
+	}
+}
+
+func TestEveryPrivateChatResponderIsAllowedByDefaultAndTakesOnOrOff(t *testing.T) {
+	t.Parallel()
+	allowed := config.PrivateChatResponders{ConnectedAgents: true, ServiceAccounts: true, A2AAgents: true}
+	if got := config.DefaultWorkspaceSettings().PrivateChatResponders; got != allowed {
+		t.Fatalf("defaults = %+v", got)
+	}
+	fields := map[string]func(config.PrivateChatResponders) bool{
+		config.KeyPrivateChatConnectedAgents: func(r config.PrivateChatResponders) bool { return r.ConnectedAgents },
+		config.KeyPrivateChatServiceAccounts: func(r config.PrivateChatResponders) bool { return r.ServiceAccounts },
+		config.KeyPrivateChatA2AAgents:       func(r config.PrivateChatResponders) bool { return r.A2AAgents },
+	}
+	for key, field := range fields {
+		off, err := config.DefaultWorkspaceSettings().With(key, "off")
+		if err != nil || field(off.PrivateChatResponders) || off.PrivateChatResponders == allowed {
+			t.Errorf("%s off = %+v, %v", key, off.PrivateChatResponders, err)
+		}
+		for other, read := range fields {
+			if other != key && !read(off.PrivateChatResponders) {
+				t.Errorf("turning %s off also turned %s off", key, other)
+			}
+		}
+		on, err := off.With(key, "on")
+		if err != nil || on.PrivateChatResponders != allowed {
+			t.Errorf("%s back on = %+v, %v", key, on.PrivateChatResponders, err)
+		}
+		if _, err := config.DefaultWorkspaceSettings().With(key, "maybe"); err == nil {
+			t.Errorf("%s took maybe", key)
 		}
 	}
 }
