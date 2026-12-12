@@ -35,6 +35,16 @@ func (f *threadsFake) RunEnded(ctx context.Context, q *dbsqlc.Queries, run Run) 
 	if err != nil {
 		return err
 	}
+	home, err := q.GetThreadHome(ctx, thread.ID)
+	if err != nil {
+		return err
+	}
+	if _, err = q.InsertRunReplyMessage(ctx, dbsqlc.InsertRunReplyMessageParams{
+		ID: stamp.ID, ConversationID: home.ConversationID, ThreadID: home.MessageID, RunID: run.ID,
+		AuthorKind: run.RequestedByKind, AuthorID: run.RequestedByID, AuthorName: run.RequestedByName, Body: "answered",
+	}); err != nil {
+		return err
+	}
 	_, err = q.InsertRunReply(ctx, dbsqlc.InsertRunReplyParams{
 		ID: stamp.ID, CreatedAt: stamp.At, ThreadID: thread.ID, Body: "answered", AuthorKind: run.RequestedByKind, AuthorID: run.RequestedByID, AuthorName: run.RequestedByName, RunID: run.ID, RunAssignedKind: run.AssignedKind,
 	})
