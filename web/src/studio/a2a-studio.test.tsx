@@ -164,8 +164,8 @@ describe("A2A agents in Agent Studio", () => {
       within(read).getByText("A2A 1.0 · JSON-RPC · streaming")
     ).toBeInTheDocument()
     expect(
-      within(read).getByText("https://incidents.acme.internal/a2a")
-    ).toBeInTheDocument()
+      within(read).queryByText("https://incidents.acme.internal/a2a")
+    ).toBeNull()
     expect(within(read).getByText("Triage an alert")).toBeInTheDocument()
     expect(within(read).getByText("Page on-call")).toBeInTheDocument()
     expect(calls("POST", "/saved-agents/a2a-card")).toHaveLength(1)
@@ -222,9 +222,12 @@ describe("A2A agents in Agent Studio", () => {
     expect(
       await within(panel).findByText("This address is not allowed.")
     ).toBeInTheDocument()
+    expect(url).toHaveAttribute("aria-invalid", "true")
     await user.click(url)
     await user.tab()
-    expect(calls("POST", "/saved-agents/a2a-card")).toHaveLength(1)
+    await waitFor(() => {
+      expect(calls("POST", "/saved-agents/a2a-card")).toHaveLength(2)
+    })
     await user.click(
       within(panel).getByRole("checkbox", {
         name: "Allow private network addresses",
@@ -234,10 +237,14 @@ describe("A2A agents in Agent Studio", () => {
       await within(panel).findByRole("region", { name: "Incident bot card" })
     ).toBeInTheDocument()
     expect(within(panel).queryByText("This address is not allowed.")).toBeNull()
-    expect(calls("POST", "/saved-agents/a2a-card")[1]?.body).toEqual({
+    expect(calls("POST", "/saved-agents/a2a-card")[2]?.body).toEqual({
       card_url: "https://10.0.0.5",
       allow_private: true,
     })
+    expect(url).toHaveAttribute("aria-invalid", "false")
+    await user.click(url)
+    await user.tab()
+    expect(calls("POST", "/saved-agents/a2a-card")).toHaveLength(3)
     await user.type(url, "/x")
     expect(
       within(panel).queryByRole("region", { name: "Incident bot card" })
@@ -258,9 +265,36 @@ describe("A2A agents in Agent Studio", () => {
     )
     await user.click(within(panel).getByRole("button", { name: "Add agent" }))
     expect(
-      await within(panel).findAllByText("The card could not be read.")
-    ).not.toHaveLength(0)
-    expect(calls("POST", "/saved-agents")).toHaveLength(1)
+      await within(panel).findByText("The card could not be read.")
+    ).toBeInTheDocument()
+    await waitFor(() => {
+      expect(calls("POST", "/saved-agents")).toHaveLength(1)
+    })
+    const messages = within(panel).getAllByText("The card could not be read.")
+    expect(messages).toHaveLength(1)
+  })
+
+  it("forgets the card it read when the tab is left and entered again", async () => {
+    const { user } = app("/agents?connect=a2a", {
+      "POST /saved-agents/a2a-card": Response.json(cardPreview),
+    })
+    const panel = await screen.findByRole("complementary", {
+      name: "Connect an agent",
+    })
+    await user.type(
+      within(panel).getByLabelText("Agent card URL"),
+      "https://incidents.acme.internal"
+    )
+    await user.tab()
+    expect(
+      await within(panel).findByRole("region", { name: "Incident bot card" })
+    ).toBeInTheDocument()
+    await user.click(within(panel).getByRole("tab", { name: "MCP client" }))
+    await user.click(within(panel).getByRole("tab", { name: "A2A agent" }))
+    expect(within(panel).getByLabelText("Agent card URL")).toHaveValue("")
+    expect(
+      within(panel).queryByRole("region", { name: "Incident bot card" })
+    ).toBeNull()
   })
 
   it("tells an Editor that only an Admin adds one", async () => {

@@ -15,7 +15,7 @@ import {
 
 type CardInput = Pick<A2AForm, "cardUrl" | "allowPrivate">
 
-export type CardRead = {
+type CardRead = {
   card: A2ACardPreview | undefined
   error: string | null
   reading: boolean
@@ -40,7 +40,7 @@ export function useCardRead(): CardRead {
     attempted,
     read: (input) => {
       const same =
-        attempted &&
+        mutation.isSuccess &&
         mutation.variables.cardUrl === input.cardUrl &&
         mutation.variables.allowPrivate === input.allowPrivate
       if (!same && input.cardUrl.trim() !== "") mutation.mutate(input)
@@ -82,9 +82,6 @@ export function A2ACardRead({ read }: { read: CardRead }) {
           Card read
         </Badge>
       </div>
-      <p className="font-mono text-xs wrap-anywhere text-muted-foreground">
-        {card.endpoint_url}
-      </p>
       {card.skills.length === 0 ? null : (
         <ul aria-label="Skills" className="flex flex-wrap gap-1.5">
           {card.skills.map((skill) => (
