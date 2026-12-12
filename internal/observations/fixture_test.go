@@ -234,7 +234,6 @@ func (w *world) run(t *testing.T, by auth.Principal, dashboard any, prompt strin
 
 func (w *world) chatOf(t *testing.T, run pgtype.UUID) {
 	t.Helper()
-	w.db.Exec(t, `INSERT INTO chats (workspace_id, id, owner_kind, owner_id) SELECT workspace_id, id, requested_by_kind, requested_by_id FROM runs WHERE id = $1`, run)
 	w.db.Exec(t, `INSERT INTO conversations (workspace_id, id, subject_kind, visibility, owner_kind, owner_id) SELECT workspace_id, id, 'home', 'private', 'person', requested_by_id FROM runs WHERE id = $1`, run)
 	w.db.Exec(t, `INSERT INTO messages (workspace_id, id, conversation_id, author_kind, author_id, author_name, body)
 		SELECT workspace_id, id, id, requested_by_kind, requested_by_id, requested_by_name, input->>'prompt' FROM runs WHERE id = $1`, run)

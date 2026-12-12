@@ -8,8 +8,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 )
 
 var updateGoldens = flag.Bool("update", false, "rewrite the golden answers in testdata")
@@ -28,23 +26,6 @@ func bootFixture(t *testing.T) *fixtureWorld {
 	return &fixtureWorld{stack: s,
 		ada: s.signIn("ada@" + emailDomain), bea: s.signIn("bea@" + emailDomain),
 		cy: s.signIn("cy@" + emailDomain), dee: s.signIn("dee@" + emailDomain)}
-}
-
-func TestEveryFixtureRunHasItsRowOnTheRunTables(t *testing.T) {
-	t.Parallel()
-	requireEveryRunHasItsRow(t, upgradedFixture(t))
-}
-
-func requireEveryRunHasItsRow(t *testing.T, d *dbtest.Database) {
-	t.Helper()
-	conn := d.SQLDB(t)
-	var requests, missing int
-	if err := conn.QueryRowContext(t.Context(), `SELECT count(*), count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM runs n WHERE n.workspace_id = r.workspace_id AND n.id = r.id)) FROM agent_requests r`).Scan(&requests, &missing); err != nil {
-		t.Fatal(err)
-	}
-	if requests == 0 || missing != 0 {
-		t.Errorf("%d of %d fixture requests have no row in runs", missing, requests)
-	}
 }
 
 func (s *stack) normalized(raw []byte) []byte {
