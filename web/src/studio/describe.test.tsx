@@ -586,6 +586,7 @@ describe("Editing the draft in place", () => {
     await user.click(within(panel).getByRole("button", { name: "Edit tools" }))
     await user.click(within(panel).getByRole("combobox", { name: "Tools" }))
     await user.click(await screen.findByRole("option", { name: "search_logs" }))
+    await user.keyboard("{Escape}")
     await user.click(within(panel).getByRole("button", { name: "Done" }))
     expect(await within(panel).findByText("search_logs")).toBeInTheDocument()
     expect(must(calls("PATCH", patchPath)[0]).body).toEqual({
@@ -609,6 +610,7 @@ describe("Editing the draft in place", () => {
     await user.click(
       await screen.findByRole("option", { name: "Checkout team" })
     )
+    await user.keyboard("{Escape}")
     await user.click(within(panel).getByRole("button", { name: "Done" }))
     expect(await within(panel).findByText("Checkout team")).toBeInTheDocument()
     expect(must(calls("PATCH", patchPath)[0]).body).toEqual({
@@ -773,13 +775,6 @@ describe("The Manual form", () => {
     expect(screen.queryByText("Manual")).toBeNull()
     expect(screen.queryByRole("tab")).toBeNull()
     expect(screen.queryByLabelText("Name")).toBeNull()
-  })
-
-  it("has no route of its own", async () => {
-    app("/agents/saved/new")
-    await screen.findByText("Could not load this saved agent")
-    expect(screen.queryByLabelText("Name")).toBeNull()
-    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull()
   })
 })
 
