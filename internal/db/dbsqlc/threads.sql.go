@@ -860,6 +860,34 @@ func (q *Queries) SetThreadStatus(ctx context.Context, arg SetThreadStatusParams
 	return i, err
 }
 
+const threadsWithAWaitingRun = `-- name: ThreadsWithAWaitingRun :many
+SELECT m.thread_id
+FROM thread_id_map m
+JOIN runs r ON r.conversation_id = m.conversation_id AND r.thread_id = m.message_id
+WHERE m.thread_id = ANY($1::uuid[]) AND r.state = 'input_required'
+GROUP BY m.thread_id
+`
+
+func (q *Queries) ThreadsWithAWaitingRun(ctx context.Context, threadIds []pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, threadsWithAWaitingRun, threadIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var thread_id pgtype.UUID
+		if err := rows.Scan(&thread_id); err != nil {
+			return nil, err
+		}
+		items = append(items, thread_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const userMentionNames = `-- name: UserMentionNames :many
 SELECT u.id, u.name, u.email, coalesce(m.role, '')::text AS role, u.groups FROM users u
 LEFT JOIN workspace_members m ON m.user_id = u.id AND m.state = 'active' AND m.workspace_id = current_setting('slashobserve.workspace_id')::uuid

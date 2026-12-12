@@ -42,6 +42,7 @@ type Thread struct {
 	Agent             *revisions.Assignee
 	AgentOff          bool
 	AgentState        AgentState
+	Asking            bool
 }
 
 func (t Thread) recipientState() threadAgent {

@@ -323,7 +323,11 @@ func (r *ask) startOrRefuse(q *dbsqlc.Queries, thread Thread, message Message) e
 		r.refusal = denied
 		return err
 	}
-	row, err := r.enqueue(q, thread, message, *recipient.Agent, promptOf(message.Body, mentions.Agents(), rows))
+	prompt := promptOf(message.Body, mentions.Agents(), rows)
+	if answered, err := r.answerAsked(q, thread, message, *recipient.Agent, prompt); answered || err != nil {
+		return err
+	}
+	row, err := r.enqueue(q, thread, message, *recipient.Agent, prompt)
 	if refusal := startRefusal(err); refusal != nil {
 		r.refusal = refusal
 		return nil

@@ -85,7 +85,7 @@ function entry(
       unread: false,
       resolved_actor: null,
       resolved_by_version: null,
-      agent: { kind: "builtin", state: "following", id: null },
+      agent: { kind: "builtin", state: "following", id: null, asking: false },
       agent_off: false,
       ...patch,
     }),

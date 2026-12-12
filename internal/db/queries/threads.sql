@@ -157,3 +157,10 @@ SELECT EXISTS (SELECT 1 FROM oauth_grants WHERE id = @id AND oauth_grant_live(oa
 
 -- name: ListAnsweredRuns :many
 SELECT agent_request_id::uuid FROM run_answers WHERE run_id = ANY(@run_ids::uuid[]) AND agent_request_id IS NOT NULL;
+
+-- name: ThreadsWithAWaitingRun :many
+SELECT m.thread_id
+FROM thread_id_map m
+JOIN runs r ON r.conversation_id = m.conversation_id AND r.thread_id = m.message_id
+WHERE m.thread_id = ANY(@thread_ids::uuid[]) AND r.state = 'input_required'
+GROUP BY m.thread_id;

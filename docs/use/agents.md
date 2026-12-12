@@ -120,6 +120,7 @@ That agent becomes the thread's agent, which later plain replies in the web app 
 The run answers in the same thread when it ends.
 Over the API, MCP, or the CLI, send the message with `to: agent`.
 `GET /api/v1/threads` returns the thread's agent with its `state`: `following` while a plain reply asks the agent, and `off` after someone sent a message to everyone.
+While an A2A agent's run waits in the thread for an answer, the agent also carries `asking: true`, and the next reply from someone who may run the agent answers the question.
 A thread with no agent returns `agent: null`.
 A message makes each change of that state, and [States](../reference/states.md) has the moves.
 
