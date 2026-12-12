@@ -155,7 +155,6 @@ WITH c AS (
       WHEN 'dashboard' THEN EXISTS (SELECT 1 FROM dashboards d WHERE d.id = v.dashboard_id AND d.folder_id = ANY($14::uuid[]))
       WHEN 'observation' THEN EXISTS (SELECT 1 FROM observations o WHERE o.id = v.observation_id AND o.folder_id = ANY($14::uuid[]))
       WHEN 'proposal' THEN EXISTS (SELECT 1 FROM proposals p JOIN dashboards d ON d.id = p.dashboard_id WHERE p.id = v.proposal_id AND d.folder_id = ANY($14::uuid[]))
-      WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = v.agent_id AND a.owner_id IS NOT NULL AND ($15::boolean OR (a.owner_kind = $7::text AND a.owner_id = $8::uuid) OR EXISTS (SELECT 1 FROM observations ao WHERE ao.id = a.observation_id AND ao.folder_id = ANY($14::uuid[]))))
       ELSE false
     END
     AND (
@@ -194,7 +193,6 @@ type CountChatsParams struct {
 	OwnerID       pgtype.UUID
 	OwnerKind     pgtype.Text
 	Folders       []pgtype.UUID
-	ReaderAdmin   bool
 }
 
 func (q *Queries) CountChats(ctx context.Context, arg CountChatsParams) (int64, error) {
@@ -213,7 +211,6 @@ func (q *Queries) CountChats(ctx context.Context, arg CountChatsParams) (int64, 
 		arg.OwnerID,
 		arg.OwnerKind,
 		arg.Folders,
-		arg.ReaderAdmin,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -607,7 +604,6 @@ WITH c AS (
       WHEN 'dashboard' THEN EXISTS (SELECT 1 FROM dashboards d WHERE d.id = v.dashboard_id AND d.folder_id = ANY($1::uuid[]))
       WHEN 'observation' THEN EXISTS (SELECT 1 FROM observations o WHERE o.id = v.observation_id AND o.folder_id = ANY($1::uuid[]))
       WHEN 'proposal' THEN EXISTS (SELECT 1 FROM proposals p JOIN dashboards d ON d.id = p.dashboard_id WHERE p.id = v.proposal_id AND d.folder_id = ANY($1::uuid[]))
-      WHEN 'agent' THEN EXISTS (SELECT 1 FROM agents a WHERE a.id = v.agent_id AND a.owner_id IS NOT NULL AND ($2::boolean OR (a.owner_kind = $3::text AND a.owner_id = $4::uuid) OR EXISTS (SELECT 1 FROM observations ao WHERE ao.id = a.observation_id AND ao.folder_id = ANY($1::uuid[]))))
       ELSE false
     END
     AND (

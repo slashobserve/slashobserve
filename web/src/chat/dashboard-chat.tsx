@@ -1,23 +1,11 @@
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { Link, useNavigate } from "@tanstack/react-router"
-import { PlusIcon } from "lucide-react"
+import { Link } from "@tanstack/react-router"
+import { LockIcon, PlusIcon } from "lucide-react"
 
 import { LoadProblem } from "@/components/load-problem"
-import { useNow } from "@/components/relative-time"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
-import { truncatingTriggerClass } from "@/activity/show-filter"
 import { ApiError, loadProblemText } from "@/api/errors"
 import { Composer } from "@/conversation/composer"
 import { ungated } from "@/conversation/delivery"
@@ -25,7 +13,12 @@ import { chatLink } from "@/lib/links"
 import { useComposer } from "@/conversation/use-composer"
 import { observeRequestQuery, type ObserveRequest } from "@/observe/queries"
 
-import { chatOptionMeta } from "./chat-rows"
+import {
+  aboutLabel,
+  chatToAutoOpen,
+  newestChat,
+  readersLabel,
+} from "./chat-rows"
 import { useChat, useChats, type Chat } from "./chats-queries"
 import { Conversation } from "./conversation"
 import {
@@ -37,8 +30,6 @@ import {
 } from "./panel-target"
 
 const listedChats = 50
-const allChatsValue = "all-chats"
-const chatsHeading = "Your chats on this dashboard"
 const newChatId = "new"
 
 export type OpenChat = (chatId: string, options?: { replace?: boolean }) => void
@@ -51,13 +42,6 @@ type Props = {
   panel?: ChatPanel | null
 }
 
-function withOpenChat(chats: readonly Chat[], open: Chat | undefined): Chat[] {
-  if (open === undefined || chats.some((chat) => chat.id === open.id)) {
-    return [...chats]
-  }
-  return [open, ...chats]
-}
-
 export function DashboardChat({
   dashboardId,
   dashboardTitle,
@@ -65,20 +49,19 @@ export function DashboardChat({
   onOpenChat,
   panel = null,
 }: Props) {
-  const navigate = useNavigate()
-  const now = useNow()
   const fresh = chatId === newChatId
+  const [draft, setDraft] = useState("")
+  const drafting = draft.trim() !== ""
   const { chats, query } = useChats(
     { dashboardId, visibility: "private" },
     listedChats
   )
-  const latestId = chats.at(0)?.id
+  const latestId = newestChat(chats)?.id
   const openId = fresh ? undefined : (chatId ?? latestId)
+  const autoOpenId = chatToAutoOpen(chatId, latestId, drafting)
   useEffect(() => {
-    if (chatId === undefined && latestId !== undefined) {
-      onOpenChat(latestId, { replace: true })
-    }
-  }, [chatId, latestId, onOpenChat])
+    if (autoOpenId !== undefined) onOpenChat(autoOpenId, { replace: true })
+  }, [autoOpenId, onOpenChat])
   const open = useChat(openId)
   const turnLink =
     open.error instanceof ApiError && open.error.code === "not_found"
@@ -92,22 +75,8 @@ export function DashboardChat({
       onOpenChat(turnChatId, { replace: true })
     }
   }, [openId, turnChatId, onOpenChat])
-  const options = withOpenChat(chats, open.data?.chat)
   const elsewhere =
     open.data !== undefined && open.data.chat.dashboard_id !== dashboardId
-  const items = [
-    ...options.map((chat) => ({ value: chat.id, label: chat.title })),
-    { value: allChatsValue, label: "All your chats" },
-  ]
-
-  function choose(next: string | null) {
-    if (next === null) return
-    if (next === allChatsValue) {
-      void navigate({ to: "/chats", search: { dashboard: dashboardId } })
-      return
-    }
-    onOpenChat(next)
-  }
 
   function follow(request: ObserveRequest) {
     if (request.chat_id !== null && request.chat_id !== openId) {
@@ -115,45 +84,22 @@ export function DashboardChat({
     }
   }
 
+  const readers =
+    open.data === undefined ? "Only you" : readersLabel(open.data.chat)
   const unlisted = query.data === undefined && chatId === undefined
   const failed = unlisted && query.isError
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-none items-center gap-2 border-b px-4 py-2">
-        <Select items={items} value={openId ?? null} onValueChange={choose}>
-          <SelectTrigger
-            size="sm"
-            aria-label="Chat"
-            className={`flex-1 ${truncatingTriggerClass}`}
-          >
-            <SelectValue placeholder="New chat" />
-          </SelectTrigger>
-          <SelectContent
-            aria-label={chatsHeading}
-            alignItemWithTrigger={false}
-            align="start"
-          >
-            <SelectGroup>
-              <SelectLabel>{chatsHeading}</SelectLabel>
-              {options.map((chat) => (
-                <SelectItem key={chat.id} value={chat.id}>
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate">{chat.title}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {chatOptionMeta(chat, now)}
-                    </span>
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectGroup>
-            <SelectSeparator />
-            <SelectItem value={allChatsValue}>All your chats</SelectItem>
-          </SelectContent>
-        </Select>
+      <div className="flex flex-none items-center gap-2 px-4 pt-1 pb-1">
+        <span className="inline-flex flex-none items-center gap-1 text-xs text-muted-foreground">
+          <LockIcon aria-hidden="true" className="size-3" />
+          {readers}
+        </span>
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
+          className="ml-auto flex-none"
           disabled={openId === undefined}
           onClick={() => onOpenChat(newChatId)}
         >
@@ -176,6 +122,7 @@ export function DashboardChat({
             dashboardId={dashboardId}
             dashboardTitle={dashboardTitle}
             panel={panel}
+            draft={{ value: draft, onChange: setDraft }}
             onSent={(request) =>
               onOpenChat(request.chat_id ?? request.id, { replace: true })
             }
@@ -189,7 +136,9 @@ export function DashboardChat({
               panel={elsewhere ? null : panel}
               onSent={follow}
             />
-            {elsewhere ? <ElsewhereNote chatId={openId} /> : null}
+            {open.data !== undefined && elsewhere ? (
+              <ElsewhereNote chat={open.data.chat} />
+            ) : null}
           </>
         )}
       </div>
@@ -201,11 +150,13 @@ function NewChat({
   dashboardId,
   dashboardTitle,
   panel,
+  draft,
   onSent,
 }: {
   dashboardId: string
   dashboardTitle: string
   panel: ChatPanel | null
+  draft: { value: string; onChange: (text: string) => void }
   onSent: (request: ObserveRequest) => void
 }) {
   const contextChips = [
@@ -221,6 +172,7 @@ function NewChat({
     place: { kind: "chat", chatId: null },
     target: panelTarget(panel),
     contextChips,
+    draft,
     gate: ungated,
     onSent: (sent) => (sent.via === "chat" ? onSent(sent.request) : undefined),
   })
@@ -228,37 +180,28 @@ function NewChat({
   const things = usePanelThings(dashboardId)
   return (
     <div className="flex min-h-0 flex-1 flex-col justify-end gap-3 pb-1">
-      <p className="text-13 text-muted-foreground">
-        Ask the agent about {dashboardTitle}. When a change fits, the answer
-        offers it with Revise the dashboard.
-      </p>
-      <div>
-        <Composer
-          model={model}
-          size="full"
-          rows={2}
-          autoFocus
-          contextChips={contextChips}
-          things={things}
-          placeholder={`Ask about ${dashboardTitle}`}
-        />
-        <p className="mt-1.5 text-center text-xs text-muted-foreground">
-          Only you and Admins can see this chat.
-        </p>
-      </div>
+      <Composer
+        model={model}
+        size="full"
+        rows={2}
+        autoFocus
+        contextChips={contextChips}
+        things={things}
+        placeholder="Ask about this dashboard"
+      />
     </div>
   )
 }
 
-function ElsewhereNote({ chatId }: { chatId: string }) {
+function ElsewhereNote({ chat }: { chat: Chat }) {
   return (
-    <p className="flex-none border-t py-3 text-13 text-muted-foreground">
-      This chat is not about this dashboard.{" "}
+    <p className="flex flex-none items-center gap-1.5 border-t py-3 text-13 text-muted-foreground">
+      Another chat
       <Link
-        {...chatLink(chatId)}
+        {...chatLink(chat.id)}
         className="text-foreground underline underline-offset-4"
       >
-        Continue it on the chat page
+        About {aboutLabel(chat)}
       </Link>
     </p>
   )

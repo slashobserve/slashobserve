@@ -76,7 +76,7 @@ import {
 
 type DiscussionFeedProps = {
   target: string
-  hint: string
+  hint?: string
   placeholder?: string
   emptyText: string
   changes?: {

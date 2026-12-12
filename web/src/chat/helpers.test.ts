@@ -5,14 +5,7 @@ import { fixture, type Partially } from "@/test/api-fixtures"
 import { describe, expect, it, vi } from "vitest"
 
 import { groupChats } from "./chat-list"
-import {
-  chatOptionMeta,
-  chatWhen,
-  dashboardChoices,
-  dashboardLabel,
-  subjectLabel,
-  turnsText,
-} from "./chat-rows"
+import { dashboardChoices, dashboardLabel, subjectLabel } from "./chat-rows"
 import {
   chatOutcome,
   chatState,
@@ -342,8 +335,6 @@ describe("slash commands and prompt history", () => {
 
 describe("chat rows and groups", () => {
   it("labels a chat's subject", () => {
-    expect(turnsText(1)).toBe("1 turn")
-    expect(turnsText(1200)).toBe("1,200 turns")
     expect(
       dashboardLabel({ dashboard_id: null, dashboard_title: null })
     ).toBeNull()
@@ -385,24 +376,6 @@ describe("chat rows and groups", () => {
       { id: "d9", label: "Chosen dashboard" },
       { id: "d2", label: "Payments" },
     ])
-  })
-
-  it.each([
-    ["2026-11-25T09:05:00", "Today 09:05"],
-    ["2026-11-24T23:59:00", "Yesterday 23:59"],
-    ["2026-11-20T10:00:00", "Fri 10:00"],
-    ["2026-10-02T08:00:00", "Oct 2 08:00"],
-  ])("says when %s was", (iso, text) => {
-    expect(chatWhen(iso, new Date("2026-11-25T12:00:00").getTime())).toBe(text)
-  })
-
-  it("adds the turn count to a chat option", () => {
-    expect(
-      chatOptionMeta(
-        chat({ turns: 3 }),
-        new Date("2026-11-25T12:00:00").getTime()
-      )
-    ).toBe("Today 09:05 · 3 turns")
   })
 
   it("groups chats by subject with pinned ones first", () => {

@@ -23,3 +23,9 @@ describe("parseChatsSearch", () => {
     expect(parsed.about).toBeUndefined()
   })
 })
+
+describe("parseChatsSearch saved agents", () => {
+  it("drops an about of saved agents, whose runs live on the agent's page", () => {
+    expect(parseChatsSearch({ about: "agent" }).about).toBeUndefined()
+  })
+})
