@@ -128,6 +128,10 @@ export const chatKeys = {
   list: (filters: ChatsFilters, page: number, pageSize: number) =>
     [...observeKeys.mineAll(), "chats", filters, page, pageSize] as const,
   detail: (id: string) => [...observeKeys.mineAll(), "chat", id] as const,
+  messages: (id: string) =>
+    [...observeKeys.mineAll(), "chat", id, "messages"] as const,
+  thread: (chatId: string, threadId: string) =>
+    [...observeKeys.mineAll(), "chat", chatId, "thread", threadId] as const,
   lists: () => [...observeKeys.mineAll(), "chats"] as const,
   details: () => [...observeKeys.mineAll(), "chat"] as const,
 }

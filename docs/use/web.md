@@ -23,7 +23,7 @@ To share a page with your team, follow these steps:
 2. Paste it where your team reads it.
    Anyone who can see the dashboard, folder or request opens the same page.
 
-A dashboard is `/d/<dashboard id>/<slug>`, a folder is `/f/<folder id>`, an observation is `/o/<observation id>` and an agent request is `/c/<request id>`.
+A dashboard is `/d/<dashboard id>/<slug>`, a folder is `/f/<folder id>`, an observation is `/o/<observation id>` and a chat is `/chats/<chat id>`.
 [Addresses](#addresses) lists them all.
 
 [Logs and traces](logs-and-traces.md) describes the logs page, the trace search and the trace view, and [Metrics](metrics.md) describes the metrics page.
@@ -606,7 +606,9 @@ This table lists every address and what it opens:
 | `/d/<dashboard id>/<slug>` | A dashboard. |
 | `/d/<dashboard id>/versions` | Its version history, headed "Versions of <title>". |
 | `/f/<folder id>` | A folder. |
-| `/c/<request id>` | The conversation of an agent request. |
+| `/chats/<chat id>` | A chat: its messages, with a thread digest card on each message that has a thread. |
+| `/chats/<chat id>/t/<thread id>` | One thread of a chat. |
+| `/c/<request id>` | Opens the thread or chat an agent request answered in. |
 | `/b/<request id>` | The live view of an agent request's build. |
 | `/logs` | The list of log sources and saved logs searches. |
 | `/logs/<datasource uid>` | The logs page for one source. |
@@ -646,7 +648,7 @@ The server redirects these old forms:
 | --- | --- |
 | `/dashboards/<id>` and `/dashboards/<id>/versions` | `/d/<id>` and `/d/<id>/versions` |
 | `/folders/<id>` | `/f/<id>` |
-| `/observe/<id>` | `/c/<id>` |
+| `/observe/<id>` | `/c/<id>`, which opens the chat or thread of that request |
 | `/builds/<id>` | `/b/<id>` |
 
 The server answers these with `301 Moved Permanently`.

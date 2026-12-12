@@ -246,6 +246,11 @@ describe("itemLink", () => {
     [{ target: { kind: "proposal", id: "p1" } }, { to: "/proposals/p1" }],
     [{ target: { kind: "observation", id: "o1" } }, { to: "/o/o1" }],
     [{ target: { kind: "run", id: "r1" } }, { to: "/c/r1" }],
+    [{ target: { kind: "run", id: "r1" }, chat_id: "c1" }, { to: "/chats/c1" }],
+    [
+      { target: { kind: "run", id: "r1" }, chat_id: "c1", thread_id: "t1" },
+      { to: "/chats/c1/t/t1" },
+    ],
     [{ target: { kind: "finding", id: "f1" } }, { to: "/findings/f1" }],
     [
       { type: "finding.created", target: { kind: "run", id: "r1" } },

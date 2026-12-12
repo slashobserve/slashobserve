@@ -114,7 +114,10 @@ describe("SavedPrompts", () => {
   })
 
   it("runs a prompt as a new ask and opens its chat", async () => {
-    const run = fixture(componentSchemas.AgentRequest, { id: "r9" })
+    const run = fixture(componentSchemas.AgentRequest, {
+      id: "r9",
+      chat_id: null,
+    })
     const api = fakeApi({
       "GET /agent": agent,
       "GET /prompts": { prompts: [prompt("p1", "Mine")] },
@@ -123,7 +126,9 @@ describe("SavedPrompts", () => {
     const { user, router } = await page()
 
     await user.click(await screen.findByRole("button", { name: "Run Mine" }))
-    await waitFor(() => expect(router.state.location.pathname).toBe("/c/r9"))
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/chats/r9")
+    )
     expect(api.sent("POST", "/observe")[0]?.body).toEqual({
       prompt: "Mine body",
       kind: "ask",

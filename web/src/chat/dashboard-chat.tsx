@@ -21,6 +21,7 @@ import { truncatingTriggerClass } from "@/activity/show-filter"
 import { ApiError, loadProblemText } from "@/api/errors"
 import { Composer } from "@/conversation/composer"
 import { ungated } from "@/conversation/delivery"
+import { chatLink } from "@/lib/links"
 import { useComposer } from "@/conversation/use-composer"
 import { observeRequestQuery, type ObserveRequest } from "@/observe/queries"
 
@@ -184,7 +185,6 @@ export function DashboardChat({
             <Conversation
               key={openId}
               requestId={openId}
-              layout="pane"
               asks={!elsewhere}
               panel={elsewhere ? null : panel}
               onSent={follow}
@@ -255,8 +255,7 @@ function ElsewhereNote({ chatId }: { chatId: string }) {
     <p className="flex-none border-t py-3 text-13 text-muted-foreground">
       This chat is not about this dashboard.{" "}
       <Link
-        to="/c/$requestId"
-        params={{ requestId: chatId }}
+        {...chatLink(chatId)}
         className="text-foreground underline underline-offset-4"
       >
         Continue it on the chat page

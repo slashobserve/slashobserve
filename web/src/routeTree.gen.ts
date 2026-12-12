@@ -72,10 +72,12 @@ import { Route as AuthedShellExploreMetricsDatasourceUidRouteImport } from './ro
 import { Route as AuthedShellExploreTracesIndexRouteImport } from './routes/_authed/_shell/explore/traces/index'
 import { Route as AuthedShellExploreTracesDatasourceUidRouteImport } from './routes/_authed/_shell/explore/traces/$datasourceUid'
 import { Route as AuthedShellProposalsProposalIdPreviewRouteImport } from './routes/_authed/_shell/proposals/$proposalId_.preview'
+import { Route as AuthedShellChatChatsChatIdIndexRouteImport } from './routes/_authed/_shell/_chat/chats/$chatId/index'
 import { Route as AuthedShellAgentsSavedSavedAgentIdIndexRouteImport } from './routes/_authed/_shell/agents/saved/$savedAgentId/index'
 import { Route as AuthedShellAgentsSavedSavedAgentIdEditRouteImport } from './routes/_authed/_shell/agents/saved/$savedAgentId/edit'
 import { Route as AuthedShellAgentsSavedSavedAgentIdModifyRouteImport } from './routes/_authed/_shell/agents/saved/$savedAgentId/modify'
 import { Route as AuthedShellOObservationIdRcaRevisionRouteImport } from './routes/_authed/_shell/o/$observationId_.rca.$revision'
+import { Route as AuthedShellChatChatsChatIdTThreadIdRouteImport } from './routes/_authed/_shell/_chat/chats/$chatId/t/$threadId'
 
 const AuthedRoute = AuthedRouteImport.update({
   id: '/_authed',
@@ -418,6 +420,12 @@ const AuthedShellProposalsProposalIdPreviewRoute =
     path: '/proposals/$proposalId/preview',
     getParentRoute: () => AuthedShellRoute,
   } as any)
+const AuthedShellChatChatsChatIdIndexRoute =
+  AuthedShellChatChatsChatIdIndexRouteImport.update({
+    id: '/chats/$chatId/',
+    path: '/chats/$chatId/',
+    getParentRoute: () => AuthedShellChatRoute,
+  } as any)
 const AuthedShellAgentsSavedSavedAgentIdIndexRoute =
   AuthedShellAgentsSavedSavedAgentIdIndexRouteImport.update({
     id: '/agents/saved/$savedAgentId/',
@@ -441,6 +449,12 @@ const AuthedShellOObservationIdRcaRevisionRoute =
     id: '/o/$observationId_/rca/$revision',
     path: '/o/$observationId/rca/$revision',
     getParentRoute: () => AuthedShellRoute,
+  } as any)
+const AuthedShellChatChatsChatIdTThreadIdRoute =
+  AuthedShellChatChatsChatIdTThreadIdRouteImport.update({
+    id: '/chats/$chatId/t/$threadId',
+    path: '/chats/$chatId/t/$threadId',
+    getParentRoute: () => AuthedShellChatRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -506,7 +520,9 @@ export interface FileRoutesByFullPath {
   '/agents/saved/$savedAgentId/edit': typeof AuthedShellAgentsSavedSavedAgentIdEditRoute
   '/agents/saved/$savedAgentId/modify': typeof AuthedShellAgentsSavedSavedAgentIdModifyRoute
   '/o/$observationId/rca/$revision': typeof AuthedShellOObservationIdRcaRevisionRoute
+  '/chats/$chatId/': typeof AuthedShellChatChatsChatIdIndexRoute
   '/agents/saved/$savedAgentId/': typeof AuthedShellAgentsSavedSavedAgentIdIndexRoute
+  '/chats/$chatId/t/$threadId': typeof AuthedShellChatChatsChatIdTThreadIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof AuthedShellChatIndexRoute
@@ -571,7 +587,9 @@ export interface FileRoutesByTo {
   '/agents/saved/$savedAgentId/edit': typeof AuthedShellAgentsSavedSavedAgentIdEditRoute
   '/agents/saved/$savedAgentId/modify': typeof AuthedShellAgentsSavedSavedAgentIdModifyRoute
   '/o/$observationId/rca/$revision': typeof AuthedShellOObservationIdRcaRevisionRoute
+  '/chats/$chatId': typeof AuthedShellChatChatsChatIdIndexRoute
   '/agents/saved/$savedAgentId': typeof AuthedShellAgentsSavedSavedAgentIdIndexRoute
+  '/chats/$chatId/t/$threadId': typeof AuthedShellChatChatsChatIdTThreadIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -641,7 +659,9 @@ export interface FileRoutesById {
   '/_authed/_shell/agents/saved/$savedAgentId/edit': typeof AuthedShellAgentsSavedSavedAgentIdEditRoute
   '/_authed/_shell/agents/saved/$savedAgentId/modify': typeof AuthedShellAgentsSavedSavedAgentIdModifyRoute
   '/_authed/_shell/o/$observationId_/rca/$revision': typeof AuthedShellOObservationIdRcaRevisionRoute
+  '/_authed/_shell/_chat/chats/$chatId/': typeof AuthedShellChatChatsChatIdIndexRoute
   '/_authed/_shell/agents/saved/$savedAgentId/': typeof AuthedShellAgentsSavedSavedAgentIdIndexRoute
+  '/_authed/_shell/_chat/chats/$chatId/t/$threadId': typeof AuthedShellChatChatsChatIdTThreadIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -708,7 +728,9 @@ export interface FileRouteTypes {
     | '/agents/saved/$savedAgentId/edit'
     | '/agents/saved/$savedAgentId/modify'
     | '/o/$observationId/rca/$revision'
+    | '/chats/$chatId/'
     | '/agents/saved/$savedAgentId/'
+    | '/chats/$chatId/t/$threadId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -773,7 +795,9 @@ export interface FileRouteTypes {
     | '/agents/saved/$savedAgentId/edit'
     | '/agents/saved/$savedAgentId/modify'
     | '/o/$observationId/rca/$revision'
+    | '/chats/$chatId'
     | '/agents/saved/$savedAgentId'
+    | '/chats/$chatId/t/$threadId'
   id:
     | '__root__'
     | '/_authed'
@@ -842,7 +866,9 @@ export interface FileRouteTypes {
     | '/_authed/_shell/agents/saved/$savedAgentId/edit'
     | '/_authed/_shell/agents/saved/$savedAgentId/modify'
     | '/_authed/_shell/o/$observationId_/rca/$revision'
+    | '/_authed/_shell/_chat/chats/$chatId/'
     | '/_authed/_shell/agents/saved/$savedAgentId/'
+    | '/_authed/_shell/_chat/chats/$chatId/t/$threadId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1296,6 +1322,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedShellProposalsProposalIdPreviewRouteImport
       parentRoute: typeof AuthedShellRoute
     }
+    '/_authed/_shell/_chat/chats/$chatId/': {
+      id: '/_authed/_shell/_chat/chats/$chatId/'
+      path: '/chats/$chatId'
+      fullPath: '/chats/$chatId/'
+      preLoaderRoute: typeof AuthedShellChatChatsChatIdIndexRouteImport
+      parentRoute: typeof AuthedShellChatRoute
+    }
     '/_authed/_shell/agents/saved/$savedAgentId/': {
       id: '/_authed/_shell/agents/saved/$savedAgentId/'
       path: '/agents/saved/$savedAgentId'
@@ -1324,6 +1357,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedShellOObservationIdRcaRevisionRouteImport
       parentRoute: typeof AuthedShellRoute
     }
+    '/_authed/_shell/_chat/chats/$chatId/t/$threadId': {
+      id: '/_authed/_shell/_chat/chats/$chatId/t/$threadId'
+      path: '/chats/$chatId/t/$threadId'
+      fullPath: '/chats/$chatId/t/$threadId'
+      preLoaderRoute: typeof AuthedShellChatChatsChatIdTThreadIdRouteImport
+      parentRoute: typeof AuthedShellChatRoute
+    }
   }
 }
 
@@ -1331,12 +1371,17 @@ interface AuthedShellChatRouteChildren {
   AuthedShellChatAskRoute: typeof AuthedShellChatAskRoute
   AuthedShellChatIndexRoute: typeof AuthedShellChatIndexRoute
   AuthedShellChatCRequestIdRoute: typeof AuthedShellChatCRequestIdRoute
+  AuthedShellChatChatsChatIdIndexRoute: typeof AuthedShellChatChatsChatIdIndexRoute
+  AuthedShellChatChatsChatIdTThreadIdRoute: typeof AuthedShellChatChatsChatIdTThreadIdRoute
 }
 
 const AuthedShellChatRouteChildren: AuthedShellChatRouteChildren = {
   AuthedShellChatAskRoute: AuthedShellChatAskRoute,
   AuthedShellChatIndexRoute: AuthedShellChatIndexRoute,
   AuthedShellChatCRequestIdRoute: AuthedShellChatCRequestIdRoute,
+  AuthedShellChatChatsChatIdIndexRoute: AuthedShellChatChatsChatIdIndexRoute,
+  AuthedShellChatChatsChatIdTThreadIdRoute:
+    AuthedShellChatChatsChatIdTThreadIdRoute,
 }
 
 const AuthedShellChatRouteWithChildren = AuthedShellChatRoute._addFileChildren(
