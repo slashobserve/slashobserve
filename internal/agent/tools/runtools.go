@@ -22,7 +22,9 @@ const (
 	reasonComments    = "the server answers and resolves threads after a run"
 	reasonRuns        = "a run never starts, retries, re-runs, continues or cancels a run, because the new run would escape the cost and call limits of this one"
 	reasonConclude    = "concluding is the requester's control over a running investigation, and a run ends itself by saving its finding"
+	reasonOpenChat    = "a chat is opened by the person it belongs to or the client acting for them, and a run opening one would start a conversation its requester never asked for"
 	reasonChatScope   = "a chat's scope is its owner's choice for the turns to come, and a run that set it would widen what later runs read"
+	reasonChatState   = "a chat's pin, archive, read and mute are its reader's own choice, and a run that set them would reorder or hide chats for the person it works for"
 	reasonVersions    = "only the finished build becomes a version, one per request"
 	reasonDraft       = "a run's cost is computed once by runsession, and draft_query makes model calls outside it"
 	reasonApply       = "it posts in a thread and starts a run"
@@ -63,6 +65,8 @@ var leftOutOfRuns = map[string]string{
 	nameRerunRun:                reasonRuns,
 	nameConcludeRun:             reasonConclude,
 	nameSetChatScope:            reasonChatScope,
+	nameOpenChat:                reasonOpenChat,
+	nameSetChatState:            reasonChatState,
 	nameDraftQuery:              reasonDraft,
 	nameDraftAgent:              reasonDraftAgent,
 	nameRestoreDashboardVersion: reasonVersions,

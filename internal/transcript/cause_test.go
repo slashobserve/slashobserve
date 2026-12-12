@@ -40,9 +40,12 @@ func TestAPointerSeparatesTheBlockFromTheRestOfTheAnchor(t *testing.T) {
 	if p.BlockID == nil || *p.BlockID != "b1" || p.Anchor != nil || p.ObservationID == nil || *p.ObservationID != "obs1" || !p.ThreadAsk {
 		t.Errorf("a block anchor = %+v", p)
 	}
-	p = pointerOf(json.RawMessage(`{"panel_id":"latency","x":1}`), CauseRequest{})
-	if p.BlockID != nil || p.ObservationID != nil || p.ThreadAsk || string(p.Anchor) != `{"panel_id":"latency","x":1}` {
-		t.Errorf("a panel anchor = %+v", p)
+	p = pointerOf(json.RawMessage(`{"kind":"point","pos":{"x":0.5,"y":0.5},"panel_id":"latency","annotation_id":"a1"}`), CauseRequest{})
+	if p.BlockID != nil || p.ObservationID != nil || p.ThreadAsk || string(p.Anchor) != `{"kind":"point","pos":{"x":0.5,"y":0.5}}` {
+		t.Errorf("a panel anchor keeps the ids of the objects it sits on = %+v", p)
+	}
+	if p := pointerOf(json.RawMessage(`{"panel_id":"rps"}`), CauseRequest{}); p.Anchor != nil {
+		t.Errorf("a thread on a panel and nothing finer has no anchor for the harness to read = %s", p.Anchor)
 	}
 	if p := pointerOf(nil, CauseRequest{}); p.Anchor != nil || p.BlockID != nil {
 		t.Errorf("no anchor = %+v", p)

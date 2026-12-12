@@ -110,12 +110,17 @@ type AgentWritesTo struct {
 }
 
 type AgentDraft struct {
+	RunID          string                  `json:"run_id"`
 	Number         int                     `json:"number"`
 	Name           string                  `json:"name"`
 	Instructions   string                  `json:"instructions"`
 	DatasourceUIDs []string                `json:"datasource_uids"`
 	FolderIDs      []string                `json:"folder_ids"`
 	Tools          []string                `json:"tools"`
+	TellUserIDs    []string                `json:"tell_user_ids"`
+	TellTeamIDs    []string                `json:"tell_team_ids"`
+	Model          *string                 `json:"model"`
+	Effort         *string                 `json:"effort"`
 	Triggers       []studio.TriggerRequest `json:"triggers"`
 	CostCapUSD     float64                 `json:"cost_cap_usd"`
 	MonthlyCapUSD  float64                 `json:"monthly_cap_usd"`
@@ -124,6 +129,7 @@ type AgentDraft struct {
 	Changed        []string                `json:"changed"`
 	LeftOut        []string                `json:"left_out"`
 	BuildNew       bool                    `json:"build_new"`
+	EditedBy       *AgentActsAs            `json:"edited_by,omitempty"`
 	Change         *AgentChange            `json:"change,omitempty"`
 }
 
@@ -221,6 +227,9 @@ func (r *Registry) DraftAgent(ctx context.Context, in AgentDraftInput) (AgentDra
 	started := time.Now()
 	result, stats, err := r.draftAgent(draftCtx, principal, request, previous, in.BuildNew, base)
 	err = timedOut(ctx, draftCtx, err)
+	if err == nil && result.Draft != nil {
+		err = r.recordAgentDraft(ctx, principal, result.Draft, stats)
+	}
 	r.logAgentDraft(ctx, stats, time.Since(started), err)
 	return result, err
 }
@@ -241,6 +250,9 @@ func (r *Registry) agentDraftRequest(ctx context.Context, principal auth.Princip
 		if err != nil || len(raw) > MaxPreviousBytes {
 			return "", nil, invalidDraftf("previous must be a draft returned by draft_agent, at most %d bytes", MaxPreviousBytes)
 		}
+		if err := in.Previous.checkTellIDs(); err != nil {
+			return "", nil, err
+		}
 	}
 	return request, in.Previous, nil
 }
@@ -252,6 +264,7 @@ func (r *Registry) draftAgent(ctx context.Context, principal auth.Principal, req
 		return AgentDraftResult{}, stats, err
 	}
 	offer.base = base
+	offer.previous = previous
 	session, err := r.deps.Drafts.Start(ctx, DraftRequest{System: draftAgentSystem, Tools: agentDraftTools(), Prompt: request, Context: offer.text(previous)})
 	if err != nil {
 		return AgentDraftResult{}, stats, modelFailure(err)
@@ -261,6 +274,7 @@ func (r *Registry) draftAgent(ctx context.Context, principal auth.Principal, req
 		stats.calls++
 		turn, err := session.Next(ctx, results)
 		stats.usage = stats.usage.Add(turn.Usage)
+		stats.price(turn)
 		return turn, modelFailure(err)
 	}
 	turn, err := next(nil)
@@ -378,12 +392,18 @@ func (r *Registry) checkAgent(ctx context.Context, principal auth.Principal, off
 		DatasourceUIDs: []string{},
 		FolderIDs:      []string{},
 		Tools:          []string{},
+		TellUserIDs:    []string{},
+		TellTeamIDs:    []string{},
 		Triggers:       []studio.TriggerRequest{},
 		ActsAs:         AgentActsAs{Kind: string(principal.Kind), ID: principal.ID, Name: principal.Name},
 		Changed:        []string{},
 		LeftOut:        []string{},
 	}
 	draft.WritesTo = AgentWritesTo{ObservationTitle: draft.Name}
+	if p := offer.previous; p != nil {
+		draft.TellUserIDs, draft.TellTeamIDs = nonNilStrings(p.TellUserIDs), nonNilStrings(p.TellTeamIDs)
+		draft.Model, draft.Effort = p.Model, p.Effort
+	}
 	draft.DatasourceUIDs, draft.LeftOut = keepOffered(in.DatasourceUIDs, offer.datasources, "datasource", draft.LeftOut)
 	draft.FolderIDs, draft.LeftOut = keepOffered(in.FolderIDs, offer.folderIDs(), "folder", draft.LeftOut)
 	draft.Tools, draft.LeftOut = keepOffered(currentNames(in.Tools), offer.toolNames(), "tool", draft.LeftOut)
@@ -447,8 +467,36 @@ func (d AgentDraft) input() studio.Input {
 	}
 	return studio.Input{
 		Name: d.Name, Instructions: d.Instructions, DatasourceUIDs: d.DatasourceUIDs, FolderIDs: folders, Tools: d.Tools,
+		TellUserIDs: parsedIDs(d.TellUserIDs), TellTeamIDs: parsedIDs(d.TellTeamIDs), Model: d.Model, Effort: d.Effort,
 		CostCapUSD: &d.CostCapUSD, MonthlyCapUSD: &d.MonthlyCapUSD, Triggers: triggers,
 	}
+}
+
+func parsedIDs(raw []string) []pgtype.UUID {
+	if raw == nil {
+		return nil
+	}
+	ids := make([]pgtype.UUID, 0, len(raw))
+	for _, id := range raw {
+		if parsed, err := db.ParseUUID(id); err == nil {
+			ids = append(ids, parsed)
+		}
+	}
+	return ids
+}
+
+func (d AgentDraft) checkTellIDs() error {
+	for _, field := range []struct {
+		name string
+		ids  []string
+	}{{"tell_user_ids", d.TellUserIDs}, {"tell_team_ids", d.TellTeamIDs}} {
+		for _, id := range field.ids {
+			if _, err := db.ParseUUID(id); err != nil {
+				return invalidDraftf("%s must hold ids, and %q is not one", field.name, clip(id, maxFactBytes))
+			}
+		}
+	}
+	return nil
 }
 
 func changedFields(before, after AgentDraft) []string {
@@ -462,6 +510,8 @@ func changedFields(before, after AgentDraft) []string {
 		{"datasources", slices.Equal(before.DatasourceUIDs, after.DatasourceUIDs)},
 		{"folders", slices.Equal(before.FolderIDs, after.FolderIDs)},
 		{"tools", slices.Equal(before.Tools, after.Tools)},
+		{"tell", sameSet(before.TellUserIDs, after.TellUserIDs) && sameSet(before.TellTeamIDs, after.TellTeamIDs)},
+		{"model", sameChoice(before.Model, after.Model) && sameChoice(before.Effort, after.Effort)},
 		{"triggers", sameJSON(before.Triggers, after.Triggers)},
 		{"budget", before.CostCapUSD == after.CostCapUSD && before.MonthlyCapUSD == after.MonthlyCapUSD},
 	} {
@@ -476,12 +526,28 @@ type offeredDatasource struct{ uid, kind, name string }
 
 type offeredFolder struct{ id, title string }
 
+func sameSet(a, b []string) bool {
+	return slices.Equal(slices.Compact(slices.Sorted(slices.Values(a))), slices.Compact(slices.Sorted(slices.Values(b))))
+}
+
+func sameChoice(a, b *string) bool {
+	return strings.TrimSpace(derefString(a)) == strings.TrimSpace(derefString(b))
+}
+
+func derefString(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
 type agentOffer struct {
 	datasourceItems []offeredDatasource
 	datasources     []string
 	folders         []offeredFolder
 	tools           []AllowableTool
 	base            *studio.Base
+	previous        *AgentDraft
 }
 
 func (o agentOffer) folderIDs() []string {

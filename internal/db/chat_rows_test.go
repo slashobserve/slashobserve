@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -229,5 +230,49 @@ func TestASecondSubjectDashboardThatWaitedOnTheFirstChangesNothing(t *testing.T)
 		if got := rawScalar[string](t, raw, `SELECT coalesce(dashboard_id::text, '') FROM `+table+` WHERE id = $1`, chat.ID); got != want {
 			t.Errorf("%s reads dashboard %q, want the first one", table, got)
 		}
+	}
+}
+
+func TestSettingAnAgentsChatStateWritesItsConversationAndRestoresIt(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	w := seedTwoWorkspaces(t, raw, raw.DB)
+	q := raw.Queries()
+	account := pgUUID(t, rawScalar[string](t, raw, `INSERT INTO service_accounts (workspace_id, name) VALUES ($1, 'bot') RETURNING id::text`, w.aID))
+	raw.Exec(t, `INSERT INTO agents (workspace_id, name, owner_kind, cost_cap_usd, service_account_id) VALUES ($1, 'Bot', 'user', 1, $2)`, w.aID, account)
+	id := pgUUID2()
+	if err := q.InsertChatConversation(w.a, dbsqlc.InsertChatConversationParams{ID: id, OwnerKind: "service_account", OwnerID: account}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.CreateChat(w.a, dbsqlc.CreateChatParams{ID: id, OwnerKind: "service_account", OwnerID: account}); err != nil {
+		t.Fatal(err)
+	}
+	pinned := func() bool {
+		return rawScalar[bool](t, raw, `SELECT pinned_at IS NOT NULL FROM chat_rows WHERE id = $1`, id)
+	}
+	archived := func() bool {
+		return rawScalar[bool](t, raw, `SELECT archived_at IS NOT NULL FROM chat_rows WHERE id = $1`, id)
+	}
+
+	if err := q.SetChatPinForAgent(w.a, dbsqlc.SetChatPinForAgentParams{Pinned: true, ID: id}); err != nil || !pinned() {
+		t.Fatalf("pinned = %v, err %v, want pinned", pinned(), err)
+	}
+	if err := q.SetChatPinForAgent(w.a, dbsqlc.SetChatPinForAgentParams{Pinned: false, ID: id}); err != nil || pinned() {
+		t.Fatalf("pinned = %v, err %v, want unpinned", pinned(), err)
+	}
+	if _, err := q.ArchiveChat(w.a, dbsqlc.ArchiveChatParams{ID: id, OwnerKind: "service_account", OwnerID: account}); err != nil || !archived() {
+		t.Fatalf("archived = %v, err %v, want archived", archived(), err)
+	}
+	if _, err := q.UnarchiveChat(w.a, dbsqlc.UnarchiveChatParams{ID: id, OwnerKind: "service_account", OwnerID: account}); err != nil || archived() {
+		t.Fatalf("archived = %v, err %v, want restored", archived(), err)
+	}
+	if rawScalar[bool](t, raw, `SELECT archived_at IS NOT NULL FROM chats WHERE id = $1`, id) {
+		t.Error("the chats row is still archived after the restore")
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*) FROM person_state WHERE target_id = $1`, id); n != 0 {
+		t.Errorf("person_state holds %d rows for an agent's chat", n)
+	}
+	if _, err := q.UnarchiveChat(w.a, dbsqlc.UnarchiveChatParams{ID: id, OwnerKind: "service_account", OwnerID: pgUUID2()}); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("restoring another owner's chat = %v, want no rows", err)
 	}
 }

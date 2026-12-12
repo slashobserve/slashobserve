@@ -13,6 +13,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/claims"
 	"github.com/slashobserve/slashobserve/internal/drafts"
+	"github.com/slashobserve/slashobserve/internal/llm/pricing"
 	"github.com/slashobserve/slashobserve/internal/metrics"
 )
 
@@ -297,5 +298,57 @@ func TestACallIsNotCountedWithoutModelSettings(t *testing.T) {
 	_, _ = q.Finish(canceled(t), tools.DraftReport{ID: job.ID, Failure: tools.DraftFailureError})
 	if rec.calls != nil {
 		t.Errorf("calls = %+v", rec.calls)
+	}
+}
+
+func TestAReportedTurnCarriesItsCostOnlyWhenItsModelHasAPrice(t *testing.T) {
+	t.Parallel()
+	priced, err := pricing.Parse([]byte("models:\n  claude: { input: 2, output: 4, cache_read: 1, cache_write: 3 }\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := pricing.Parse([]byte("models:\n  other: { input: 2, output: 4, cache_read: 1, cache_write: 3 }\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	four := 4.0
+	cases := []struct {
+		name   string
+		model  func() *claims.ModelSettings
+		prices pricing.Table
+		want   *float64
+	}{
+		{"a priced model", model, priced, &four},
+		{"a model the table lacks", model, other, nil},
+		{"no table", model, pricing.Table{}, nil},
+		{"no model settings", func() *claims.ModelSettings { return nil }, priced, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			q := listening(t, drafts.Config{Model: c.model, Prices: c.prices})
+			s, err := q.Start(t.Context(), tools.DraftRequest{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			turns := make(chan tools.DraftTurn, 1)
+			go func() {
+				turn, _ := s.Next(t.Context(), nil)
+				turns <- turn
+				s.Close()
+			}()
+			job, err := q.Claim(t.Context(), time.Minute)
+			if err != nil || job == nil {
+				t.Fatalf("Claim = %v, %v", job, err)
+			}
+			report := tools.DraftTurn{Stop: "end_turn", Usage: tools.DraftUsage{InputTokens: 1_000_000, OutputTokens: 500_000}}
+			if _, err := q.Finish(t.Context(), tools.DraftReport{ID: job.ID, Turn: &report}); err != nil {
+				t.Fatal(err)
+			}
+			got := (<-turns).CostUSD
+			if (got == nil) != (c.want == nil) || (got != nil && *got != *c.want) {
+				t.Errorf("cost = %v, want %v", got, c.want)
+			}
+		})
 	}
 }

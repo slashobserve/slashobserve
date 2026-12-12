@@ -9,6 +9,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/claims"
+	"github.com/slashobserve/slashobserve/internal/llm/pricing"
 	"github.com/slashobserve/slashobserve/internal/metrics"
 	"github.com/slashobserve/slashobserve/internal/opaquetoken"
 )
@@ -29,6 +30,7 @@ type Config struct {
 	Model   func() *claims.ModelSettings
 	Timeout time.Duration
 	Metrics Metrics
+	Prices  pricing.Table
 	Now     func() time.Time
 }
 
@@ -193,6 +195,7 @@ func (q *Queue) Finish(ctx context.Context, report tools.DraftReport) (tools.Dra
 	a := answer{}
 	if report.Turn != nil {
 		a.turn = *report.Turn
+		a.turn.CostUSD = q.cost(a.turn.Usage)
 	} else {
 		a.err = &tools.DraftModelError{Failure: report.Failure}
 	}
@@ -210,6 +213,18 @@ func (q *Queue) Finish(ctx context.Context, report tools.DraftReport) (tools.Dra
 	case <-ctx.Done():
 		return tools.DraftReply{}, ctx.Err()
 	}
+}
+
+func (q *Queue) cost(u tools.DraftUsage) *float64 {
+	settings := q.cfg.Model()
+	if settings == nil {
+		return nil
+	}
+	usd, ok := q.cfg.Prices.Cost(cmp.Or(settings.Model, settings.Provider), pricing.Tokens{Input: u.InputTokens, Output: u.OutputTokens, CacheRead: u.CacheReadTokens, CacheWrite: u.CacheWriteTokens})
+	if !ok {
+		return nil
+	}
+	return &usd
 }
 
 // record counts the reported call the way the Go model clients counted their own: no_fixture is not a

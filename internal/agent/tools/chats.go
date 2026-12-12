@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/db"
@@ -14,22 +16,45 @@ import (
 )
 
 const (
-	nameListChats = "list_chats"
-	nameGetChat   = "get_chat"
-	nameReadChat  = "read_chat"
+	nameListChats    = "list_chats"
+	nameGetChat      = "get_chat"
+	nameOpenChat     = "open_chat"
+	nameSetChatState = "set_chat_state"
+	nameReadChat     = "read_chat"
 
 	defaultListChats = 20
 	maxListChats     = 50
 
-	descListChats = "List your chats with the built-in agent, pinned ones first and then the one most recently asked in, 20 per page by default; scope all orders them by last turn only. A chat is the run of requests one person sent about one thing; its owner and Admins read it, nobody else. scope all lists every person's chats, Admin only. Keep chats about a dashboard_id or an observation_id, pinned or unpinned ones, or those whose title or any prompt contains q. Each has its id, title, owner, read_only, dashboard_id, dashboard_title (null when you cannot see that dashboard), observation_id, pinned_at, created_at, last_turn_at, how many turns it has and its last turn. Read one with get_chat{chat_next_turn}. Page with next_cursor; total_count is how many match, whatever the page."
+	descListChats = "List your chats with the built-in agent, pinned ones first and then the one most recently asked in, 20 per page by default; scope all orders them by last turn only. A chat is the run of requests one person sent about one thing; its owner and Admins read it, nobody else. scope all lists every person's chats, Admin only. Your own private chats come with the shared chats you took part in, by writing in them, being mentioned in them or starting a run in them; visibility says which each is. Keep chats about a dashboard_id or an observation_id, about a subject of home or kind:id (kind dashboard, observation, proposal or agent), private or shared ones, only yours or only others' with mine, those of a saved_agent, pinned or unpinned ones, or those whose title or any prompt contains q. Each has its id, title, visibility, subject, owner, read_only, dashboard_id, dashboard_title (null when you cannot see that dashboard), observation_id, pinned_at, created_at, last_turn_at, how many turns it has and its last turn. Read one with get_chat{chat_next_turn}. Page with next_cursor; total_count is how many match, whatever the page."
 	descGetChat   = "Read one of your chats, or as an Admin anyone's read only, with its turns, oldest first, each the run it started as get_run returns it without steps. Another person's chat for a non-Admin, an archived chat or an unknown id answers not_found. When the turns do not all fit, truncated is true and next_offset reads the rest."
 
 	descReadChat = "Read one of your chats, or as an Admin anyone's read only, as messages, newest first, 50 per page by default. A thread's replies are left out; each message's thread gives how many there are, when the last came, whether it was resolved and its digest. run is the run that wrote the message, else the latest run it started. Page back with next_cursor; total_count counts every top-level message. Another person's chat for a non-Admin, an archived chat or an unknown id answers not_found."
+
+	descOpenChat = "Open a new private chat with the built-in agent about a subject: home, a dashboard, an observation, a proposal or a saved agent, with the id of the dashboard, observation, proposal or saved agent. The chat has no turns yet; ask in it with post_message and this chat's id as chat_id. A subject you cannot see answers not_found. Returns the chat as get_chat does."
+
+	descSetChatState = "Pin, archive, mark read or mute one of your chats for yourself; send at least one of pinned, archived, read and muted, each true or false, and a field left out stays as it is. Pinned keeps it at the top of list_chats, archived takes it out of your lists (for a private chat every request in it too, and archived false brings it back), read marks it read now or unread, and muted dims it in the web app without changing the inbox. You may change a private chat you own, and a shared chat you took part in. An Admin who can read someone else's private chat gets chat_read_only, anyone else and an unknown id not_found. A service-account key may only pin or archive a private chat it owns; read, muted and a shared chat answer user_session_required. Returns the chat id with pinned_at, archived_at, read_at and muted as they are for you."
+
+	schemaSetChatState = `{"type":"object","properties":{` +
+		`"id":{"type":"string","format":"uuid","description":"The chat id, from list_chats."},` +
+		`"pinned":{"type":"boolean","description":"true pins the chat, false unpins it."},` +
+		`"archived":{"type":"boolean","description":"true archives the chat, false brings it back."},` +
+		`"read":{"type":"boolean","description":"true marks the chat read now, false marks it unread."},` +
+		`"muted":{"type":"boolean","description":"true mutes the chat, false unmutes it."}},"required":["id"],"additionalProperties":false}`
+
+	schemaOpenChat = `{"type":"object","properties":{` +
+		`"subject":{"type":"object","properties":{` +
+		`"kind":{"type":"string","enum":["home","dashboard","observation","proposal","agent"],"description":"What the chat is about; home is about no object."},` +
+		`"id":{"type":"string","format":"uuid","description":"The dashboard, observation, proposal or saved agent; not for home."}},"required":["kind"],"additionalProperties":false},` +
+		`"visibility":{"type":"string","enum":["private"],"description":"private, the default: a dashboard's, observation's or proposal's shared chat already exists."}},"required":["subject"],"additionalProperties":false}`
 
 	schemaListChats = `{"type":"object","properties":{` +
 		`"scope":{"type":"string","enum":["mine","all"],"description":"mine, the default, or all for every person's chats, which needs the Admin role."},` +
 		`"dashboard_id":{"type":"string","format":"uuid","description":"Only chats about this dashboard, from list_dashboards."},` +
 		`"observation_id":{"type":"string","format":"uuid","description":"Only chats about this observation."},` +
+		`"subject":{"type":"string","description":"Only chats about home, or about kind:id such as dashboard:<uuid>, with kind dashboard, observation, proposal or agent; the id may be left out to keep every chat of that kind."},` +
+		`"visibility":{"type":"string","enum":["private","shared"],"description":"Only private chats or only shared ones."},` +
+		`"mine":{"type":"boolean","description":"true keeps only chats you own or took part in, false only the others', which needs scope all."},` +
+		`"saved_agent":{"type":"string","format":"uuid","description":"Only chats about this saved agent or answered by it, from list_saved_agents."},` +
 		`"pinned":{"type":"boolean","description":"true keeps only pinned chats, false only unpinned ones."},` +
 		`"q":{"type":"string","minLength":1,"maxLength":200,"description":"Only chats whose title or any prompt contains this text, ignoring case."},` +
 		`"limit":{"type":"integer","minimum":1,"maximum":50,"description":"Chats per page. Default 20."},` +
@@ -49,6 +74,8 @@ func (r *Registry) chatEntries() []entry {
 	return []entry{
 		{Tool{Name: nameListChats, Description: descListChats, InputSchema: json.RawMessage(schemaListChats), ReadOnly: true, MinRole: auth.RoleViewer}, r.listChats},
 		{Tool{Name: nameGetChat, Description: descGetChat, InputSchema: json.RawMessage(schemaGetChat), ReadOnly: true, MinRole: auth.RoleViewer}, r.getChat},
+		{Tool{Name: nameOpenChat, Description: descOpenChat, InputSchema: json.RawMessage(schemaOpenChat), MinRole: auth.RoleViewer}, r.openChat},
+		{Tool{Name: nameSetChatState, Description: descSetChatState, InputSchema: json.RawMessage(schemaSetChatState), MinRole: auth.RoleViewer}, r.setChatState},
 		{Tool{Name: nameReadChat, Description: descReadChat, InputSchema: json.RawMessage(schemaReadChat), ReadOnly: true, MinRole: auth.RoleViewer}, r.readChat},
 	}
 }
@@ -57,6 +84,10 @@ type listChatsInput struct {
 	Scope         string  `json:"scope"`
 	DashboardID   string  `json:"dashboard_id"`
 	ObservationID string  `json:"observation_id"`
+	Subject       string  `json:"subject"`
+	Visibility    string  `json:"visibility"`
+	Mine          *bool   `json:"mine"`
+	SavedAgent    string  `json:"saved_agent"`
 	Pinned        *bool   `json:"pinned"`
 	Q             *string `json:"q"`
 	Limit         *int    `json:"limit"`
@@ -64,7 +95,7 @@ type listChatsInput struct {
 }
 
 func (in listChatsInput) parse() (revisions.ChatFilter, int, Result, bool) {
-	filter := revisions.ChatFilter{Pinned: in.Pinned, Everyone: revisions.ListScope(in.Scope) == revisions.ScopeAll}
+	filter := revisions.ChatFilter{Pinned: in.Pinned, Mine: in.Mine, Everyone: revisions.ListScope(in.Scope) == revisions.ScopeAll}
 	switch revisions.ListScope(in.Scope) {
 	case "", revisions.ScopeMine, revisions.ScopeAll:
 	default:
@@ -90,6 +121,26 @@ func (in listChatsInput) parse() (revisions.ChatFilter, int, Result, bool) {
 			return filter, 0, invalid("observation_id must be a UUID"), false
 		}
 		filter.ObservationID = id
+	}
+	if in.Subject != "" {
+		subject, err := revisions.ParseChatSubject(in.Subject)
+		if err != nil {
+			return filter, 0, invalid("%s", err.Error()), false
+		}
+		filter.Subject = &subject
+	}
+	switch in.Visibility {
+	case "", revisions.ChatPrivate, revisions.ChatShared:
+		filter.Visibility = in.Visibility
+	default:
+		return filter, 0, invalid("visibility must be private or shared"), false
+	}
+	if in.SavedAgent != "" {
+		id, err := db.ParseUUID(in.SavedAgent)
+		if err != nil {
+			return filter, 0, invalid("saved_agent must be a UUID"), false
+		}
+		filter.SavedAgent = id
 	}
 	limit, res, ok := boundedInt(in.Limit, defaultListChats, 1, maxListChats, "limit")
 	if !ok {
@@ -263,4 +314,89 @@ func (r *Registry) readChat(ctx context.Context, input json.RawMessage) (Result,
 		}
 		limit = max(len(kept), 1)
 	}
+}
+
+type openChatSubject struct {
+	Kind string  `json:"kind"`
+	ID   *string `json:"id"`
+}
+
+type openChatInput struct {
+	Subject    *openChatSubject `json:"subject"`
+	Visibility string           `json:"visibility"`
+}
+
+func (in openChatInput) parse() (revisions.OpenChatInput, Result, bool) {
+	if in.Subject == nil {
+		return revisions.OpenChatInput{}, invalid("subject is required"), false
+	}
+	out := revisions.OpenChatInput{Subject: revisions.ChatSubject{Kind: in.Subject.Kind}, Visibility: in.Visibility}
+	if in.Subject.ID != nil {
+		id, err := db.ParseUUID(*in.Subject.ID)
+		if err != nil {
+			return out, invalid("subject id must be a UUID"), false
+		}
+		out.Subject.ID = id
+	}
+	return out, Result{}, true
+}
+
+func (r *Registry) openChat(ctx context.Context, input json.RawMessage) (Result, error) {
+	if r.deps.Runs == nil {
+		return Result{}, errRunsNotConfigured
+	}
+	var in openChatInput
+	if res, ok := decodeInput(input, &in); !ok {
+		return res, nil
+	}
+	opening, res, ok := in.parse()
+	if !ok {
+		return res, nil
+	}
+	principal, _ := auth.FromContext(ctx)
+	raw, err := r.deps.Runs.OpenChat(ctx, principal, opening)
+	if err != nil {
+		return runFailure(ctx, err)
+	}
+	return success("Opened a chat", raw), nil
+}
+
+type setChatStateInput struct {
+	ID       string `json:"id"`
+	Pinned   *bool  `json:"pinned"`
+	Archived *bool  `json:"archived"`
+	Read     *bool  `json:"read"`
+	Muted    *bool  `json:"muted"`
+}
+
+func (in setChatStateInput) parse() (pgtype.UUID, revisions.ChatStateInput, Result, bool) {
+	state := revisions.ChatStateInput{Pinned: in.Pinned, Archived: in.Archived, Read: in.Read, Muted: in.Muted}
+	id, err := db.ParseUUID(in.ID)
+	if err != nil {
+		return pgtype.UUID{}, state, invalid("id must be a UUID"), false
+	}
+	if in.Pinned == nil && in.Archived == nil && in.Read == nil && in.Muted == nil {
+		return pgtype.UUID{}, state, invalid("send pinned, archived, read or muted"), false
+	}
+	return id, state, Result{}, true
+}
+
+func (r *Registry) setChatState(ctx context.Context, input json.RawMessage) (Result, error) {
+	if r.deps.Runs == nil {
+		return Result{}, errRunsNotConfigured
+	}
+	var in setChatStateInput
+	if res, ok := decodeInput(input, &in); !ok {
+		return res, nil
+	}
+	id, state, res, ok := in.parse()
+	if !ok {
+		return res, nil
+	}
+	principal, _ := auth.FromContext(ctx)
+	raw, err := r.deps.Runs.SetChatState(ctx, principal, id, state)
+	if err != nil {
+		return runFailure(ctx, err)
+	}
+	return success("Set the state of chat "+in.ID, raw), nil
 }
