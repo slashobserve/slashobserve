@@ -20,16 +20,15 @@ type byline struct {
 
 type bylineCase struct {
 	kind, agent, wantKind, wantName, wantLabel string
-	wantRun                                    bool
 	origin, client                             string
 }
 
 var bylineCases = []bylineCase{
-	{"builtin", "Observer", "builtin", "Observer", "Observer", true, "", ""},
-	{"saved", "Checkout watcher", "saved", "Checkout watcher", "Checkout watcher", true, "", ""},
-	{"a2a", "Incident bot", "a2a", "Incident bot", "Incident bot", true, "", ""},
-	{"service_account", "pager", "service_account", "pager", "pager", true, "", ""},
-	{"mcp", "claude-code", "mcp", "Claude Code", "ed", false, "mcp", "claude-code"},
+	{"builtin", "Observer", "builtin", "Observer", "Observer", "", ""},
+	{"saved", "Checkout watcher", "saved", "Checkout watcher", "Checkout watcher", "", ""},
+	{"a2a", "Incident bot", "a2a", "Incident bot", "Incident bot", "", ""},
+	{"service_account", "pager", "service_account", "pager", "pager", "", ""},
+	{"mcp", "claude-code", "mcp", "Claude Code", "ed", "mcp", "claude-code"},
 }
 
 func (w *world) agentOfKind(t *testing.T, owner auth.Principal, c bylineCase) pgtype.UUID {
@@ -61,8 +60,8 @@ func wantByline(t *testing.T, site string, c bylineCase, got byline) {
 		t.Errorf("%s, %s run: agent %+v, want %s %q", site, c.kind, *got.Agent, c.wantKind, c.wantName)
 	case got.Label != c.wantLabel:
 		t.Errorf("%s, %s run: label %q, want %q", site, c.kind, got.Label, c.wantLabel)
-	case (got.RunID != nil) != c.wantRun:
-		t.Errorf("%s, %s run: run_id %v, want it present %v", site, c.kind, got.RunID, c.wantRun)
+	case got.RunID == nil:
+		t.Errorf("%s, %s run: no run_id", site, c.kind)
 	}
 }
 

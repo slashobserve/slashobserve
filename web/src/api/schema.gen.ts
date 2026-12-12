@@ -7235,7 +7235,7 @@ export interface components {
             client: string | null;
             /**
              * Format: uuid
-             * @description The agent request that made the change for this person or key, whatever kind of agent ran it; null for a connected MCP agent and when no run did.
+             * @description The agent request that made the change for this person or key, whatever kind of agent ran it; else null.
              */
             run_id: string | null;
             /** @description The one display text: `Observer` when the built-in agent acted, the agent's name when a saved agent, an A2A agent or a service account acted through a run, else the name of the person or key, over MCP too. */

@@ -182,7 +182,7 @@ func TestTheJSONNamesTheAgentAndWhoItActedFor(t *testing.T) {
 		{
 			Actor{Kind: auth.KindUser, ID: userID, Name: "Ada", RunID: runID, Origin: origin.Origin{Kind: origin.MCP, Client: "cursor"}, Agent: Agent{Kind: AgentMCP, Name: "Cursor"}},
 			JSON{
-				Kind: "user", ID: userID, Name: "Ada", Origin: s("mcp"), Client: s("Cursor"), Label: "Ada",
+				Kind: "user", ID: userID, Name: "Ada", Origin: s("mcp"), Client: s("Cursor"), RunID: s(runID), Label: "Ada",
 				ActingFor: &ActingForJSON{Kind: "user", ID: userID, Name: "Ada"},
 				Agent:     &AgentJSON{Kind: "mcp", Name: "Cursor", Client: s("Cursor")},
 			},

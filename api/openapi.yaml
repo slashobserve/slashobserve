@@ -3199,7 +3199,7 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: The agent request that made the change for this person or key, whatever kind of agent ran it; null for a connected MCP agent and when no run did.
+          description: The agent request that made the change for this person or key, whatever kind of agent ran it; else null.
         label:
           type: string
           minLength: 1

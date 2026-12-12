@@ -182,9 +182,6 @@ func (a Actor) JSON() JSON {
 		j.Client = nonEmpty(ClientName(a.Origin.Client))
 	}
 	if j.Agent = a.agent(); j.Agent != nil {
-		if j.Agent.Kind == AgentMCP {
-			j.RunID = nil
-		}
 		j.ActingFor = &ActingForJSON{Kind: string(a.Kind), ID: a.ID, Name: cmp.Or(a.Name, "Unknown")}
 	}
 	return j

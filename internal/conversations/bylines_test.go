@@ -16,17 +16,16 @@ type bylineCase struct {
 	wantKind  string
 	wantName  string
 	wantLabel string
-	wantRun   bool
 	origin    string
 	client    string
 }
 
 var bylineCases = []bylineCase{
-	{kind: "builtin", agent: "Observer", wantKind: "builtin", wantName: "Observer", wantLabel: "Observer", wantRun: true},
-	{kind: "saved", agent: "Checkout watcher", wantKind: "saved", wantName: "Checkout watcher", wantLabel: "Checkout watcher", wantRun: true},
-	{kind: "a2a", agent: "Incident bot", wantKind: "a2a", wantName: "Incident bot", wantLabel: "Incident bot", wantRun: true},
-	{kind: "service_account", agent: "pager", wantKind: "service_account", wantName: "pager", wantLabel: "pager", wantRun: true},
-	{kind: "mcp", agent: "claude-code", wantKind: "mcp", wantName: "Claude Code", wantLabel: "ed", wantRun: false, origin: "mcp", client: "claude-code"},
+	{kind: "builtin", agent: "Observer", wantKind: "builtin", wantName: "Observer", wantLabel: "Observer"},
+	{kind: "saved", agent: "Checkout watcher", wantKind: "saved", wantName: "Checkout watcher", wantLabel: "Checkout watcher"},
+	{kind: "a2a", agent: "Incident bot", wantKind: "a2a", wantName: "Incident bot", wantLabel: "Incident bot"},
+	{kind: "service_account", agent: "pager", wantKind: "service_account", wantName: "pager", wantLabel: "pager"},
+	{kind: "mcp", agent: "claude-code", wantKind: "mcp", wantName: "Claude Code", wantLabel: "ed", origin: "mcp", client: "claude-code"},
 }
 
 func (w *world) agentOfKind(t *testing.T, owner auth.Principal, c bylineCase) pgtype.UUID {
@@ -55,8 +54,8 @@ func wantByline(t *testing.T, site string, c bylineCase, got actorOut) {
 		t.Errorf("%s, %s run: agent %+v, want %s %q", site, c.kind, *got.Agent, c.wantKind, c.wantName)
 	case got.Label != c.wantLabel:
 		t.Errorf("%s, %s run: label %q, want %q", site, c.kind, got.Label, c.wantLabel)
-	case (got.RunID != nil) != c.wantRun:
-		t.Errorf("%s, %s run: run_id %v, want it present %v", site, c.kind, got.RunID, c.wantRun)
+	case got.RunID == nil:
+		t.Errorf("%s, %s run: no run_id", site, c.kind)
 	}
 }
 
