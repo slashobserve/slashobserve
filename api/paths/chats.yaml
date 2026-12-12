@@ -7,12 +7,15 @@ chats:
       cli: [observe chats list]
     summary: "List your chats, pinned ones first and then the one most recently asked in, or everyone's for an Admin."
     description: >-
-      A chat is the run of requests one person sent about one thing, started by `POST /observe`; its owner and Admins read it, and nobody else sees it.
-      With `scope=mine`, the default, only the caller's chats are listed; `scope=all` lists every person's chats and needs the Admin role, anyone else gets 403.
-      `owner` names who started each chat, and `read_only` is true on a chat the caller reads only as an Admin.
+      A chat is the run of requests one person sent about one thing, started by `POST /observe` or `POST /chats`; its owner and Admins read it, and nobody else sees it.
+      With `scope=mine`, the default, the caller's private chats are listed with the shared chats the caller took part in, by writing a message in one, being mentioned in one or starting a run in one, while its subject is still readable to the caller; `scope=all` adds every person's private chats and needs the Admin role, anyone else gets 403.
+      A shared chat is the one a dashboard, observation, proposal or saved agent has for everyone who can read it; `visibility` says which each chat is, and `subject` what it is about, with a null `id` for a home chat.
+      `owner` names who started each chat, with the kind `workspace` and no name on a shared chat, and `read_only` is true on a chat the caller reads only as an Admin.
       Your own chats come pinned first, each group ordered by its last turn, newest first, and `next_cursor` keeps that order across pages; everyone's chats are ordered by their last turn only.
       Every list is recorded in the audit trail as one `chat.list` with `scope` (`mine` or `all`) in its data, never one event per chat, once per caller and scope in 10 minutes.
       `dashboard_id` and `observation_id` keep the chats about that dashboard or observation, `pinned` keeps only pinned or only unpinned chats, and `q` matches the title and every prompt case-insensitively.
+      `subject` is `home` or `kind:id` with `kind` one of `dashboard`, `observation`, `proposal` and `agent`, and without the id keeps every chat of that kind; `visibility` keeps only private or only shared chats; `mine=true` keeps the chats the caller owns or took part in and `mine=false` only everyone else's, which is empty without `scope=all`.
+      `saved_agent` keeps the chats about that saved agent and those it answers.
       Archived chats are left out.
       `limit` is 20 by default; `total_count` counts every chat the filters match, regardless of the page.
       `title` is the one you gave the first request, else the first line of its prompt cut at a word to 60 characters.
@@ -43,6 +46,25 @@ chats:
         schema:
           type: string
           format: uuid
+      - name: subject
+        in: query
+        schema:
+          type: string
+          maxLength: 80
+      - name: visibility
+        in: query
+        schema:
+          type: string
+          enum: [private, shared]
+      - name: mine
+        in: query
+        schema:
+          type: boolean
+      - name: saved_agent
+        in: query
+        schema:
+          type: string
+          format: uuid
       - $ref: "../openapi.yaml#/components/parameters/PageLimit"
       - $ref: "../openapi.yaml#/components/parameters/PageCursor"
       - $ref: "../openapi.yaml#/components/parameters/PageOffset"
@@ -61,6 +83,56 @@ chats:
         $ref: "../openapi.yaml#/components/responses/Forbidden"
       "404":
         $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+  post:
+    operationId: openChat
+    x-audit: { action: chat.create, target: { kind: chat } }
+    x-surfaces:
+      mcp: [open_chat]
+      cli: [observe chats new]
+    summary: Open an empty private chat about home, a dashboard, an observation, a proposal or a saved agent.
+    description: >-
+      The chat belongs to the caller, as the one `POST /observe` opens, and has no turns until a message is posted in it with `POST /chats/{id}/messages`.
+      `subject.kind` is `home`, which takes no id, or `dashboard`, `observation`, `proposal` or `agent`, which need the id of an object the caller can read; any other id answers 404.
+      `visibility` is `private`, the default and the only value: the shared chat of a dashboard, observation or proposal exists once it has a thread.
+      The chat is recorded in the audit trail as `chat.create`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [subject]
+            properties:
+              subject:
+                type: object
+                additionalProperties: false
+                required: [kind]
+                properties:
+                  kind:
+                    type: string
+                    enum: [home, dashboard, observation, proposal, agent]
+                  id:
+                    type: string
+                    format: uuid
+              visibility:
+                type: string
+                enum: [private]
+    responses:
+      "201":
+        description: The new chat, as `GET /chats` returns it.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Chat"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
 chats-id:
@@ -314,6 +386,55 @@ chats-id-scope:
           application/json:
             schema:
               $ref: "../openapi.yaml#/components/schemas/Chat"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "413":
+        $ref: "../openapi.yaml#/components/responses/TooLarge"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+chats-id-state:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  put:
+    operationId: setChatState
+    x-audit: { none: "the caller's own view state of a chat; archiving a private chat records chat.archive as DELETE does", target: { kind: chat, id: path.id } }
+    x-surfaces:
+      mcp: [set_chat_state]
+      cli: [observe chats pin, observe chats unpin]
+    summary: Pin, archive, mark read or mute a chat for yourself.
+    description: >-
+      Send the fields to change; a field left out stays as it is, and at least one is needed.
+      Setting a field to the value it already has changes nothing.
+      `pinned` keeps the chat at the top of your chat list, and `archived` takes it out of your lists; a private chat's pin and archive are its owner's, a shared chat's are yours alone, and archiving a private chat archives every request in it, so bringing it back with `archived` false restores them too.
+      `read` marks the chat read now or unread, and `muted` dims it in the web app; neither changes the inbox.
+      The answer is the state the chat has for you after the change.
+      You may change a private chat you own, and a shared chat of a subject you can read when you wrote in it, were mentioned in it or started a run in it; an Admin who can read someone else's private chat gets 403 `chat_read_only`, anyone else and an unknown id 404.
+      A service-account key may only pin or archive a private chat it owns; `read`, `muted` and a shared chat answer 403 `user_session_required`.
+      Archiving a private chat is recorded in the audit trail as `chat.archive`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ChatStateInput"
+    responses:
+      "200":
+        description: The chat's state for the caller.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/ChatState"
       "400":
         $ref: "../openapi.yaml#/components/responses/BadRequest"
       "401":

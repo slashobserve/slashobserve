@@ -113,6 +113,9 @@ The draft picks only datasources, folders, and tools that you can use, and it al
 The panel drops a pick that you can't use and lists it.
 To change an agent's model, effort, or who it tells, edit it after you save it.
 
+Over the API, send the draft's `run_id` as `draft_run_id` to `POST /api/v1/saved-agents`, and nothing else, to create the agent from the stored draft with any edit you made to it.
+The server checks it like any create, and only the person who drafted it can use it.
+
 When an agent that you can view already watches the same rule on the same datasources, the chat shows that agent instead of a new draft.
 **Build a new one anyway** drafts a new agent regardless.
 The choice stays with the draft and its changes, so the server doesn't check them again.
@@ -132,16 +135,21 @@ A request that can't become an agent answers `cannot_draft` with the reason.
 
 A draft can also change an agent you own, or any agent if you're an Admin.
 The request starts from the agent as it is, such as "also watch new dashboards" or "spend less", and the draft shows what would move: the fields, the triggers it adds and the triggers it takes away.
-Drafting a change saves nothing, and the agent keeps its version until you apply it.
+Drafting a change saves nothing on the agent, and the agent keeps its version until you apply it.
+The draft is kept on a hidden run that no run list, the Runs tab or the Inbox shows, so you can edit it and apply it later; it never expires, and it is deleted with the agent.
+A draft also has rows for who the agent tells and which model it uses, which you set by hand.
 A trigger whose filter or cooldown changes is taken away and added again, so it starts over, with no rule state or wake history.
 A request that would change nothing answers `cannot_draft`.
 A change is drafted from one version of the agent, so when the agent changes after that, the server answers `version_conflict` and you draft it again.
+
 Over the API, send `agent_id` with `POST /api/v1/saved-agents/draft`, and over MCP with `draft_agent`.
 
 Applying a drafted change saves it as one new version of the agent, all or nothing: the fields it moves, the triggers it adds and the triggers it takes away.
 The server compares the draft with the agent again and checks it as it checks any edit, so an edited draft is fine, as long as it keeps every field and its `remove_triggers` names every trigger it leaves out.
 When the agent or one of its triggers changed after the draft was made, the server answers `version_conflict` and you draft it again.
-Over the API, send the draft to `POST /api/v1/saved-agents/{id}/apply-draft`, and over MCP use `merge_agent_draft`.
+Over the API, send the draft's `run_id`, or the draft itself, to `POST /api/v1/saved-agents/{id}/apply-draft`, and over MCP use `merge_agent_draft`.
+To edit a draft first, send the fields to change to `PATCH /api/v1/saved-agents/drafts/{run_id}`; it checks the edited draft as a drafted one is checked and makes no model call.
+Applying a draft raises the agent's version, so the same draft can't be applied twice.
 Applying works with the built-in agent off.
 
 ## Run an agent now

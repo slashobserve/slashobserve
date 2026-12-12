@@ -237,6 +237,8 @@ paths:
     $ref: "./paths/draft-query.yaml#/datasources-uid-draft-query"
   /saved-agents/draft:
     $ref: "./paths/draft-query.yaml#/saved-agents-draft"
+  /saved-agents/drafts/{run_id}:
+    $ref: "./paths/draft-query.yaml#/saved-agents-drafts-run-id"
   /datasources/{uid}/metrics:
     $ref: "./paths/names.yaml#/datasources-uid-metrics"
   /datasources/{uid}/schema:
@@ -289,6 +291,8 @@ paths:
     $ref: "./paths/chats.yaml#/chats-id-queued-turn"
   /chats/{id}/scope:
     $ref: "./paths/chats.yaml#/chats-id-scope"
+  /chats/{id}/state:
+    $ref: "./paths/chats.yaml#/chats-id-state"
   /chats/{id}/pins:
     $ref: "./paths/pins.yaml#/chats-id-pins"
   /observe/{id}:
@@ -3392,7 +3396,7 @@ components:
     InboxItem:
       type: object
       additionalProperties: false
-      required: [seq, type, target, dashboard_id, folder_id, actor, data, created_at, reason, unread, state, target_title, excerpt, question]
+      required: [seq, type, target, dashboard_id, folder_id, actor, data, created_at, reason, unread, state, target_title, excerpt, question, chat_id, thread_id]
       description: An activity event as `listActivity` returns it, with why it is in the inbox and whether it is unread.
       properties:
         seq:
@@ -3453,6 +3457,16 @@ components:
           type: string
           nullable: true
           description: The first line of the thread message an agent run answered, cut to a title of at most 60 characters, on a `thread.replied` item the run wrote, and the first line of the question a failed run was asked on its `run_failed` item; null for every other item, when that message is gone, and when the caller cannot read the thread.
+        chat_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The chat the item happened in, on a `thread.mentioned`, `thread.replied`, `run.failed` or `run.succeeded` item whose thread or run lives in a chat the caller may read (a shared chat, or a private one they own); null for every other item.
+        thread_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The thread inside `chat_id` that the item happened in, the id `GET /threads/{thread_id}/messages` takes; null when the item has no chat or the run was not in a thread.
     InboxList:
       type: object
       additionalProperties: false
@@ -7168,7 +7182,7 @@ components:
     Chat:
       type: object
       additionalProperties: false
-      required: [id, title, dashboard_id, dashboard_title, observation_id, pinned_at, created_at, last_turn_at, turns, last_turn, owner, read_only, scope, queued_turn]
+      required: [id, title, visibility, subject, dashboard_id, dashboard_title, observation_id, pinned_at, created_at, last_turn_at, turns, last_turn, owner, read_only, scope, queued_turn]
       properties:
         id:
           type: string
@@ -7176,6 +7190,24 @@ components:
           description: The chat's id, which is also the id of its first request.
         title:
           type: string
+        visibility:
+          type: string
+          enum: [private, shared]
+          description: "`private` for a chat one person owns, `shared` for the chat a dashboard, observation, proposal or saved agent has for everyone who can read it."
+        subject:
+          type: object
+          additionalProperties: false
+          required: [kind, id]
+          description: What the chat is about.
+          properties:
+            kind:
+              type: string
+              enum: [home, dashboard, observation, proposal, agent]
+            id:
+              type: string
+              format: uuid
+              nullable: true
+              description: The dashboard, observation, proposal or saved agent; null for a home chat.
         dashboard_id:
           type: string
           format: uuid
@@ -7211,11 +7243,11 @@ components:
           type: object
           additionalProperties: false
           required: [kind, name]
-          description: Who started the chat, by the name on its first request.
+          description: Who started the chat, by the name on its first request; a shared chat has the kind `workspace` and no name.
           properties:
             kind:
               type: string
-              enum: [user, service_account]
+              enum: [user, service_account, workspace]
             name:
               type: string
         read_only:
@@ -7297,6 +7329,45 @@ components:
           items:
             $ref: "#/components/schemas/ContextRefInput"
           description: The references the turn carries, as `context` on `POST /observe`; they are checked when queued and again when the turn starts, and a reference you can no longer read fails the turn.
+    ChatStateInput:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        pinned:
+          type: boolean
+          description: true keeps the chat at the top of the caller's chat list, false returns it to its place by date.
+        archived:
+          type: boolean
+          description: true removes the chat from the caller's lists, and for a private chat every request in it; false brings it back.
+        read:
+          type: boolean
+          description: true marks the chat read now, false marks it unread.
+        muted:
+          type: boolean
+          description: true mutes the chat for the caller, false unmutes it. A muted chat is dimmed in the web app; the inbox is unchanged.
+    ChatState:
+      type: object
+      additionalProperties: false
+      required: [id, pinned_at, archived_at, read_at, muted]
+      properties:
+        id:
+          type: string
+          format: uuid
+        pinned_at:
+          type: string
+          format: date-time
+          nullable: true
+        archived_at:
+          type: string
+          format: date-time
+          nullable: true
+        read_at:
+          type: string
+          format: date-time
+          nullable: true
+        muted:
+          type: boolean
     ChatList:
       type: object
       additionalProperties: false
@@ -9088,6 +9159,10 @@ components:
         build_new:
           type: boolean
           description: Set when the agent comes from a draft made with `build_new`, so the choice to skip the check for an existing agent is recorded once, on the create event.
+        draft_run_id:
+          type: string
+          format: uuid
+          description: The `run_id` of a draft of a new agent that the caller drafted. The agent is created from the stored draft, with any edit made to it, and checked like any create; send it alone, and a `run_id` that is not the caller's draft answers 404.
     UpdateSavedAgentRequest:
       type: object
       additionalProperties: false
@@ -11814,10 +11889,62 @@ components:
     ApplySavedAgentDraftRequest:
       type: object
       additionalProperties: false
-      required: [draft]
+      description: Send either `draft` or `run_id`, not both.
       properties:
         draft:
           $ref: "#/components/schemas/SavedAgentDraft"
+        run_id:
+          type: string
+          format: uuid
+          description: The `run_id` of a draft the caller drafted for this agent; the server applies the draft stored on that run, with any edit made to it.
+        base_version:
+          type: integer
+          minimum: 1
+          description: With `run_id`, the agent version the draft was made from; a draft made from another version answers 409 `version_conflict`.
+    EditSavedAgentDraftRequest:
+      type: object
+      additionalProperties: false
+      description: The fields of the draft to change; a field that is sent replaces the draft's value whole, and a field left out keeps it. An empty `model` or `effort` clears it.
+      properties:
+        name:
+          type: string
+        instructions:
+          type: string
+        datasource_uids:
+          type: array
+          items:
+            type: string
+        folder_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        tools:
+          type: array
+          items:
+            type: string
+        tell_user_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        tell_team_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        model:
+          type: string
+        effort:
+          type: string
+        triggers:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreateSavedAgentTriggerRequest"
+        cost_cap_usd:
+          type: number
+        monthly_cap_usd:
+          type: number
     SavedAgentChange:
       type: object
       additionalProperties: false
@@ -11834,7 +11961,7 @@ components:
           type: array
           items:
             type: string
-            enum: [name, instructions, datasources, folders, tools, budget, triggers]
+            enum: [name, instructions, datasources, folders, tools, tell, model, budget, triggers]
           description: What the change moves on the agent.
         add_triggers:
           type: array
@@ -11849,8 +11976,23 @@ components:
     SavedAgentDraft:
       type: object
       additionalProperties: false
-      required: [number, name, instructions, datasource_uids, folder_ids, tools, triggers, cost_cap_usd, monthly_cap_usd, acts_as, writes_to, changed, left_out, build_new]
+      required: [run_id, number, name, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, triggers, cost_cap_usd, monthly_cap_usd, acts_as, writes_to, changed, left_out, build_new]
       properties:
+        run_id:
+          type: string
+          description: The hidden run the draft is kept on; send it to `PATCH /saved-agents/drafts/{run_id}` to edit the draft and, for a change, to `POST /saved-agents/{id}/apply-draft` to apply it.
+        edited_by:
+          type: object
+          additionalProperties: false
+          required: [kind, id, name]
+          description: Who last edited the draft by hand; absent while the draft is the model's.
+          properties:
+            kind:
+              type: string
+            id:
+              type: string
+            name:
+              type: string
         build_new:
           type: boolean
           description: True when the person chose to draft this agent although a saved agent already watches the same rule. Send it to `POST /saved-agents` as it is, so the create event records the choice.
@@ -11874,6 +12016,26 @@ components:
           type: array
           items:
             type: string
+        tell_user_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: The people the agent's findings are for; a draft of a change starts from the agent's.
+        tell_team_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: The teams the agent's findings are for; a draft of a change starts from the agent's.
+        model:
+          type: string
+          nullable: true
+          description: The model the agent runs on; null for the workspace default. On a change, null keeps the agent's model and an empty string clears it.
+        effort:
+          type: string
+          nullable: true
+          description: The effort the agent runs at; null for the default. On a change, null keeps the agent's effort and an empty string clears it.
         triggers:
           type: array
           items:
@@ -11905,7 +12067,7 @@ components:
           type: array
           items:
             type: string
-            enum: [name, instructions, datasources, folders, tools, triggers, budget]
+            enum: [name, instructions, datasources, folders, tools, tell, model, triggers, budget]
           description: What this draft changed from `previous`; empty for the first draft of a new agent, and for the first draft of a change what it changed from the agent.
         left_out:
           type: array

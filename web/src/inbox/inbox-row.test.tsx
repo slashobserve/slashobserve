@@ -26,6 +26,8 @@ function item(): InboxItem {
     target_title: "A very long dashboard title that fills the row",
     excerpt: "An excerpt that runs past two lines of the row",
     question: null,
+    chat_id: null,
+    thread_id: null,
     dashboard_id: null,
     folder_id: null,
     created_at: "2026-12-01T10:00:00Z",

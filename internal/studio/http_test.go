@@ -193,3 +193,44 @@ func TestTheAPIPausesAndResumesEveryAgentForAdminsOnly(t *testing.T) {
 		t.Errorf("a second resume all %v", got)
 	}
 }
+
+func TestTheAPICreatesAnAgentFromItsStoredDraftForItsDrafterOnly(t *testing.T) {
+	e := newEnv(t)
+	body := `{"agent":{"number":1,"name":"From a draft","instructions":"Watch it","datasource_uids":["loki"],"folder_ids":[],"tools":["query_range"],"tell_user_ids":[],"tell_team_ids":[],"model":null,"effort":null,"triggers":[],"cost_cap_usd":2,"monthly_cap_usd":30,"build_new":true,"changed":[],"left_out":[]}}`
+	runID := e.record("Ed", nil, body)
+
+	created := decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents", `{"draft_run_id":"`+runID+`"}`), http.StatusCreated)
+	if created["name"] != "From a draft" || created["cost_cap_usd"] != 2.0 || created["monthly_cap_usd"] != 30.0 || created["state"] != "active" {
+		t.Errorf("created %v", created)
+	}
+	if got := e.scalar(`SELECT count(*)::text FROM audit_events WHERE action = 'saved_agent.create' AND data ->> 'build_new' = 'true'`); got != "1" {
+		t.Errorf("%s create events carry build_new, want 1", got)
+	}
+
+	decodeBody(t, e.do("Eve", http.MethodPost, "/saved-agents", `{"draft_run_id":"`+runID+`"}`), http.StatusNotFound)
+	decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents", `{"draft_run_id":"`+runID+`"}`), http.StatusUnprocessableEntity)
+}
+
+func TestTheAPIRefusesADraftRunItCannotCreateAnAgentFrom(t *testing.T) {
+	e := newEnv(t)
+	agent := e.create("Ed", basic("Checkout"))
+	change := e.record("Ed", &agent, `{"agent":{"number":1,"name":"Checkout"}}`)
+	broken := e.record("Ed", nil, `{"agent":{"number":1,"name":"","instructions":"Watch it","datasource_uids":["nowhere"],"folder_ids":[],"tools":[],"triggers":[],"cost_cap_usd":1,"monthly_cap_usd":30}}`)
+	for name, c := range map[string]struct {
+		body   string
+		status int
+	}{
+		"a draft of a change":           {`{"draft_run_id":"` + change + `"}`, http.StatusBadRequest},
+		"a field sent with it":          {`{"draft_run_id":"` + broken + `","name":"x"}`, http.StatusBadRequest},
+		"a run id that is no UUID":      {`{"draft_run_id":"nope"}`, http.StatusBadRequest},
+		"a draft that is unknown":       {`{"draft_run_id":"00000000-0000-0000-0000-0000000000d1"}`, http.StatusNotFound},
+		"a draft that fails the checks": {`{"draft_run_id":"` + broken + `"}`, http.StatusUnprocessableEntity},
+	} {
+		if rec := e.do("Ed", http.MethodPost, "/saved-agents", c.body); rec.Code != c.status {
+			t.Errorf("%s: status %d %s, want %d", name, rec.Code, rec.Body, c.status)
+		}
+	}
+	if got := e.scalar(`SELECT count(*)::text FROM agents WHERE owner_id IS NOT NULL`); got != "1" {
+		t.Errorf("%s saved agents after the refusals, want only the first", got)
+	}
+}

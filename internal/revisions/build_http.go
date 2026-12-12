@@ -123,7 +123,7 @@ func ReplyFor(err error) (Reply, bool) {
 	switch {
 	case errors.As(err, &conflict):
 		return Reply{Status: http.StatusConflict, Code: "version_conflict", Message: "dashboard has a newer version", Latest: conflict.Latest}, true
-	case errors.Is(err, ErrBuildNotFound), errors.Is(err, ErrRequestNotFound), errors.Is(err, ErrDashboardNotFound), errors.Is(err, ErrChatNotFound), errors.Is(err, ErrFindingNotFound), errors.Is(err, folders.ErrNotFound):
+	case errors.Is(err, ErrBuildNotFound), errors.Is(err, ErrRequestNotFound), errors.Is(err, ErrDashboardNotFound), errors.Is(err, ErrChatNotFound), errors.Is(err, ErrChatSubjectNotFound), errors.Is(err, ErrFindingNotFound), errors.Is(err, folders.ErrNotFound):
 		return Reply{Status: http.StatusNotFound, Code: "not_found", Message: err.Error()}, true
 	case errors.Is(err, ErrBuildRunning):
 		return Reply{Status: http.StatusConflict, Code: "build_running", Message: ErrBuildRunning.Error()}, true
@@ -141,8 +141,8 @@ func ReplyFor(err error) (Reply, bool) {
 		return Reply{Status: http.StatusConflict, Code: "assignee_unavailable", Message: ErrAssigneeUnavailable.Error()}, true
 	case errors.Is(err, ErrRequestFinished):
 		return Reply{Status: http.StatusConflict, Code: CodeRequestFinished, Message: ErrRequestFinished.Error()}, true
-	case errors.Is(err, ErrChatReadOnly):
-		return Reply{Status: http.StatusForbidden, Code: CodeChatReadOnly, Message: ErrChatReadOnly.Error()}, true
+	case errors.Is(err, ErrChatReadOnly), errors.Is(err, ErrChatStateNeedsPerson):
+		return chatReplyFor(err), true
 	case errors.Is(err, ErrNotRequester):
 		return Reply{Status: http.StatusForbidden, Code: "forbidden", Message: ErrNotRequester.Error()}, true
 	case errors.Is(err, folders.ErrNoAccess):

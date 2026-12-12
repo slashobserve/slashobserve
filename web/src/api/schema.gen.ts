@@ -2453,13 +2453,35 @@ export interface paths {
         put?: never;
         /**
          * Draft a saved agent from a plain request, saving nothing.
-         * @description The server lists the datasources, folders and tools the caller can use and asks the model once for an agent: a name, instructions, those datasources, triggers as real rules and both budgets. Anything the caller cannot use is dropped and named in `left_out`, every draft has both budgets, and the rest is checked the way a create is, with one more model call to correct a draft that fails the check, so a draft spends at most two model calls. Send `previous`, the draft returned before, with the request as a change; the next draft has the next `number` and `changed` names what moved. Nothing is saved and no run starts; the person saves a draft by sending its fields to `POST /api/v1/saved-agents`. When a saved agent the caller can view already has the same event or rule trigger on the same datasources, `existing` lists it and `draft` is null, unless `build_new` is true, which skips that check. The draft then carries `build_new: true`, so a revision of it skips the check too, and sending the draft's fields to `POST /api/v1/saved-agents` with `build_new` records the choice once, on the create event. The check runs after the model has drafted, so it costs that call. Send `agent_id` to draft a change to a saved agent the caller may edit: the first draft starts from the agent, the duplicate check is skipped, and the draft's `change` names the fields that move, the triggers to add and the ids of the triggers to remove, against `base_version`. A revision of a change sends the earlier draft as `previous`, which carries the agent and the version, and with `base_version` older than the agent's current version it answers 409 `version_conflict`. A trigger whose filter or cooldown changes is removed and added again, a request that changes nothing answers 422 `cannot_draft`, and an A2A agent answers 422 `invalid_saved_agent`, because it is changed field by field. The limits of `draftQuery` apply: 3 drafts in flight for each caller, 10 for each server process, 60 drafts each clock hour counted with query drafts, and a 60 second deadline. Editors and above may call it, service-account keys included. Without a configured model it answers 503 `agent_unavailable`. With `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`.
+         * @description The server lists the datasources, folders and tools the caller can use and asks the model once for an agent: a name, instructions, those datasources, triggers as real rules and both budgets. Anything the caller cannot use is dropped and named in `left_out`, every draft has both budgets, and the rest is checked the way a create is, with one more model call to correct a draft that fails the check, so a draft spends at most two model calls. Send `previous`, the draft returned before, with the request as a change; the next draft has the next `number` and `changed` names what moved. Nothing is saved and no run starts; the person saves a draft by sending its fields to `POST /api/v1/saved-agents`. The draft is kept on a hidden `draft` run, named by the draft's `run_id`: it is left out of every run list, the Runs tab, the Observer's run counts and the Inbox, it makes no chat message, and it never expires. Its model usage counts toward the daily spend limits and the Observer's month spend, and it is deleted with the saved agent it changes. A draft carries `tell_user_ids`, `tell_team_ids`, `model` and `effort` for the person to set; the model does not pick them, and a revision keeps what `previous` holds. When a saved agent the caller can view already has the same event or rule trigger on the same datasources, `existing` lists it and `draft` is null, unless `build_new` is true, which skips that check. The draft then carries `build_new: true`, so a revision of it skips the check too, and sending the draft's fields to `POST /api/v1/saved-agents` with `build_new` records the choice once, on the create event. The check runs after the model has drafted, so it costs that call. Send `agent_id` to draft a change to a saved agent the caller may edit: the first draft starts from the agent, the duplicate check is skipped, and the draft's `change` names the fields that move, the triggers to add and the ids of the triggers to remove, against `base_version`. A revision of a change sends the earlier draft as `previous`, which carries the agent and the version, and with `base_version` older than the agent's current version it answers 409 `version_conflict`. A trigger whose filter or cooldown changes is removed and added again, a request that changes nothing answers 422 `cannot_draft`, and an A2A agent answers 422 `invalid_saved_agent`, because it is changed field by field. The limits of `draftQuery` apply: 3 drafts in flight for each caller, 10 for each server process, 60 drafts each clock hour counted with query drafts, and a 60 second deadline. Editors and above may call it, service-account keys included. Without a configured model it answers 503 `agent_unavailable`. With `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`.
          */
         post: operations["draftSavedAgent"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/saved-agents/drafts/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit a drafted agent by hand.
+         * @description Changes the fields sent on the draft stored on this run and answers the whole draft with the next `number`, `changed` naming what moved and `edited_by` naming the caller. A field that is sent replaces the draft's value whole and a field left out keeps it; an empty `model` or `effort` clears it. The edited draft is checked by the same checks as a drafted one, as the caller: the datasources, folders and tools the caller can use, the triggers, the people and teams to tell, the model and both budgets. It makes no model call, but a draft belongs to the built-in agent: with `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`, and applying the draft still works. Only the person who drafted it may edit it; anyone else gets 404. A draft of a change answers 409 `version_conflict` once the agent has moved past the draft's `change.base_version`, and 409 `draft_changed` when someone edited the draft after this edit read it. Apply a draft of a change with `POST /api/v1/saved-agents/{id}/apply-draft` and its `run_id`.
+         */
+        patch: operations["editSavedAgentDraft"];
         trace?: never;
     };
     "/datasources/{uid}/metrics": {
@@ -2911,11 +2933,15 @@ export interface paths {
         };
         /**
          * List your chats, pinned ones first and then the one most recently asked in, or everyone's for an Admin.
-         * @description A chat is the run of requests one person sent about one thing, started by `POST /observe`; its owner and Admins read it, and nobody else sees it. With `scope=mine`, the default, only the caller's chats are listed; `scope=all` lists every person's chats and needs the Admin role, anyone else gets 403. `owner` names who started each chat, and `read_only` is true on a chat the caller reads only as an Admin. Your own chats come pinned first, each group ordered by its last turn, newest first, and `next_cursor` keeps that order across pages; everyone's chats are ordered by their last turn only. Every list is recorded in the audit trail as one `chat.list` with `scope` (`mine` or `all`) in its data, never one event per chat, once per caller and scope in 10 minutes. `dashboard_id` and `observation_id` keep the chats about that dashboard or observation, `pinned` keeps only pinned or only unpinned chats, and `q` matches the title and every prompt case-insensitively. Archived chats are left out. `limit` is 20 by default; `total_count` counts every chat the filters match, regardless of the page. `title` is the one you gave the first request, else the first line of its prompt cut at a word to 60 characters.
+         * @description A chat is the run of requests one person sent about one thing, started by `POST /observe` or `POST /chats`; its owner and Admins read it, and nobody else sees it. With `scope=mine`, the default, the caller's private chats are listed with the shared chats the caller took part in, by writing a message in one, being mentioned in one or starting a run in one, while its subject is still readable to the caller; `scope=all` adds every person's private chats and needs the Admin role, anyone else gets 403. A shared chat is the one a dashboard, observation, proposal or saved agent has for everyone who can read it; `visibility` says which each chat is, and `subject` what it is about, with a null `id` for a home chat. `owner` names who started each chat, with the kind `workspace` and no name on a shared chat, and `read_only` is true on a chat the caller reads only as an Admin. Your own chats come pinned first, each group ordered by its last turn, newest first, and `next_cursor` keeps that order across pages; everyone's chats are ordered by their last turn only. Every list is recorded in the audit trail as one `chat.list` with `scope` (`mine` or `all`) in its data, never one event per chat, once per caller and scope in 10 minutes. `dashboard_id` and `observation_id` keep the chats about that dashboard or observation, `pinned` keeps only pinned or only unpinned chats, and `q` matches the title and every prompt case-insensitively. `subject` is `home` or `kind:id` with `kind` one of `dashboard`, `observation`, `proposal` and `agent`, and without the id keeps every chat of that kind; `visibility` keeps only private or only shared chats; `mine=true` keeps the chats the caller owns or took part in and `mine=false` only everyone else's, which is empty without `scope=all`. `saved_agent` keeps the chats about that saved agent and those it answers. Archived chats are left out. `limit` is 20 by default; `total_count` counts every chat the filters match, regardless of the page. `title` is the one you gave the first request, else the first line of its prompt cut at a word to 60 characters.
          */
         get: operations["listChats"];
         put?: never;
-        post?: never;
+        /**
+         * Open an empty private chat about home, a dashboard, an observation, a proposal or a saved agent.
+         * @description The chat belongs to the caller, as the one `POST /observe` opens, and has no turns until a message is posted in it with `POST /chats/{id}/messages`. `subject.kind` is `home`, which takes no id, or `dashboard`, `observation`, `proposal` or `agent`, which need the id of an object the caller can read; any other id answers 404. `visibility` is `private`, the default and the only value: the shared chat of a dashboard, observation or proposal exists once it has a thread. The chat is recorded in the audit trail as `chat.create`.
+         */
+        post: operations["openChat"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3037,6 +3063,28 @@ export interface paths {
          * @description The body replaces the chat's whole scope; a field left out is unset, and an empty object clears the scope. Each later request in the chat takes, for every part of the scope it does not send itself, the chat's value: the window (`from` and `to`), `time_zone`, `as_of`, `datasource_uids` and `services`. A `revise` takes only `time_zone`, `datasource_uids` and `services`, because a revision has no window and no replay time. Runs already queued or finished keep the scope they started with; each run records it as its own `scope`. A request that starts a new chat gives that chat its own scope, so the first question of a chat sets it until it is changed here. `as_of` needs the Admin role (403 `forbidden_role`), and a later turn by an owner who is no longer an Admin is refused the same way until the scope is changed. Only the chat's owner may change it; an Admin who can read the chat gets 403 `chat_read_only`, anyone else, an archived chat and an unknown id 404. A service name or datasource uid that breaks a text rule answers 400 `invalid_request` with a `reason`, as `docs/reference/text-rules.md` describes. Each change is recorded in the audit trail as `chat.scope`.
          */
         put: operations["setChatScope"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chats/{id}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pin, archive, mark read or mute a chat for yourself.
+         * @description Send the fields to change; a field left out stays as it is, and at least one is needed. Setting a field to the value it already has changes nothing. `pinned` keeps the chat at the top of your chat list, and `archived` takes it out of your lists; a private chat's pin and archive are its owner's, a shared chat's are yours alone, and archiving a private chat archives every request in it, so bringing it back with `archived` false restores them too. `read` marks the chat read now or unread, and `muted` dims it in the web app; neither changes the inbox. The answer is the state the chat has for you after the change. You may change a private chat you own, and a shared chat of a subject you can read when you wrote in it, were mentioned in it or started a run in it; an Admin who can read someone else's private chat gets 403 `chat_read_only`, anyone else and an unknown id 404. A service-account key may only pin or archive a private chat it owns; `read`, `muted` and a shared chat answer 403 `user_session_required`. Archiving a private chat is recorded in the audit trail as `chat.archive`.
+         */
+        put: operations["setChatState"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3898,7 +3946,7 @@ export interface paths {
         put?: never;
         /**
          * Save an agent that watches part of your data and runs when someone presses Run now.
-         * @description Needs the Editor role. The caller becomes the owner, so a person owns the agent they save and a service-account key owns the agent it saves. Saving creates exactly one observation named after the agent; the agent's findings land there, and it follows the rules of every observation. `datasource_uids` and `folder_ids` narrow what its runs may read and must be readable by the owner (422 `scope_not_readable`); both empty means everything the owner can read. `tools` is the list of tools its runs may call besides `save_answer`, `note_hypotheses`, `list_more_tools`, `react`, `unreact` and `whats_changed`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner. `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`), and the model must have a price, or the budget could not be enforced (422 `model_unpriced`). `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies. `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet. A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`. `triggers` saves the agent's triggers in the same transaction: each is checked like `POST /saved-agents/{id}/triggers`, and one that is refused saves neither the agent nor its observation (422 `invalid_trigger`, `scope_not_readable` or `trigger_limit`). `build_new` true records, in the `saved_agent.create` event, that the person built the agent although a saved agent already watched the same rule; a draft made with `build_new` carries it. The agent starts `active` with the activation `manual`: it runs only when someone presses Run now. With `protocol` `a2a` the caller adds an outside agent from its card instead, which needs the Admin role. The server fetches the card through the outbound allowlist, keeps the first interface over JSONRPC or HTTP+JSON, and seals `secret` with the workspace's data key; the secret is never returned or logged. A card the server cannot use answers 422 with a code: `a2a_card_unreachable`, `a2a_card_refused` (a host off the allowlist, a private address without `allow_private`, or a URL that is not https), `a2a_card_invalid`, `a2a_no_supported_binding` or `a2a_auth_not_offered`. A workspace has at most 20 A2A agents (422 `a2a_agent_limit`). An A2A agent has no budget, so its `cost_cap_usd` and `monthly_cap_usd` are not enforced; the server hands its runs to it over A2A.
+         * @description Needs the Editor role. The caller becomes the owner, so a person owns the agent they save and a service-account key owns the agent it saves. Saving creates exactly one observation named after the agent; the agent's findings land there, and it follows the rules of every observation. `datasource_uids` and `folder_ids` narrow what its runs may read and must be readable by the owner (422 `scope_not_readable`); both empty means everything the owner can read. `tools` is the list of tools its runs may call besides `save_answer`, `note_hypotheses`, `list_more_tools`, `react`, `unreact` and `whats_changed`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner. `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`), and the model must have a price, or the budget could not be enforced (422 `model_unpriced`). `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies. `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet. A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`. `triggers` saves the agent's triggers in the same transaction: each is checked like `POST /saved-agents/{id}/triggers`, and one that is refused saves neither the agent nor its observation (422 `invalid_trigger`, `scope_not_readable` or `trigger_limit`). `build_new` true records, in the `saved_agent.create` event, that the person built the agent although a saved agent already watched the same rule; a draft made with `build_new` carries it. `draft_run_id`, sent alone, creates the agent from the stored draft of a new agent that the caller drafted, with any edit made to it, and every check above applies; a draft of a change to an agent answers 400, and a run that is not the caller's draft answers 404. The agent starts `active` with the activation `manual`: it runs only when someone presses Run now. With `protocol` `a2a` the caller adds an outside agent from its card instead, which needs the Admin role. The server fetches the card through the outbound allowlist, keeps the first interface over JSONRPC or HTTP+JSON, and seals `secret` with the workspace's data key; the secret is never returned or logged. A card the server cannot use answers 422 with a code: `a2a_card_unreachable`, `a2a_card_refused` (a host off the allowlist, a private address without `allow_private`, or a URL that is not https), `a2a_card_invalid`, `a2a_no_supported_binding` or `a2a_auth_not_offered`. A workspace has at most 20 A2A agents (422 `a2a_agent_limit`). An A2A agent has no budget, so its `cost_cap_usd` and `monthly_cap_usd` are not enforced; the server hands its runs to it over A2A.
          */
         post: operations["createSavedAgent"];
         delete?: never;
@@ -4121,7 +4169,7 @@ export interface paths {
         put?: never;
         /**
          * Apply a drafted change to a saved agent as one version.
-         * @description Send a draft that `POST /saved-agents/draft` returned with this agent's `agent_id`, as it is or as edited, with every field: one left out would clear it, so an incomplete draft answers 400. `change.remove_triggers` must name every existing trigger the draft leaves out. The server compares the draft with the agent again and applies the fields that differ, the triggers to add and the triggers to remove in one transaction, as one new version recorded on one `saved_agent.update` event. Everything is checked the way `PATCH /saved-agents/{id}` and `POST /saved-agents/{id}/triggers` check it, as the agent's owner. When the agent has moved past the draft's `change.base_version`, or one of its triggers changed after the draft was made, it answers 409 `version_conflict` and changes nothing. A removed trigger loses its rule state and wake history, and a trigger whose filter or cooldown changed is removed and added again. The owner or an Admin may call it; an A2A agent answers 422 `invalid_saved_agent`, because it is changed field by field. It makes no model call, so it answers with the built-in agent off too.
+         * @description Send the `run_id` of a draft that `POST /saved-agents/draft` returned with this agent's `agent_id`, and the server applies the draft stored on that run, with any edit made to it by `PATCH /saved-agents/drafts/{run_id}`; `base_version` then refuses a draft made from another version of the agent. Or send the draft itself, as it was returned or as edited, with every field: one left out would clear it, so an incomplete draft answers 400. Send one of `draft` and `run_id`, not both; a `run_id` that is not the caller's draft answers 404. `change.remove_triggers` must name every existing trigger the draft leaves out. The server compares the draft with the agent again and applies the fields that differ, the triggers to add and the triggers to remove in one transaction, as one new version recorded on one `saved_agent.update` event. Everything is checked the way `PATCH /saved-agents/{id}` and `POST /saved-agents/{id}/triggers` check it, as the agent's owner. When the agent has moved past the draft's `change.base_version`, or one of its triggers changed after the draft was made, it answers 409 `version_conflict` and changes nothing; applying a draft raises the version, so the same draft cannot be applied twice. A removed trigger loses its rule state and wake history, and a trigger whose filter or cooldown changed is removed and added again. The owner or an Admin may call it; an A2A agent answers 422 `invalid_saved_agent`, because it is changed field by field. It makes no model call, so it answers with the built-in agent off too.
          */
         post: operations["applySavedAgentDraft"];
         delete?: never;
@@ -5733,7 +5781,7 @@ export interface paths {
         };
         /**
          * List what asks something of the signed-in person, newest first.
-         * @description The inbox is the activity the caller can see, from the last 30 days, filtered to what asks something of them now; it stores no events of its own, so it cannot differ from `GET /activity`. Each item is an activity event with a `reason`, the first rule it matches, and `unread`. `proposal` is a proposal someone else opened on a dashboard whose folder the caller can edit and that is still open. `requested_block` is a block someone requested on an observation the caller created and can still edit, that is still requested. `mention` is a comment that mentions the caller by name. `reply` is a reply by someone else in a thread the caller wrote in, or a reply an agent run wrote for a run the caller requested. `run_failed` is a failed run the caller requested that nobody has continued; when the run answered in a thread, its failure reply is not a second item while this one is listed. `repaired` is a health repair the caller started that saved a version. `proposal_closed` is a proposal the caller opened that someone else merged or discarded; its `excerpt` is the reason given for a discard. `access_request` is a request for Comment access to a dashboard or observation whose folder sharing the caller manages, that is still open: nobody has marked it done, the requester cannot comment yet and it is under 30 days old; its `excerpt` is the requester's note, and marking it done closes it for every person who received it. `datasource_access` is a request for read access to a datasource only Admins can read, shown to every Admin while it is open: nobody has granted or declined it and it is under 30 days old; its `target_title` is the datasource's name and its `excerpt` the requester's reason. `view` chooses what the list holds: `for_you`, the default, every item with a reason; `proposals`, the `proposal` and `proposal_closed` items; `mentions`, the `mention` and `reply` items; and `everything`, every visible event from others plus every item with a reason, with `reason` null on those that have none. An item is unread when `PUT /api/v1/inbox/items/{seq}` marked it unread, or, when that never touched it, when it is newer than the position `POST /api/v1/inbox/read` stored for the caller; every item is unread until the caller reads once. `unread_count` counts the unread `for_you` items whatever the view is, and `100` means 100 or more. `question` is the first line of the thread message an agent run answered, cut to a title of at most 60 characters, on the item for that run's reply; it is null when that message was deleted or withdrawn. On a `run_failed` item it is the first line of the question the run was asked cut the same way (the thread message for a run asked in a thread, null once it is gone or unreadable, else the prompt; "a panel repair" for a health repair), and `target_title` is the title of the dashboard or observation the run was about. `target_title` is the title of the dashboard, observation or proposal an item is about, and `excerpt` is the start of the comment for a `mention` or `reply`, the reason of a discarded proposal for `proposal_closed`, the note of an `access_request`, or the reason of a `datasource_access` item, as plain text; the rest of an item carries no comment, message or finding text, as in the activity log. A comment that mentions the caller and replies in a thread the caller wrote in is one `mention` item, not two. Only signed-in people may call it: a service-account key gets 403 `user_session_required`.
+         * @description The inbox is the activity the caller can see, from the last 30 days, filtered to what asks something of them now; it stores no events of its own, so it cannot differ from `GET /activity`. Each item is an activity event with a `reason`, the first rule it matches, and `unread`. `proposal` is a proposal someone else opened on a dashboard whose folder the caller can edit and that is still open. `requested_block` is a block someone requested on an observation the caller created and can still edit, that is still requested. `mention` is a comment that mentions the caller by name. `reply` is a reply by someone else in a thread the caller wrote in, or a reply an agent run wrote for a run the caller requested. `run_failed` is a failed run the caller requested that nobody has continued; when the run answered in a thread, its failure reply is not a second item while this one is listed. `repaired` is a health repair the caller started that saved a version. `proposal_closed` is a proposal the caller opened that someone else merged or discarded; its `excerpt` is the reason given for a discard. `access_request` is a request for Comment access to a dashboard or observation whose folder sharing the caller manages, that is still open: nobody has marked it done, the requester cannot comment yet and it is under 30 days old; its `excerpt` is the requester's note, and marking it done closes it for every person who received it. `datasource_access` is a request for read access to a datasource only Admins can read, shown to every Admin while it is open: nobody has granted or declined it and it is under 30 days old; its `target_title` is the datasource's name and its `excerpt` the requester's reason. `view` chooses what the list holds: `for_you`, the default, every item with a reason; `proposals`, the `proposal` and `proposal_closed` items; `mentions`, the `mention` and `reply` items; and `everything`, every visible event from others plus every item with a reason, with `reason` null on those that have none. An item is unread when `PUT /api/v1/inbox/items/{seq}` marked it unread, or, when that never touched it, when it is newer than the position `POST /api/v1/inbox/read` stored for the caller; every item is unread until the caller reads once. `unread_count` counts the unread `for_you` items whatever the view is, and `100` means 100 or more. `question` is the first line of the thread message an agent run answered, cut to a title of at most 60 characters, on the item for that run's reply; it is null when that message was deleted or withdrawn. On a `run_failed` item it is the first line of the question the run was asked cut the same way (the thread message for a run asked in a thread, null once it is gone or unreadable, else the prompt; "a panel repair" for a health repair), and `target_title` is the title of the dashboard or observation the run was about. `target_title` is the title of the dashboard, observation or proposal an item is about, and `excerpt` is the start of the comment for a `mention` or `reply`, the reason of a discarded proposal for `proposal_closed`, the note of an `access_request`, or the reason of a `datasource_access` item, as plain text; the rest of an item carries no comment, message or finding text, as in the activity log. `chat_id` and `thread_id` say where a `mention`, `reply`, `run_failed` or `repaired` item happened: the chat, and the thread inside it that `GET /threads/{thread_id}/messages` reads; either is null when the item has none, and both are null when the chat is private to someone else. A comment that mentions the caller and replies in a thread the caller wrote in is one `mention` item, not two. Only signed-in people may call it: a service-account key gets 403 `user_session_required`.
          */
         get: operations["listInbox"];
         put?: never;
@@ -7369,6 +7417,16 @@ export interface components {
             excerpt: string | null;
             /** @description The first line of the thread message an agent run answered, cut to a title of at most 60 characters, on a `thread.replied` item the run wrote, and the first line of the question a failed run was asked on its `run_failed` item; null for every other item, when that message is gone, and when the caller cannot read the thread. */
             question: string | null;
+            /**
+             * Format: uuid
+             * @description The chat the item happened in, on a `thread.mentioned`, `thread.replied`, `run.failed` or `run.succeeded` item whose thread or run lives in a chat the caller may read (a shared chat, or a private one they own); null for every other item.
+             */
+            chat_id: string | null;
+            /**
+             * Format: uuid
+             * @description The thread inside `chat_id` that the item happened in, the id `GET /threads/{thread_id}/messages` takes; null when the item has no chat or the run was not in a thread.
+             */
+            thread_id: string | null;
         };
         InboxList: {
             items: components["schemas"]["InboxItem"][];
@@ -9336,6 +9394,21 @@ export interface components {
             id: string;
             title: string;
             /**
+             * @description `private` for a chat one person owns, `shared` for the chat a dashboard, observation, proposal or saved agent has for everyone who can read it.
+             * @enum {string}
+             */
+            visibility: "private" | "shared";
+            /** @description What the chat is about. */
+            subject: {
+                /** @enum {string} */
+                kind: "home" | "dashboard" | "observation" | "proposal" | "agent";
+                /**
+                 * Format: uuid
+                 * @description The dashboard, observation, proposal or saved agent; null for a home chat.
+                 */
+                id: string | null;
+            };
+            /**
              * Format: uuid
              * @description The dashboard the chat is about; a chat about nothing gains the dashboard its first saved build made.
              */
@@ -9355,10 +9428,10 @@ export interface components {
             last_turn_at: string;
             turns: number;
             last_turn: components["schemas"]["ChatTurnSummary"] | null;
-            /** @description Who started the chat, by the name on its first request. */
+            /** @description Who started the chat, by the name on its first request; a shared chat has the kind `workspace` and no name. */
             owner: {
                 /** @enum {string} */
-                kind: "user" | "service_account";
+                kind: "user" | "service_account" | "workspace";
                 name: string;
             };
             /** @description True when the caller reads the chat only as an Admin, so it sends no turn and takes no action on it. */
@@ -9414,6 +9487,27 @@ export interface components {
             effort?: string;
             /** @description The references the turn carries, as `context` on `POST /observe`; they are checked when queued and again when the turn starts, and a reference you can no longer read fails the turn. */
             context?: components["schemas"]["ContextRefInput"][];
+        };
+        ChatStateInput: {
+            /** @description true keeps the chat at the top of the caller's chat list, false returns it to its place by date. */
+            pinned?: boolean;
+            /** @description true removes the chat from the caller's lists, and for a private chat every request in it; false brings it back. */
+            archived?: boolean;
+            /** @description true marks the chat read now, false marks it unread. */
+            read?: boolean;
+            /** @description true mutes the chat for the caller, false unmutes it. A muted chat is dimmed in the web app; the inbox is unchanged. */
+            muted?: boolean;
+        };
+        ChatState: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            pinned_at: string | null;
+            /** Format: date-time */
+            archived_at: string | null;
+            /** Format: date-time */
+            read_at: string | null;
+            muted: boolean;
         };
         ChatList: {
             chats: components["schemas"]["Chat"][];
@@ -10342,6 +10436,11 @@ export interface components {
             triggers?: components["schemas"]["CreateSavedAgentTriggerRequest"][];
             /** @description Set when the agent comes from a draft made with `build_new`, so the choice to skip the check for an existing agent is recorded once, on the create event. */
             build_new?: boolean;
+            /**
+             * Format: uuid
+             * @description The `run_id` of a draft of a new agent that the caller drafted. The agent is created from the stored draft, with any edit made to it, and checked like any create; send it alone, and a `run_id` that is not the caller's draft answers 404.
+             */
+            draft_run_id?: string;
         };
         UpdateSavedAgentRequest: {
             name?: string;
@@ -11734,8 +11833,31 @@ export interface components {
             /** @description With `agent_id`, the agent's version the change starts from. */
             base_version?: number;
         };
+        /** @description Send either `draft` or `run_id`, not both. */
         ApplySavedAgentDraftRequest: {
-            draft: components["schemas"]["SavedAgentDraft"];
+            draft?: components["schemas"]["SavedAgentDraft"];
+            /**
+             * Format: uuid
+             * @description The `run_id` of a draft the caller drafted for this agent; the server applies the draft stored on that run, with any edit made to it.
+             */
+            run_id?: string;
+            /** @description With `run_id`, the agent version the draft was made from; a draft made from another version answers 409 `version_conflict`. */
+            base_version?: number;
+        };
+        /** @description The fields of the draft to change; a field that is sent replaces the draft's value whole, and a field left out keeps it. An empty `model` or `effort` clears it. */
+        EditSavedAgentDraftRequest: {
+            name?: string;
+            instructions?: string;
+            datasource_uids?: string[];
+            folder_ids?: string[];
+            tools?: string[];
+            tell_user_ids?: string[];
+            tell_team_ids?: string[];
+            model?: string;
+            effort?: string;
+            triggers?: components["schemas"]["CreateSavedAgentTriggerRequest"][];
+            cost_cap_usd?: number;
+            monthly_cap_usd?: number;
         };
         SavedAgentChange: {
             /** Format: uuid */
@@ -11743,12 +11865,20 @@ export interface components {
             /** @description The agent's version the change was drafted from; applying it to a later version answers `version_conflict`. */
             base_version: number;
             /** @description What the change moves on the agent. */
-            fields: ("name" | "instructions" | "datasources" | "folders" | "tools" | "budget" | "triggers")[];
+            fields: ("name" | "instructions" | "datasources" | "folders" | "tools" | "tell" | "model" | "budget" | "triggers")[];
             add_triggers: components["schemas"]["CreateSavedAgentTriggerRequest"][];
             /** @description Ids of the agent's triggers the change takes away. */
             remove_triggers: string[];
         };
         SavedAgentDraft: {
+            /** @description The hidden run the draft is kept on; send it to `PATCH /saved-agents/drafts/{run_id}` to edit the draft and, for a change, to `POST /saved-agents/{id}/apply-draft` to apply it. */
+            run_id: string;
+            /** @description Who last edited the draft by hand; absent while the draft is the model's. */
+            edited_by?: {
+                kind: string;
+                id: string;
+                name: string;
+            };
             /** @description True when the person chose to draft this agent although a saved agent already watches the same rule. Send it to `POST /saved-agents` as it is, so the create event records the choice. */
             build_new: boolean;
             number: number;
@@ -11757,6 +11887,14 @@ export interface components {
             datasource_uids: string[];
             folder_ids: string[];
             tools: string[];
+            /** @description The people the agent's findings are for; a draft of a change starts from the agent's. */
+            tell_user_ids: string[];
+            /** @description The teams the agent's findings are for; a draft of a change starts from the agent's. */
+            tell_team_ids: string[];
+            /** @description The model the agent runs on; null for the workspace default. On a change, null keeps the agent's model and an empty string clears it. */
+            model: string | null;
+            /** @description The effort the agent runs at; null for the default. On a change, null keeps the agent's effort and an empty string clears it. */
+            effort: string | null;
             triggers: components["schemas"]["CreateSavedAgentTriggerRequest"][];
             cost_cap_usd: number;
             monthly_cap_usd: number;
@@ -11770,7 +11908,7 @@ export interface components {
                 observation_title: string;
             };
             /** @description What this draft changed from `previous`; empty for the first draft of a new agent, and for the first draft of a change what it changed from the agent. */
-            changed: ("name" | "instructions" | "datasources" | "folders" | "tools" | "triggers" | "budget")[];
+            changed: ("name" | "instructions" | "datasources" | "folders" | "tools" | "tell" | "model" | "triggers" | "budget")[];
             /** @description Picks the caller cannot use, which were dropped, such as `datasource loki`. */
             left_out: string[];
             change?: components["schemas"]["SavedAgentChange"];
@@ -19393,6 +19531,64 @@ export interface operations {
             };
         };
     };
+    editSavedAgentDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditSavedAgentDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description The draft after the edit. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAgentDraft"];
+                };
+            };
+            /** @description The body is malformed, names no field to change, or holds an id that is not one (`invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The agent moved past the draft's version (`version_conflict`), or the draft was edited meanwhile (`draft_changed`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["TooLarge"];
+            /** @description The edited draft fails a check, with the check's code, or the edit leaves a change that moves nothing (`cannot_draft`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
     listDatasourceMetrics: {
         parameters: {
             query?: {
@@ -20433,6 +20629,10 @@ export interface operations {
                 pinned?: boolean;
                 dashboard_id?: string;
                 observation_id?: string;
+                subject?: string;
+                visibility?: "private" | "shared";
+                mine?: boolean;
+                saved_agent?: string;
                 /** @description The page size, 1 to 250. The route says its default. */
                 limit?: components["parameters"]["PageLimit"];
                 /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
@@ -20459,6 +20659,43 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["WorkspaceNotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    openChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    subject: {
+                        /** @enum {string} */
+                        kind: "home" | "dashboard" | "observation" | "proposal" | "agent";
+                        /** Format: uuid */
+                        id?: string;
+                    };
+                    /** @enum {string} */
+                    visibility?: "private";
+                };
+            };
+        };
+        responses: {
+            /** @description The new chat, as `GET /chats` returns it. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -20772,6 +21009,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Chat"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["TooLarge"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    setChatState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatStateInput"];
+            };
+        };
+        responses: {
+            /** @description The chat's state for the caller. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatState"];
                 };
             };
             400: components["responses"]["BadRequest"];
