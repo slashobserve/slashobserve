@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"testing"
 	"time"
@@ -76,5 +77,15 @@ func TestAClaimedRunCarriesItsInputAsNullWhenThereIsNone(t *testing.T) {
 	body, res = claimRunAnswer(t, waiting)
 	if _, has := body["run_input"]; has || res.IsError || waiting.read != nil {
 		t.Errorf("no run waiting = %v, read %+v", body, waiting.read)
+	}
+}
+
+func TestAClaimWhoseRunCannotBeReadAgainStillReportsTheClaimedRun(t *testing.T) {
+	t.Parallel()
+	run := &claims.OfferedRun{ID: "r1", Attempt: 2, ClaimEpoch: 3}
+	c := &offeringClaims{failingClaims: failingClaims{err: errors.New("database unavailable")}, offer: claims.Offer{Run: run}, input: &transcript.RunInput{}}
+	body, res := claimRunAnswer(t, c)
+	if res.IsError || body["run"] == nil || string(body["run_input"]) != "null" || c.read != nil {
+		t.Errorf("claim = %v, run_input %s, read %+v", res.Content, body["run_input"], c.read)
 	}
 }

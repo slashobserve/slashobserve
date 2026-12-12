@@ -219,3 +219,26 @@ func TestAClaimWhoseInputCannotBeBuiltCarriesNone(t *testing.T) {
 		t.Errorf("logged %s", w.logs.String())
 	}
 }
+
+func TestTheClaimInputOfASharedAdminRunIsThatOfItsBrief(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, withInput(nil))
+	foldertest.AdminsOnly(t, w.d, "Payroll")
+	ada := w.user("Ada")
+	w.d.Exec(t, `UPDATE workspace_members SET role = 'admin' WHERE user_id = $1`, ada.ID)
+	ada.Role = auth.RoleAdmin
+	req := w.claimed(ada, revise(w.dashboard()))
+	claimed := w.svc.Input(t.Context(), req)
+	got, err := w.svc.Brief(t.Context(), req, "")
+	if claimed == nil || err != nil || got.Brief == nil || got.Brief.RunInput == nil {
+		t.Fatalf("claim input %+v, brief %+v, %v", claimed, got, err)
+	}
+	if scope := claimed.Layers.Definition.Scope; strings.Contains(scope, "Payroll") || !strings.Contains(scope, "General") {
+		t.Errorf("scope %q", scope)
+	}
+	fromClaim, _ := json.Marshal(claimed)
+	fromBrief, _ := json.Marshal(got.Brief.RunInput)
+	if string(fromClaim) != string(fromBrief) {
+		t.Errorf("claim input %s\nbrief input %s", fromClaim, fromBrief)
+	}
+}

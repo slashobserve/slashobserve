@@ -35,8 +35,9 @@ const (
 	maxLiveTextRunes = 4000
 	maxStepToolRunes = 64
 
-	failureLiveTextAppend = "live_text_append_failed"
-	failureUsageNotNoted  = "usage_not_noted"
+	failureLiveTextAppend   = "live_text_append_failed"
+	failureUsageNotNoted    = "usage_not_noted"
+	failureClaimInputUnread = "claim_input_unread"
 
 	codeNotAWorker = "not_a_worker"
 	codeNotYourRun = "not_your_run"
@@ -265,11 +266,7 @@ func (r *Registry) claimRun(ctx context.Context, input json.RawMessage) (Result,
 		if offer.Run == nil {
 			return success("No run waiting", offer), nil
 		}
-		input, err := r.claimedInput(ctx, claimer, *offer.Run)
-		if err != nil {
-			return claimFailure(ctx, err)
-		}
-		return success("Claimed a run", claimedRunOut{Offer: offer, RunInput: input}), nil
+		return success("Claimed a run", claimedRunOut{Offer: offer, RunInput: r.claimedInput(ctx, claimer, *offer.Run)}), nil
 	})
 }
 
@@ -278,15 +275,16 @@ type claimedRunOut struct {
 	RunInput *transcript.RunInput `json:"run_input"`
 }
 
-func (r *Registry) claimedInput(ctx context.Context, claimer claims.Claimer, run claims.OfferedRun) (*transcript.RunInput, error) {
+func (r *Registry) claimedInput(ctx context.Context, claimer claims.Claimer, run claims.OfferedRun) *transcript.RunInput {
 	if r.deps.RunSessions == nil {
-		return nil, nil
+		return nil
 	}
 	inRun, req, err := r.deps.Claims.ClaimedRun(ctx, claimer, run.ID, run.Attempt, run.ClaimEpoch)
 	if err != nil {
-		return nil, err
+		r.deps.Logger.WarnContext(ctx, "claimed run's input left out, the run is already claimed", logattrs.Failure(failureClaimInputUnread, err, slog.String("agent_request_id", run.ID))...)
+		return nil
 	}
-	return r.deps.RunSessions.Input(inRun, req), nil
+	return r.deps.RunSessions.Input(inRun, req)
 }
 
 func (r *Registry) getRunBrief(ctx context.Context, input json.RawMessage) (Result, error) {
