@@ -16,6 +16,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { personTint, type AuthorMarkModel } from "@/lib/author"
 import { uniqueById } from "@/lib/unique-by-id"
 import { initials } from "@/shell/initials"
+import { runLink } from "@/lib/links"
 
 import {
   savedAgentRunThreadsQuery,
@@ -145,8 +146,7 @@ function ThreadEntry({
         </p>
         {thread.run === null ? null : (
           <Link
-            to="/c/$requestId"
-            params={{ requestId: thread.run.id }}
+            {...runLink(thread.run.id)}
             className="flex flex-col gap-1 rounded-card border bg-card px-3 py-2.5 no-underline outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ThreadStatus run={thread.run} finding={thread.finding} />

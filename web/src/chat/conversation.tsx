@@ -1,17 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useRouteContext } from "@tanstack/react-router"
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useMemo, useRef, useState } from "react"
 
 import { ApiError, sentence } from "@/api/errors"
-import { ComposerDock } from "@/components/composer-dock"
 import { ScrollPane } from "@/components/scroll-pane"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Skeleton } from "@/components/ui/skeleton"
 import { latestDashboardQuery } from "@/dashboards/queries"
-import { useDocumentTitle } from "@/lib/document-title"
+import { chatLink, runLink } from "@/lib/links"
 import { agentZone } from "@/lib/time"
 import { useNarrow } from "@/lib/use-narrow"
-import { cn } from "@/lib/utils"
 import { orderTurns, runningOwnTurnId } from "@/observe/conversation"
 import {
   useAgentInfo,
@@ -19,7 +17,6 @@ import {
   type ObserveRequest,
 } from "@/observe/queries"
 import { requestOrigin } from "@/observe/request-origin"
-import { privateChatText, runWords } from "@/observe/run-words"
 import { revisionsQuery } from "@/revisions/queries"
 
 import { Composer } from "@/conversation/composer"
@@ -35,7 +32,6 @@ import { useComposer } from "@/conversation/use-composer"
 
 import { ExampleChips } from "./example-chips"
 
-import { ChatScope } from "@/bench/chat-scope"
 import { draftOf } from "@/bench/scope"
 import { EvidenceRail } from "@/bench/evidence-rail"
 
@@ -44,7 +40,7 @@ import { useChat } from "./chats-queries"
 import { collapsesTurn } from "./collapsed-model"
 import { CollapsedRun } from "./collapsed-run"
 import { useOpenSent } from "./open-sent"
-import { useChatScroll, usePinnedPadding } from "./chat-scroll"
+import { useChatScroll } from "./chat-scroll"
 import { QueuedTurnRow } from "./queued-row"
 import type { QueuedTurn } from "./queued-turn"
 import { RequestNotFound } from "./request-not-found"
@@ -60,7 +56,6 @@ import {
 } from "./panel-target"
 
 const stepsLoadedTurns = 3
-const titlePromptLength = 60
 
 function isActiveStatus(status: TurnSummary["status"]): boolean {
   return status === "queued" || status === "running"
@@ -117,41 +112,33 @@ function LoadError({
 
 type Turn = { id: string; summary: TurnSummary }
 
-export type ConversationLayout = "page" | "pane"
+const openChatClass =
+  "rounded-sm text-xs text-muted-foreground underline outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
 
-function PageTitle({ title }: { title: string }) {
-  useDocumentTitle(title)
-  return null
-}
-
-function PageHeading({ heading }: { heading: string }) {
-  const title = useRef<HTMLHeadingElement>(null)
-  useEffect(() => {
-    title.current?.focus({ preventScroll: true })
-  }, [])
-  return (
-    <h1 ref={title} tabIndex={-1} className="sr-only outline-none">
-      {heading}
-    </h1>
-  )
-}
-
-function PaneHeading({ requestId }: { requestId: string }) {
+function PaneHeading({
+  requestId,
+  chatId,
+}: {
+  requestId: string
+  chatId: string | null
+}) {
   return (
     <div className="flex w-full items-center justify-between gap-2 pb-2">
       <h2 className="text-sm font-semibold">Chat</h2>
-      <Link
-        to="/c/$requestId"
-        params={{ requestId }}
-        className="rounded-sm text-xs text-muted-foreground underline outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        Open the chat page
-      </Link>
+      {chatId === null ? (
+        <Link {...runLink(requestId)} className={openChatClass}>
+          Open the chat page
+        </Link>
+      ) : (
+        <Link {...chatLink(chatId)} className={openChatClass}>
+          Open the chat page
+        </Link>
+      )}
     </div>
   )
 }
 
-type ComposerState = {
+export type ComposerState = {
   active: boolean
   defaultKind: RunKind
   replaying: boolean
@@ -160,7 +147,7 @@ type ComposerState = {
   queued: boolean
 }
 
-function ConversationComposer({
+export function ConversationComposer({
   chatId,
   subject,
   dashboardTitle,
@@ -235,7 +222,6 @@ function ConversationComposer({
 
 type ViewProps = {
   requestId: string
-  layout: ConversationLayout
   chatId: string | null
   subject: Subject | null
   dashboardTitle: string | undefined
@@ -253,22 +239,8 @@ type ViewProps = {
 
 type Scope = NonNullable<ReturnType<typeof useChat>["data"]>["chat"]["scope"]
 
-function PinnedScope({ children }: { children: ReactNode }) {
-  const bar = useRef<HTMLDivElement>(null)
-  usePinnedPadding(bar)
-  return (
-    <div
-      ref={bar}
-      className="sticky -top-3.5 z-10 -mx-6 self-stretch bg-background narrow:-mx-4 narrow:-mt-3.5"
-    >
-      {children}
-    </div>
-  )
-}
-
 function ConversationView({
   requestId,
-  layout,
   chatId,
   subject,
   dashboardTitle,
@@ -286,7 +258,6 @@ function ConversationView({
   const { principal } = useRouteContext({ from: "/_authed" })
   const agent = useAgentInfo()
   const list = useRef<HTMLDivElement>(null)
-  const pane = layout === "pane"
   const [initialTarget, setInitialTarget] = useState<string | null>(null)
   const [earlierOnLoad, setEarlierOnLoad] = useState<ReadonlySet<string>>(
     () => new Set()
@@ -302,18 +273,7 @@ function ConversationView({
   }
   const pinToEnd = useChatScroll(list, initialTarget)
 
-  const first = turns.at(0)
-  const heading =
-    dashboardTitle ??
-    (first === undefined ? "" : (runWords(first.summary) ?? privateChatText))
   const active = turns.some((turn) => isActiveStatus(turn.summary.status))
-  const clipped =
-    Array.from(heading).length > titlePromptLength
-      ? `${Array.from(heading).slice(0, titlePromptLength).join("")}...`
-      : heading
-  const pageTitle = active
-    ? "Observing - SlashObserve"
-    : `${clipped} - SlashObserve`
   const runningRequestId = runningOwnTurnId(
     turns.map((turn) => turn.summary),
     principal.id
@@ -356,7 +316,6 @@ function ConversationView({
   }
   const loadFrom = Math.max(0, turns.length - stepsLoadedTurns)
   const suggestsFollowUps =
-    pane &&
     !readOnly &&
     (chatId === null || scope !== undefined) &&
     !agentOff &&
@@ -369,28 +328,13 @@ function ConversationView({
 
   const transcript = (
     <>
-      {pane ? (
-        <PaneHeading requestId={requestId} />
-      ) : (
-        <>
-          <PageTitle title={pageTitle} />
-          <PageHeading heading={heading} />
-          {chatId === null || scope === undefined ? null : (
-            <PinnedScope>
-              <ChatScope chatId={chatId} scope={scope} editable={!readOnly} />
-            </PinnedScope>
-          )}
-        </>
-      )}
+      <PaneHeading requestId={requestId} chatId={chatId} />
       <div
         ref={list}
         role="region"
         aria-label="Conversation"
         tabIndex={-1}
-        className={cn(
-          "flex w-full flex-1 flex-col gap-[18px] pt-2 pb-6 outline-none",
-          !pane && "max-w-[820px]"
-        )}
+        className="flex w-full flex-1 flex-col gap-[18px] pt-2 pb-6 outline-none"
       >
         {historyFailed ? (
           <div className="flex flex-wrap items-center gap-3 text-13 text-muted-foreground">
@@ -431,8 +375,7 @@ function ConversationView({
                   dashboardTitle={dashboardTitle}
                   loadSteps={index >= loadFrom || turn.id === requestId}
                   onRetried={appended}
-                  buildOnScreen={pane && turn.id === requestId}
-                  opensRunsIn={pane ? "build" : "chat"}
+                  buildOnScreen={turn.id === requestId}
                   latest={index === turns.length - 1}
                   about={subject}
                   edit={
@@ -504,36 +447,25 @@ function ConversationView({
   )
 
   return (
-    <EvidenceRail turns={turns} enabled={!pane}>
-      <div
-        className={cn(
-          "flex flex-col items-center",
-          pane ? "min-h-0 flex-1" : "min-h-full"
-        )}
-      >
-        {pane ? (
-          <ScrollPane className="flex w-full flex-1 flex-col">
-            {transcript}
-          </ScrollPane>
-        ) : (
-          transcript
-        )}
-        {readOnly ? null : pane ? (
+    <EvidenceRail turns={turns} enabled={false}>
+      <div className="flex min-h-0 flex-1 flex-col items-center">
+        <ScrollPane className="flex w-full flex-1 flex-col">
+          {transcript}
+        </ScrollPane>
+        {readOnly ? null : (
           <div
             style={{ viewTransitionName: "chat-composer" }}
             className="w-full flex-none bg-background pt-2 pb-1"
           >
             {composerBody}
           </div>
-        ) : (
-          <ComposerDock>{composerBody}</ComposerDock>
         )}
       </div>
     </EvidenceRail>
   )
 }
 
-function subjectOf(
+export function chatSubject(
   about:
     { dashboard_id: string | null; observation_id: string | null } | undefined
 ): Subject | null {
@@ -548,13 +480,11 @@ function subjectOf(
 
 export function Conversation({
   requestId,
-  layout,
   asks = true,
   panel = null,
   onSent,
 }: {
   requestId: string
-  layout: ConversationLayout
   asks?: boolean
   panel?: ChatPanel | null
   onSent?: (request: ObserveRequest) => void
@@ -565,7 +495,7 @@ export function Conversation({
   const chatId = root.data?.chat_id ?? undefined
   const readsChat = chatId !== undefined
   const chat = useChat(chatId)
-  const subject = subjectOf(
+  const subject = chatSubject(
     readsChat
       ? chat.data?.chat
       : { dashboard_id: root.data?.dashboard_id ?? null, observation_id: null }
@@ -604,12 +534,7 @@ export function Conversation({
     (root.error.status === 404 ||
       (root.data === undefined && root.error.status === 400))
   ) {
-    return (
-      <RequestNotFound
-        removed={root.data !== undefined}
-        pane={layout === "pane"}
-      />
-    )
+    return <RequestNotFound removed={root.data !== undefined} />
   }
 
   if (root.data === undefined) {
@@ -640,7 +565,6 @@ export function Conversation({
   return (
     <ConversationView
       requestId={requestId}
-      layout={layout}
       chatId={root.data.chat_id ?? null}
       subject={subject}
       dashboardTitle={latest.data?.dashboard.title}

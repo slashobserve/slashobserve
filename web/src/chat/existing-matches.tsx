@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
 
+import { chatLink } from "@/lib/links"
 import { Button } from "@/components/ui/button"
 import { RelativeTime } from "@/components/relative-time"
 import type { Answer } from "@/answers/queries"
@@ -112,10 +113,7 @@ export function ExistingMatches({
                 },
                 {
                   onSuccess: (request) =>
-                    void navigate({
-                      to: "/c/$requestId",
-                      params: { requestId: request.id },
-                    }),
+                    void navigate(chatLink(request.chat_id ?? request.id)),
                   onError: (cause) =>
                     toast.error(describeSubmitError(cause).message),
                 }

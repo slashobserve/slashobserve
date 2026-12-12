@@ -1,7 +1,7 @@
 import { agentRefPath, type AgentRef } from "@/agents/agent-ref"
 import type { StatusTone } from "@/components/status-label"
 import {
-  chatPath,
+  runPath,
   dashboardPath,
   findingPath,
   folderPath,
@@ -68,7 +68,7 @@ export function targetPath(event: AuditEvent): string | null {
     case "proposal":
       return proposalPath(id)
     case "run":
-      return chatPath(id)
+      return runPath(id)
     case "service_account":
       return agentPath({ kind: "service_account", id })
     case "grant":

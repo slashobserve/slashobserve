@@ -8,7 +8,6 @@ import {
   buildBecameVersion,
   runPage,
   savedDashboardOf,
-  sawWorking,
   type RunPlace,
 } from "./run-page"
 import { requestOrigin } from "./request-origin"
@@ -29,107 +28,37 @@ function run(patch: Partially<ObserveRequest> = {}): ObserveRequest {
 }
 
 const build = { saves: 1, panels: 1, planned_panels: 2 }
-const chatPage: RunPlace = { kind: "chat-page", sawWorking: true }
 
 describe("where a run's page goes", () => {
-  it.each<[string, Partially<ObserveRequest>, RunPlace, boolean, unknown]>([
-    [
-      "a working new build moves from its chat to its build page",
-      { state: "running", build },
-      chatPage,
-      true,
-      { move: "replace", to: { kind: "build", requestId: "r1" } },
-    ],
-    [
-      "a working run without a build stays on its chat",
-      { state: "running" },
-      chatPage,
-      true,
-      { move: "stay" },
-    ],
-    [
-      "someone else's run never moves the chat",
-      { state: "running", build },
-      chatPage,
-      false,
-      { move: "stay" },
-    ],
-    [
-      "a chat opened after the run finished stays",
-      { state: "succeeded", result_kind: "version", dashboard_id: "d1" },
-      { kind: "chat-page", sawWorking: false },
-      true,
-      { move: "stay" },
-    ],
-    [
-      "a revise from a comment stays on the chat",
-      { state: "running", build, base_version: 3, intent: "apply" },
-      chatPage,
-      true,
-      { move: "stay" },
-    ],
-    [
-      "a saved version opens the dashboard with the chat",
-      {
-        state: "succeeded",
-        result_kind: "version",
-        dashboard_id: "d1",
-        chat_id: "c1",
-      },
-      chatPage,
-      true,
-      {
-        move: "replace",
-        to: { kind: "dashboard", dashboardId: "d1", chatId: "c1" },
-      },
-    ],
-    [
-      "a proposal stays on the chat where it is applied",
-      { state: "succeeded", result_kind: "proposal", dashboard_id: "d1" },
-      chatPage,
-      true,
-      { move: "stay" },
-    ],
-    [
-      "a stopped run stays on the chat",
-      { state: "canceled", result_kind: "partial_version", dashboard_id: "d1" },
-      chatPage,
-      true,
-      { move: "stay" },
-    ],
+  it.each<[string, Partially<ObserveRequest>, RunPlace, unknown]>([
     [
       "a build page with no build yet goes back to the chat",
       { state: "queued" },
       { kind: "build-page", shownBuild: false },
-      true,
       { move: "replace", to: { kind: "chat", requestId: "r1" } },
     ],
     [
       "a build page that showed a build stays while it works",
       { state: "running" },
       { kind: "build-page", shownBuild: true },
-      true,
       { move: "stay" },
     ],
     [
       "a build page stays while the build is being saved",
       { state: "running", settled: "saved" },
       { kind: "build-page", shownBuild: false },
-      true,
       { move: "stay" },
     ],
     [
       "a build page for an existing dashboard stays while it works",
       { state: "running", dashboard_id: "d1" },
       { kind: "build-page", shownBuild: false },
-      true,
       { move: "stay" },
     ],
     [
       "a finished build opens its dashboard, chat named by the run",
       { state: "succeeded", result_kind: "version", dashboard_id: "d1" },
       { kind: "build-page", shownBuild: true },
-      false,
       {
         move: "replace",
         to: { kind: "dashboard", dashboardId: "d1", chatId: "r1" },
@@ -139,7 +68,6 @@ describe("where a run's page goes", () => {
       "a finished build that saved nothing goes to the chat",
       { state: "succeeded", result_kind: "proposal", dashboard_id: "d1" },
       { kind: "build-page", shownBuild: true },
-      true,
       { move: "replace", to: { kind: "chat", requestId: "r1" } },
     ],
     [
@@ -151,7 +79,6 @@ describe("where a run's page goes", () => {
         chat_id: "c1",
       },
       { kind: "build-page", shownBuild: true },
-      true,
       {
         move: "replace",
         to: { kind: "dashboard", dashboardId: "d1", chatId: "c1" },
@@ -161,18 +88,16 @@ describe("where a run's page goes", () => {
       "a stopped build that saved nothing stays",
       { state: "failed", result_kind: "none" },
       { kind: "build-page", shownBuild: true },
-      true,
       { move: "stay" },
     ],
     [
       "a run in a pane never moves",
       { state: "succeeded", result_kind: "version", dashboard_id: "d1" },
       { kind: "pane" },
-      true,
       { move: "stay" },
     ],
-  ])("%s", (_, patch, place, own, move) => {
-    expect(runPage(run(patch), { own, place })).toEqual(move)
+  ])("%s", (_, patch, place, move) => {
+    expect(runPage(run(patch), { place })).toEqual(move)
   })
 
   it.each<[Partially<ObserveRequest>, string | null]>([
@@ -196,14 +121,6 @@ describe("where a run's page goes", () => {
     [{ state: "failed", result_kind: "none" }, false],
   ])("knows whether a build %j became a version", (patch, became) => {
     expect(buildBecameVersion(run(patch))).toBe(became)
-  })
-
-  it.each<[Partially<ObserveRequest>, boolean]>([
-    [{ state: "queued" }, true],
-    [{ state: "running", build }, false],
-    [{ state: "succeeded" }, false],
-  ])("knows whether %j was seen working", (patch, seen) => {
-    expect(sawWorking(run(patch))).toBe(seen)
   })
 })
 

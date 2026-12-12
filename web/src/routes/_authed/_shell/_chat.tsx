@@ -8,11 +8,11 @@ export const Route = createFileRoute("/_authed/_shell/_chat")({
 })
 
 function ChatLayout() {
-  const { requestId } = useParams({ strict: false })
+  const { chatId } = useParams({ strict: false })
   return (
     <>
       <Outlet />
-      <ChatHistory currentRequestId={requestId} />
+      <ChatHistory currentChatId={chatId} />
       <PromptPanelHost />
     </>
   )

@@ -32,7 +32,12 @@ type chatMessagesBody struct {
 			Replies     int     `json:"replies"`
 			LastReplyAt *string `json:"last_reply_at"`
 			ResolvedAt  *string `json:"resolved_at"`
-			Digest      *struct {
+			QueuedTurn  *struct {
+				ThreadID string `json:"thread_id"`
+				Prompt   string `json:"prompt"`
+				State    string `json:"state"`
+			} `json:"queued_turn"`
+			Digest *struct {
 				Root string `json:"root"`
 				Run  *struct {
 					State string `json:"state"`
@@ -78,6 +83,9 @@ func TestAChatReadsAsItsMessagesNewestFirstWithEachThreadsCount(t *testing.T) {
 		oldest.Thread.Digest == nil || oldest.Thread.Digest.Root != "Why is checkout slow?" || oldest.Thread.Digest.Run.State != "succeeded" {
 		t.Errorf("oldest message = %+v", oldest)
 	}
+	if queued := oldest.Thread.QueuedTurn; queued == nil || queued.ThreadID != firstMessage.String() || queued.Prompt != "Not sent yet" || queued.State != "waiting" {
+		t.Errorf("the queued turn of the thread = %+v", oldest.Thread.QueuedTurn)
+	}
 
 	page := decode[chatMessagesBody](t, w.api.do(t, "Ada", http.MethodGet, path+"?limit=1", ""))
 	if len(page.Messages) != 1 || page.Messages[0].ID != newest.ID || page.NextCursor == nil || page.TotalCount != 2 {
@@ -110,4 +118,29 @@ func TestChatMessagesNeedAChatGate(t *testing.T) {
 	if _, err := bare.ChatMessages(ctxAs(t, ada), ada, w.general, 10, ""); !errors.Is(err, conversations.ErrChatsUnreadable) {
 		t.Errorf("err = %v", err)
 	}
+}
+
+func TestAnAdminReadsTheQueuedTurnOfAThreadInSomeoneElsesPrivateChatAsTheChatShowsItAndNobodyElseDoes(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	ada := w.user(t, "Ada", auth.RoleEditor)
+	w.user(t, "Grace", auth.RoleEditor)
+	w.user(t, "Root", auth.RoleAdmin)
+	first, err := w.queue.Start(ctxAs(t, ada), ada, revisions.StartRequest{Prompt: new("Why is checkout slow?"), NewChat: new(true)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := w.uuid(t, `SELECT message_id FROM runs WHERE id = $1`, first.ID)
+	w.exec(t, `INSERT INTO messages (workspace_id, conversation_id, thread_id, state, author_kind, author_id, author_name, body) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'queued', 'user', $3, 'Ada', 'Then check payments')`,
+		first.ChatID, root, id(t, ada.ID))
+	path := "/api/v1/chats/" + first.ChatID.String() + "/messages"
+
+	for _, reader := range []string{"Ada", "Root"} {
+		read := decode[chatMessagesBody](t, w.api.do(t, reader, http.MethodGet, path, ""))
+		thread := read.Messages[0].Thread
+		if thread == nil || thread.QueuedTurn == nil || thread.QueuedTurn.Prompt != "Then check payments" || thread.QueuedTurn.ThreadID != root.String() {
+			t.Errorf("%s reads the thread as %+v", reader, thread)
+		}
+	}
+	wantError(t, w.api.do(t, "Grace", http.MethodGet, path, ""), http.StatusNotFound, "not_found", "")
 }

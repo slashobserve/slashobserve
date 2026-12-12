@@ -60,6 +60,8 @@ export function redactedRun(patch: Partial<ObserveRequest>): ObserveRequest {
     context: [],
     rerun_of: null,
     chat_id: null,
+    message_id: null,
+    thread_id: null,
     observation_id: null,
     subject_observation_id: null,
     shared_thread_id: null,

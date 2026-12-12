@@ -16,6 +16,7 @@ import type { Principal } from "@/lib/auth"
 import { parseSearch, stringifySearch } from "@/lib/search"
 import { PanelHostContext } from "@/shell/side-panel"
 import { ActionsHostContext } from "@/shell/top-row-actions"
+import { LeadHostContext } from "@/shell/top-row-lead"
 
 import { completing } from "./api-fixtures"
 import { testQueryClient } from "./render"
@@ -98,6 +99,16 @@ export function PanelHost({ children }: { children: ReactNode }) {
       {children}
       <div ref={setHost} />
     </PanelHostContext>
+  )
+}
+
+export function LeadHost({ children }: { children: ReactNode }) {
+  const [host, setHost] = useState<HTMLElement | null>(null)
+  return (
+    <LeadHostContext value={host}>
+      <div ref={setHost} />
+      {children}
+    </LeadHostContext>
   )
 }
 

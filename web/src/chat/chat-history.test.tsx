@@ -77,7 +77,7 @@ describe("ChatHistory", () => {
       ]),
     })
     const { user, router } = await renderSignedIn(
-      <ChatHistory currentRequestId="r1" />
+      <ChatHistory currentChatId="r1" />
     )
 
     const pinned = await screen.findByRole("region", { name: "Pinned" })
@@ -86,7 +86,9 @@ describe("ChatHistory", () => {
     const row = within(checkout).getByRole("button", { name: /^Slow checkout/ })
     expect(row).toHaveAttribute("aria-current", "true")
     await user.click(row)
-    await waitFor(() => expect(router.state.location.pathname).toBe("/c/r1"))
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/chats/r1")
+    )
   })
 
   it("searches the chats", async () => {
@@ -166,7 +168,7 @@ describe("ChatHistory", () => {
       "DELETE /observe/r1": undefined,
     })
     const { user, router } = await renderSignedIn(
-      <ChatHistory currentRequestId="r1" />
+      <ChatHistory currentChatId="r1" />
     )
     await user.click(
       await screen.findByRole("button", { name: "Chat actions: Slow checkout" })

@@ -6650,6 +6650,8 @@ components:
         - observation_id
         - subject_observation_id
         - chat_id
+        - message_id
+        - thread_id
         - shared_thread_id
         - anchor
         - block_id
@@ -6972,6 +6974,16 @@ components:
           format: uuid
           nullable: true
           description: "The observation the run is about without writing into it, such as an ask from an observation's chat or thread; it stays set after the answer is saved into another observation. Null when the run is about no observation this way, when `redacted`, and when the caller cannot open that observation, as for `observation_id`."
+        message_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The message of the chat this run answers or was started from, the one a chat page shows the run under. Null when `chat_id` is null and for a run no message started.
+        thread_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The thread the run works in, named by its first message as `GET /chats/{id}/messages` names it, so a client can open `/chats/{chat_id}/t/{thread_id}`. Null when `chat_id` is null and for a run answered inline in the chat's own messages.
         shared_thread_id:
           type: string
           format: uuid
@@ -7341,11 +7353,16 @@ components:
     QueuedTurn:
       type: object
       additionalProperties: false
-      required: [prompt, kind, state, context, created_at, updated_at]
+      required: [thread_id, prompt, kind, state, context, created_at, updated_at]
       description: >-
-        A question held on the server for a chat with a queued or running turn, at most one per chat.
+        A question held on the server for a chat with a queued or running turn, at most one per chat and one per thread.
         When the chat's last queued or running turn ends, whether it succeeded, failed or was canceled, the server starts it as the chat's next turn, as the owner, with the checks `POST /observe` makes, and the chat then shows it as a turn instead.
       properties:
+        thread_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The thread the question waits in, null for the chat's own question.
         prompt:
           type: string
           description: The trimmed question, 1 to 4000 characters.
@@ -7652,7 +7669,7 @@ components:
     ChatMessageThread:
       type: object
       additionalProperties: false
-      required: [replies, last_reply_at, resolved_at, digest]
+      required: [replies, last_reply_at, resolved_at, digest, queued_turn]
       properties:
         replies:
           type: integer
@@ -7668,6 +7685,12 @@ components:
           allOf:
             - $ref: "#/components/schemas/ThreadDigest"
           nullable: true
+        queued_turn:
+          allOf:
+            - $ref: "#/components/schemas/QueuedTurn"
+          nullable: true
+          description: >-
+            The question the owner holds for this thread while a turn of it runs, as `PUT /chats/{id}/queued-turn` with `thread_id` set it; null when none, and always null in a chat that is not the caller's private one.
     ThreadDigest:
       type: object
       additionalProperties: false

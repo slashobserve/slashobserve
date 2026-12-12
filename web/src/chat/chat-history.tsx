@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { chatLink } from "@/lib/links"
 import { useNarrow } from "@/lib/use-narrow"
 import { cn } from "@/lib/utils"
 import { useMyRequests, type RequestSummary } from "@/observe/queries"
@@ -28,9 +29,9 @@ const pageSize = 20
 const searchDelayMs = 250
 
 export function ChatHistory({
-  currentRequestId,
+  currentChatId,
 }: {
-  currentRequestId?: string | undefined
+  currentChatId?: string | undefined
 }) {
   const open = useHistoryPanel((state) => state.open)
   const setOpen = useHistoryPanel((state) => state.setOpen)
@@ -84,7 +85,7 @@ export function ChatHistory({
               <HistoryList
                 panelId={panelId}
                 heading={heading}
-                currentRequestId={currentRequestId}
+                currentChatId={currentChatId}
               />
             </TabsContent>
             <TabsContent value="imports">
@@ -113,11 +114,11 @@ function useSearchText(): [string, (text: string) => void, string | undefined] {
 function HistoryList({
   panelId,
   heading,
-  currentRequestId,
+  currentChatId,
 }: {
   panelId: string
   heading: RefObject<HTMLHeadingElement | null>
-  currentRequestId?: string | undefined
+  currentChatId?: string | undefined
 }) {
   const [text, setText, q] = useSearchText()
   return (
@@ -129,11 +130,7 @@ function HistoryList({
         value={text}
         onChange={(event) => setText(event.target.value)}
       />
-      <HistoryResults
-        q={q}
-        heading={heading}
-        currentRequestId={currentRequestId}
-      />
+      <HistoryResults q={q} heading={heading} currentChatId={currentChatId} />
     </div>
   )
 }
@@ -141,11 +138,11 @@ function HistoryList({
 function HistoryResults({
   q,
   heading,
-  currentRequestId,
+  currentChatId,
 }: {
   q: string | undefined
   heading: RefObject<HTMLHeadingElement | null>
-  currentRequestId?: string | undefined
+  currentChatId?: string | undefined
 }) {
   const groupIdPrefix = useId()
   const { requests, query } = useMyRequests(
@@ -249,7 +246,7 @@ function HistoryResults({
                   <HistoryRow
                     key={request.id}
                     request={request}
-                    current={request.id === currentRequestId}
+                    current={(request.chat_id ?? request.id) === currentChatId}
                     heading={heading}
                   />
                 ))}
@@ -325,12 +322,7 @@ function HistoryRow({
           "flex min-w-0 flex-1 flex-col gap-1 rounded-control px-2 py-2.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-muted",
           savable ? "pr-16" : "pr-9"
         )}
-        onClick={() =>
-          void navigate({
-            to: "/c/$requestId",
-            params: { requestId: request.id },
-          })
-        }
+        onClick={() => void navigate(chatLink(request.chat_id ?? request.id))}
       >
         <span id={titleId} className="line-clamp-2 text-13 wrap-anywhere">
           {request.title}

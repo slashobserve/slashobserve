@@ -236,12 +236,12 @@ function PinnedList({
   )
 }
 
-function SavedEvidence({
+export function SavedEvidence({
   run,
   finding,
   layout,
 }: {
-  run: RailRunView
+  run: Pick<RailRunView, "id" | "detail">
   finding: Answer
   layout: RailLayout
 }) {
@@ -824,6 +824,7 @@ export function EvidenceRail({
               >
                 <PanelRightIcon aria-hidden="true" />
                 Evidence
+                {run === null ? null : <Count value={run.evidence} />}
               </Button>
             </TopRowActions>
           ) : null}

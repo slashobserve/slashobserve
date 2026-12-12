@@ -82,7 +82,7 @@ describe("ChatsPage", () => {
 
     expect(
       await screen.findByRole("link", { name: "Slow checkout" })
-    ).toHaveAttribute("href", "/c/c1")
+    ).toHaveAttribute("href", "/chats/c1")
     expect(
       screen.getByRole("link", { name: "Pinned Pinned one" })
     ).toBeInTheDocument()
@@ -279,7 +279,7 @@ describe("ChatsPage", () => {
     expect(screen.getAllByText("Everyone here")).toHaveLength(4)
     const href = (name: string) =>
       screen.getByRole("link", { name }).getAttribute("href")
-    expect(href("Cart cache")).toBe("/c/c1")
+    expect(href("Cart cache")).toBe("/chats/c1")
     expect(href("Checkout 5xx")).toBe("/o/o1")
     expect(href("Add 5xx panel")).toBe("/proposals/p1")
     expect(href("Agent chat")).toBe("/agents/saved/a1")

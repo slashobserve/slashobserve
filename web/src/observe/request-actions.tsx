@@ -304,6 +304,28 @@ export function CancelRequestButton({
   )
 }
 
+export function CancelWaitingButton({
+  request,
+}: {
+  request: Pick<ObserveRequest, "id" | "can_cancel" | "state">
+}) {
+  const cancel = useCancelRun(request.id)
+  if (!request.can_cancel) return null
+  const canceling = request.state === "canceling" || cancel.pending
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="xs"
+      disabled={canceling}
+      aria-busy={cancel.pending}
+      onClick={cancel.run}
+    >
+      {canceling ? "Canceling" : "Cancel"}
+    </Button>
+  )
+}
+
 export function RunStopButton({
   request,
 }: {

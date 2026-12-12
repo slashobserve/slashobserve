@@ -17,9 +17,7 @@ export type RunFacts = OriginFields & {
 }
 
 export type RunPlace =
-  | { kind: "chat-page"; sawWorking: boolean }
-  | { kind: "build-page"; shownBuild: boolean }
-  | { kind: "pane" }
+  { kind: "build-page"; shownBuild: boolean } | { kind: "pane" }
 
 export type RunPage =
   | { kind: "chat"; requestId: string }
@@ -109,35 +107,13 @@ function fromBuildPage(run: RunFacts, shownBuild: boolean): RunPageMove {
   }
 }
 
-function fromChatPage(
-  run: RunFacts,
-  own: boolean,
-  sawWorking: boolean
-): RunPageMove {
-  if (!own || !sawWorking || requestOrigin(run) !== "observe") return stay
-  switch (phaseOf(run.state)) {
-    case "working":
-      return buildsNewDashboard(run) && run.build !== null
-        ? to({ kind: "build", requestId: run.id })
-        : stay
-    case "succeeded": {
-      const saved = savedDashboardOf(run)
-      return saved === null ? stay : to(dashboardPage(run, saved))
-    }
-    case "stopped":
-      return stay
-  }
-}
-
 export function runPage(
   run: RunFacts,
-  { own, place }: { own: boolean; place: RunPlace }
+  { place }: { place: RunPlace }
 ): RunPageMove {
   switch (place.kind) {
     case "build-page":
       return fromBuildPage(run, place.shownBuild)
-    case "chat-page":
-      return fromChatPage(run, own, place.sawWorking)
     case "pane":
       return stay
   }
@@ -151,8 +127,4 @@ export function buildBecameVersion(run: RunFacts): boolean {
     case "stopped":
       return savedDashboardOf(run) !== null || run.result_kind === "proposal"
   }
-}
-
-export function sawWorking(run: Pick<RunFacts, "state" | "build">): boolean {
-  return phaseOf(run.state) === "working" && run.build === null
 }

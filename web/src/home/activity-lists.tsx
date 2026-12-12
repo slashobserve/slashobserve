@@ -4,6 +4,7 @@ import { Link, useNavigate, useRouteContext } from "@tanstack/react-router"
 import { LayoutDashboardIcon, NotebookTextIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { chatLink, runLink } from "@/lib/links"
 import { AuthorMark } from "@/components/author-mark"
 import { RelativeTime, useNow } from "@/components/relative-time"
 import { StatusLabel } from "@/components/status-label"
@@ -62,10 +63,7 @@ function RetryAction({
       onClick={() =>
         retry.mutate(undefined, {
           onSuccess: (request) =>
-            void navigate({
-              to: "/c/$requestId",
-              params: { requestId: request.id },
-            }),
+            void navigate(chatLink(request.chat_id ?? request.id)),
           onError: (error) => toast.error(describeSubmitError(error).message),
         })
       }
@@ -179,11 +177,7 @@ function TargetLink({
   switch (target.kind) {
     case "chat":
       return (
-        <Link
-          to="/c/$requestId"
-          params={{ requestId: target.id }}
-          className={rowLinkClass}
-        >
+        <Link {...runLink(target.id)} className={rowLinkClass}>
           {children}
         </Link>
       )

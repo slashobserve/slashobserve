@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { isObserverActor } from "@/lib/author"
 import { cn } from "@/lib/utils"
+import { runLink } from "@/lib/links"
 
 import { chatAnswerLink } from "./chat-answer-link"
 import { DeleteMessageDialog } from "./delete-message-dialog"
@@ -110,8 +111,7 @@ export function MessageText({
           {markdown ? <ThreadLinkCards body={message.body} /> : null}
           {chat === null ? null : (
             <Link
-              to="/c/$requestId"
-              params={{ requestId: chat.runId }}
+              {...runLink(chat.runId)}
               className="underline underline-offset-2"
             >
               {chat.label}

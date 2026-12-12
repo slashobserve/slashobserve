@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 
 import { refreshChat } from "@/chat/chats-queries"
-import { dashboardLink } from "@/lib/links"
+import { dashboardLink, runLink } from "@/lib/links"
 
 import type { RunPage, RunPageMove } from "./run-page"
 
@@ -22,8 +22,9 @@ export function useRunPageMove(decision: RunPageMove) {
     if (kind === undefined || id === undefined) return
     if (kind !== "dashboard") {
       void navigate({
-        to: kind === "chat" ? "/c/$requestId" : "/b/$requestId",
-        params: { requestId: id },
+        ...(kind === "chat"
+          ? runLink(id)
+          : { to: "/b/$requestId", params: { requestId: id } }),
         replace: true,
       })
       return

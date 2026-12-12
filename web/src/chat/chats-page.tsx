@@ -19,6 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
+import { chatLink } from "@/lib/links"
 import { loadProblemText } from "@/api/errors"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { TruncatedText } from "@/components/data-grid/truncated-text"
@@ -422,12 +423,7 @@ function ChatLink({ chat, children }: { chat: Chat; children: ReactNode }) {
   switch (target.kind) {
     case "chat":
       return (
-        <Link
-          id={id}
-          to="/c/$requestId"
-          params={{ requestId: target.id }}
-          className={chatLinkClass}
-        >
+        <Link id={id} {...chatLink(target.id)} className={chatLinkClass}>
           {children}
         </Link>
       )
