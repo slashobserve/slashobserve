@@ -601,6 +601,7 @@ export const agentKeys = {
   ) => ["agents", "list", "page", filters, page, pageSize] as const,
   connectedEvery: () => ["agents", "connected", "every"] as const,
   serviceAccountsEvery: () => ["agents", "service-accounts", "every"] as const,
+  a2aEvery: () => ["agents", "a2a", "every"] as const,
 }
 
 export const savedAgentKeys = {
@@ -647,15 +648,6 @@ export const signalKeys = {
   changed: (params: SignalParams) => ["signals", "changed", params] as const,
   suggestions: (params: SignalParams) =>
     ["signals", "suggestions", params] as const,
-}
-
-export type ShareTo = { threadId?: string; observationId?: string }
-
-export const sharePreviewKeys = {
-  one: (requestId: string, to: ShareTo) =>
-    ["share-preview", requestId, to] as const,
-  targets: (requestId: string) =>
-    ["share-preview", requestId, "targets"] as const,
 }
 
 export const evidencePinKeys = {

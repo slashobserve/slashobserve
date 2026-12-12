@@ -58,11 +58,29 @@ func Lock(ctx context.Context, q *dbsqlc.Queries, p Place, m Mode) (Locked, erro
 		}
 	}
 	if p.Thread.Valid {
-		if out.Thread, err = q.LockThreadRoot(ctx, p.Thread); err != nil {
+		if out.Thread, err = lockThread(ctx, q, p); err != nil {
 			return Locked{}, fmt.Errorf("lock the thread: %w", err)
 		}
 	}
 	return out, nil
+}
+
+func lockThread(ctx context.Context, q *dbsqlc.Queries, p Place) (dbsqlc.Thread, error) {
+	home, err := q.GetThreadHome(ctx, p.Thread)
+	if err != nil {
+		return dbsqlc.Thread{}, err
+	}
+	switch {
+	case home.MessageID.Valid:
+		_, err = q.LockThreadRootMessage(ctx, home.MessageID)
+	case home.ConversationID != p.Conversation:
+		_, err = q.LockConversation(ctx, home.ConversationID)
+	}
+	if err != nil {
+		return dbsqlc.Thread{}, err
+	}
+	row, err := q.GetThread(ctx, p.Thread)
+	return dbsqlc.Thread(row), err
 }
 
 func lockSubject(ctx context.Context, q *dbsqlc.Queries, p Place, m Mode) (pgtype.UUID, error) {

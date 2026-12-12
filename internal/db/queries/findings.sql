@@ -69,15 +69,6 @@ FROM run_outputs o
 WHERE o.kind = 'answer' AND (o.body ->> 'finding_id')::uuid = @id::uuid
 FOR UPDATE;
 
--- name: UnsetFindingObservation :execrows
-WITH mirror AS (
-  UPDATE findings SET observation_id = NULL
-  WHERE agent_request_id = @agent_request_id AND observation_id = @observation_id AND kept_at IS NULL
-)
-UPDATE run_outputs SET ref_kind = NULL, ref_id = NULL
-WHERE run_id = @agent_request_id AND kind = 'answer' AND ref_id = @observation_id AND NOT body ? 'kept_at'
-  AND run_id <> (body ->> 'finding_id')::uuid;
-
 -- name: KeepFindingInObservation :exec
 WITH kept AS (
   UPDATE run_outputs o SET ref_kind = 'observation', ref_id = @observation_id, body = o.body || jsonb_build_object('kept_at', clock_timestamp())
@@ -87,13 +78,6 @@ WITH kept AS (
 UPDATE findings f SET observation_id = @observation_id, kept_at = k.kept_at
 FROM kept k
 WHERE f.id = k.id;
-
--- name: SetFindingObservation :execrows
-WITH mirror AS (
-  UPDATE findings SET observation_id = @observation_id WHERE id = @id AND observation_id IS NULL
-)
-UPDATE run_outputs SET ref_kind = 'observation', ref_id = @observation_id
-WHERE kind = 'answer' AND (body ->> 'finding_id')::uuid = @id::uuid AND ref_id IS NULL;
 
 -- name: ListObservationFindingFields :many
 SELECT f.* FROM run_answers f

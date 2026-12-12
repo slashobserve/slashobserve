@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { Link, useNavigate, useParams } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import {
   ChevronDownIcon,
   ChevronUpIcon,
@@ -23,28 +23,17 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { plainTitle } from "@/comments/plain-title"
-import { ApiError, problemText, type ProblemTexts } from "@/api/errors"
-import { useThreads } from "@/comments/thread-queries"
+import { problemText, type ProblemTexts } from "@/api/errors"
 import { DuplicateAction } from "@/dashboards/duplicate-action"
 import { starterNote, useLatestChange } from "@/dashboards/permissions"
 import { EvidencePanel } from "@/answers/evidence-panel"
 import { MakeDashboardAction, PinAction } from "@/answers/answer-actions"
 import { evidencePanels, type Answer } from "@/answers/queries"
-import { dashboardLink, observationLink } from "@/lib/links"
+import { observationLink } from "@/lib/links"
 import { cn } from "@/lib/utils"
-import {
-  observeRequestQuery,
-  useSaveAnswer,
-  useShareAnswer,
-  useWithdrawShare,
-  type ShareInput,
-} from "@/observe/queries"
+import { observeRequestQuery, useSaveAnswer } from "@/observe/queries"
 
 import { InvestigateMoment, RerunPanel } from "@/bench/answer-actions"
 import {
@@ -54,7 +43,6 @@ import {
   LeadSentence,
   revealEvidence,
 } from "@/bench/claims"
-import { SharePreviewCard, type SharePick } from "@/bench/share-preview"
 import {
   evidenceItems,
   leadItem,
@@ -71,7 +59,6 @@ import { LeadChart } from "@/bench/lead-chart"
 import { PinEvidence, PinStatus } from "@/bench/pin-evidence"
 
 import { useRevisionsAsked } from "./revisions-asked"
-import { subjectOf } from "./send-plan"
 
 const AnswerMarkdown = lazy(() =>
   import("@/answers/answer-markdown").then((module) => ({
@@ -80,14 +67,6 @@ const AnswerMarkdown = lazy(() =>
 )
 
 const evidenceHeight = 220
-const threadLabelLength = 60
-
-type AnswerMenu = {
-  shareTarget: string | null
-  sharedThreadId: string | null
-  showToEveryone?: boolean | undefined
-  subjectObservationId: string | null
-}
 
 export type RevisionAsked = boolean | string
 
@@ -111,7 +90,7 @@ type Props = {
         dashboardId: string
       }
     | undefined
-  menu?: AnswerMenu
+  menu?: boolean
   chatId?: string | undefined
   actions?: ReactNode
 }
@@ -176,14 +155,6 @@ export function EvidenceToggle({
   )
 }
 
-export function threadLabel(body: string): string {
-  const text = plainTitle(body).replace(/\s+/g, " ").trim()
-  const chars = Array.from(text)
-  return chars.length > threadLabelLength
-    ? `${chars.slice(0, threadLabelLength - 1).join("")}…`
-    : text
-}
-
 function toastError(error: Error) {
   toast.error(problemText(error))
 }
@@ -233,33 +204,6 @@ function OpenObservation({ observationId }: { observationId: string }) {
   )
 }
 
-function ThreadChoices({
-  target,
-  onPick,
-}: {
-  target: string
-  onPick: (threadId: string) => void
-}) {
-  const { threads, isPending } = useThreads(target)
-  const open = threads.filter((entry) => entry.thread.status === "open")
-  if (isPending) {
-    return <DropdownMenuItem disabled>Loading the threads</DropdownMenuItem>
-  }
-  if (open.length === 0) {
-    return <DropdownMenuItem disabled>No open threads here</DropdownMenuItem>
-  }
-  return open.map((entry) => (
-    <DropdownMenuItem
-      key={entry.thread.id}
-      onClick={() => onPick(entry.thread.id)}
-    >
-      <span className="min-w-0 truncate">
-        {threadLabel(entry.messages[0]?.body ?? "")}
-      </span>
-    </DropdownMenuItem>
-  ))
-}
-
 function Choice({ title, detail }: { title: string; detail: string }) {
   return (
     <span className="flex min-w-0 flex-col">
@@ -269,115 +213,15 @@ function Choice({ title, detail }: { title: string; detail: string }) {
   )
 }
 
-function SharedThreadItem({
-  target,
-  threadId,
-}: {
-  target: string
-  threadId: string
-}) {
-  const subject = subjectOf(target)
-  const here = useParams({ strict: false }).dashboardId === subject?.id
-  const link =
-    subject?.kind === "dashboard" ? (
-      here ? (
-        <Link
-          from="/d/$dashboardId/{-$slug}"
-          to="."
-          search={(prev) => ({
-            ...prev,
-            tab: undefined,
-            chat: undefined,
-            thread: threadId,
-          })}
-        />
-      ) : (
-        <Link {...dashboardLink(subject.id)} search={{ thread: threadId }} />
-      )
-    ) : subject?.kind === "observation" ? (
-      <Link {...observationLink(subject.id)} />
-    ) : null
-  if (link === null) return null
-  return (
-    <DropdownMenuItem render={link}>
-      <Choice
-        title="Shared in the thread"
-        detail="Opens the thread with your question and this answer."
-      />
-    </DropdownMenuItem>
-  )
-}
-
-function showDetail(onPage: boolean): string {
-  return onPage
-    ? "Opens a thread with your question and this answer, and writes the answer onto the page."
-    : "Opens a thread with your question and this answer for everyone who can see it."
-}
-
-function withdrawDetail(onPage: boolean): string {
-  const base =
-    "Removes your question and this answer from the thread, and the thread too when sharing opened it, while no one else has written in it."
-  return onPage ? `${base} Blocks it already wrote on the page stay.` : base
-}
-
 function AnswerMenuButton({
   finding,
-  requestId,
-  menu,
-  sharedHere,
-  setSharedHere,
-  onPreview,
   written,
   extra,
 }: {
   finding: Answer
-  requestId: string
-  menu: AnswerMenu
-  sharedHere: string | null | undefined
-  setSharedHere: (threadId: string | null) => void
-  onPreview: (pick: SharePick) => void
   written: { shown: boolean; toggle: () => void } | null
   extra: ReactNode
 }) {
-  const { shareTarget } = menu
-  const withdraw = useWithdrawShare(requestId, shareTarget ?? "")
-  const sharedThreadId =
-    sharedHere === undefined ? menu.sharedThreadId : sharedHere
-  const busy = withdraw.isPending
-  const shareable =
-    finding.observation_id === null ||
-    (menu.subjectObservationId !== null &&
-      finding.observation_id !== menu.subjectObservationId)
-  const onPage =
-    shareTarget !== null && subjectOf(shareTarget)?.kind === "observation"
-
-  function shareIn(threadId?: string) {
-    onPreview(threadId === undefined ? {} : { threadId })
-  }
-
-  function withdrawFrom(threadId: string) {
-    withdraw.mutate(threadId, {
-      onSuccess: () => {
-        setSharedHere(null)
-        toast.success("Only you and Admins can see this answer again")
-      },
-      onError: (error) => {
-        if (error instanceof ApiError && error.status === 404) {
-          setSharedHere(null)
-        }
-        toast.error(
-          problemText(error, {
-            codes: {
-              others_wrote:
-                "Someone else wrote in the thread, so the answer stays shared.",
-            },
-            notFound: "This answer is no longer shared in a thread.",
-          })
-        )
-      },
-    })
-  }
-
   async function copy() {
     try {
       await writeClipboard(navigator.clipboard, finding.markdown)
@@ -402,36 +246,6 @@ function AnswerMenuButton({
         <EllipsisIcon aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-[264px]">
-        {shareTarget === null ? null : sharedThreadId !== null ? (
-          <>
-            <SharedThreadItem target={shareTarget} threadId={sharedThreadId} />
-            <DropdownMenuItem
-              disabled={busy}
-              onClick={() => withdrawFrom(sharedThreadId)}
-            >
-              <Choice title="Withdraw" detail={withdrawDetail(onPage)} />
-            </DropdownMenuItem>
-          </>
-        ) : !shareable ? null : (
-          <>
-            {menu.showToEveryone === false ? null : (
-              <DropdownMenuItem disabled={busy} onClick={() => shareIn()}>
-                <Choice title="Show to everyone" detail={showDetail(onPage)} />
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger disabled={busy}>
-                <Choice
-                  title="Share to thread"
-                  detail="Adds your question and this answer to an open thread."
-                />
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="w-[264px]">
-                <ThreadChoices target={shareTarget} onPick={shareIn} />
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-          </>
-        )}
         {extra}
         {written === null ? null : (
           <DropdownMenuItem onClick={written.toggle}>
@@ -490,26 +304,7 @@ export function AnswerCard({
     enabled: false,
   }).data
   const rerunnable =
-    menu !== undefined && request?.allowed_actions.includes("rerun") === true
-  const [sharePick, setSharePick] = useState<SharePick | null>(null)
-  const [sharedHere, setSharedHere] = useState<string | null | undefined>()
-  const share = useShareAnswer(requestId, menu?.shareTarget ?? "")
-
-  function shareTo(to: ShareInput) {
-    share.mutate(to, {
-      onSuccess: (result) => {
-        setSharedHere(result.thread_id)
-        setSharePick(null)
-        toast.success(
-          result.replayed
-            ? "This answer is already shared in its thread"
-            : to.threadId === undefined && to.observationId === undefined
-              ? "Everyone here can see this answer now"
-              : "Shared to the thread"
-        )
-      },
-    })
-  }
+    menu === true && request?.allowed_actions.includes("rerun") === true
   const [refusal, setRefusal] = useState<string | null>(null)
   const revisionAsked = useRevisionsAsked((state) =>
     state.findingIds.has(finding.id)
@@ -538,7 +333,7 @@ export function AnswerCard({
   const revising = change !== null && offered !== undefined
   const creates = canSave && observationId === null
   const investigates =
-    moment !== null && canSave && menu !== undefined && chatId !== undefined
+    moment !== null && canSave && menu === true && chatId !== undefined
 
   function pick(id: string) {
     setPicked(id)
@@ -669,19 +464,11 @@ export function AnswerCard({
             <OpenObservation observationId={observationId} />
           </>
         )}
-        {menu === undefined ? (
+        {menu !== true ? (
           actions
         ) : (
           <AnswerMenuButton
             finding={finding}
-            requestId={requestId}
-            menu={menu}
-            sharedHere={sharedHere}
-            setSharedHere={setSharedHere}
-            onPreview={(pick) => {
-              share.reset()
-              setSharePick(pick)
-            }}
             written={
               claims.length === 0
                 ? null
@@ -698,16 +485,6 @@ export function AnswerCard({
       {rerunOpen && rerunnable ? (
         <RerunPanel request={request} onClose={() => setRerunOpen(false)} />
       ) : null}
-      {sharePick === null ? null : (
-        <SharePreviewCard
-          requestId={requestId}
-          pick={sharePick}
-          sharing={share.isPending}
-          problem={share.error}
-          onShare={shareTo}
-          onCancel={() => setSharePick(null)}
-        />
-      )}
       {offered === undefined || change === null ? null : (
         <span role="status" className="sr-only">
           {revisionAsked ? "The revision was asked for." : ""}

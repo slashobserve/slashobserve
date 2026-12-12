@@ -146,10 +146,10 @@ const schemaProposalCreated = z.strictObject({ outcome: z.literal("proposed"), p
 const schemaMergeChoice = z.strictObject({ kind: z.enum(["panel","variable","setting"]), id: z.string(), take: z.enum(["ours","theirs"]) })
 const schemaMergeProposalRequest = z.strictObject({ revision: z.number(), choices: z.exactOptional(z.array(schemaMergeChoice)) })
 const schemaProposalChanged = z.strictObject({ error: z.string(), code: z.literal("proposal_changed"), revision: z.number() })
-const schemaMention = z.strictObject({ kind: z.enum(["user","agent","grant","service_account"]), id: z.string(), name: z.string() })
+const schemaMention = z.strictObject({ kind: z.enum(["user","agent","grant","service_account","a2a"]), id: z.string(), name: z.string() })
 const schemaRunStatus = z.enum(["queued","running","succeeded","failed"])
 const schemaAnchor = z.strictObject({ kind: z.enum(["time","range","series","point","row","column","cell","bar","segment","heat_cell","slice","value","log_line","span","element","text","title","variable","position"]), pos: z.strictObject({ x: z.number(), y: z.number() }), from: z.exactOptional(z.string()), to: z.exactOptional(z.string()), series: z.exactOptional(z.record(z.string(), z.string())), row: z.exactOptional(z.record(z.string(), z.string())), column: z.exactOptional(z.string()), category: z.exactOptional(z.string()), id: z.exactOptional(z.string()), quote: z.exactOptional(z.string()), shown: z.exactOptional(z.string()), window: z.exactOptional(z.strictObject({ from: z.string(), to: z.string() })) })
-const schemaThread = z.strictObject({ id: z.string(), target: z.strictObject({ kind: z.enum(["dashboard","annotation","observation","proposal"]), id: z.string() }), dashboard_id: z.nullable(z.string()), version: z.nullable(z.number()), panel_id: z.nullable(z.string()), panel_present: z.boolean(), status: z.enum(["open","resolved"]), allowed_actions: z.array(z.enum(["reply","resolve","reopen"])), unread: z.boolean(), created_at: z.string(), updated_at: z.string(), resolved_at: z.nullable(z.string()), resolved_actor: z.nullable(schemaActor), resolved_by_version: z.nullable(z.number()), revision: z.nullable(z.strictObject({ id: z.string(), status: schemaRunStatus })), anchor: z.nullable(schemaAnchor), block_id: z.nullable(z.string()), agent: z.nullable(z.strictObject({ kind: z.enum(["builtin","grant","service_account"]), state: z.enum(["following","off"]), id: z.nullable(z.string()) })), agent_off: z.boolean() })
+const schemaThread = z.strictObject({ id: z.string(), target: z.strictObject({ kind: z.enum(["dashboard","annotation","observation","proposal"]), id: z.string() }), dashboard_id: z.nullable(z.string()), version: z.nullable(z.number()), panel_id: z.nullable(z.string()), panel_present: z.boolean(), status: z.enum(["open","resolved"]), allowed_actions: z.array(z.enum(["reply","resolve","reopen"])), unread: z.boolean(), created_at: z.string(), updated_at: z.string(), resolved_at: z.nullable(z.string()), resolved_actor: z.nullable(schemaActor), resolved_by_version: z.nullable(z.number()), revision: z.nullable(z.strictObject({ id: z.string(), status: schemaRunStatus })), anchor: z.nullable(schemaAnchor), block_id: z.nullable(z.string()), agent: z.nullable(z.strictObject({ kind: z.enum(["builtin","grant","service_account","a2a"]), state: z.enum(["following","off"]), id: z.nullable(z.string()) })), agent_off: z.boolean() })
 const schemaFindingAskOn = z.strictObject({ dashboard_id: z.string(), title: z.string() })
 const schemaFindingExisting = z.strictObject({ kind: z.enum(["dashboard","observation"]), id: z.string(), title: z.string(), url: z.string(), folder: z.strictObject({ id: z.string(), title: z.string() }), owner: z.string(), changed_at: z.string(), changed_by: z.string(), grade: z.enum(["same","related"]), why: z.array(z.strictObject({ signal: z.enum(["title","text","metrics","metric_prefix","service","selector","datasource"]), words: z.exactOptional(z.array(z.string())), metrics: z.exactOptional(z.array(z.string())), services: z.exactOptional(z.array(z.string())), selectors: z.exactOptional(z.array(z.string())), uids: z.exactOptional(z.array(z.string())), prefix: z.exactOptional(z.string()), share: z.exactOptional(z.number()) })) })
 const schemaFindingEvidenceWindow = z.strictObject({ panel_id: z.string(), from: z.string(), to: z.string(), own: z.boolean() })
@@ -224,7 +224,6 @@ const schemaAgentInfo = z.strictObject({ available: z.boolean(), provider: z.nul
 const schemaBuildRefusal = z.strictObject({ error: z.string(), code: z.enum(["build_running","build_empty","build_not_savable"]), message: z.string(), state: z.enum(["none","building","stopped","stopped_empty","stale","kept","moved","committed","proposed"]), allowed_actions: z.array(z.string()), reason: z.enum(["run_not_finished","no_panels","no_stopped_build"]) })
 const schemaAgentBuild = z.strictObject({ request_id: z.string(), dashboard_id: z.nullable(z.string()), base_version: z.nullable(z.number()), saves: z.number(), panels: z.number(), planned_panels: z.number(), spec: z.record(z.string(), z.unknown()), updated_at: z.string() })
 const schemaAnswerSaved = z.strictObject({ observation_id: z.string(), url: z.string(), replayed: z.boolean(), outcome: z.enum(["created","kept","unchanged"]) })
-const schemaAnswerShared = z.strictObject({ thread_id: z.string(), message_id: z.string(), replayed: z.boolean() })
 const schemaAgentBuildSaved = z.strictObject({ dashboard_id: z.string(), version: z.number(), url: z.string(), replayed: z.boolean() })
 const schemaScope = z.strictObject({ from: z.nullable(z.string()), to: z.nullable(z.string()), time_zone: z.nullable(z.string()), as_of: z.nullable(z.string()), datasource_uids: z.array(z.string()), services: z.array(z.string()), saved_agent: z.exactOptional(z.strictObject({ id: z.string(), name: z.string() })) })
 const schemaContextRef = z.strictObject({ kind: z.enum(["dashboard","panel","observation","saved_search","datasource","service","time_range","person","agent"]), id: z.nullable(z.string()), parent_id: z.nullable(z.string()), name: z.string(), from: z.nullable(z.string()), to: z.nullable(z.string()) })
@@ -254,9 +253,6 @@ const schemaAgentRequestEnvelope = z.strictObject({ request: schemaAgentRequest 
 const schemaObservationRunFinding = z.strictObject({ run_id: z.string(), root_cause: z.nullable(schemaFindingRootCause), causes: z.array(schemaFindingCause), onset: z.nullable(z.string()), impact: z.nullable(z.string()), confidence: z.nullable(z.enum(["high","medium","low"])), ruled_out: z.array(z.string()), next_steps: z.array(z.string()), no_incident: z.boolean(), strength: z.exactOptional(z.nullable(z.number())), hypotheses: z.exactOptional(z.array(schemaFindingHypothesis)), unverified: z.array(schemaFindingUnverified) })
 const schemaEvidencePin = z.strictObject({ id: z.string(), request_id: z.string(), evidence_id: z.string(), target: z.strictObject({ kind: z.enum(["dashboard","observation"]), id: z.string(), title: z.string(), version: z.nullable(z.number()), block_id: z.nullable(z.string()) }), pinned_by: z.strictObject({ id: z.string(), name: z.string() }), pinned_at: z.string() })
 const schemaEvidencePinList = z.strictObject({ pins: z.array(schemaEvidencePin) })
-const schemaObservationState = z.enum(["open","resolved"])
-const schemaShareTargetList = z.strictObject({ targets: z.array(z.strictObject({ observation_id: z.string(), title: z.string(), state: schemaObservationState, folder_id: z.string(), folder_title: z.string(), updated_at: z.string(), refused: z.boolean() })), next_cursor: z.nullable(z.string()), restricted: z.nullable(z.strictObject({ code: z.enum(["restricted_answer","restricted_content"]), run_read: z.boolean(), datasources: z.array(z.string()), evidence: z.array(z.string()) })) })
-const schemaSharePreview = z.strictObject({ run_id: z.string(), finding_id: z.string(), question: z.string(), from: z.string(), to: z.string(), as_of: z.nullable(z.string()), target: z.strictObject({ kind: z.enum(["dashboard","observation"]), id: z.string(), thread_id: z.nullable(z.string()), new_thread: z.boolean(), on_the_page: z.boolean() }), shared: z.strictObject({ title: z.string(), lead: z.string(), claims: z.array(schemaFindingClaim), evidence: z.array(z.strictObject({ id: z.string(), title: z.string(), datasources: z.array(z.string()), from: z.string(), to: z.string() })), checked: z.array(z.string()), checked_datasources: z.array(schemaFindingCheckedDatasource), not_checked: z.array(schemaFindingNotChecked) }), not_shared: z.array(z.enum(["chat","steps","ledger","unverified","usage"])), restricted: z.nullable(z.strictObject({ code: z.enum(["restricted_content","restricted_answer"]), run_read: z.boolean(), datasources: z.array(z.string()), evidence: z.array(z.string()), refused: z.boolean(), readers_without_access: z.number() })) })
 const schemaFindingEnvelope = z.strictObject({ finding: schemaFinding, folder: z.nullable(schemaDashboardFolder), permissions: schemaPermissions })
 const schemaSavedSearchFilters = z.strictObject({ columns: z.exactOptional(z.array(z.string())), service: z.exactOptional(z.string()), span: z.exactOptional(z.string()), min: z.exactOptional(z.string()), max: z.exactOptional(z.string()), errors: z.exactOptional(z.boolean()), mode: z.exactOptional(z.enum(["graph","table"])) })
 const schemaSavedAgentPerson = z.strictObject({ id: z.string(), name: z.string() })
@@ -386,6 +382,7 @@ const schemaExistingSavedAgent = z.strictObject({ id: z.string(), name: z.string
 const schemaSavedAgentDraftResult = z.strictObject({ draft: z.nullable(schemaSavedAgentDraft), existing: z.array(schemaExistingSavedAgent) })
 const schemaCannotDraft = z.strictObject({ error: z.string(), code: z.literal("cannot_draft"), reason: z.string() })
 const schemaCannotTranslate = z.strictObject({ error: z.string(), code: z.literal("cannot_translate"), reason: z.string() })
+const schemaObservationState = z.enum(["open","resolved"])
 const schemaObservationAction = z.enum(["update","move","resolve","reopen","publish","delete"])
 const schemaObservationBlockKind = z.enum(["text","panel","snapshot","run"])
 const schemaObservationBlockState = z.enum(["live","requested"])
@@ -665,7 +662,6 @@ export const componentSchemas = {
   BuildRefusal: schemaBuildRefusal,
   AgentBuild: schemaAgentBuild,
   AnswerSaved: schemaAnswerSaved,
-  AnswerShared: schemaAnswerShared,
   AgentBuildSaved: schemaAgentBuildSaved,
   Scope: schemaScope,
   ContextRef: schemaContextRef,
@@ -695,9 +691,6 @@ export const componentSchemas = {
   ObservationRunFinding: schemaObservationRunFinding,
   EvidencePin: schemaEvidencePin,
   EvidencePinList: schemaEvidencePinList,
-  ObservationState: schemaObservationState,
-  ShareTargetList: schemaShareTargetList,
-  SharePreview: schemaSharePreview,
   FindingEnvelope: schemaFindingEnvelope,
   SavedSearchFilters: schemaSavedSearchFilters,
   SavedAgentPerson: schemaSavedAgentPerson,
@@ -827,6 +820,7 @@ export const componentSchemas = {
   SavedAgentDraftResult: schemaSavedAgentDraftResult,
   CannotDraft: schemaCannotDraft,
   CannotTranslate: schemaCannotTranslate,
+  ObservationState: schemaObservationState,
   ObservationAction: schemaObservationAction,
   ObservationBlockKind: schemaObservationBlockKind,
   ObservationBlockState: schemaObservationBlockState,
@@ -963,7 +957,6 @@ export const responseSchemas = {
   "/threads/{thread_id}/resolve": { post: { 200: schemaThreadEnvelope, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 422: schemaError, 500: schemaError } },
   "/threads/{thread_id}/reopen": { post: { 200: schemaThreadEnvelope, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/threads/{thread_id}/read": { post: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
-  "/threads/{thread_id}/share": { delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },
   "/threads/{thread_id}/apply": { post: { 200: schemaThreadSent, 201: schemaThreadSent, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 422: schemaError, 429: schemaError, 500: schemaError, 503: schemaError } },
   "/messages/{message_id}": { delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, patch: { 200: schemaThreadMessageEnvelope, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 422: schemaError, 500: schemaError } },
   "/messages/{message_id}/reactions/{emoji}": { put: { 200: schemaMessageReactions, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 422: schemaError, 500: schemaError }, delete: { 200: schemaMessageReactions, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 422: schemaError, 500: schemaError } },
@@ -1034,12 +1027,9 @@ export const responseSchemas = {
   "/observe/{id}/rerun": { post: { 202: schemaAgentRequestEnvelope, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaRunRefusal, schemaError]), 413: schemaError, 422: schemaError, 429: schemaError, 500: schemaError, 503: schemaError } },
   "/observe/{id}/build/save": { post: { 200: schemaAgentBuildSaved, 201: schemaAgentBuildSaved, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaVersionConflict, schemaBuildRefusal, schemaRestrictedContentError]), 500: schemaError } },
   "/observe/{id}/observation": { post: { 200: schemaAnswerSaved, 201: schemaAnswerSaved, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaRestrictedContentError]), 500: schemaError } },
-  "/observe/{id}/share": { post: { 200: schemaAnswerShared, 201: schemaAnswerShared, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaRestrictedContentError]), 500: schemaError } },
-  "/observe/{id}/share-preview": { get: { 200: schemaSharePreview, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },
   "/observe/{id}/answer": { get: { 200: schemaFindingEnvelope, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError } },
   "/observe/{id}/answer/dashboard": { post: { 201: schemaDashboardWithVersion, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaRestrictedContentError]), 422: schemaValidationError, 500: schemaError } },
   "/observe/{id}/answer/panels/{panel_id}/data": { get: { 200: schemaPanelData, 400: schemaPanelDataError, 401: schemaError, 403: schemaError, 404: schemaPanelDataError, 422: schemaPanelDataError, 429: schemaError, 500: schemaPanelDataError, 502: schemaPanelDataError, 504: schemaPanelDataError } },
-  "/observe/{id}/share-targets": { get: { 200: schemaShareTargetList, 400: schemaError, 401: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },
   "/observe/{id}/build/panels/{panel_id}/data": { get: { 200: schemaPanelData, 400: schemaPanelDataError, 401: schemaError, 403: schemaError, 404: schemaPanelDataError, 422: schemaPanelDataError, 429: schemaError, 500: schemaPanelDataError, 502: schemaPanelDataError, 504: schemaPanelDataError } },
   "/observe/{id}/build/variables/{name}/values": { get: { 200: schemaVariableValues, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 422: schemaPanelDataError, 429: schemaError, 500: schemaError, 502: schemaPanelDataError, 504: schemaPanelDataError } },
   "/observations": { get: { 200: schemaObservationList, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError }, post: { 201: schemaObservationEnvelope, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 422: schemaValidationError, 500: schemaError } },

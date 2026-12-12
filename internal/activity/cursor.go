@@ -33,3 +33,7 @@ func decodeCursor(s string) (Position, error) {
 	}
 	return Position{xid: xid, seq: seq}, nil
 }
+
+func (p Position) Cursor() string { return encodeCursor(p) }
+
+func ParseCursor(s string) (Position, error) { return decodeCursor(s) }

@@ -342,7 +342,15 @@ The message's `contextId` is the run's thread, its text is the prompt, and its d
 The session is the server's `/mcp` address and a run token that acts as the person who asked, with the lower of their role and the agent's `role`, reaches only that run and ends with it.
 The agent works the run through the server's MCP tools and saves its finding, proposal or version there; nothing it writes in its own task reaches the product.
 
-The server asks the agent how its task stands every 15 seconds, and keeps the run going while the task is submitted or working.
+The server follows the agent's task in the way its card offers, and keeps the run going while the task is submitted or working.
+When the card says the agent streams, the server sends the run with `SendStreamingMessage` and follows the task's status updates as they come.
+When the card says the agent sends push notifications, the message carries a push config for `/a2a/push/<workspace id>/<run id>` under `SLASHOBSERVE_PUBLIC_URL`, with a bearer token that only this run accepts.
+The server answers a push without that run's current token with 401, ignores a push it has applied in the last few minutes, and limits each sender to 600 pushes a minute on each server.
+A sender whose pushes fail that check 30 times in a minute is refused for the rest of the minute, so pushes with a wrong token can't use up the 6000 pushes a minute that the fleet accepts in all.
+Otherwise, or when the stream ends early or the agent refuses the push config, the server asks the agent how its task stands every 15 seconds.
+A streamed or pushed run is still checked about once a minute, so a lost update never leaves it waiting.
+For pushes to arrive, the agent must reach `SLASHOBSERVE_PUBLIC_URL`.
+
 A run with a time limit ends with `run_timeout` when the limit passes, whatever its task's state.
 When the task completes, the run ends as `finish_run` ends it: it succeeds only if the agent saved a finding, a proposal or a version.
 A task that fails, is rejected or is canceled by the agent fails the run with `agent_failed` and the agent's message, and a task that asks for credentials fails it with `a2a_auth_required`.
@@ -437,7 +445,7 @@ A saved agent has the following fields:
   Empty means everything that the owner can read.
   A scope can hold only what the owner can read, and a run narrows every read to the scope.
   The agent's own observation stays writable so answers land.
-- **Tools**: the tools that a run can call, besides `save_answer`, `note_hypotheses`, `list_more_tools`, `react`, and `unreact`.
+- **Tools**: the tools that a run can call, besides `save_answer`, `note_hypotheses`, `list_more_tools`, `react`, `unreact`, and `whats_changed`.
   You can list only investigation tools that the owner can call, and the MCP source tools need a source that is open to the owner.
   A run that calls a tool outside the list gets a refusal with a plain reason and carries on.
 - **Tell**: the people and teams that the answers are for.

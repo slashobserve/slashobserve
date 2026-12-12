@@ -278,7 +278,7 @@ When the prompt asked to change one existing dashboard, the answer ends with tha
 ### Quote a prompt that looks like a command
 
 A prompt whose first word is a command name must be quoted as one argument.
-The command names are `access`, `activity`, `agents`, `annotate`, `annotations`, `answer`, `audit`, `cancel`, `chats`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `install-admins`, `investigate`, `login`, `logout`, `logs`, `mcp-sources`, `members`, `metrics`, `models`, `o`, `observations`, `open`, `people`, `proposals`, `react`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `threads`, `traces`, `version`, `webhooks`, `workspace` and `workspaces`.
+The command names are `access`, `activity`, `agents`, `annotate`, `annotations`, `answer`, `audit`, `cancel`, `chats`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `install-admins`, `investigate`, `login`, `logout`, `logs`, `mcp-sources`, `members`, `metrics`, `models`, `o`, `observations`, `open`, `people`, `proposals`, `react`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `skill`, `status`, `teams`, `threads`, `traces`, `version`, `webhooks`, `workspace` and `workspaces`.
 
 The CLI also refuses a prompt that is probably a mistyped command, with exit code 2 and before anything is sent.
 A run costs money, and this is almost always a typo.
@@ -788,30 +788,14 @@ The command exits 2 for these mistakes:
 - `--private` without exactly one of `--dashboard` and `--observation`.
 - An empty question, or a `--timeout` of 0 or less.
 
-### Ask privately and share the answer
+### Ask privately
 
 `--private` asks privately about one of `--dashboard` or `--observation`.
 It needs only Comment on it, writes nothing into it and opens no observation.
 Only you read the answer, and Admins read it read only; see [Private asks](../concepts/agent.md#private-asks).
+To show the answer to others, save it as an observation with `observe save-answer <request-id>`.
 
-`observe share-answer <request-id>` then shows that answer to everyone who can read what it was about.
-It also shares the answer of a private investigation, one started in a chat with no observation, and never the rest of the chat or the hypothesis ledger.
-It opens a comment thread there with your question and the answer, and prints `Shared in thread <id>`.
-On an observation it also writes the answer onto the page.
-`--thread <thread-id>` adds both to that thread instead.
-A question asked on Home, about nothing, is shared only into an observation you can comment in: `--observation <observation-id>` adds both to that observation's page thread.
-`--thread` exits 2 with `--observation`.
-`--note <text>` posts one line of your own, at most 500 characters, before the question in the same comment.
-
-`--preview` shares nothing and prints what the same command would make readable: the question, the window, the thread it would join, the answer's title, its evidence with their datasources, what was checked and what stays private.
-When the run read data only Admins can query, it also says whether the server would refuse the share with `restricted_answer`.
-The server refuses a preview of an answer that you already shared, with `already_shared`.
-
-- Only the person who asked can share, and a run is shared once.
-  Sharing again prints `Already shared in thread <id>`.
-- `observe status <request-id>` and `observe chats show <chat-id>` then name the thread.
-- `observe threads withdraw <comment-id>` (observe v0.1.8 or later) takes it back to only you while nobody else has written in that thread.
-- The server can refuse with `restricted_answer`, `no_answer` or `not_shareable`, or answer that the run `was not found, or it is not yours`.
+A thread that an earlier version's share opened stays an ordinary thread, and `observe status <request-id>` and `observe chats show <chat-id>` still name it.
 
 ## Run a saved prompt
 
@@ -1602,7 +1586,8 @@ Add `-q` to hide the confirmation of `edit`, `delete`, `withdraw`, `resolve` and
 
 `threads list` lists the comments of open threads, replies included, oldest first.
 `threads list <dashboard-id>` and `threads list --on <kind>:<id>` list the same way, and a dashboard id gives what `--on dashboard:<id>` gives.
-Exactly one of the dashboard id and `--on` is required, and a single argument that contains a colon counts as `--on`.
+`threads list --chat <id>` lists the threads of the shared chat of a dashboard, observation or proposal, the same as `--on` with that subject; a private chat answers 422 `invalid_target`, and `chats messages` reads it.
+Exactly one of the dashboard id, `--on` and `--chat` is required, and a single argument that contains a colon counts as `--on`.
 
 - `--status resolved` shows resolved threads instead, and `--status all` shows both.
   The default is `open`.
@@ -1690,7 +1675,7 @@ Reacting twice with the same emoji, or removing one you have not added, changes 
 #### Mention people and agents
 
 Mention a person in the text as `@[Name](user:<id>)`, and the built-in agent as `@observer`.
-Mention one of your own connected agents as `@[Name](grant:<id>)`, and a service account that takes runs as `@[Name](service_account:<id>)`.
+Mention one of your own connected agents as `@[Name](grant:<id>)`, a service account that takes runs as `@[Name](service_account:<id>)` and an A2A agent you may run as `@[Name](agent:<id>)`.
 A comment can hold at most 20 mentions.
 A mention shows in the [activity log](activity.md) and asks no agent unless you add `--to agent`.
 
@@ -1699,18 +1684,6 @@ You need Comment on the target, or the server answers 403.
 `--search <text>` keeps those whose name or email contains the text, and `--limit` takes up to 20.
 A notice says when more people match.
 A person who cannot see the target is not listed, and the server refuses a mention of one with `invalid_mention`.
-
-#### Take back an answer you shared
-
-`threads withdraw <comment-id>` takes an answer you shared with `share-answer` back to only you, and prints `Withdrew the answer shared in thread <id>`.
-It takes the id of the thread or of any of its comments.
-It deletes the thread when the share opened it, and otherwise only the shared question and its answer.
-
-- It works only for the person who asked, while every comment in the thread is theirs or their run's reply.
-  When someone else wrote in it, the server answers 409 `others_wrote`.
-  When nothing of yours is shared, it answers 404.
-- On an observation, the answer's text that the share wrote onto the page stays there.
-  The run and its answer leave the observation's lists, and you can share the answer again later.
 
 #### Apply an answer's suggested change
 
@@ -2734,7 +2707,6 @@ The following table lists the commands that send and manage agent requests.
 | `save-answer <request-id>` | None. |
 | `answer <request-id>` | None. |
 | `answer dashboard <request-id>` | None. |
-| `share-answer <request-id>` | `--thread`, `--observation`, `--note`, `--preview` |
 | `investigate <question...>` | `--dashboard`, `--panel`, `--from`, `--to`, `--observation`, `--block`, `--at`, `--as-of`, `--private`, `--datasource`, `--service`, `--model`, `--effort`, `--open`, `--no-wait`, `--timeout` (2h) |
 | `run [<name>]` | `--model`, `--effort`, `--no-wait`, `--timeout` (2h), `--open` |
 | `requests list` | `--scope` (mine), `--state`, `--q`, `--pinned`, `--dashboard`, `--observation`, `--anchored`, `--limit` (50), `--cursor`, `--all` |
@@ -2861,13 +2833,12 @@ The following table lists the commands that write up and discuss what you find.
 | `o rca-links revoke <id> <link-id>` | `--yes` |
 | `o delete <id>` | `--yes` |
 | `o withdraw <id> <revision>` | `--yes` |
-| `threads list [<dashboard-id>]` | `--on`, `--status` (open), `--panel`, `--limit` (50), `--cursor`, `--all` |
+| `threads list [<dashboard-id>]` | `--on`, `--chat`, `--status` (open), `--panel`, `--limit` (50), `--cursor`, `--all` |
 | `threads show <thread-id>` | `--limit` (50), `--cursor`, `--all` |
 | `threads open <text...>` | `--on` (required), `--panel`, `--version`, `--block`, `--at`, `--to` (everyone) |
 | `threads reply <comment-id> <text...>` | `--block`, `--reply-to`, `--to` |
 | `threads edit <comment-id> <text...>` | None. |
 | `threads delete <comment-id>` | None. |
-| `threads withdraw <comment-id>` | None. |
 | `threads apply <comment-id> <finding-id>` | None. |
 | `threads people` | `--on` (required), `--search`, `--limit` (20) |
 | `threads resolve <comment-id>` | `--version` |

@@ -250,15 +250,14 @@ func (b *Builder) changes(ctx context.Context, q Reads, src Source, own string, 
 	if b.Log == nil {
 		return nil
 	}
-	from, err := bookmark(ctx, q, src, own)
+	from, owned, err := bookmark(ctx, q, src, own)
 	if err != nil {
 		return err
 	}
-	audience, err := folders.AudienceOf(src.Requester, levels)
+	audience, err := titledAudience(src.Requester, levels, reader, src.WriteFolders)
 	if err != nil {
-		return fmt.Errorf("read the requester's audience: %w", err)
+		return err
 	}
-	audience.Folders = titledFolders(levels, reader, src.WriteFolders)
 	now := time.Now
 	if b.Now != nil {
 		now = b.Now
@@ -267,12 +266,21 @@ func (b *Builder) changes(ctx context.Context, q Reads, src Source, own string, 
 	if err != nil {
 		return fmt.Errorf("read what changed: %w", err)
 	}
-	for _, g := range summary.Groups {
-		in.Layers.Changes = append(in.Layers.Changes, g.line())
-	}
+	in.Layers.Changes = append(in.Layers.Changes, summary.Lines()...)
 	in.LeftOut.Changes = leftOutIf(summary.Cut)
-	in.Seen = summary.Position
+	if owned {
+		in.Seen = bookmarkAt(src, own, summary.Position)
+	}
 	return nil
+}
+
+func titledAudience(requester auth.Principal, levels folders.Levels, reader objects.Reader, write []pgtype.UUID) (folders.Audience, error) {
+	audience, err := folders.AudienceOf(requester, levels)
+	if err != nil {
+		return folders.Audience{}, fmt.Errorf("read the requester's audience: %w", err)
+	}
+	audience.Folders = titledFolders(levels, reader, write)
+	return audience, nil
 }
 
 // titledFolders keeps the folders whose changes the run may name: a change line carries its object's title.
@@ -288,24 +296,26 @@ func titledFolders(levels folders.Levels, reader objects.Reader, write []pgtype.
 	return kept
 }
 
-func bookmark(ctx context.Context, q Reads, src Source, kind string) (activity.Position, error) {
+func bookmark(ctx context.Context, q Reads, src Source, kind string) (at activity.Position, owned bool, err error) {
 	var xid pgtype.Uint64
 	var seq pgtype.Int8
-	var err error
+	requester, _ := db.ParseUUID(src.Requester.ID)
 	if kind == KindObserver {
 		var row dbsqlc.GetConversationBookmarkRow
 		row, err = q.GetConversationBookmark(ctx, src.ConversationID)
-		xid, seq = row.SeenXid, row.SeenSeq
+		xid, seq, owned = row.SeenXid, row.SeenSeq, row.Private && row.OwnerID.Valid && row.OwnerID == requester
 	} else {
 		var row dbsqlc.GetAgentBookmarkRow
 		row, err = q.GetAgentBookmark(ctx, src.AgentID)
-		xid, seq = row.SeenXid, row.SeenSeq
+		xid, seq, owned = row.SeenXid, row.SeenSeq, row.OwnerID.Valid && row.OwnerID == requester
 	}
 	switch {
-	case errors.Is(err, pgx.ErrNoRows) || err == nil && !xid.Valid:
-		return activity.Position{}, nil
+	case errors.Is(err, pgx.ErrNoRows):
+		return activity.Position{}, false, nil
 	case err != nil:
-		return activity.Position{}, fmt.Errorf("read the run's bookmark: %w", err)
+		return activity.Position{}, false, fmt.Errorf("read the run's bookmark: %w", err)
+	case !xid.Valid || !owned:
+		return activity.Position{}, owned, nil
 	}
-	return activity.At(xid.Uint64, seq.Int64), nil
+	return activity.At(xid.Uint64, seq.Int64), owned, nil
 }

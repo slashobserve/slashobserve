@@ -368,7 +368,7 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 - Agent versions: `list_agent_versions` lists the changes made to a saved agent's definition, newest first, each with who made it, the fields that changed and the whole definition before and after; it takes `id`, `limit` and `cursor`, and answers `next_cursor` and `total_count`. A version too long for one answer keeps only its changed fields in `before` and `after`, and then a clipped `instructions` with `truncated` true; the API route has the full text.
   A new trigger starts paused on a server with a real model provider.
 - Annotations: `list_annotations`, `create_annotation` and `update_annotation`; see [annotations](annotations.md).
-- Activity: `list_activity` reads the [activity](activity.md) log.
+- Activity: `list_activity` reads the [activity](activity.md) log, and `whats_changed` sums up what changed since a time.
 - Public links: `create_public_link` and `list_public_links` share a dashboard or an RCA revision with people who have no account; see [Public link tools](#public-link-tools).
 - Inbox: `list_inbox` and `set_inbox_item_done` read and clear a person's [inbox](inbox.md).
 - Access: `request_comment_access` asks for comment access and `list_access_requests` lists open requests.
@@ -378,7 +378,7 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 
 An MCP client can hand a question to the built-in agent, as the person who connected it.
 `start_run` queues a run and answers at once, and `get_run` follows it.
-`cancel_run`, `retry_run`, `rerun_run`, `continue_run` and `conclude_run` control it, `list_runs` and `list_chats` find earlier work, `set_chat_scope` sets what a chat's runs read, and `save_run_answer`, `preview_share_answer` and `share_answer` keep or share an answer.
+`cancel_run`, `retry_run`, `rerun_run`, `continue_run` and `conclude_run` control it, `list_runs` and `list_chats` find earlier work, `set_chat_scope` sets what a chat's runs read, and `save_run_answer` keeps an answer.
 `list_models` lists the models a run can use and the efforts each takes.
 The built-in agent needs a model provider on the server; without one, `start_run` answers `agent_unavailable`.
 
@@ -433,7 +433,9 @@ The loop of an agent that takes runs:
    The server answers in the thread when the run ends, so do not reply there yourself.
 3. Read the `observe` prompt with that `kind`; it is the system text SlashObserve's own agent works from for that kind of run.
    `get_run_brief` returns the run's request, dashboard version, build and datasources as fields, and is optional.
-   For a run that answers in a chat it also returns `run_input` (`run_input.v1`): who the agent is, what started the run, its subject, the thread and chat around it, the chat's other threads, the objects it refers to, and what changed lately in the folders it reads.
+   For a run that answers in a chat it also returns `run_input` (`run_input.v1`): who the agent is, what started the run, its subject, the thread and chat around it, the chat's other threads, the objects it refers to, and what changed in the folders it reads.
+   Changes start where an earlier brief of the same agent stopped reading, or of the same private chat for SlashObserve's own agent, once that run succeeded or failed through `finish_run`.
+   A run for someone other than the agent's owner, or in a shared chat, reads the last 7 days and moves nothing.
    Each layer is cut to fit, `left_out` counts what was cut, and `finish` names the tool that ends the run.
    `run_input` is `null` for a suggestion, a run that answers in no chat, or a run whose input could not be built, so work from the request fields then.
 4. Open a second MCP connection to the session `url` with the token as the Bearer, and work with the tools it lists.
@@ -721,7 +723,6 @@ The server uses the role of the key's service account, or of the person for an O
 | `pin_observation` | Viewer |
 | `pin_run` | Viewer |
 | `post_message` | Viewer |
-| `preview_share_answer` | Viewer |
 | `publish_rca` | Viewer |
 | `query_instant` | Viewer |
 | `query_range` | Viewer |
@@ -752,7 +753,6 @@ The server uses the role of the key's service account, or of the person for an O
 | `set_chat_scope` | Viewer |
 | `set_home_dashboard` | Viewer |
 | `set_inbox_item_done` | Viewer |
-| `share_answer` | Viewer |
 | `show_panel` | Viewer |
 | `start_run` | Viewer |
 | `trace_error_origins` | Viewer |
@@ -769,6 +769,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `update_panels` | Viewer |
 | `update_saved_agent` | Viewer |
 | `update_saved_search` | Viewer |
+| `whats_changed` | Viewer |
 
 The lowest role is the one the web app needs for the same work, and folder access decides the rest, as in the web app.
 A person's client can create and change dashboards in their own My Dashboards, comment where they can comment, and query every datasource, whatever their role.
@@ -1593,8 +1594,10 @@ The [comment rules](#comment-rules) above apply to all of these tools.
 Lists the comments on a dashboard, observation, annotation or proposal, oldest first.
 Open threads are listed by default.
 
-- It takes exactly one of `target` and `dashboard_id`.
+- It takes exactly one of `target`, `dashboard_id` and `chat_id`.
   `dashboard_id` means the same as `dashboard:<id>`.
+  `chat_id` is the id of the shared chat of a dashboard, observation or proposal, and means the same as that subject as `target`, which the answer then shows.
+  A private chat has no threads to list here and answers `invalid_request`; `read_chat` reads it.
 - Optional arguments are `status` (`open`, the default, `resolved` or `all`), `panel_id`, `limit` (1 to 100, 50 by default) and `cursor` from `next_cursor`.
 - Comments carry the fields in [Comment rules](#comment-rules).
 
@@ -2074,42 +2077,12 @@ Files the answer of a run as an observation.
 - It takes `run_id`.
   The observation goes in the folder of the dashboard the chat was about, else in the requester's default folder (a person's My Dashboards, a key's General).
 - It answers `observation_id`, `url`, `outcome` and `replayed`.
-  `outcome` is `created` for a new observation, `kept` when a thread share had only shown the answer on an observation's page and it is now saved there, so withdrawing the share leaves it, and `unchanged` when it was already saved; `replayed` is true only for `unchanged`.
+  `outcome` is `created` for a new observation, `kept` when a thread share made by an earlier version had only shown the answer on an observation's page and it is now saved there, and `unchanged` when it was already saved; `replayed` is true only for `unchanged`.
 - Until then a run's `result_kind` is `answer` and its `observation_id` is null.
   It reads `observation` afterwards, in `get_run`, `list_runs`, `observe requests list --json` and `GET /api/v1/observe`.
 - Only the one who asked can save it.
   An Admin gets `forbidden_role`, and anyone else and a run without an answer get `no_answer`.
 - It is over MCP only: inside a run a later turn of a chat could publish an earlier private ask's answer.
-
-#### `preview_share_answer`
-
-Shows what `share_answer` with the same `thread_id` or `observation_id` would make readable, the object `GET /api/v1/observe/{id}/share-preview` returns, and writes nothing.
-
-- It takes `run_id` and the target `share_answer` would take.
-- It answers the question, the window, the claims, every evidence panel with its datasources, what was checked and not checked, the thread the share would join and what stays private.
-- `restricted` says which evidence reads a datasource only Admins can query, whether the share would be refused, and how many people in the target thread are not Admins.
-- The refusals are those of `share_answer`, and `already_shared` for a run that is already shared.
-
-#### `share_answer`
-
-Shows the answer of a private question (`start_run` with `kind` `ask`) to the people who can read the dashboard or observation it was about.
-A private investigation, started in a chat with no observation, shares its answer the same way; the thread never gets the rest of the chat or the hypothesis ledger.
-
-- It takes `run_id`.
-  It opens a comment thread there, at the same panel or block, with the question as your message and the agent's answer as its reply.
-  On an observation it also writes the answer onto the page.
-- With `thread_id` it adds both to that thread instead, which must be on the same dashboard or observation.
-- A question asked on Home, about no dashboard or observation, is shared only into an observation you can comment in: `observation_id` adds both to its page thread, and `thread_id` to a thread on an observation; neither writes the answer onto the page.
-  A wrong target is refused with `invalid_thread` and the reason.
-- `note` posts one line of your own, at most 500 characters, before the question in the same comment; a note that makes the comment longer than 4000 characters is refused with `invalid_request`.
-- It answers `thread_id`, `message_id` and `replayed`, true when the run was already shared.
-  A run is shared once.
-- Only the one who asked can share it, and only when you can comment there.
-  Anyone else gets `not_found`, a run that is not a private question gets `not_shareable` and one without an answer gets `no_answer`.
-- An answer whose evidence reads a datasource only Admins can query is refused with `restricted_answer`, unless the dashboard or observation is in a folder only Admins can read.
-- The run and the rest of the chat stay readable only by you and Admins.
-- Withdrawing a shared answer deletes the shared question and its answer, or the thread the share opened, so no MCP tool does it.
-  The person who asked uses `observe threads withdraw` (observe v0.1.8 or later) or `DELETE /threads/{id}/share`.
 
 ### Workspace tools
 
@@ -2209,6 +2182,16 @@ It covers dashboard saves, restores, moves and deletes, annotations, findings an
 - Narrow it with `dashboard_id`, `folder_id`, `observation_id`, `actor_id`, `types`, `since` and `until` (RFC 3339).
 - A page has 50 by default and at most 100, and pages with `next_cursor`.
 - It lists only the events of folders the key can see, plus the [admin changes](activity.md#admin-changes) when the key is an Admin's.
+- The built-in agent has it too.
+
+#### `whats_changed`
+
+Sums up what changed since a time in the folders the caller may read, oldest first: one line per kind of object, naming each changed object and how many changes it had.
+It is the same summary as the changes in a run's `run_input`, so an agent calls it when that summary left some out.
+
+- Pass `since` (RFC 3339), 7 days ago by default, and `cursor` from `next_cursor` with the same `since` for the next page.
+- A run reads only what its brief reads: a saved agent scoped to folders sees only those and the folders it writes, and an admins-only folder stays out unless the run writes there.
+- A saved agent can call it whatever its tool list says.
 - The built-in agent has it too.
 
 #### `list_inbox`

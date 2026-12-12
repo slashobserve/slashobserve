@@ -31,7 +31,7 @@ const (
 )
 
 func replyForRun(ctx context.Context, q *dbsqlc.Queries, run revisions.Run, askedIn pgtype.UUID) error {
-	thread, err := q.GetThreadOfMessage(ctx, askedIn)
+	thread, err := getThreadOfMessage(ctx, q, askedIn)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -42,7 +42,7 @@ func replyForRun(ctx context.Context, q *dbsqlc.Queries, run revisions.Run, aske
 	if err != nil || !held {
 		return err
 	}
-	body, err := placedReplyBody(ctx, q, run, folder)
+	body, hidden, err := placedReplyBody(ctx, q, run, folder)
 	if err != nil {
 		return err
 	}
@@ -55,10 +55,13 @@ func replyForRun(ctx context.Context, q *dbsqlc.Queries, run revisions.Run, aske
 		assignedKind: run.AssignedKind, failed: revisions.State(run.State) == revisions.StateFailed,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
+		return writeDigest(ctx, q, run, hidden)
 	}
 	if err != nil {
 		return fmt.Errorf("insert run reply: %w", err)
+	}
+	if err := writeDigest(ctx, q, run, hidden); err != nil {
+		return err
 	}
 	return emitter{scope: sc, thread: thread, actor: author}.replied(ctx, q, message, nil)
 }
@@ -96,15 +99,16 @@ func lockForReply(ctx context.Context, q *dbsqlc.Queries, thread dbsqlc.Thread) 
 	return sc, locked.Folder, true, nil
 }
 
-func placedReplyBody(ctx context.Context, q *dbsqlc.Queries, run revisions.Run, folder pgtype.UUID) (string, error) {
-	err := guard.Answer(ctx, q, run.ID, folder)
+func placedReplyBody(ctx context.Context, q *dbsqlc.Queries, run revisions.Run, folder pgtype.UUID) (body string, hidden bool, err error) {
+	err = guard.Answer(ctx, q, run.ID, folder)
 	if errors.Is(err, folders.ErrRestrictedAnswer) {
-		return replyRestricted, nil
+		return replyRestricted, true, nil
 	}
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
-	return replyBody(ctx, q, run)
+	body, err = replyBody(ctx, q, run)
+	return body, false, err
 }
 
 func replyBody(ctx context.Context, q *dbsqlc.Queries, run revisions.Run) (string, error) {

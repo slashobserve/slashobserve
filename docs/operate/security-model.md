@@ -202,6 +202,13 @@ The server keeps these guarantees for the agent:
 - **The built-in agent's token only works beside the server.**
   The agent process claims runs with a token that is new at each start.
   The server accepts it only from a loopback peer on a request with no forwarding header, and it lists only the five run claim tools, the two tools that take query drafts, and the two tools that take model list requests; see [The agent process](../concepts/agent.md#the-agent-process).
+- **A2A pushes need no sign-in, only the run's own push token.**
+  When an A2A agent's card offers push notifications, the server gives the agent a push address, `/a2a/push/<workspace id>/<run id>` under `SLASHOBSERVE_PUBLIC_URL`, and a bearer token for that run alone.
+  The route takes no session, key, or run token, and the server keeps only the push token's SHA-256 hash, which a new claim of the run replaces.
+  It answers 401 to any other token, to a workspace the server doesn't serve, and to a run that isn't an A2A agent's, and it reads at most 1 MiB.
+  A push can only move its own run as a poll of the agent's task can, and the server reads the run again before it applies one.
+  Pushes are rate limited per client address and in total, and an address whose pushes fail verification 30 times in a minute is refused for the rest of that minute; see [Per server and fleet-wide limits](scaling.md#per-server-and-fleet-wide-limits).
+  The route is served only while `SLASHOBSERVE_BUILTIN_AGENT` is on.
 - **Draft questions are capped.**
   Each person or key can start 60 draft queries per clock hour, a count that every server shares, on top of the limits on concurrent drafts.
   The server refuses a draft over the limit with `429 too_many_requests` and calls no model.

@@ -22,6 +22,7 @@ type commentListOptions struct {
 	status string
 	panel  string
 	on     string
+	chat   string
 }
 
 type commentAddOptions struct {
@@ -158,7 +159,6 @@ func (a *app) threadsCommand() *cobra.Command {
 		a.commentsReplyCommand(),
 		a.commentsEditCommand(),
 		a.commentsDeleteCommand(),
-		a.commentsWithdrawCommand(),
 		a.commentsApplyCommand(),
 		a.commentsPeopleCommand(),
 		a.commentsResolveCommand(),
@@ -180,7 +180,7 @@ func parseOn(raw string) (string, error) {
 
 func (a *app) commentsListCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "list [<dashboard-id>] [--on <kind>:<id>]",
+		Use:   "list [<dashboard-id>] [--on <kind>:<id>] [--chat <id>]",
 		Short: "List the comments of a dashboard, observation, annotation or proposal, oldest first",
 		Args:  rangeArgs(0, 1, "a dashboard id, or none with --on"),
 		RunE:  a.runCommentsList,
@@ -189,6 +189,7 @@ func (a *app) commentsListCommand() *cobra.Command {
 	cmd.Flags().StringVar(&a.commentList.status, "status", "open", "open, resolved or all")
 	cmd.Flags().StringVar(&a.commentList.panel, "panel", "", "only comments on this panel id")
 	cmd.Flags().StringVar(&a.commentList.on, "on", "", "the target to list, as <kind>:<id>, instead of a dashboard id")
+	cmd.Flags().StringVar(&a.commentList.chat, "chat", "", "the shared chat of a dashboard, observation or proposal to list, instead of a dashboard id")
 	return cmd
 }
 
@@ -199,8 +200,14 @@ func (a *app) commentListRequest(args []string) (string, url.Values, error) {
 	if len(args) == 1 && a.commentList.on == "" && strings.Contains(args[0], ":") {
 		a.commentList.on, args = args[0], nil
 	}
-	if (len(args) == 1) == (a.commentList.on != "") {
-		return "", nil, usagef("threads list takes a dashboard id or --on <kind>:<id>, one of them")
+	given := len(args)
+	for _, flag := range []string{a.commentList.on, a.commentList.chat} {
+		if flag != "" {
+			given++
+		}
+	}
+	if given != 1 {
+		return "", nil, usagef("threads list takes a dashboard id, --on <kind>:<id> or --chat <id>, one of them")
 	}
 	switch a.commentList.status {
 	case "open", "resolved", "all":
@@ -211,6 +218,14 @@ func (a *app) commentListRequest(args []string) (string, url.Values, error) {
 	query.Set("status", a.commentList.status)
 	if a.commentList.panel != "" {
 		query.Set("panel_id", a.commentList.panel)
+	}
+	if a.commentList.chat != "" {
+		chat, err := parseID(a.commentList.chat)
+		if err != nil {
+			return "", nil, err
+		}
+		query.Set("chat_id", chat)
+		return "threads", query, nil
 	}
 	target, err := a.commentListTarget(args)
 	if err != nil {
@@ -550,25 +565,6 @@ func (a *app) commentsDeleteCommand() *cobra.Command {
 			}
 			return a.observationCall(cmd, http.MethodDelete, "messages/"+id, nil, func(out *output, _ []byte) error {
 				out.confirm("Deleted comment %s", text(id))
-				return nil
-			})
-		},
-	}
-}
-
-func (a *app) commentsWithdrawCommand() *cobra.Command {
-	return &cobra.Command{
-		Use:   "withdraw <comment-id>",
-		Short: "Withdraw an answer you shared, back to only you",
-		Long:  "withdraw undoes observe share-answer: it deletes your shared question and its answer, or the whole thread when the share opened it, and the run and its answer are read again only by you and Admins.\nIt takes the id of the thread or of any of its comments, and only the person who asked can withdraw, while nobody else has written in the thread.\nOn an observation the answer's text that was written onto the page stays there as page content, while the run and its answer leave the observation's lists.\nYou can share the answer again later with observe share-answer.",
-		Args:  exactArgs(1, "one comment id"),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			id, err := parseID(args[0])
-			if err != nil {
-				return err
-			}
-			return a.observationCall(cmd, http.MethodDelete, "threads/"+id+"/share", nil, func(out *output, _ []byte) error {
-				out.confirm("Withdrew the answer shared in thread %s", text(id))
 				return nil
 			})
 		},

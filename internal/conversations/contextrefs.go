@@ -39,10 +39,21 @@ func (s *Service) ReadableAgent(ctx context.Context, by auth.Principal, id strin
 	}
 	name, err := s.db.Queries().MentionableServiceAccount(ctx, uuid)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, nil
+		return s.readableA2A(ctx, by, uuid)
 	}
 	if err != nil {
 		return "", false, fmt.Errorf("read the service account of a context reference: %w", err)
+	}
+	return capName(name), true, nil
+}
+
+func (s *Service) readableA2A(ctx context.Context, by auth.Principal, id pgtype.UUID) (string, bool, error) {
+	name, err := s.mentionableA2A(ctx, s.db.Queries(), by, Mention{A2AAgentID: id})
+	if errors.Is(err, errInvalidMention) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
 	}
 	return capName(name), true, nil
 }

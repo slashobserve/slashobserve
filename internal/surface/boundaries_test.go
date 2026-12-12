@@ -114,12 +114,12 @@ func TestPackagesKeepTheirImportBoundaries(t *testing.T) {
 
 var conversationLocks = []string{
 	"LockDashboardKeyShare", "LockDashboardKeyShareSkipLocked", "LockObservationKeyShare", "LockObservationKeyShareSkipLocked",
-	"LockAnnotationKeyShare", "LockProposalKeyShare", "LockConversation", "LockThreadRoot",
+	"LockAnnotationKeyShare", "LockProposalKeyShare", "LockConversation", "LockThreadRootMessage",
 }
 
 var oldThreadWrites = []string{
 	"CreateThread", "CreateChat", "CreateMessage", "InsertRunReply", "EditMessage", "SetThreadStatus", "SetThreadAgent", "SetMessageRunRefusal",
-	"DeleteMentions", "InsertMention", "DeleteThread", "DeleteMessage", "DeleteSharedMessages",
+	"DeleteMentions", "InsertMention", "DeleteThread", "DeleteMessage",
 }
 
 func callersOf(t *testing.T, names []string, allowed ...string) []string {
