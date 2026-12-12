@@ -21,16 +21,15 @@ const storageKey = "slashobserve-theme"
 function readPreference(): ThemePreference {
   try {
     const stored = localStorage.getItem(storageKey)
-    return stored === "light" || stored === "dark" ? stored : "system"
+    return stored === "light" || stored === "system" ? stored : "dark"
   } catch {
-    return "system"
+    return "dark"
   }
 }
 
 function writePreference(preference: ThemePreference) {
   try {
-    if (preference === "system") localStorage.removeItem(storageKey)
-    else localStorage.setItem(storageKey, preference)
+    localStorage.setItem(storageKey, preference)
   } catch {
     return
   }
