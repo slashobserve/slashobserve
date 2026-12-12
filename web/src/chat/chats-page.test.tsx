@@ -283,7 +283,9 @@ describe("ChatsPage", () => {
     expect(href("Checkout 5xx")).toBe("/o/o1")
     expect(href("Add 5xx panel")).toBe("/proposals/p1")
     expect(href("Agent chat")).toBe("/agents/saved/a1")
-    expect(href("Dashboard chat")).toBe(`/d/${uuid}/checkout-board?tab=activity`)
+    expect(href("Dashboard chat")).toBe(
+      `/d/${uuid}/checkout-board?tab=activity`
+    )
     expect(
       screen.getAllByRole("button", { name: /^Chat actions/ })
     ).toHaveLength(1)
