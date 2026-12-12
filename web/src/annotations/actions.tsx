@@ -16,7 +16,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -146,12 +145,6 @@ function DeleteAnnotationDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Delete this annotation?</AlertDialogTitle>
-          <AlertDialogDescription className="wrap-anywhere">
-            {annotation.dashboard_id === null
-              ? "It disappears from every dashboard. "
-              : "It disappears from this dashboard. "}
-            This cannot be undone.
-          </AlertDialogDescription>
         </AlertDialogHeader>
         <p className="text-sm break-words whitespace-pre-wrap">
           {annotation.text}

@@ -400,7 +400,7 @@ describe("AnnotationLayer", () => {
     )
     const dialog = await screen.findByRole("alertdialog")
     expect(
-      within(dialog).getByText(/It disappears from this dashboard/)
+      within(dialog).getByText("Delete this annotation?")
     ).toBeInTheDocument()
     await user.click(within(dialog).getByRole("button", { name: "Delete" }))
     await waitFor(() =>
@@ -639,7 +639,7 @@ describe("editing and deleting", () => {
     await user.click(await screen.findByRole("button", { name: "Delete it" }))
     const dialog = await screen.findByRole("alertdialog")
     expect(
-      within(dialog).getByText(/It disappears from every dashboard/)
+      within(dialog).getByText("Delete this annotation?")
     ).toBeInTheDocument()
     await user.click(within(dialog).getByRole("button", { name: "Delete" }))
     expect(await within(dialog).findByText("Boom.")).toBeInTheDocument()
