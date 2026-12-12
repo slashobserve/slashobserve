@@ -1,6 +1,8 @@
 package surface
 
 import (
+	"io/fs"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -9,17 +11,20 @@ import (
 )
 
 const (
-	oldThreadTable         = `(?:public\.)?"?(?:threads|thread_messages|thread_id_map|thread_mentions|thread_reads)\b"?`
-	lastOldThreadMigration = 115
+	droppedConversationTable = `(?:public\.)?"?(?:threads|thread_messages|thread_id_map|thread_mentions|thread_reads|chats|chat_queued_turns|evidence_pins|agent_requests|agent_request_builds)\b"?`
+	lastOldTableMigration    = 117
 )
 
-var oldThreadTableUse = regexp.MustCompile(`(?is)\b(?:from|join|update|into|using)\s+` + oldThreadTable + `|\bfrom\s[^;]{0,300}?,\s*` + oldThreadTable)
+var (
+	droppedTableUse = regexp.MustCompile(`(?is)\b(?:from|join|update|into|using)\s+` + droppedConversationTable + `|\bfrom\s[^;]{0,300}?,\s*` + droppedConversationTable)
+	rawGoString     = regexp.MustCompile("(?s)`[^`]*`")
+)
 
-func TestNothingReadsOrWritesTheOldThreadTables(t *testing.T) {
+func TestNothingReadsOrWritesTheDroppedConversationTables(t *testing.T) {
 	t.Parallel()
 	check := func(where, sql string) {
-		for _, match := range oldThreadTableUse.FindAllString(sql, -1) {
-			t.Errorf("%s uses %q, but a thread is a message and its conversation, read through thread_homes and thread_roots", where, strings.Join(strings.Fields(match), " "))
+		for _, match := range droppedTableUse.FindAllString(sql, -1) {
+			t.Errorf("%s uses %q, but those tables are dropped: a thread is a message and its conversation, a chat is its private conversation and a run is a runs row", where, strings.Join(strings.Fields(match), " "))
 		}
 	}
 	walk(t, filepath.Join("..", "db", "queries"), func(path string, body []byte) {
@@ -27,7 +32,7 @@ func TestNothingReadsOrWritesTheOldThreadTables(t *testing.T) {
 	})
 	walk(t, filepath.Join("..", "db", "migrations"), func(path string, body []byte) {
 		version, _, _ := strings.Cut(filepath.Base(path), "_")
-		if n, err := strconv.Atoi(version); err == nil && n > lastOldThreadMigration {
+		if n, err := strconv.Atoi(version); err == nil && n > lastOldTableMigration {
 			check(path, string(body))
 		}
 	})
@@ -40,5 +45,24 @@ func TestNothingReadsOrWritesTheOldThreadTables(t *testing.T) {
 				check(path, literal)
 			}
 		})
+	}
+}
+
+func walk(t *testing.T, root string, visit func(path string, body []byte)) {
+	t.Helper()
+	fsys := os.DirFS(root)
+	err := fs.WalkDir(fsys, ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		body, err := fs.ReadFile(fsys, path)
+		if err != nil {
+			return err
+		}
+		visit(filepath.Join(root, path), body)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

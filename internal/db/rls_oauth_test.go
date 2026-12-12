@@ -219,7 +219,7 @@ func TestOAuthOfAnOlderDatabaseLandsInTheOneWorkspace(t *testing.T) {
 	files := `SELECT string_agg(relname || ':' || relfilenode, ',' ORDER BY relname) FROM pg_class WHERE relname IN (` + quoted + `)`
 	before := rawScalar[string](t, raw, files)
 
-	if _, err := d.Migrate(t.Context()); err != nil {
+	if err := migrateBeforeTheDrop(t, d); err != nil {
 		t.Fatal(err)
 	}
 	if after := rawScalar[string](t, raw, files); after != before {
@@ -268,7 +268,7 @@ func TestOAuthOfAnOlderDatabaseLandsInTheOneWorkspace(t *testing.T) {
 
 func TestTakingTheOAuthMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testing.T) {
 	t.Parallel()
-	raw := dbtest.New(t)
+	raw := newBeforeTheDrop(t)
 	w := seedTwoWorkspaces(t, raw, raw.DB)
 	q := raw.Queries()
 	client := rawScalar[string](t, raw, `INSERT INTO oauth_clients (name, redirect_uris) VALUES ('Cursor', ARRAY['https://a.example/cb']) RETURNING id`)

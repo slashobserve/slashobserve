@@ -33,8 +33,7 @@ func TestADeletedSubjectTakesItsSharedConversationAndKeepsPrivateChats(t *testin
 	kept, _ := discussed("dashboard:" + other.String())
 	note := w.annotation(t, ed, other)
 	_, noteRoot := discussed("annotation:" + note.String())
-	private := w.uuid(t, `INSERT INTO chats (workspace_id, owner_kind, owner_id, observation_id) VALUES ('00000000-0000-0000-0000-000000000001', 'user', $1, $2) RETURNING id`, ed.ID, obs)
-	w.exec(t, `INSERT INTO conversations (id, workspace_id, subject_kind, observation_id, visibility, owner_kind, owner_id) VALUES ($1, '00000000-0000-0000-0000-000000000001', 'observation', $2, 'private', 'person', $3)`, private, obs, ed.ID)
+	private := w.uuid(t, `INSERT INTO conversations (workspace_id, subject_kind, observation_id, visibility, owner_kind, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', 'observation', $1, 'private', 'person', $2) RETURNING id`, obs, ed.ID)
 	w.exec(t, `INSERT INTO messages (workspace_id, conversation_id, author_kind, author_id, author_name, body) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'user', $2, 'ed', 'Why?')`, private, ed.ID)
 
 	if err := w.dash.Delete(ctxAs(t, ed), ed, board); err != nil {

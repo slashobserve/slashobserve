@@ -139,7 +139,7 @@ func TestTheDashboardHealthViewReadsTheLastViewedTimeOfTheMergedTable(t *testing
 
 func TestTakingTheDashboardViewSwapBackLosesNoDaysAndNoLastViewedTime(t *testing.T) {
 	t.Parallel()
-	raw := dbtest.New(t)
+	raw := newBeforeTheDrop(t)
 	w := seedTwoWorkspaces(t, raw, raw.DB)
 	q := raw.Queries()
 	board := dashboardIn(w.a, t, q, pgtype.UUID{}, w.user, "Board")

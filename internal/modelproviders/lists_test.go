@@ -364,9 +364,8 @@ func TestHidingAModelThatAChatNamesIsRefused(t *testing.T) {
 	e := newEnv(t, withLister(lister))
 	id := e.add(openAICompatible("vLLM"))
 	uid := uidOf(e, id)
-	chat := e.oneID(`INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ($1, 'user', $2) RETURNING id`, serverWS.ID, e.admin.ID)
-	e.d.Exec(t, `INSERT INTO conversations (id, workspace_id, subject_kind, visibility, owner_kind, owner_id) SELECT id, workspace_id, 'home', 'private', 'person', owner_id FROM chats WHERE id = $1 ON CONFLICT DO NOTHING`, chat)
-	e.d.Exec(t, `INSERT INTO messages (workspace_id, conversation_id, state, author_kind, author_id, author_name, body, refs, model) SELECT $1, $2, 'queued', 'user', owner_id, 'Ada', 'why', '{"run_kind":"ask"}', $3 FROM chats WHERE id = $2`, serverWS.ID, chat, StoredModel(uid, "mistral"))
+	chat := e.oneID(`INSERT INTO conversations (workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES ($1, 'home', 'private', 'person', $2) RETURNING id`, serverWS.ID, e.admin.ID)
+	e.d.Exec(t, `INSERT INTO messages (workspace_id, conversation_id, state, author_kind, author_id, author_name, body, refs, model) SELECT $1, $2, 'queued', 'user', owner_id, 'Ada', 'why', '{"run_kind":"ask"}', $3 FROM conversations WHERE id = $2`, serverWS.ID, chat, StoredModel(uid, "mistral"))
 
 	e.problem(e.do(http.MethodPut, "/"+id+"/hidden-models", `{"models":["mistral"]}`), http.StatusConflict, "provider_in_use")
 	if r := e.do(http.MethodPut, "/"+id+"/hidden-models", `{"models":["qwen-unnamed"]}`); r.status != http.StatusOK {
@@ -536,12 +535,10 @@ func TestARefreshKeepsTheModelsThatSomethingStillNames(t *testing.T) {
 	id := e.add(openAICompatible("vLLM"))
 	uid := uidOf(e, id)
 	e.do(http.MethodPost, "/refresh", "")
-	chat := e.oneID(`INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ($1, 'user', $2) RETURNING id`, serverWS.ID, e.admin.ID)
-	other := e.oneID(`INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ($1, 'user', $2) RETURNING id`, serverWS.ID, e.admin.ID)
-	e.d.Exec(t, `INSERT INTO conversations (id, workspace_id, subject_kind, visibility, owner_kind, owner_id) SELECT id, workspace_id, 'home', 'private', 'person', owner_id FROM chats WHERE id = $1 ON CONFLICT DO NOTHING`, chat)
-	e.d.Exec(t, `INSERT INTO messages (workspace_id, conversation_id, state, author_kind, author_id, author_name, body, refs, model) SELECT $1, $2, 'queued', 'user', owner_id, 'Ada', 'why', '{"run_kind":"ask"}', $3 FROM chats WHERE id = $2`, serverWS.ID, chat, StoredModel(uid, "mistral"))
-	e.d.Exec(t, `INSERT INTO conversations (id, workspace_id, subject_kind, visibility, owner_kind, owner_id) SELECT id, workspace_id, 'home', 'private', 'person', owner_id FROM chats WHERE id = $1 ON CONFLICT DO NOTHING`, other)
-	e.d.Exec(t, `INSERT INTO messages (workspace_id, conversation_id, state, author_kind, author_id, author_name, body, refs, model) SELECT $1, $2, 'queued', 'user', owner_id, 'Ada', 'why', '{"run_kind":"ask"}', 'claude-new' FROM chats WHERE id = $2`, serverWS.ID, other)
+	chat := e.oneID(`INSERT INTO conversations (workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES ($1, 'home', 'private', 'person', $2) RETURNING id`, serverWS.ID, e.admin.ID)
+	other := e.oneID(`INSERT INTO conversations (workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES ($1, 'home', 'private', 'person', $2) RETURNING id`, serverWS.ID, e.admin.ID)
+	e.d.Exec(t, `INSERT INTO messages (workspace_id, conversation_id, state, author_kind, author_id, author_name, body, refs, model) SELECT $1, $2, 'queued', 'user', owner_id, 'Ada', 'why', '{"run_kind":"ask"}', $3 FROM conversations WHERE id = $2`, serverWS.ID, chat, StoredModel(uid, "mistral"))
+	e.d.Exec(t, `INSERT INTO messages (workspace_id, conversation_id, state, author_kind, author_id, author_name, body, refs, model) SELECT $1, $2, 'queued', 'user', owner_id, 'Ada', 'why', '{"run_kind":"ask"}', 'claude-new' FROM conversations WHERE id = $2`, serverWS.ID, other)
 
 	lister.answers[anthropicEnv] = []listing.Model{{ID: "claude-sonnet-5-5", Label: "Claude Sonnet"}}
 	lister.answers[vllmKey] = []listing.Model{{ID: "llama", Label: "llama"}}

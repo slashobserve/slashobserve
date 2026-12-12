@@ -512,7 +512,7 @@ submit_builds() {
 }
 
 builds_in_status() {
-  psql_app "SELECT count(*) FROM agent_requests WHERE id IN ($(sql_list $BUILD_IDS)) AND status IN ($1)"
+  psql_app "SELECT count(*) FROM run_rows WHERE id IN ($(sql_list $BUILD_IDS)) AND status IN ($1)"
 }
 
 builds_running_at_least() {
@@ -524,7 +524,7 @@ builds_settled() {
 }
 
 build_report() {
-  psql_app "SELECT left(id::text, 8) || ' ' || status || ' failure=' || coalesce(failure_code, '-') || ' attempts=' || attempts FROM agent_requests WHERE id IN ($(sql_list $BUILD_IDS)) ORDER BY created_at"
+  psql_app "SELECT left(id::text, 8) || ' ' || status || ' failure=' || coalesce(failure_code, '-') || ' attempts=' || attempts FROM run_rows WHERE id IN ($(sql_list $BUILD_IDS)) ORDER BY created_at"
 }
 
 oauth_register() {
@@ -685,9 +685,9 @@ check_c6() {
   submit_builds 20 alternate
   eventually 180 "all 20 builds to finish" builds_settled
   sql="$(sql_list $BUILD_IDS)"
-  total="$(psql_app "SELECT count(*) FROM agent_requests WHERE id IN ($sql) AND status = 'succeeded'")"
+  total="$(psql_app "SELECT count(*) FROM run_rows WHERE id IN ($sql) AND status = 'succeeded'")"
   [[ "$total" == 20 ]] || fail "$total of 20 builds succeeded ($(build_report | grep -v ' succeeded ' | tr '\n' ';'))"
-  bad="$(psql_app "SELECT count(*) FROM agent_requests WHERE id IN ($sql) AND attempts <> 1")"
+  bad="$(psql_app "SELECT count(*) FROM run_rows WHERE id IN ($sql) AND attempts <> 1")"
   [[ "$bad" == 0 ]] || fail "$bad builds took more than one attempt"
   bad="$(psql_app "SELECT created_run_id FROM dashboards WHERE created_run_id IN ($sql) GROUP BY 1 HAVING count(*) <> 1")"
   [[ -z "$bad" ]] || fail "a build created more than one dashboard ($bad)"
@@ -949,9 +949,9 @@ check_c11() {
   eventually 240 "every build to leave queued and running" builds_settled
   report="$(build_report)"
   info "$(printf '%s' "$report" | tr '\n' ';')"
-  [[ "$(psql_app "SELECT count(*) FROM agent_requests WHERE id IN ($(sql_list $BUILD_IDS)) AND attempts > 2")" == 0 ]] ||
+  [[ "$(psql_app "SELECT count(*) FROM run_rows WHERE id IN ($(sql_list $BUILD_IDS)) AND attempts > 2")" == 0 ]] ||
     fail "a build took more than 2 attempts ($report)"
-  [[ "$(psql_app "SELECT count(*) FROM agent_requests WHERE id IN ($(sql_list $BUILD_IDS)) AND attempts = 1 AND status <> 'succeeded'")" == 0 ]] ||
+  [[ "$(psql_app "SELECT count(*) FROM run_rows WHERE id IN ($(sql_list $BUILD_IDS)) AND attempts = 1 AND status <> 'succeeded'")" == 0 ]] ||
     fail "a build that never ran on the killed server did not succeed ($report)"
   start_server 2
   eventually 20 "both servers to report 2 servers and 2 slots" fleet_and_slots_rejoined

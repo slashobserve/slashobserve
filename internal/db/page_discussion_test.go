@@ -35,7 +35,7 @@ func TestTheMigrationMakesAPageDiscussionsFollowingAgentItsResponderAndDropsItsR
 		`INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id) VALUES ($1, $2, $3), ($1, $4, $5)`: {ws, pageThread, followedConv, offThread, offConv},
 	})
 
-	if _, err := d.Migrate(t.Context()); err != nil {
+	if err := migrateBeforeTheDrop(t, d); err != nil {
 		t.Fatal(err)
 	}
 	for conv, want := range map[uuid.UUID]string{followedConv: agent, offConv: "-"} {

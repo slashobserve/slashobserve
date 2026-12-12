@@ -227,7 +227,7 @@ func TestFoldersAndSavedSearchesOfAnOlderDatabaseLandInTheOneWorkspace(t *testin
 
 func TestTakingTheFolderMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testing.T) {
 	t.Parallel()
-	raw := dbtest.New(t)
+	raw := newBeforeTheDrop(t)
 	w := seedTwoWorkspaces(t, raw, raw.DB)
 	q := raw.Queries()
 	folderIn(w.a, t, q, "Ops")

@@ -191,8 +191,7 @@ type chatRun struct{ chat, run string }
 
 func (w *world) chatRun(by auth.Principal) chatRun {
 	w.t.Helper()
-	chat := w.text(`INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2) RETURNING id::text`, string(by.Kind), by.ID)
-	w.exec(`INSERT INTO conversations (id, workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES ($1, '00000000-0000-0000-0000-000000000001', 'home', 'private', 'person', $2)`, chat, by.ID)
+	chat := w.text(`INSERT INTO conversations (workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', 'home', 'private', 'person', $1) RETURNING id::text`, by.ID)
 	run := w.request(by, "ask", nil)
 	w.exec(`INSERT INTO messages (id, workspace_id, conversation_id, author_kind, author_id, author_name, body) VALUES ($1, '00000000-0000-0000-0000-000000000001', $2, $3, $4, $5, 'why')`, run, chat, string(by.Kind), by.ID, by.Name)
 	w.exec(`UPDATE runs SET conversation_id = $1, message_id = id, input = input - 'prompt' WHERE id = $2`, chat, run)

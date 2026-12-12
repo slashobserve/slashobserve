@@ -660,9 +660,8 @@ func TestAProviderInUseCannotBeRemovedOrLoseTheModel(t *testing.T) {
 	e := newEnv(t)
 	id := e.add(openAICompatible("vLLM"))
 	uid := uidOf(e, id)
-	chat := e.oneID(`INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ($1, 'user', $2) RETURNING id`, serverWS.ID, e.admin.ID)
-	e.d.Exec(t, `INSERT INTO conversations (id, workspace_id, subject_kind, visibility, owner_kind, owner_id) SELECT id, workspace_id, 'home', 'private', 'person', owner_id FROM chats WHERE id = $1 ON CONFLICT DO NOTHING`, chat)
-	e.d.Exec(t, `INSERT INTO messages (workspace_id, conversation_id, state, author_kind, author_id, author_name, body, refs, model) SELECT $1, $2, 'queued', 'user', owner_id, 'Ada', 'why', '{"run_kind":"ask"}', $3 FROM chats WHERE id = $2`, serverWS.ID, chat, StoredModel(uid, "qwen"))
+	chat := e.oneID(`INSERT INTO conversations (workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES ($1, 'home', 'private', 'person', $2) RETURNING id`, serverWS.ID, e.admin.ID)
+	e.d.Exec(t, `INSERT INTO messages (workspace_id, conversation_id, state, author_kind, author_id, author_name, body, refs, model) SELECT $1, $2, 'queued', 'user', owner_id, 'Ada', 'why', '{"run_kind":"ask"}', $3 FROM conversations WHERE id = $2`, serverWS.ID, chat, StoredModel(uid, "qwen"))
 
 	e.problem(e.do(http.MethodDelete, "/"+id, ""), http.StatusConflict, "provider_in_use")
 	e.problem(e.do(http.MethodPatch, "/"+id, `{"models":["llama"]}`), http.StatusConflict, "provider_in_use")

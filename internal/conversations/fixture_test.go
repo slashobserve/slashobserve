@@ -520,8 +520,7 @@ func wantStatus(t *testing.T, rec *httptest.ResponseRecorder, status int) {
 
 func (w *world) chatAsk(t *testing.T, by auth.Principal, dashboard, subject any) pgtype.UUID {
 	t.Helper()
-	chat := w.uuid(t, `INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2) RETURNING id`, string(by.Kind), by.ID)
-	w.exec(t, `INSERT INTO conversations (id, workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES ($1, '00000000-0000-0000-0000-000000000001', 'home', 'private', 'person', $2)`, chat, by.ID)
+	chat := w.uuid(t, `INSERT INTO conversations (workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', 'home', 'private', 'person', $1) RETURNING id`, by.ID)
 	run := w.uuid(t, `INSERT INTO runs (workspace_id, dashboard_id, conversation_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin)
 		VALUES ('00000000-0000-0000-0000-000000000001', $1, $3, 'ask', 'ask', jsonb_strip_nulls(jsonb_build_object('subject_observation_id', $2::uuid)), $4, $5, $6, 'person') RETURNING id`, dashboard, subject, chat, string(by.Kind), by.ID, by.Name)
 	w.exec(t, `INSERT INTO messages (id, workspace_id, conversation_id, author_kind, author_id, author_name, body) VALUES ($1, '00000000-0000-0000-0000-000000000001', $2, $3, $4, $5, 'Why did checkout fail?')`, run, chat, string(by.Kind), by.ID, by.Name)

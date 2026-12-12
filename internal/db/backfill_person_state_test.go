@@ -40,7 +40,9 @@ func TestThePersonStateBackfillCopiesEveryOldRowAndRunsTwiceToTheSameResult(t *t
 	if err := db.MigrateTo(t.Context(), d, beforePersonStateBackfill); err != nil {
 		t.Fatal(err)
 	}
-	a, b := dbtest.SeedWorkspace(t, raw), dbtest.SeedWorkspace(t, raw)
+	tables := []string{"access_requests", "activity", "annotations", "dashboard_stars", "dashboard_viewers", "dashboard_views", "datasource_access_requests",
+		"home_dashboards", "inbox_cursors", "inbox_item_states", "observation_dashboards", "observation_links", "observation_pins", "person_state"}
+	a, b := dbtest.SeedWorkspaceFor(t, raw, tables...), dbtest.SeedWorkspaceFor(t, raw, tables...)
 	raw.Exec(t, `DELETE FROM person_state`)
 	raw.Exec(t, `DELETE FROM observation_links`)
 	for _, w := range []uuid.UUID{a, b} {

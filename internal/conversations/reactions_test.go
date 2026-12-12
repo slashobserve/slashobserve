@@ -176,7 +176,7 @@ func TestOnlyTheOwnerAndAnAdminReactInAnOpenChat(t *testing.T) {
 	if got, err := w.svc.Unreact(ctxAs(t, ed), ed, conversations.Reactor{}, turn, "👀"); err != nil || got.Reactions == nil || len(got.Reactions) != 0 {
 		t.Errorf("the last one taken back = %#v %v", got, err)
 	}
-	w.exec(t, `INSERT INTO person_state (workspace_id, user_id, kind, target_kind, target_id, archived_at) SELECT '00000000-0000-0000-0000-000000000001', owner_id, 'archive', 'conversation', id, now() FROM chats WHERE id = (SELECT conversation_id FROM messages WHERE id = $1)`, turn)
+	w.exec(t, `INSERT INTO person_state (workspace_id, user_id, kind, target_kind, target_id, archived_at) SELECT '00000000-0000-0000-0000-000000000001', owner_id, 'archive', 'conversation', id, now() FROM conversations WHERE id = (SELECT conversation_id FROM messages WHERE id = $1)`, turn)
 	if _, err := w.svc.React(ctxAs(t, ed), ed, conversations.Reactor{}, turn, "👀"); !errors.Is(err, conversations.ErrNotFound) {
 		t.Errorf("archived = %v", err)
 	}

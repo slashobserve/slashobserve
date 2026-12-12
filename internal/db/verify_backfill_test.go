@@ -23,7 +23,7 @@ func TestTheUpgradeStopsWithTheProblemsWhenTheBackfillLeftARowBehind(t *testing.
 	}
 	raw.Exec(t, `INSERT INTO audit_export_cursor (xid, seq, occurred_at) VALUES ('5'::xid8, 3, now())`)
 
-	_, err := d.Migrate(t.Context())
+	err := migrateBeforeTheDrop(t, d)
 	if err == nil || !strings.Contains(err.Error(), "the v0.1.8 backfill left rows behind") || !strings.Contains(err.Error(), "the audit export job state is behind audit_export_cursor") {
 		t.Fatalf("migrating over a cursor the job state does not hold = %v, want the problem named", err)
 	}
@@ -32,7 +32,7 @@ func TestTheUpgradeStopsWithTheProblemsWhenTheBackfillLeftARowBehind(t *testing.
 	}
 
 	raw.Exec(t, `INSERT INTO jobs (name, every_seconds, next_run_at, state) VALUES ('audit_export', 600, now(), '{"xid": "5", "seq": 3}')`)
-	if _, err := d.Migrate(t.Context()); err != nil {
+	if err := migrateBeforeTheDrop(t, d); err != nil {
 		t.Fatalf("migrating once the job state holds the cursor: %v", err)
 	}
 	if got := rawScalar[int](t, raw, `SELECT count(*)::int FROM schema_problems()`); got != 0 {
@@ -306,7 +306,7 @@ func TestARetryLongAfterTheBackfillStillStopsTheUpgrade(t *testing.T) {
 	ws, user, dash := workspace.DefaultID, uuid.New(), uuid.New()
 	execWithoutKeys(t, raw, map[string][]any{`INSERT INTO dashboard_stars (workspace_id, user_id, dashboard_id) VALUES ($1, $2, $3)`: {ws, user, dash}})
 	for attempt := range 2 {
-		_, err := d.Migrate(t.Context())
+		err := migrateBeforeTheDrop(t, d)
 		if err == nil || !strings.Contains(err.Error(), staleStar) || !strings.Contains(err.Error(), "SLASHOBSERVE_BACKFILL_CHECK=warn") {
 			t.Fatalf("attempt %d = %v, want the upgrade to stop on the star and name the variable", attempt, err)
 		}
@@ -327,7 +327,7 @@ func TestABackfillThatTookOverAnHourStillStopsTheUpgrade(t *testing.T) {
 	}
 	ws, user, dash := workspace.DefaultID, uuid.New(), uuid.New()
 	execWithoutKeys(t, raw, map[string][]any{`INSERT INTO dashboard_stars (workspace_id, user_id, dashboard_id) VALUES ($1, $2, $3)`: {ws, user, dash}})
-	if _, err := d.Migrate(t.Context()); err == nil || !strings.Contains(err.Error(), staleStar) {
+	if err := migrateBeforeTheDrop(t, d); err == nil || !strings.Contains(err.Error(), staleStar) {
 		t.Fatalf("migrating after a slow backfill = %v, want the upgrade to stop on the star", err)
 	}
 }
@@ -387,7 +387,7 @@ func TestARequestThatAgesOutAfterTheBackfillDoesNotStopTheUpgrade(t *testing.T) 
 	}
 	time.Sleep(4 * time.Second)
 
-	if _, err := d.Migrate(t.Context()); err != nil {
+	if err := migrateBeforeTheDrop(t, d); err != nil {
 		t.Fatalf("migrating after the request aged past 30 days: %v", err)
 	}
 }
