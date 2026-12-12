@@ -404,7 +404,7 @@ describe("OpenSavedSearch", () => {
   it("offers only a new save when the person cannot edit it", async () => {
     renderOpen(draft, false)
     const status = await screen.findByRole("status")
-    expect(status).toHaveTextContent("this one stays as it was saved")
+    expect(status).toHaveTextContent("You changed it.")
     expect(
       within(status).queryByRole("button", { name: "Update saved search" })
     ).not.toBeInTheDocument()

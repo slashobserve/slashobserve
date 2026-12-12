@@ -149,23 +149,30 @@ describe("trace page", () => {
     ).toBeInTheDocument()
   })
 
-  it.each([
-    [[tempo, jaeger], false],
-    [[loki], true],
-  ])(
-    "asks for a source when the address names none (%#)",
-    async (sources, none) => {
-      openTrace(`/t/${traceId}`, {
-        "GET /datasources": pageOf("datasources", sources),
-      })
-      expect(
-        await screen.findByRole("link", { name: "Search traces" })
-      ).toHaveAttribute("href", "/traces")
-      expect(
-        screen.queryByText(/^No traces datasource is configured/) !== null
-      ).toBe(none)
-    }
-  )
+  it("says when no traces datasource is configured", async () => {
+    openTrace(`/t/${traceId}`, {
+      "GET /datasources": pageOf("datasources", [loki]),
+    })
+    expect(
+      await screen.findByText(/^No traces datasource is configured/)
+    ).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Search traces" })).toHaveAttribute(
+      "href",
+      "/traces"
+    )
+  })
+
+  it("offers the datasource picker when the address names none", async () => {
+    openTrace(`/t/${traceId}`, {
+      "GET /datasources": pageOf("datasources", [tempo, jaeger]),
+    })
+    expect(
+      await screen.findByRole("link", { name: "Search traces" })
+    ).toHaveAttribute("href", "/traces")
+    expect(
+      screen.queryByText(/^No traces datasource is configured/)
+    ).not.toBeInTheDocument()
+  })
 
   it("shows the trace's summary, services and span tree", async () => {
     openTrace(`/t/${traceId}?ds=tempo`)
