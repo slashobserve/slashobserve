@@ -27,7 +27,7 @@ To ask Observer a question from Home, follow these steps:
    For more information, see [Set the scope](chat.md#set-the-scope).
 3. In the box, enter a question or a request for a dashboard, or select one of the suggestions.
 4. Send the question.
-   The chat opens at `/c/REQUEST_ID` with the answer, as it does from the Ask page.
+   The chat opens at `/chats/CHAT_ID` with the answer, as it does from the Ask page.
 
 In the address, `REQUEST_ID` is the ID of your request.
 

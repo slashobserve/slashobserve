@@ -576,7 +576,7 @@ function AsOfPill(props: PillProps) {
   )
 }
 
-export function ReplayBanner({
+function ReplayBanner({
   value,
   onChange,
   editable,

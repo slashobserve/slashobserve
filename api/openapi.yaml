@@ -6650,6 +6650,8 @@ components:
         - observation_id
         - subject_observation_id
         - chat_id
+        - message_id
+        - thread_id
         - shared_thread_id
         - anchor
         - block_id
@@ -6972,6 +6974,16 @@ components:
           format: uuid
           nullable: true
           description: "The observation the run is about without writing into it, such as an ask from an observation's chat or thread; it stays set after the answer is saved into another observation. Null when the run is about no observation this way, when `redacted`, and when the caller cannot open that observation, as for `observation_id`."
+        message_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The message of the chat this run answers or was started from, the one a chat page shows the run under. Null when `chat_id` is null and for a run no message started.
+        thread_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The thread the run works in, named by its first message as `GET /chats/{id}/messages` names it, so a client can open `/chats/{chat_id}/t/{thread_id}`. Null when `chat_id` is null and for a run answered inline in the chat's own messages.
         shared_thread_id:
           type: string
           format: uuid

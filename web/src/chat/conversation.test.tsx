@@ -146,29 +146,20 @@ function routes(extra: Record<string, unknown> = {}) {
 describe("Conversation", () => {
   it("reads a chat from its own runs and folds the older turns", async () => {
     const api = fakeApi(routes())
-    const { user } = await renderSignedIn(
-      <Conversation requestId="r3" layout="page" />,
-      {
-        url: "/c/r3",
-      }
-    )
+    const { user } = await renderSignedIn(<Conversation requestId="r3" />, {
+      url: "/c/r3",
+    })
 
     const transcript = await screen.findByRole("region", {
       name: "Conversation",
     })
     expect(await within(transcript).findByText("Third answer")).toBeVisible()
-    expect(
-      screen.getByRole("heading", { level: 1, name: "First question" })
-    ).toBeInTheDocument()
     const folded = within(transcript).getByRole("region", {
       name: "Run: First question",
     })
     expect(
       within(transcript).getByRole("region", { name: "Run: Second question" })
     ).toBeVisible()
-    await waitFor(() =>
-      expect(document.title).toBe("First question - SlashObserve")
-    )
 
     await user.click(within(folded).getByRole("button", { name: "Expand run" }))
     expect(await within(transcript).findByText("First answer")).toBeVisible()
@@ -193,12 +184,9 @@ describe("Conversation", () => {
         "GET /observe/r4": { request: next },
       })
     )
-    const { user } = await renderSignedIn(
-      <Conversation requestId="r3" layout="page" />,
-      {
-        url: "/c/r3",
-      }
-    )
+    const { user } = await renderSignedIn(<Conversation requestId="r3" />, {
+      url: "/c/r3",
+    })
     const field = await screen.findByRole("textbox", {
       name: "Message the agent",
     })
@@ -241,12 +229,9 @@ describe("Conversation", () => {
         "DELETE /chats/c1/queued-turn": problem(409, "queued_turn_starting"),
       })
     )
-    const { user } = await renderSignedIn(
-      <Conversation requestId="r3" layout="page" />,
-      {
-        url: "/c/r3",
-      }
-    )
+    const { user } = await renderSignedIn(<Conversation requestId="r3" />, {
+      url: "/c/r3",
+    })
     const row = await screen.findByRole("region", { name: "Queued follow-up" })
     expect(within(row).getByText("Then check payments")).toBeVisible()
     expect(
@@ -313,10 +298,9 @@ describe("Conversation", () => {
         }),
       })
     )
-    const { user } = await renderSignedIn(
-      <Conversation requestId="r3" layout="page" />,
-      { url: "/c/r3" }
-    )
+    const { user } = await renderSignedIn(<Conversation requestId="r3" />, {
+      url: "/c/r3",
+    })
     const row = await screen.findByRole("region", { name: "Queued follow-up" })
     await user.click(within(row).getByRole("button", { name: "Edit" }))
     const field = within(row).getByRole("textbox", { name: "Queued follow-up" })
@@ -335,7 +319,7 @@ describe("Conversation", () => {
   it("shows no composer in a read-only chat", async () => {
     const readOnly = run({ ...turns[2], read_only: true })
     fakeApi(routes({ "GET /observe/r3": { request: readOnly } }))
-    await renderSignedIn(<Conversation requestId="r3" layout="page" />, {
+    await renderSignedIn(<Conversation requestId="r3" />, {
       url: "/c/r3",
     })
     expect(await screen.findByText("Third answer")).toBeVisible()
@@ -344,15 +328,10 @@ describe("Conversation", () => {
     ).toBeNull()
   })
 
-  it.each([
-    ["page" as const, "heading"],
-    ["pane" as const, "alert"],
-  ])("explains a chat the viewer cannot open in a %s", async (layout, role) => {
+  it("explains a chat the viewer cannot open", async () => {
     fakeApi({ "GET /observe/r3": problem(404, "not_found") })
-    await renderSignedIn(<Conversation requestId="r3" layout={layout} />, {
-      url: "/c/r3",
-    })
-    expect(await screen.findByRole(role)).toHaveTextContent(
+    await renderSignedIn(<Conversation requestId="r3" />, { url: "/c/r3" })
+    expect(await screen.findByRole("alert")).toHaveTextContent(
       /can't open this chat/
     )
   })
@@ -367,12 +346,9 @@ describe("Conversation", () => {
             : { request: turns[2] },
       })
     )
-    const { user } = await renderSignedIn(
-      <Conversation requestId="r3" layout="page" />,
-      {
-        url: "/c/r3",
-      }
-    )
+    const { user } = await renderSignedIn(<Conversation requestId="r3" />, {
+      url: "/c/r3",
+    })
     expect(await screen.findByText("Could not load this request")).toBeVisible()
     expect(screen.getByText("Server fell over.")).toBeVisible()
     await user.click(screen.getByRole("button", { name: "Retry" }))
@@ -387,15 +363,20 @@ describe("Conversation", () => {
           ++calls === 1 ? problem(500, "internal", "no chat") : chatOf(),
       })
     )
-    const { user } = await renderSignedIn(
-      <Conversation requestId="r3" layout="page" />,
-      {
-        url: "/c/r3",
-      }
-    )
+    const { user } = await renderSignedIn(<Conversation requestId="r3" />, {
+      url: "/c/r3",
+    })
     expect(await screen.findByText("No chat.")).toBeVisible()
     await user.click(screen.getByRole("button", { name: "Retry" }))
     expect(await screen.findByText("Third answer")).toBeVisible()
+  })
+
+  it("links a pane to the chat page by the chat's id", async () => {
+    fakeApi(routes())
+    await renderSignedIn(<Conversation requestId="r3" />, { url: "/d/d1" })
+    expect(
+      await screen.findByRole("link", { name: "Open the chat page" })
+    ).toHaveAttribute("href", "/chats/c1")
   })
 
   it("shows a chat in a pane with a link to its page", async () => {
@@ -405,7 +386,7 @@ describe("Conversation", () => {
       finding: finding("r9", "Only answer"),
     })
     fakeApi({ "GET /agent": agent, "GET /observe/r9": { request: only } })
-    await renderSignedIn(<Conversation requestId="r9" layout="pane" />, {
+    await renderSignedIn(<Conversation requestId="r9" />, {
       url: "/d/d1",
     })
     expect(
@@ -426,12 +407,11 @@ describe("Conversation", () => {
         }),
       })
     )
-    await renderSignedIn(<Conversation requestId="r3" layout="page" />, {
+    await renderSignedIn(<Conversation requestId="r3" />, {
       url: "/c/r3",
     })
-    expect(await screen.findByText("Dashboard: Checkout board")).toBeVisible()
     expect(
-      screen.getByRole("textbox", { name: "Message the agent" })
-    ).toHaveAttribute("placeholder", "Ask about Checkout board")
+      await screen.findByRole("textbox", { name: "Message the agent" })
+    ).toHaveAttribute("placeholder", "Ask about this dashboard")
   })
 })

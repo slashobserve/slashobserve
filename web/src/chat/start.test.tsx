@@ -73,7 +73,7 @@ describe("RecentChats", () => {
     await renderSignedIn(<RecentChats />)
     expect(
       await screen.findByRole("link", { name: /Chat c1/ })
-    ).toHaveAttribute("href", "/c/c1")
+    ).toHaveAttribute("href", "/chats/c1")
     expect(screen.getByRole("img", { name: "Ask" })).toBeInTheDocument()
     expect(
       screen.getByRole("img", { name: "About a dashboard" })
@@ -117,7 +117,10 @@ describe("ExampleChips", () => {
       "GET /datasources": datasources,
       "GET /dashboards": dashboards,
       "POST /observe": {
-        request: fixture(componentSchemas.AgentRequest, { id: "r9" }),
+        request: fixture(componentSchemas.AgentRequest, {
+          id: "r9",
+          chat_id: null,
+        }),
       },
     })
     const { user, router } = await renderSignedIn(<ExampleChips />)
@@ -128,7 +131,9 @@ describe("ExampleChips", () => {
         name: "Which routes are slowest right now?",
       })
     )
-    await waitFor(() => expect(router.state.location.pathname).toBe("/c/r9"))
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/chats/r9")
+    )
     expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
       prompt: "Which routes are slowest right now?",
       kind: "ask",

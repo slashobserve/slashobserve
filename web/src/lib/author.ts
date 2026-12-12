@@ -138,3 +138,55 @@ export function actorText(
   const phrase = actingPhrase(actor)
   return phrase === null ? actor.label : `${actor.label}, ${phrase}`
 }
+
+type NamedParty = {
+  kind: "user" | "service_account" | "agent" | "person"
+  id: string
+  name: string
+}
+
+const observerName = "Observer"
+
+function namedAgentMark(name: string): AuthorMarkModel {
+  return name === observerName ? observeAgentMark : savedAgentMark(name)
+}
+
+export function markOfParty(party: NamedParty): AuthorMarkModel {
+  switch (party.kind) {
+    case "agent":
+      return namedAgentMark(party.name)
+    case "service_account":
+      return keyAgentMark(party.name)
+    case "user":
+    case "person":
+      return markOfAuthor({ kind: "user", id: party.id, name: party.name })
+  }
+}
+
+export type Participant = components["schemas"]["Participant"]
+
+export function markOfParticipant(participant: Participant): AuthorMarkModel {
+  const tint = personTint(participant.id ?? participant.name)
+  switch (participant.agent_kind) {
+    case "builtin":
+      return observeAgentMark
+    case "saved":
+      return savedAgentMark(participant.name)
+    case "service_account":
+      return keyAgentMark(participant.name)
+    case "a2a":
+      return a2aAgentMark(participant.name)
+    case "mcp":
+      return clientMark(participant.client ?? participant.name, tint)
+    case null:
+      break
+  }
+  switch (participant.kind) {
+    case "agent":
+      return savedAgentMark(participant.name)
+    case "service_account":
+      return keyAgentMark(participant.name)
+    case "user":
+      return { kind: "person", text: initials(participant.name), tint }
+  }
+}

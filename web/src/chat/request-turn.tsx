@@ -52,9 +52,7 @@ import {
   RunStopButton,
 } from "@/observe/request-actions"
 import { requestOrigin, type OriginFields } from "@/observe/request-origin"
-import { runPage, sawWorking } from "@/observe/run-page"
 import { runWords } from "@/observe/run-words"
-import { useRunPageMove } from "@/observe/use-run-page-move"
 import { useSettledRefresh } from "@/observe/use-settled-refresh"
 
 import {
@@ -112,7 +110,6 @@ import {
   Stalled,
   TurnFailure,
   useOpenNewRun,
-  type RunOpens,
 } from "./turn-failure"
 import {
   formatRunDuration,
@@ -161,7 +158,6 @@ type Props = {
   loadSteps: boolean
   onRetried: (request: ObserveRequest) => void
   buildOnScreen?: boolean
-  opensRunsIn?: RunOpens
   latest?: boolean
   answerActions?: ReactNode
   about?: Subject | null
@@ -383,7 +379,6 @@ export function RequestTurn({
   loadSteps,
   onRetried,
   buildOnScreen = false,
-  opensRunsIn = "chat",
   latest = true,
   answerActions,
   about = null,
@@ -419,7 +414,7 @@ export function RequestTurn({
           observationId: detail.finding.observation_id,
           elementId: answerElementId,
         }
-  const openNewRun = useOpenNewRun(request, onRetried, opensRunsIn)
+  const openNewRun = useOpenNewRun(request, onRetried, "build")
   const own = request.requested_by.id === principal.id
   const mayReadBuild = own || live?.read_only === true
   const active = isActive(request.status)
@@ -430,21 +425,6 @@ export function RequestTurn({
   const steps = detail?.steps ?? []
   const planChange = planChangeText(steps)
   const savedBuild = request.result_kind === "partial_version"
-  const inPane = opensRunsIn === "build"
-  const [sawRunWorking, setSawRunWorking] = useState(false)
-  if (!sawRunWorking && sawWorking(request)) setSawRunWorking(true)
-  useRunPageMove(
-    runPage(
-      { ...request, chat_id: live?.chat_id, settled: live?.settled },
-      {
-        own,
-        place: inPane
-          ? { kind: "pane" }
-          : { kind: "chat-page", sawWorking: sawRunWorking },
-      }
-    )
-  )
-
   useSettledRefresh({
     active,
     status: request.status,
@@ -770,7 +750,7 @@ export function RequestTurn({
             reconnecting={reconnecting}
             liveText={detail?.live_text}
             requestId={summary.id}
-            pane={inPane}
+            pane
             withMessages={words !== null}
             answer={answerTarget}
           />
@@ -801,7 +781,7 @@ export function RequestTurn({
                 working={false}
                 reconnecting={false}
                 requestId={summary.id}
-                pane={inPane}
+                pane
                 withMessages={words !== null}
                 answer={answerTarget}
               />
@@ -907,7 +887,7 @@ export function RequestTurn({
         <TurnFailure
           request={request}
           onRetried={onRetried}
-          opensRunsIn={opensRunsIn}
+          opensRunsIn="build"
         />
       ) : null}
       {request.status === "failed" && !savedBuild && build !== null ? (

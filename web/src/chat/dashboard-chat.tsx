@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ApiError, loadProblemText } from "@/api/errors"
 import { Composer } from "@/conversation/composer"
 import { ungated } from "@/conversation/delivery"
+import { chatLink } from "@/lib/links"
 import { useComposer } from "@/conversation/use-composer"
 import { observeRequestQuery, type ObserveRequest } from "@/observe/queries"
 
@@ -131,7 +132,6 @@ export function DashboardChat({
             <Conversation
               key={openId}
               requestId={openId}
-              layout="pane"
               asks={!elsewhere}
               panel={elsewhere ? null : panel}
               onSent={follow}
@@ -198,8 +198,7 @@ function ElsewhereNote({ chat }: { chat: Chat }) {
     <p className="flex flex-none items-center gap-1.5 border-t py-3 text-13 text-muted-foreground">
       Another chat
       <Link
-        to="/c/$requestId"
-        params={{ requestId: chat.id }}
+        {...chatLink(chat.id)}
         className="text-foreground underline underline-offset-4"
       >
         About {aboutLabel(chat)}

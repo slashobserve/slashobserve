@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest"
 
-import { actingLine, actorText, isObserverActor, markOf } from "./author"
+import {
+  actingLine,
+  actorText,
+  isObserverActor,
+  markOf,
+  personTint,
+  markOfParticipant,
+  markOfParty,
+} from "./author"
 
 const priya = { kind: "user" as const, id: "u1", name: "Priya" }
 
@@ -132,5 +140,69 @@ describe("isObserverActor", () => {
   it("falls back to the run when no agent is sent", () => {
     expect(isObserverActor({ run_id: "r1" })).toBe(true)
     expect(isObserverActor({ run_id: null })).toBe(false)
+  })
+})
+
+describe("markOfParty", () => {
+  it("marks Observer, a named agent, a key and a person", () => {
+    expect(
+      markOfParty({ kind: "agent", id: "a1", name: "Observer" }).kind
+    ).toBe("observe-agent")
+    expect(
+      markOfParty({ kind: "agent", id: "a2", name: "Checkout watcher" }).kind
+    ).toBe("saved-agent")
+    expect(
+      markOfParty({ kind: "service_account", id: "k1", name: "Pager" }).kind
+    ).toBe("key-agent")
+    const person = markOfParty({ kind: "user", id: "u1", name: "Priya Rao" })
+    expect(person).toMatchObject({ kind: "person", text: "PR" })
+    expect(
+      markOfParty({ kind: "person", id: "u1", name: "Priya Rao" })
+    ).toEqual(person)
+  })
+})
+
+describe("markOfParticipant", () => {
+  const base = { id: "p1", name: "Priya Rao", agent_kind: null, client: null }
+
+  it("marks each kind of agent by its agent_kind", () => {
+    expect(
+      markOfParticipant({ ...base, kind: "agent", agent_kind: "builtin" }).kind
+    ).toBe("observe-agent")
+    expect(
+      markOfParticipant({ ...base, kind: "agent", agent_kind: "saved" }).kind
+    ).toBe("saved-agent")
+    expect(
+      markOfParticipant({ ...base, kind: "agent", agent_kind: "a2a" }).kind
+    ).toBe("a2a-agent")
+    expect(
+      markOfParticipant({
+        ...base,
+        kind: "agent",
+        agent_kind: "service_account",
+      }).kind
+    ).toBe("key-agent")
+    expect(
+      markOfParticipant({
+        ...base,
+        kind: "agent",
+        agent_kind: "mcp",
+        client: "Claude Code",
+      }).kind
+    ).toBe("claude-agent")
+  })
+
+  it("derives a person's tint from the id and falls back for a gone agent", () => {
+    expect(markOfParticipant({ ...base, kind: "user" })).toEqual({
+      kind: "person",
+      text: "PR",
+      tint: personTint("p1"),
+    })
+    expect(markOfParticipant({ ...base, id: null, kind: "agent" }).kind).toBe(
+      "saved-agent"
+    )
+    expect(markOfParticipant({ ...base, kind: "service_account" }).kind).toBe(
+      "key-agent"
+    )
   })
 })

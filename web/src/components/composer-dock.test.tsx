@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { EmptyStudio } from "@/agents/empty-studio"
 import { ChatHome } from "@/chat/chat-home"
-import { Conversation } from "@/chat/conversation"
+import { ChatPage } from "@/chat/chat-page"
 import { AgentAskDock } from "@/studio/agent-chat"
 import { fixture } from "@/test/api-fixtures"
 import { fakeApi, renderSignedIn } from "@/test/signed-in"
@@ -39,6 +39,14 @@ async function dockOf(ui: ReactNode, url: string): Promise<string> {
   fakeApi({
     "GET /agent": agent,
     "GET /observe/r9": { request: answered },
+    "GET /chats/r9": fixture(componentSchemas.ChatDetail, { turns: [] }),
+    "GET /chats/r9/messages": fixture(componentSchemas.ChatMessages, {
+      chat_id: "r9",
+      messages: [],
+      next_cursor: null,
+      total_count: 0,
+      read_only: false,
+    }),
   })
   const view = await renderSignedIn(ui, { url })
   const classes = await dockClass()
@@ -49,10 +57,7 @@ async function dockOf(ui: ReactNode, url: string): Promise<string> {
 describe("the docked composer", () => {
   it("is the same 820px column on Home, a chat, an agent's page and empty Agent Studio", async () => {
     const home = await dockOf(<ChatHome />, "/")
-    const chat = await dockOf(
-      <Conversation requestId="r9" layout="page" />,
-      "/c/r9"
-    )
+    const chat = await dockOf(<ChatPage chatId="r9" />, "/chats/r9")
     const agentPage = await dockOf(
       <AgentAskDock
         chatId="c1"

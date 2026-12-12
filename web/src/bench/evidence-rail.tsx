@@ -676,6 +676,15 @@ function useRailDiffs(): {
   return { diffs, register }
 }
 
+export function EvidenceToggleLabel({ evidence }: { evidence: number | null }) {
+  return (
+    <>
+      Evidence
+      {evidence === null ? null : <Count value={evidence} />}
+    </>
+  )
+}
+
 export function EvidenceRail({
   turns,
   enabled,
@@ -823,7 +832,7 @@ export function EvidenceRail({
                 }}
               >
                 <PanelRightIcon aria-hidden="true" />
-                Evidence
+                <EvidenceToggleLabel evidence={run?.evidence ?? null} />
               </Button>
             </TopRowActions>
           ) : null}

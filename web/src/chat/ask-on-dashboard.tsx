@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
 
+import { chatLink } from "@/lib/links"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { useLatestPermissions } from "@/dashboards/permissions"
 import type { Answer } from "@/answers/queries"
@@ -40,10 +41,7 @@ export function AskOnDashboard({
                 { prompt, dashboardId: askOn.dashboard_id, kind: "ask" },
                 {
                   onSuccess: (request) =>
-                    void navigate({
-                      to: "/c/$requestId",
-                      params: { requestId: request.id },
-                    }),
+                    void navigate(chatLink(request.chat_id ?? request.id)),
                   onError: (cause) =>
                     toast.error(describeSubmitError(cause).message),
                 }

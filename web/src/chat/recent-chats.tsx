@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router"
 import { PanelsTopLeftIcon, SearchIcon, TargetIcon } from "lucide-react"
 import { useId } from "react"
 
+import { chatLink } from "@/lib/links"
 import { benchKind, benchState, benchWindow } from "@/bench/start-model"
 import { RelativeTime } from "@/components/relative-time"
 import { StatusLabel } from "@/components/status-label"
@@ -27,8 +28,7 @@ function BenchRow({ chat }: { chat: Chat }) {
     chat.last_turn === null ? null : benchState(chat.last_turn.state, kind)
   return (
     <Link
-      to="/c/$requestId"
-      params={{ requestId: chat.id }}
+      {...chatLink(chat.id)}
       className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-0.5 rounded-control px-3 py-2 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring narrow:px-0"
     >
       <Icon

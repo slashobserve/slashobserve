@@ -101,7 +101,10 @@ describe("ExistingMatches", () => {
   it("builds a new one anyway by sending the same words with build_new", async () => {
     const api = fakeApi({
       "POST /observe": {
-        request: fixture(componentSchemas.AgentRequest, { id: "r9" }),
+        request: fixture(componentSchemas.AgentRequest, {
+          id: "r9",
+          chat_id: null,
+        }),
       },
     })
     const { user, router } = await renderSignedIn(
@@ -114,7 +117,9 @@ describe("ExistingMatches", () => {
     await user.click(
       await screen.findByRole("button", { name: "Build a new one anyway" })
     )
-    await waitFor(() => expect(router.state.location.pathname).toBe("/c/r9"))
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/chats/r9")
+    )
     expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
       prompt: "Build a node dashboard",
       kind: "ask",

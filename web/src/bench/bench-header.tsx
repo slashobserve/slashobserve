@@ -1,13 +1,12 @@
-import { Link, useRouteContext } from "@tanstack/react-router"
-import { ChevronLeftIcon, LockIcon } from "lucide-react"
+import { Link } from "@tanstack/react-router"
+import { ChevronLeftIcon, HistoryIcon, LockIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
-import { buttonVariants } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { useChat } from "@/chat/chats-queries"
+import { useHistoryPanel } from "@/chat/history-store"
 import { useNarrow } from "@/lib/use-narrow"
 import { cn } from "@/lib/utils"
-import { useObserveRequest } from "@/observe/queries"
-import { privateChatText, runWords } from "@/observe/run-words"
 import { PhoneHeader } from "@/shell/phone-header"
 import { TopRowActions } from "@/shell/top-row-actions"
 import { TopRowTitle, topRowTitleClass } from "@/shell/top-row-title"
@@ -24,9 +23,11 @@ function BenchHeader({
   visibility,
 }: {
   title: string
-  visibility: Visibility
+  visibility: Visibility | null
 }) {
   const narrow = useNarrow()
+  const historyOpen = useHistoryPanel((state) => state.open)
+  const setHistoryOpen = useHistoryPanel((state) => state.setOpen)
   return (
     <>
       <TopRowTitle>
@@ -34,7 +35,7 @@ function BenchHeader({
           {title}
         </span>
       </TopRowTitle>
-      {narrow ? null : (
+      {narrow || visibility === null ? null : (
         <TopRowActions>
           <div className="order-last flex items-center gap-1.5">
             <Badge title={visibility.detail}>
@@ -58,10 +59,21 @@ function BenchHeader({
             <span className="truncate text-base leading-5 font-semibold">
               {title}
             </span>
-            <span className="text-xs text-muted-foreground">
-              {visibility.text}
-            </span>
+            {visibility === null ? null : (
+              <span className="text-xs text-muted-foreground">
+                {visibility.text}
+              </span>
+            )}
           </div>
+          <Button
+            variant="ghost"
+            size="icon-touch"
+            aria-label="History"
+            aria-expanded={historyOpen}
+            onClick={() => setHistoryOpen(!historyOpen)}
+          >
+            <HistoryIcon aria-hidden="true" className="size-5" />
+          </Button>
         </header>
       </PhoneHeader>
     </>
@@ -72,23 +84,18 @@ export function AskBenchHeader() {
   return <BenchHeader title="New chat" visibility={onlyYou} />
 }
 
-export function ChatBenchHeader({ requestId }: { requestId: string }) {
-  const { principal } = useRouteContext({ from: "/_authed" })
-  const root = useObserveRequest(requestId)
-  const chat = useChat(root.data?.chat_id ?? undefined)
-  const owner = root.data?.requested_by
-  const visibility: Visibility =
-    owner === undefined || owner.id === principal.id
+export function ChatBenchHeader({ chatId }: { chatId: string }) {
+  const chat = useChat(chatId).data?.chat
+  const visibility: Visibility | null =
+    chat === undefined
       ? onlyYou
-      : {
-          text: `Only ${owner.name}`,
-          detail: `Only ${owner.name} and Admins can read this chat.`,
-        }
-  const title =
-    chat.data?.chat.title ??
-    (root.data === undefined
-      ? "Chat"
-      : (runWords(root.data) ?? privateChatText))
-
-  return <BenchHeader title={title} visibility={visibility} />
+      : chat.visibility === "shared"
+        ? null
+        : chat.read_only
+          ? {
+              text: `Only ${chat.owner.name}`,
+              detail: `Only ${chat.owner.name} and Admins can read this chat.`,
+            }
+          : onlyYou
+  return <BenchHeader title={chat?.title ?? "Chat"} visibility={visibility} />
 }
