@@ -87,11 +87,7 @@ func (d *Dispatcher) handOff(ctx context.Context, row dbsqlc.Agent, agent a2a.Ag
 			Session:  a2a.Session{URL: taken.Session.URL, Token: taken.Session.Token, ExpiresAt: expires},
 		}.Message()
 	}
-	if rec.Follow == followPush {
-		token, hash := a2a.NewPushToken()
-		rec.PushHash = hash
-		msg.Push = &a2a.Push{URL: d.pushTo.JoinPath("a2a", "push", run.WorkspaceID.String(), run.ID.String()).String(), Token: token}
-	}
+	d.withPush(run, &rec, &msg)
 	if stored, err := d.keepRecord(ctx, run, rec); err != nil || !stored {
 		if err != nil {
 			d.logger.WarnContext(ctx, "mark an A2A run as being sent", logattrs.Failure("a2a_task_store_failed", err, slog.String("agent_request_id", run.ID.String()))...)
@@ -116,6 +112,15 @@ func (d *Dispatcher) handOff(ctx context.Context, row dbsqlc.Agent, agent a2a.Ag
 	}
 	taking, _ := d.answered(ctx, row, agent, run, rec, task, err)
 	return taking
+}
+
+func (d *Dispatcher) withPush(run revisions.Run, rec *record, msg *a2a.Message) {
+	if rec.Follow != followPush {
+		return
+	}
+	token, hash := a2a.NewPushToken()
+	rec.PushHash = hash
+	msg.Push = &a2a.Push{URL: d.pushTo.JoinPath("a2a", "push", run.WorkspaceID.String(), run.ID.String()).String(), Token: token}
 }
 
 func (d *Dispatcher) send(ctx context.Context, agent a2a.Agent, msg a2a.Message) (a2a.Task, error) {

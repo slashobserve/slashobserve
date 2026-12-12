@@ -121,3 +121,10 @@ func statusOf(row dbsqlc.RunRow) string {
 	}
 	return row.Status
 }
+
+func endedHeldByNoWorker(prior string, ended Run) bool {
+	if AssigneeKind(ended.AssignedKind) != AssignA2A {
+		return false
+	}
+	return State(prior) == StateQueued || State(prior) == StateInputRequired
+}

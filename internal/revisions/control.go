@@ -297,7 +297,7 @@ func (s *Service) Cancel(ctx context.Context, id pgtype.UUID, by auth.Principal)
 		if out.State == locked.PriorState {
 			return nil
 		}
-		endedWithNoWorker = slices.Contains([]State{StateQueued, StateInputRequired}, State(locked.PriorState)) && AssigneeKind(out.AssignedKind) == AssignA2A
+		endedWithNoWorker = endedHeldByNoWorker(locked.PriorState, out)
 		return s.recordEnded(ctx, q, savepoint, out, ActionCancel)
 	})
 	if errors.Is(err, ErrRequestFinished) {
