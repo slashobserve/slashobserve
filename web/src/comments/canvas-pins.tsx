@@ -12,6 +12,7 @@ import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import { AuthorMark } from "@/components/author-mark"
 import { Button } from "@/components/ui/button"
 import { clientNameFrom } from "@/activity/client-name"
+import { useCommentAsk } from "@/conversation/comment-ask"
 import { Composer } from "@/conversation/composer"
 import {
   deliveryGate,
@@ -153,7 +154,9 @@ function PinThread({
   const target = threadTargetOf(subject)
   const people = threadParticipants(messages.map((message) => message.actor))
   const canReply = thread.allowed_actions.includes("reply")
+  const ask = useCommentAsk(subject, gateInput)
   const model = useComposer({
+    ask,
     subject,
     place: threadPlace(thread.id, thread),
     gate: gateInput,
@@ -186,7 +189,7 @@ function PinThread({
         <div className={cn(sized && "mt-auto")}>
           <Composer
             model={model}
-            size="line"
+            size="comment"
             label="Reply"
             formLabel="Reply in this thread"
             placeholder="Reply in this thread"

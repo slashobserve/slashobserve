@@ -56,6 +56,9 @@ export const composerFullTextClass =
 export const composerLineTextClass =
   "[scrollbar-gutter:stable] px-1.5 py-1.5 text-sm leading-5 narrow:py-2.5 narrow:text-base narrow:leading-6"
 
+export const composerCommentTextClass =
+  "[scrollbar-gutter:stable] min-h-11 px-3 pt-2 pb-1 text-sm leading-5 narrow:text-base narrow:leading-6"
+
 export const composerRoundButtonClass = "size-8 rounded-full narrow:size-11"
 
 export const composerMentionClass = "size-8 narrow:size-11"

@@ -36,14 +36,20 @@ function ConnectLink() {
   )
 }
 
-function ResponderItems({ state }: { state: ResponderState }) {
+function ResponderItems({
+  state,
+  label,
+}: {
+  state: ResponderState
+  label: string
+}) {
   const { current, groups, choose } = state
   const value = current?.id ?? ""
   return (
     <DropdownMenuContent
       side="top"
       align="start"
-      aria-label="Who answers this chat"
+      aria-label={label}
       className="w-72"
     >
       <DropdownMenuRadioGroup
@@ -85,10 +91,11 @@ export function ResponderPicker({
   variant,
 }: {
   state: ResponderState
-  variant: "line" | "chip"
+  variant: "line" | "chip" | "comment"
 }) {
   const { current, groups } = state
   const chip = variant === "chip"
+  const comment = variant === "comment"
   if (groups.length === 0) {
     if (current === null) return <ConnectLink />
     return chip ? (
@@ -106,26 +113,36 @@ export function ResponderPicker({
   const label =
     name === null
       ? chooseAgentText
-      : chip
-        ? `To: ${name}. Choose who answers`
-        : `Who answers: ${name}`
+      : comment
+        ? `Agent: ${name}. Choose another agent`
+        : chip
+          ? `To: ${name}. Choose who answers`
+          : `Who answers: ${name}`
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={label}
         className={cn(
-          "flex min-w-0 items-center gap-1.5 rounded-chip text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          chip
-            ? "h-6 border border-input px-1.5 text-foreground"
-            : "h-7 px-1.5 text-muted-foreground hover:text-foreground"
+          "flex min-w-0 items-center gap-1.5 rounded-chip outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          comment ? "text-13" : "text-xs",
+          chip && "h-6 border border-input px-1.5 text-foreground",
+          comment && "h-7 px-1 text-inherit hover:bg-muted",
+          !chip &&
+            !comment &&
+            "h-7 px-1.5 text-muted-foreground hover:text-foreground"
         )}
       >
         {current === null ? null : <ResponderMark responder={current} />}
         {chip ? <span className="text-muted-foreground">To:</span> : null}
-        <span className="truncate">{name ?? chooseAgentText}</span>
+        <span className={cn("truncate", comment && "font-medium")}>
+          {name ?? chooseAgentText}
+        </span>
         <ChevronDownIcon aria-hidden="true" className="size-3 flex-none" />
       </DropdownMenuTrigger>
-      <ResponderItems state={state} />
+      <ResponderItems
+        state={state}
+        label={comment ? "Which agent answers" : "Who answers this chat"}
+      />
     </DropdownMenu>
   )
 }

@@ -50,6 +50,13 @@ const groupOrder: readonly AgentKind[] = [
   "a2a",
 ]
 
+export const commentGroupOrder: readonly AgentKind[] = [
+  "builtin",
+  "saved",
+  "mcp",
+  "a2a",
+]
+
 export const observerResponder: Responder = {
   kind: "builtin",
   id: null,
@@ -84,9 +91,10 @@ function detailOf(agent: AgentListItem, isDefault: boolean): string {
 
 export function responderGroups(
   agents: readonly AgentListItem[],
-  defaultId: string | null
+  defaultId: string | null,
+  order: readonly AgentKind[] = groupOrder
 ): ResponderGroup[] {
-  return groupOrder.flatMap((kind) => {
+  return order.flatMap((kind) => {
     const options = agents
       .filter((agent) => agent.kind === kind)
       .map((agent) => {

@@ -145,7 +145,8 @@ describe("CanvasPins", () => {
     )
     await waitFor(() =>
       expect(calls("POST", "/threads/t1/messages")[0]?.body).toMatchObject({
-        body: "On it",
+        body: "On it @observer",
+        to: "agent",
       })
     )
     await user.keyboard("{Escape}")
@@ -356,9 +357,9 @@ describe("CanvasSpots", () => {
     const { user } = renderOnDashboard(<Spots value={host} />)
     draft("comment")
     const popup = await screen.findByRole("dialog", {
-      name: "Comment on the canvas",
+      name: "Comment on CPU",
     })
-    expect(within(popup).getByText("CPU")).toBeInTheDocument()
+    expect(within(popup).getByText(/^CPU · /)).toBeInTheDocument()
     await user.type(
       within(popup).getByPlaceholderText("Write a comment"),
       "Spike here{Enter}"
@@ -366,7 +367,8 @@ describe("CanvasSpots", () => {
     await waitFor(() =>
       expect(calls("POST", "/threads")[0]?.body).toMatchObject({
         target: "dashboard:d1",
-        body: "Spike here",
+        body: "Spike here @observer",
+        to: "agent",
         panel_id: "p1",
         anchor: at(0.5, 0.5),
       })
@@ -382,7 +384,7 @@ describe("CanvasSpots", () => {
     const { user } = renderOnDashboard(<Spots value={host} />)
     draft("comment")
     const popup = await screen.findByRole("dialog", {
-      name: "Comment on the canvas",
+      name: "Comment on CPU",
     })
     const grip = within(popup).getByRole("button", { name: "Resize this box" })
     fireEvent.keyDown(grip, { key: "ArrowRight" })

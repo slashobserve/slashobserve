@@ -35,6 +35,7 @@ import { usePromptPicker } from "@/prompts/use-prompt-picker"
 import {
   ComposerSendButton,
   composerFrameClass,
+  composerCommentTextClass,
   composerFullTextClass,
   composerLineTextClass,
   composerMentionClass,
@@ -44,6 +45,7 @@ import {
   RecipientLine,
   RunKindChip,
 } from "./composer-parts"
+import { CommentContext, CommentFooter } from "./comment-box"
 import { DeliveryNote } from "./delivery-note"
 import { ResponderPicker } from "./responder-menu"
 import { ThingPicker } from "./thing-picker"
@@ -61,7 +63,7 @@ import { UnreadableNotice } from "./unreadable-notice"
 import { everyoneHere, type ComposerModel } from "./use-composer"
 import { useThingPicker } from "./use-thing-picker"
 
-export type ComposerSize = "full" | "line"
+export type ComposerSize = "full" | "line" | "comment"
 
 type ComposerProps = {
   model: ComposerModel
@@ -71,6 +73,7 @@ type ComposerProps = {
   formLabel?: string
   chips?: ReactNode
   contextChips?: ContextChip[]
+  context?: string | undefined
   things?: readonly Thing[]
   notice?: ReactNode
   hint?: ReactNode
@@ -165,6 +168,7 @@ function sendLabel(
   run: { hint: string } | undefined
 ): string {
   if (run !== undefined) return "Queue a follow-up"
+  if (size === "comment") return model.ask?.on === true ? "Ask" : "Comment"
   if (model.answering) return "Send answer"
   if (size === "full" || model.delivery.to !== "agent") return "Send"
   return `Send and ask ${model.recipient}`
@@ -454,6 +458,7 @@ function ComposerBox({
   formLabel = label,
   chips,
   contextChips = [],
+  context,
   things = [],
   notice,
   hint,
@@ -470,6 +475,7 @@ function ComposerBox({
 }: ComposerProps) {
   const { field } = model
   const full = size === "full"
+  const comment = size === "comment"
   const coarse = useCoarsePointer()
   const narrow = useNarrow()
   const errorId = useId()
@@ -576,20 +582,28 @@ function ComposerBox({
       disabled={sendDisabled}
     />
   )
-  const chipRow =
-    model.command !== null ||
-    pageChips.length > 0 ||
-    chips !== undefined ||
-    !full ? (
-      <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2.5">
-        {chips}
-        <ContextChips chips={allChips} />
-        {full ? null : (
-          <DeliveryChips model={model} showVisibility={showVisibility} />
-        )}
-      </div>
-    ) : null
-  const fieldText = cn(full ? composerFullTextClass : composerLineTextClass)
+  const showsChips =
+    !comment &&
+    (model.command !== null ||
+      pageChips.length > 0 ||
+      chips !== undefined ||
+      !full)
+  const chipRow = showsChips ? (
+    <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2.5">
+      {chips}
+      <ContextChips chips={allChips} />
+      {full ? null : (
+        <DeliveryChips model={model} showVisibility={showVisibility} />
+      )}
+    </div>
+  ) : null
+  const fieldText = cn(
+    full
+      ? composerFullTextClass
+      : comment
+        ? composerCommentTextClass
+        : composerLineTextClass
+  )
   const textarea = (
     <textarea
       ref={field}
@@ -632,11 +646,27 @@ function ComposerBox({
       onKeyDown={onKeyDown}
     />
   )
+  const mentionButton = (
+    <MentionButton
+      agents={model.agents}
+      people={model.people}
+      target={model.mentionTarget}
+      onPick={model.picks.pick}
+      field={field}
+      value={model.text}
+      onChange={model.replaceText}
+      open={model.mention.open}
+      onOpenChange={model.mention.onOpenChange}
+      replaceFrom={model.mention.replaceFrom}
+      disabled={model.pending || unavailable}
+      className={composerMentionClass}
+    />
+  )
   const fieldBox = (
     <div
       className={cn(
         "relative min-w-0",
-        !full && "flex-1 self-center",
+        !full && !comment && "flex-1 self-center",
         fill && "flex min-h-0 flex-auto self-stretch"
       )}
     >
@@ -714,6 +744,15 @@ function ComposerBox({
                 {sendOrStop}
               </div>
             </>
+          ) : comment ? (
+            <>
+              {context === undefined ? null : <CommentContext text={context} />}
+              {fieldBox}
+              <CommentFooter ask={model.ask}>
+                {mentionButton}
+                {sendOrStop}
+              </CommentFooter>
+            </>
           ) : (
             <div
               className={cn(
@@ -721,20 +760,7 @@ function ComposerBox({
                 fill && "min-h-0 flex-auto"
               )}
             >
-              <MentionButton
-                agents={model.agents}
-                people={model.people}
-                target={model.mentionTarget}
-                onPick={model.picks.pick}
-                field={field}
-                value={model.text}
-                onChange={model.replaceText}
-                open={model.mention.open}
-                onOpenChange={model.mention.onOpenChange}
-                replaceFrom={model.mention.replaceFrom}
-                disabled={model.pending || unavailable}
-                className={composerMentionClass}
-              />
+              {mentionButton}
               {fieldBox}
               {sendOrStop}
             </div>
@@ -776,12 +802,14 @@ function ComposerBox({
           <span>Type a space after the command to use it.</span>
         </p>
       ) : null}
-      {model.answering ? (
+      {model.answering && !comment ? (
         <p className="text-xs text-muted-foreground">
           Your reply answers {model.recipient}&apos;s question.
         </p>
       ) : null}
-      {full ? (
+      {comment ? (
+        <Counter id={counterId} model={model} />
+      ) : full ? (
         disabledReason !== null || hint !== undefined ? (
           <p className="text-xs text-muted-foreground">
             {disabledReason ?? hint}
