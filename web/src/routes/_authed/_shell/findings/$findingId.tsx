@@ -11,7 +11,7 @@ import { LoadProblem } from "@/components/load-problem"
 import { buttonVariants } from "@/components/ui/button"
 import { answerQuery } from "@/answers/queries"
 import { useDocumentTitle } from "@/lib/document-title"
-import { observationsLink } from "@/lib/links"
+import { observationsLink, runLink } from "@/lib/links"
 import { cn } from "@/lib/utils"
 
 export const Route = createFileRoute("/_authed/_shell/findings/$findingId")({
@@ -27,8 +27,7 @@ export const Route = createFileRoute("/_authed/_shell/findings/$findingId")({
       })
     }
     throw redirect({
-      to: "/c/$requestId",
-      params: { requestId: finding.agent_request_id ?? params.findingId },
+      ...runLink(finding.agent_request_id ?? params.findingId),
       replace: true,
     })
   },

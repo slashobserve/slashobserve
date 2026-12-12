@@ -299,7 +299,7 @@ describe("RequestTurn", () => {
     expect(screen.getByText("Saves to your My Dashboards.")).toBeVisible()
 
     await user.click(screen.getByRole("button", { name: "Try again" }))
-    await waitFor(() => expect(router.state.location.pathname).toBe("/c/r2"))
+    await waitFor(() => expect(router.state.location.pathname).toBe("/b/r2"))
   })
 
   it("links a failed run to the run that continued it", async () => {

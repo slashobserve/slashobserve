@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router"
-import { ChevronLeftIcon, LockIcon } from "lucide-react"
+import { ChevronLeftIcon, HistoryIcon, LockIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
-import { buttonVariants } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { useChat } from "@/chat/chats-queries"
+import { useHistoryPanel } from "@/chat/history-store"
 import { useNarrow } from "@/lib/use-narrow"
 import { cn } from "@/lib/utils"
 import { PhoneHeader } from "@/shell/phone-header"
@@ -25,6 +26,8 @@ function BenchHeader({
   visibility: Visibility | null
 }) {
   const narrow = useNarrow()
+  const historyOpen = useHistoryPanel((state) => state.open)
+  const setHistoryOpen = useHistoryPanel((state) => state.setOpen)
   return (
     <>
       <TopRowTitle>
@@ -62,6 +65,15 @@ function BenchHeader({
               </span>
             )}
           </div>
+          <Button
+            variant="ghost"
+            size="icon-touch"
+            aria-label="History"
+            aria-expanded={historyOpen}
+            onClick={() => setHistoryOpen(!historyOpen)}
+          >
+            <HistoryIcon aria-hidden="true" className="size-5" />
+          </Button>
         </header>
       </PhoneHeader>
     </>

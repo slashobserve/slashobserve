@@ -168,7 +168,7 @@ export function InlineAnswer({
 }: {
   runId: string
   body: string
-  onContinue: () => void
+  onContinue: (() => void) | null
 }) {
   const { principal } = useRouteContext({ from: "/_authed" })
   const request = useObserveRequest(runId).data
@@ -261,10 +261,17 @@ export function InlineAnswer({
       )}
       <Coverage finding={finding} request={request} />
       <div className="-ml-1.5 flex flex-wrap items-center gap-1.5">
-        <Button type="button" variant="outline" size="sm" onClick={onContinue}>
-          <MessageSquareIcon aria-hidden="true" />
-          Continue in a thread
-        </Button>
+        {onContinue === null ? null : (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onContinue}
+          >
+            <MessageSquareIcon aria-hidden="true" />
+            Continue in a thread
+          </Button>
+        )}
         {saves ? <SaveAsObservation requestId={request.id} /> : null}
         {finding.observation_id === null ? null : (
           <Link

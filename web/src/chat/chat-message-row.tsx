@@ -243,7 +243,7 @@ export function ChatMessageRow({
           <InlineAnswer
             runId={run.id}
             body={message.body}
-            onContinue={toThread}
+            onContinue={message.thread === null ? toThread : null}
           />
         ) : (
           <MessageBodyText message={message} />

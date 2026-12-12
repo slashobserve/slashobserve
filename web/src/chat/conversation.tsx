@@ -7,7 +7,7 @@ import { ScrollPane } from "@/components/scroll-pane"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Skeleton } from "@/components/ui/skeleton"
 import { latestDashboardQuery } from "@/dashboards/queries"
-import { chatLink } from "@/lib/links"
+import { chatLink, runLink } from "@/lib/links"
 import { agentZone } from "@/lib/time"
 import { useNarrow } from "@/lib/use-narrow"
 import { orderTurns, runningOwnTurnId } from "@/observe/conversation"
@@ -126,11 +126,7 @@ function PaneHeading({
     <div className="flex w-full items-center justify-between gap-2 pb-2">
       <h2 className="text-sm font-semibold">Chat</h2>
       {chatId === null ? (
-        <Link
-          to="/c/$requestId"
-          params={{ requestId }}
-          className={openChatClass}
-        >
+        <Link {...runLink(requestId)} className={openChatClass}>
           Open the chat page
         </Link>
       ) : (
@@ -380,7 +376,6 @@ function ConversationView({
                   loadSteps={index >= loadFrom || turn.id === requestId}
                   onRetried={appended}
                   buildOnScreen={turn.id === requestId}
-                  opensRunsIn="build"
                   latest={index === turns.length - 1}
                   about={subject}
                   edit={

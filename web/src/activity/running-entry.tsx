@@ -10,6 +10,7 @@ import { isTerminal, observeRequestQuery } from "@/observe/queries"
 import { CancelRequestButton } from "@/observe/request-actions"
 import { runWords } from "@/observe/run-words"
 import { useSettledRefresh } from "@/observe/use-settled-refresh"
+import { runLink } from "@/lib/links"
 
 import { boxClass, EntryFrame } from "./entry-frame"
 import { currentStep, type TimelineEntry } from "./timeline-model"
@@ -88,8 +89,7 @@ export function RunningEntry({ entry }: Props) {
         className={`${boxClass} flex items-center gap-2 border-dashed hover:bg-muted`}
       >
         <Link
-          to="/c/$requestId"
-          params={{ requestId: request.id }}
+          {...runLink(request.id)}
           target="_blank"
           rel="noopener"
           className="flex min-w-0 flex-1 items-center gap-2 rounded-control no-underline outline-none focus-visible:ring-2 focus-visible:ring-ring"

@@ -34,7 +34,6 @@ function useReactions(
 ) {
   const react = useReactToMessage(queryKey)
   function set(emoji: string, on: boolean) {
-    if (react.isPending) return
     const reaction = reactions.find((entry) => entry.emoji === emoji)
     const removesChip = !on && reaction?.count === 1
     react.mutate(
@@ -42,7 +41,7 @@ function useReactions(
       { onSuccess: () => (removesChip ? afterRemoved() : undefined) }
     )
   }
-  return { set, pending: react.isPending }
+  return { set }
 }
 
 export function ReactButton({
@@ -67,12 +66,7 @@ export function ReactButton({
   const [own, setOwn] = useState(false)
   const picking = open ?? own
   const setPicking = onOpenChange ?? setOwn
-  const { set, pending } = useReactions(
-    messageId,
-    reactions,
-    queryKey,
-    () => {}
-  )
+  const { set } = useReactions(messageId, reactions, queryKey, () => {})
   return (
     <Popover open={picking} onOpenChange={setPicking}>
       <PopoverTrigger
@@ -102,7 +96,6 @@ export function ReactButton({
               type="button"
               size="icon-sm"
               aria-pressed={mine}
-              aria-disabled={pending}
               aria-label={mine ? `Remove ${emoji}` : `React with ${emoji}`}
               onClick={() => {
                 set(emoji, !mine)
@@ -151,7 +144,7 @@ export function MessageReactions({
   queryKey: QueryKey
 }) {
   const add = useRef<HTMLButtonElement>(null)
-  const { set, pending } = useReactions(messageId, reactions, queryKey, () =>
+  const { set } = useReactions(messageId, reactions, queryKey, () =>
     add.current?.focus()
   )
 
@@ -167,7 +160,6 @@ export function MessageReactions({
                 size="xs"
                 aria-pressed={reaction.mine}
                 aria-label={`${reaction.count} reacted ${reaction.emoji}${reactedBy(reaction)}`}
-                aria-disabled={pending}
                 className={cn(
                   "rounded-full",
                   reaction.mine &&

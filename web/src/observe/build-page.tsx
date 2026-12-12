@@ -4,7 +4,6 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query"
-import { useRouteContext } from "@tanstack/react-router"
 
 import { useChatPaneStacked } from "@/activity/activity-store"
 import { ChatPane } from "@/chat/chat-pane"
@@ -68,7 +67,6 @@ function Notice({ children }: { children: string }) {
 }
 
 export function BuildPage({ requestId }: { requestId: string }) {
-  const { principal } = useRouteContext({ from: "/_authed" })
   const queryClient = useQueryClient()
   const stacked = useChatPaneStacked()
   const requestQuery = useQuery(observeRequestQuery(requestId))
@@ -107,7 +105,6 @@ export function BuildPage({ requestId }: { requestId: string }) {
     request === undefined
       ? { move: "stay" }
       : runPage(request, {
-          own: request.requested_by.id === principal.id,
           place: { kind: "build-page", shownBuild: seen.saves !== undefined },
         })
   )

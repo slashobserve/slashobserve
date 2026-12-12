@@ -15,6 +15,7 @@ import {
   outcomeWord,
   repliesText,
   runKindWord,
+  startedText,
   stepLine,
 } from "./message-model"
 
@@ -100,6 +101,23 @@ describe("stepLine", () => {
   it("adds the call limit when the run has one", () => {
     expect(stepLine(3, 12)).toBe("step 3 of about 12")
     expect(stepLine(3, undefined)).toBe("step 3")
+  })
+})
+
+describe("startedText", () => {
+  const now = Date.parse("2026-11-25T14:01:00Z")
+
+  it("says how long ago the run started", () => {
+    expect(startedText("2026-11-25T14:00:00Z", now)).toBe("Started 1 min ago")
+    expect(startedText("2026-11-25T14:00:50Z", now)).toBe("Started 10 s ago")
+  })
+
+  it("says just now for a run that started this moment", () => {
+    expect(startedText("2026-11-25T14:00:58Z", now)).toBe("Started just now")
+  })
+
+  it("says nothing before the run has started", () => {
+    expect(startedText(null, now)).toBeNull()
   })
 })
 

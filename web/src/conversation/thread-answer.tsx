@@ -17,6 +17,7 @@ import { evidenceItems, type EvidenceItem } from "@/bench/claims-model"
 import { RunKindChip } from "@/bench/run-parts"
 import { runKindOf, windowText } from "@/bench/run-record"
 import { tookText } from "@/chat/turn-model"
+import { runLink } from "@/lib/links"
 
 import {
   CreateObservation,
@@ -330,8 +331,7 @@ export function ThreadAnswer({
         <div className="-ml-1.5 flex flex-wrap items-center gap-1.5">
           {openable && !shared ? (
             <Link
-              to="/c/$requestId"
-              params={{ requestId }}
+              {...runLink(requestId)}
               className={cn(
                 buttonVariants({ variant: "ghost", size: "xs" }),
                 "text-xs"
