@@ -2,6 +2,8 @@ package conversations
 
 import "github.com/slashobserve/slashobserve/internal/revisions"
 
+const assignSaved revisions.AssigneeKind = "saved"
+
 type To string
 
 const (
@@ -29,7 +31,7 @@ type Recipient struct {
 	Unavailable bool
 }
 
-var errTooManyAgents = &InvalidInputError{Code: CodeTooManyAgents, Message: "start a run for one agent at a time: mention only one of @observer, a connected agent, a service account or an A2A agent"}
+var errTooManyAgents = &InvalidInputError{Code: CodeTooManyAgents, Message: "start a run for one agent at a time: mention only one of @observer, a connected agent, a service account, a saved agent or an A2A agent"}
 
 func recipientOf(thread threadAgent, mentions Mentions, to To, builtinAgent bool) (Recipient, error) {
 	agents := mentions.Agents()
@@ -56,7 +58,7 @@ func recipientOf(thread threadAgent, mentions Mentions, to To, builtinAgent bool
 }
 
 func asking(agent revisions.Assignee, sticky stickyChange, builtinAgent bool) Recipient {
-	if agent.Kind == revisions.AssignBuiltin && !builtinAgent {
+	if (agent.Kind == revisions.AssignBuiltin || agent.Kind == assignSaved) && !builtinAgent {
 		return Recipient{Unavailable: true}
 	}
 	return Recipient{Agent: &agent, Sticky: sticky}
@@ -70,6 +72,8 @@ func assigneeOf(agent Mention) revisions.Assignee {
 		return revisions.Assignee{Kind: revisions.AssignServiceAccount, ID: agent.ServiceAccountID}
 	case mentionA2A:
 		return revisions.Assignee{Kind: revisions.AssignA2A, ID: agent.A2AAgentID}
+	case mentionSaved:
+		return revisions.Assignee{Kind: assignSaved, ID: agent.SavedAgentID}
 	}
 	return revisions.Assignee{Kind: revisions.AssignBuiltin}
 }

@@ -107,10 +107,15 @@ func TestAnAgentTokenReadsAnyAgentRowAsItsOwnKindOrRefusesIt(t *testing.T) {
 	if got := w.text(t, `SELECT prompt FROM run_rows WHERE id = $1`, twice.Message.Run.ID); got != "look" {
 		t.Errorf("prompt = %q", got)
 	}
-	for _, token := range []string{`agent:` + saved.String(), `agent:` + unknownID} {
-		wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads", `{"target":"dashboard:`+board.String()+`","body":"@[Nope](`+token+`) look"}`),
-			http.StatusUnprocessableEntity, "invalid_mention", "")
+	viaSaved := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"@[Whatever](agent:`+saved.String()+`) look"}`)
+	if m := viaSaved.Message.Mentions; len(m) != 1 || m[0].Kind != "saved" || m[0].ID != saved.String() || m[0].Name != "Saved" {
+		t.Errorf("a saved agent's row = %+v", m)
 	}
+	if viaSaved.Message.Run != nil || viaSaved.Message.RunRefusal == nil || viaSaved.Message.RunRefusal.Code != "agent_unavailable" {
+		t.Errorf("a saved agent's mention with the built-in agent off = %+v", viaSaved.Message)
+	}
+	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads", `{"target":"dashboard:`+board.String()+`","body":"@[Nope](agent:`+unknownID+`) look"}`),
+		http.StatusUnprocessableEntity, "invalid_mention", "")
 }
 
 func TestAPlainReplyFromSomeoneWhoMayNotRunTheA2AAgentLeavesItTheThreadsAgent(t *testing.T) {

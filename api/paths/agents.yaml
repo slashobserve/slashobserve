@@ -46,7 +46,7 @@ agents:
           Observer and saved agents are left out while the built-in agent is off for the workspace.
           A connected agent is the caller's own, and a saved agent is one the caller can see.
           Service accounts that take runs are left out of `comment_agent`.
-          Saved agents are offered only for `private_responder`, and only while they are `active`.
+          A saved agent is offered for every purpose, and only while it is `active`.
           An A2A agent is offered only where a run of it could start: to an Admin, while the agent is `active` or `paused_admin`.
           Only `private_responder` follows the workspace settings `private_chat_connected_agents`, `private_chat_service_accounts` and `private_chat_a2a_agents`; an agent kind that setting turns off is left out.
           `default_agent_id` then names Observer, or is null when Observer is not offered.

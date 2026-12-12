@@ -117,8 +117,8 @@ func TestTheSettingsLeaveASharedChatAndACommentAgentAlone(t *testing.T) {
 	r := newRoster(t)
 	r.turnOff("private_chat_connected_agents", "private_chat_service_accounts", "private_chat_a2a_agents")
 	for purpose, want := range map[string][]string{
-		"shared_responder": {"Claude", "Observer", "Remote", "ci"},
-		"comment_agent":    {"Claude", "Observer", "Remote"},
+		"shared_responder": {"Claude", "Nightly", "Observer", "Remote", "ci"},
+		"comment_agent":    {"Claude", "Nightly", "Observer", "Remote"},
 	} {
 		if got := names(r.choose(r.ada, Observe{}, "?purpose="+purpose)); !slices.Equal(got, want) {
 			t.Errorf("%s offers %v, want %v", purpose, got, want)
@@ -328,7 +328,7 @@ func TestAnA2AAgentIsOfferedOnlyToWhoCouldStartItsRun(t *testing.T) {
 	}
 }
 
-func TestASavedAgentIsOfferedAndAcceptedOnlyForAPrivateChatAndOnlyWhileItIsActive(t *testing.T) {
+func TestASavedAgentIsOfferedAndAcceptedForEveryPurposeAndOnlyWhileItIsActive(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	ed := f.user("ed", auth.RoleEditor)
@@ -345,15 +345,15 @@ func TestASavedAgentIsOfferedAndAcceptedOnlyForAPrivateChatAndOnlyWhileItIsActiv
 		want    []string
 	}{
 		{PurposePrivateResponder, []string{"Agent active", "Observer"}},
-		{PurposeSharedResponder, []string{"Observer"}},
-		{PurposeCommentAgent, []string{"Observer"}},
+		{PurposeSharedResponder, []string{"Agent active", "Observer"}},
+		{PurposeCommentAgent, []string{"Agent active", "Observer"}},
 	} {
 		if got := names(r.choose(ed, Observe{}, "?purpose="+string(c.purpose))); !slices.Equal(got, c.want) {
 			t.Errorf("%s offers %v, want %v", c.purpose, got, c.want)
 		}
 		for state, id := range ids {
 			may, err := h.MayChoose(t.Context(), ed, nil, c.purpose, mustUUID(t, id))
-			if want := c.purpose == PurposePrivateResponder && state == "active"; err != nil || may != want {
+			if want := state == "active"; err != nil || may != want {
 				t.Errorf("%s: choosing the %s saved agent = %v, %v, want %v", c.purpose, state, may, err, want)
 			}
 		}

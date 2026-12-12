@@ -281,6 +281,8 @@ func writeResponder(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.SetThr
 	case params.AgentOff || !params.AgentKind.Valid:
 	case params.AgentKind.String == string(revisions.AssignBuiltin):
 		responder, err = q.ObserverAgent(ctx)
+	case params.AgentKind.String == string(assignSaved):
+		responder = params.AgentID
 	default:
 		responder, err = revisions.AgentOf(ctx, q, revisions.Assignee{Kind: revisions.AssigneeKind(params.AgentKind.String), ID: params.AgentID})
 	}

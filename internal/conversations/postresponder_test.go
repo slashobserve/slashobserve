@@ -215,7 +215,10 @@ func TestAnAgentPickInASharedChatAsksThatAgentAsIfTheBodyMentionedIt(t *testing.
 		t.Errorf("a message that asked nobody = %+v", plain)
 	}
 
-	wantCode(t, w, "ed", "/api/v1/chats/"+chat+"/messages", pick("saved", saved), http.StatusUnprocessableEntity, "agent_not_supported")
+	pickedSaved := w.postTo(t, "ed", chat, pick("saved", saved), http.StatusCreated)
+	if pickedSaved.delivery() != "no_run" || pickedSaved.Run != nil || pickedSaved.RunRefusal == nil || pickedSaved.RunRefusal.Code != "agent_unavailable" || pickedSaved.Agent == nil || pickedSaved.Agent.Kind != "saved" || pickedSaved.Agent.Name != "Watcher" {
+		t.Errorf("pick of a saved agent with the agent off = %+v", pickedSaved)
+	}
 	wantCode(t, w, "ed", "/api/v1/chats/"+chat+"/messages", `{"body":"hi","to":"everyone","agent":{"kind":"mcp","id":"`+connected.String()+`"}}`, http.StatusUnprocessableEntity, "field_not_allowed")
 	wantCode(t, w, "bo", "/api/v1/chats/"+chat+"/messages", pick("mcp", connected), http.StatusUnprocessableEntity, "invalid_responder")
 }
