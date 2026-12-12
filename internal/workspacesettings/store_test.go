@@ -219,7 +219,7 @@ func TestEveryWorkspaceSettingIsReadFromItsStoredRow(t *testing.T) {
 	} {
 		storeRow(t, d, workspace.DefaultID, key, value, "workspace")
 	}
-	want := config.WorkspaceSettings{ActivityRetention: 30 * time.Hour, AgentRunTimeout: 2 * time.Minute, AgentRunMaxCostUSD: 1.5, AgentDailyMaxCostUSD: 9, AgentRunMaxModelCalls: 25, BuiltinAgent: true}
+	want := config.WorkspaceSettings{ActivityRetention: 30 * time.Hour, AgentRunTimeout: 2 * time.Minute, AgentRunMaxCostUSD: 1.5, AgentDailyMaxCostUSD: 9, AgentRunMaxModelCalls: 25, BuiltinAgent: true, PrivateChatResponders: config.PrivateChatResponders{ConnectedAgents: true, ServiceAccounts: true, A2AAgents: true}}
 	got, err := store.For(defaultCtx(t))
 	if err != nil || got != want {
 		t.Errorf("got %+v, %v; want %+v", got, err, want)

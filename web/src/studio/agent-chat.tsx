@@ -141,7 +141,7 @@ function ChatMessages({ chatId }: { chatId: string }) {
         />
       ) : null}
       {messages.length === 0 ? (
-        <Muted>No questions yet. Ask about what this agent has found.</Muted>
+        <Muted>No questions yet.</Muted>
       ) : (
         <ol aria-label="Chat" className="flex flex-col">
           {withDayBreaks(
@@ -280,7 +280,17 @@ function AskBox({ chatId, agentName }: { chatId: string; agentName: string }) {
   )
 }
 
-export function AgentChat({
+export function AgentChat({ chatId }: { chatId: string | null }) {
+  if (chatId === null) return null
+  return (
+    <section aria-label="Chat" className="mt-6 flex flex-col gap-2">
+      <h3 className="text-13 font-semibold">Chat</h3>
+      <ChatMessages chatId={chatId} />
+    </section>
+  )
+}
+
+export function AgentAskDock({
   chatId,
   agentName,
   answersQuestions,
@@ -291,15 +301,10 @@ export function AgentChat({
 }) {
   const { principal } = useRouteContext({ from: "/_authed" })
   if (chatId === null) return null
+  if (!answersQuestions || !roleAtLeast(principal.role, "editor")) return null
   return (
-    <section aria-label="Chat" className="mt-6 flex flex-col gap-2">
-      <h3 className="text-13 font-semibold">Chat</h3>
-      <ChatMessages chatId={chatId} />
-      {answersQuestions && roleAtLeast(principal.role, "editor") ? (
-        <ComposerDock>
-          <AskBox chatId={chatId} agentName={agentName} />
-        </ComposerDock>
-      ) : null}
-    </section>
+    <ComposerDock>
+      <AskBox chatId={chatId} agentName={agentName} />
+    </ComposerDock>
   )
 }

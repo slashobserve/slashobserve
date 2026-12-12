@@ -39,6 +39,27 @@ agents:
           type: string
           minLength: 1
           maxLength: 200
+      - name: purpose
+        in: query
+        description: >-
+          Keeps only the agents the caller may choose for this use: `private_responder` (who answers a private chat), `shared_responder` (the responder of a shared chat) or `comment_agent` (the agent a comment or reply asks).
+          Observer and saved agents are left out while the built-in agent is off for the workspace.
+          A connected agent is the caller's own, and a saved agent is one the caller can see.
+          Service accounts that take runs are left out of `comment_agent`.
+          An A2A agent is offered only where a run of it could start: to an Admin, while the agent is `active` or `paused_admin`.
+          Only `private_responder` follows the workspace settings `private_chat_connected_agents`, `private_chat_service_accounts` and `private_chat_a2a_agents`; an agent kind that setting turns off is left out.
+          `default_agent_id` then names Observer, or is null when Observer is not offered.
+        schema:
+          type: string
+          enum: [private_responder, shared_responder, comment_agent]
+      - name: subject
+        in: query
+        description: >-
+          Where the agent will answer: `home`, or `dashboard`, `observation`, `proposal` or `agent` followed by a colon and an id, such as `dashboard:7c9e6679-7425-40de-944b-e07fc1f90ae7`.
+          Needs `purpose`.
+          A subject the caller cannot read answers 404 `not_found`, the same as an unknown one.
+        schema:
+          type: string
       - $ref: "../openapi.yaml#/components/parameters/PageLimit"
       - $ref: "../openapi.yaml#/components/parameters/PageOffset"
       - $ref: "../openapi.yaml#/components/parameters/PageCursor"
@@ -54,7 +75,11 @@ agents:
       "401":
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
       "404":
-        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
+        description: The workspace the path names does not exist, is not served, or the caller is not a member of it, or the `subject` does not exist or the caller cannot read it; these are never told apart.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
 agents-connected:

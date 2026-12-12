@@ -34,6 +34,9 @@ The page shows these settings in the following table.
 | **Model calls an investigation may grow to** | `agent_run_max_model_calls` | The model calls that one attempt of a built-in run can make, from `20` to `2000`. Leave the field empty for no limit. |
 | **Run time limit** | `agent_run_timeout` | The cap on one agent run. The page writes the value in minutes, and an empty field means no limit. |
 | **Observer and saved agents** | `builtin_agent` | `on` or `off`. Turns the built-in agent off or on for this workspace only, under **Settings**, **Agents and models**. When the server runs with `SLASHOBSERVE_BUILTIN_AGENT=off` the setting reads `off` and an Admin can't change it. |
+| **Connected agents** | `private_chat_connected_agents` | `on` or `off`, `on` by default. Lets a person's connected agents answer their private chats. |
+| **Service accounts that take runs** | `private_chat_service_accounts` | `on` or `off`, `on` by default. Lets service accounts that take runs answer a private chat. |
+| **A2A agents** | `private_chat_a2a_agents` | `on` or `off`, `on` by default. Lets A2A agents answer a private chat. |
 | **Allowed domains** | None | The [outbound access](outbound-access.md) list, in its own card on the page. |
 
 An emptied field returns the setting to its default.

@@ -34,6 +34,9 @@ These are the workspace settings:
 | `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` | Workspace | Once for each attempt of a run, when its session opens. | Spend a run |
 | `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` | Workspace | The first claim of each built-in run, against that workspace's spend. | Spend a day |
 | `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` | Workspace | Each run offered to the built-in agent. | Model calls |
+| `SLASHOBSERVE_PRIVATE_CHAT_CONNECTED_AGENTS` | Workspace | Each time a private chat's responder is offered or set. | Connected agents |
+| `SLASHOBSERVE_PRIVATE_CHAT_SERVICE_ACCOUNTS` | Workspace | Each time a private chat's responder is offered or set. | Service accounts that take runs |
+| `SLASHOBSERVE_PRIVATE_CHAT_A2A_AGENTS` | Workspace | Each time a private chat's responder is offered or set. | A2A agents |
 | `SLASHOBSERVE_BUILTIN_AGENT` | Install | Every request, with the workspace's own `builtin_agent` setting: the agent is on where both are `on`. `off` here locks every workspace's setting to `off`, and `on` is never stored for a workspace. | Observer and saved agents |
 | `SLASHOBSERVE_OUTBOUND_DOMAINS` | Workspace | Locks the allowed domains of every workspace to this list. Unset, each workspace keeps its own list of [allowed domains](../operate/outbound-access.md). | Outbound access |
 
@@ -415,6 +418,9 @@ These variables set the provider, its limits and the agent's budgets:
 | `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` | `0` | Workspace setting. Cost cap of a run in US dollars. `0` is no limit. |
 | `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` | unset | Workspace setting. What the built-in agent can spend in one UTC day in US dollars. Unset or `0` is no limit. |
 | `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` | unset | Workspace setting. Model calls one attempt of a built-in agent's run can make, `20` to `2000`. Unset is no limit. |
+| `SLASHOBSERVE_PRIVATE_CHAT_CONNECTED_AGENTS` | `on` | Workspace setting. `on` or `off`. Whether a person's connected agents may answer their private chats. |
+| `SLASHOBSERVE_PRIVATE_CHAT_SERVICE_ACCOUNTS` | `on` | Workspace setting. `on` or `off`. Whether service accounts that take runs may answer a private chat. |
+| `SLASHOBSERVE_PRIVATE_CHAT_A2A_AGENTS` | `on` | Workspace setting. `on` or `off`. Whether A2A agents may answer a private chat. |
 | `SLASHOBSERVE_AGENT_WORKERS` | `8` | Agent requests this server runs at once, `1` to `64`. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` | unset: by task type, `12` to `30` | Model calls an investigation makes, `6` to `60`. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` | `true` | Gives investigations of the built-in agent a hypothesis ledger, stages, and a call limit that grows with progress. |

@@ -50,7 +50,7 @@ On a phone the pills sit on one row, such as "Last 1h", "5 datasources" and "che
 
 ### Start from what changed
 
-Home and the Ask page put the scope bar at the top, above "What do you want to see?" and the line "Every answer here is for the scope above. Change it once, every run uses it.", which a phone leaves out.
+Home and the Ask page put the scope bar at the top, above "What do you want to see?".
 The box sits at the bottom of the page, and its placeholder names the scope, such as "Ask about checkout, payments and frontend in the last 1h"; on a phone it reads "Ask about the last 1h".
 
 Under the heading, **Suggested for this scope** lists [Suggested questions](#suggested-questions) built from the services and signals the scope found, one per row with its kind (Ask, Investigate or Revise), such as "Investigate Why did payments errors rise at 20:41?".

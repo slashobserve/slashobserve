@@ -179,6 +179,43 @@ func TestAnAdminChangesSettingsAndLimitsAndEachChangeIsAudited(t *testing.T) {
 	}
 }
 
+func TestWhoMayAnswerAPrivateChatIsOnByDefaultChangedByAnAdminAndAudited(t *testing.T) {
+	e := newHTTPEnv(t, nil)
+	keys := []string{"private_chat_connected_agents", "private_chat_service_accounts", "private_chat_a2a_agents"}
+	for _, key := range keys {
+		if v, src := e.read().setting(key); v != "on" || src != "default" {
+			t.Errorf("%s = %q from %q, want on from default", key, v, src)
+		}
+	}
+	e.caller = e.user("Ed", auth.RoleEditor)
+	if w := e.call(http.MethodPatch, "/workspace/settings", `{"settings":{"private_chat_a2a_agents":"off"}}`); w.Code != http.StatusForbidden {
+		t.Errorf("an Editor's change = %d", w.Code)
+	}
+	e.caller = e.user("Root3", auth.RoleAdmin)
+	if w := e.call(http.MethodPatch, "/workspace/settings", `{"settings":{"private_chat_a2a_agents":"maybe"}}`); w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), `"invalid_setting"`) {
+		t.Errorf("a value that is neither on nor off = %d %s", w.Code, w.Body)
+	}
+	if w := e.call(http.MethodPatch, "/workspace/settings", `{"settings":{"private_chat_a2a_agents":"off","private_chat_connected_agents":"off"}}`); w.Code != http.StatusOK {
+		t.Fatalf("PATCH = %d %s", w.Code, w.Body)
+	}
+	got := e.read()
+	for key, want := range map[string]string{"private_chat_a2a_agents": "off", "private_chat_connected_agents": "off", "private_chat_service_accounts": "on"} {
+		if v, _ := got.setting(key); v != want {
+			t.Errorf("%s = %q, want %q", key, v, want)
+		}
+	}
+	if w := e.call(http.MethodPatch, "/workspace/settings", `{"settings":{"private_chat_a2a_agents":null}}`); w.Code != http.StatusOK {
+		t.Fatalf("reset = %d %s", w.Code, w.Body)
+	}
+	if v, src := e.read().setting("private_chat_a2a_agents"); v != "on" || src != "default" {
+		t.Errorf("after a reset: %q from %q", v, src)
+	}
+	rows := e.auditRows()
+	if strings.Count(rows, "workspace.settings_update success") != 2 || !strings.Contains(rows, "private_chat_a2a_agents") || !strings.Contains(rows, "private_chat_connected_agents") {
+		t.Errorf("audit rows:\n%s", rows)
+	}
+}
+
 func TestASettingFromTheEnvironmentShowsItsVariableAndRefusesAChange(t *testing.T) {
 	e := newHTTPEnv(t, map[string]string{"SLASHOBSERVE_AGENT_RUN_TIMEOUT": "20m"})
 	var env *string
@@ -202,6 +239,29 @@ func TestASettingFromTheEnvironmentShowsItsVariableAndRefusesAChange(t *testing.
 	}
 	if rows := e.auditRows(); strings.Contains(rows, "workspace.settings_update success") {
 		t.Errorf("a refused change was audited as a success:\n%s", rows)
+	}
+}
+
+func TestAPrivateChatSwitchFromTheEnvironmentShowsItsVariableAndRefusesAChange(t *testing.T) {
+	e := newHTTPEnv(t, map[string]string{"SLASHOBSERVE_PRIVATE_CHAT_A2A_AGENTS": "off"})
+	var env *string
+	for _, s := range e.read().Settings {
+		if s.Key == "private_chat_a2a_agents" {
+			if s.Source != "environment" || s.Value != "off" {
+				t.Fatalf("entry = %+v", s)
+			}
+			env = s.Environment
+		}
+	}
+	if env == nil || *env != "SLASHOBSERVE_PRIVATE_CHAT_A2A_AGENTS" {
+		t.Fatalf("environment = %v", env)
+	}
+	w := e.call(http.MethodPatch, "/workspace/settings", `{"settings":{"private_chat_a2a_agents":"on"}}`)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"set_by_environment"`) {
+		t.Errorf("PATCH = %d %s", w.Code, w.Body)
+	}
+	if w := e.call(http.MethodPatch, "/workspace/settings", `{"settings":{"private_chat_connected_agents":"off"}}`); w.Code != http.StatusOK {
+		t.Errorf("a switch the environment leaves alone = %d %s", w.Code, w.Body)
 	}
 }
 

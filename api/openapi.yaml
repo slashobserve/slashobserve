@@ -1503,6 +1503,11 @@ components:
       additionalProperties: false
       required: [observe_agent, agents, next_cursor, total_count]
       properties:
+        default_agent_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Observer's id when `purpose` is given and Observer is offered; otherwise null.
         agents:
           type: array
           maxItems: 250
