@@ -1,12 +1,15 @@
 import { screen, waitFor } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
+import type { components } from "@/api/schema.gen"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
 import { chatMessage, chatMessages } from "@/test/chat-messages"
 import { fakeApi, problem, renderSignedIn } from "@/test/signed-in"
 
 import { ThreadPage } from "./thread-page"
+
+type Reaction = components["schemas"]["Reaction"]
 
 function rooted() {
   return chatMessage({
@@ -60,24 +63,26 @@ describe("ThreadPage", () => {
 
   it("reacts to a reply", async () => {
     const thumbs = encodeURIComponent("👍")
+    let reactions: Reaction[] = []
     const api = fakeApi({
       "GET /chats/c1/messages": chatMessages([rooted()]),
-      "GET /threads/m1/messages": fixture(componentSchemas.ThreadPage, {
-        threads: [],
-        messages: [reply()],
-        next_cursor: null,
-        can_comment: false,
-      }),
-      [`PUT /messages/m2/reactions/${thumbs}`]: {
-        message_id: "m2",
-        reactions: [
+      "GET /threads/m1/messages": () =>
+        fixture(componentSchemas.ThreadPage, {
+          threads: [],
+          messages: [{ ...reply(), reactions }],
+          next_cursor: null,
+          can_comment: false,
+        }),
+      [`PUT /messages/m2/reactions/${thumbs}`]: () => {
+        reactions = [
           {
             emoji: "👍",
             count: 1,
             mine: true,
             actors: [{ kind: "person", id: "u1", name: "Ada" }],
           },
-        ],
+        ]
+        return { message_id: "m2", reactions }
       },
     })
     const { user } = await renderSignedIn(
