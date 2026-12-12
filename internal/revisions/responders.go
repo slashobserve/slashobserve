@@ -44,15 +44,25 @@ func (s *Service) chooseResponder(ctx context.Context, by auth.Principal, pick A
 	if s.responders == nil {
 		return ctx, ChosenAgent{}, ErrAssigneeUnavailable
 	}
-	return s.responders.ChooseResponder(ctx, by, pick)
+	ctx, chosen, err := s.responders.ChooseResponder(ctx, by, pick)
+	if err != nil {
+		return ctx, chosen, err
+	}
+	return withResponder(ctx, chosen), chosen, nil
 }
 
-func (s *Service) rememberResponder(ctx context.Context, started Started, chosen ChosenAgent) error {
-	if started.Replayed || !started.ChatID.Valid {
+type responderKey struct{}
+
+func withResponder(ctx context.Context, chosen ChosenAgent) context.Context {
+	return context.WithValue(ctx, responderKey{}, chosen)
+}
+
+func rememberNewChatResponder(ctx context.Context, q *dbsqlc.Queries, chat pgtype.UUID) error {
+	chosen, ok := ctx.Value(responderKey{}).(ChosenAgent)
+	if !ok {
 		return nil
 	}
-	params := dbsqlc.SetChatResponderParams{ID: started.ChatID, ResponderID: chosen.ID, ResponderRef: chosen.Ref}
-	if err := s.db.Queries().SetChatResponder(ctx, params); err != nil {
+	if err := q.SetChatResponder(ctx, dbsqlc.SetChatResponderParams{ID: chat, ResponderID: chosen.ID, ResponderRef: chosen.Ref}); err != nil {
 		return fmt.Errorf("set the new chat's responder: %w", err)
 	}
 	return nil

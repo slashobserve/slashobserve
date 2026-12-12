@@ -11,6 +11,7 @@ const (
 	MaxText         = 200
 	MaxRefs         = 20
 	MaxParticipants = 5
+	ParticipantScan = 200
 )
 
 type Ref struct {
@@ -35,24 +36,11 @@ type Proposal struct {
 }
 
 type Participant struct {
-	Kind string `json:"kind"`
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Tint *int   `json:"tint"`
-}
-
-const personTints = 6
-
-func PersonTint(kind, id string) *int {
-	if kind != "user" {
-		return nil
-	}
-	sum := 0
-	for i := 0; i < len(id); i++ {
-		sum += int(id[i])
-	}
-	tint := sum%personTints + 1
-	return &tint
+	Kind      string  `json:"kind"`
+	ID        *string `json:"id"`
+	Name      string  `json:"name"`
+	AgentKind *string `json:"agent_kind"`
+	Client    *string `json:"client"`
 }
 
 type Digest struct {

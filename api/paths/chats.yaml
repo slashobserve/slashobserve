@@ -254,6 +254,8 @@ chats-id-messages:
       `agent` names who answers this message and wins over the chat's responder, set by `PUT /chats/{id}/responder`; it must be an agent the caller may choose, else 422 `invalid_responder`.
       A connected agent, service account or A2A agent gets a queued run that only it claims, and the response says `waits_for_agent`; a saved agent cannot answer a message yet (422 `agent_not_supported`).
       With no built-in agent and no outside agent chosen, the message is stored with no run and the response says `no_run`.
+      That message needs Comment on the chat's subject, is announced as a chat message like any other, and `kind`, `model` and `effort` are refused with 422 `field_not_allowed` because no run answers it; `context` is left out and counted in `context_dropped`.
+      When the chat's stored responder is no longer one the caller may choose, the post answers 422 `responder_not_allowed` and the caller names an agent for the message or sets another responder.
       With the built-in agent off, a message to a chat whose responder is Observer, or to a chat with no responder and no `agent`, is stored with no run: `delivery` is `no_run` and `run_refusal` is `no_responder`.
       Only the chat's owner posts there; an Admin who can read it gets 403 `chat_read_only`, and anyone else, an archived chat or an unknown id 404.
       In a dashboard's, observation's or proposal's shared chat the message goes to everyone who can read the subject, and an agent answers only when the message mentions it or `to` is `agent`, as on `POST /threads`: without `thread_id` it starts a thread on the subject, and with one it is a reply there, as on `POST /threads/{thread_id}/messages`.

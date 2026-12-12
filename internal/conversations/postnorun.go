@@ -13,6 +13,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/events"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
@@ -20,7 +21,14 @@ const RefusalNoResponder = "no_responder"
 
 var noResponderRefusal = RunRefusal{Code: RefusalNoResponder, Message: "no agent answers this chat; connect an agent or pick one you already connected, then send again; the message was saved without a run"}
 
-func (a *Asks) postWithoutRun(ctx context.Context, by auth.Principal, chatID pgtype.UUID, in PostInput) (Posted, error) {
+func (a *Asks) postWithoutRun(ctx context.Context, by auth.Principal, chat dbsqlc.GetPostConversationRow, in PostInput) (Posted, error) {
+	if in.Kind != nil || in.Model != nil || in.Effort != nil {
+		return Posted{}, fieldNotAllowed("kind, model and effort choose how a run answers, and no run answers this message; leave them out or connect an agent")
+	}
+	if err := a.queue.CheckChatAsk(ctx, by, chat.DashboardID, chat.ObservationID); err != nil {
+		return Posted{}, &StartFailure{Err: err}
+	}
+	chatID := chat.ID
 	body, err := revisions.CheckPrompt("prompt", in.Body)
 	if err != nil {
 		return Posted{}, &StartFailure{Err: &revisions.StartError{Message: err.Error(), Cause: err}}
@@ -41,6 +49,7 @@ func (a *Asks) postWithoutRun(ctx context.Context, by auth.Principal, chatID pgt
 		posted, err = storeUnansweredTurn(ctx, q, by, chatID, root, body, in.ClientID)
 		return err
 	})
+	posted.ContextDropped = len(in.Context)
 	return posted, err
 }
 
@@ -104,6 +113,9 @@ func storeUnansweredTurn(ctx context.Context, q *dbsqlc.Queries, by auth.Princip
 	if err := q.TouchThread(ctx, dbsqlc.TouchThreadParams{At: stamp.At, RootID: root, ConversationID: chatID}); err != nil {
 		return Posted{}, fmt.Errorf("touch conversation: %w", err)
 	}
+	if err := notifyStored(ctx, q, chatID, stamp.ID, root); err != nil {
+		return Posted{}, err
+	}
 	return unansweredPosted(chatID, stamp.ID, root, false), nil
 }
 
@@ -131,4 +143,18 @@ func unansweredPosted(chatID, message, thread pgtype.UUID, replayed bool) Posted
 		out.ThreadID = thread.String()
 	}
 	return out
+}
+
+func notifyStored(ctx context.Context, q *dbsqlc.Queries, chatID, message, root pgtype.UUID) error {
+	live := events.Event{Type: events.TypeChatMessage, ChatID: chatID.String(), MessageID: message.String()}
+	if root.Valid {
+		live.ThreadID = root.String()
+	}
+	if err := events.Notify(ctx, q, 0, &live); err != nil {
+		return err
+	}
+	if !root.Valid {
+		return nil
+	}
+	return events.Notify(ctx, q, 0, &events.Event{Type: events.TypeThreadDigest, ChatID: chatID.String(), ThreadID: root.String()})
 }
