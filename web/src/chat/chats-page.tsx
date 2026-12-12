@@ -436,7 +436,7 @@ function ChatLink({ chat, children }: { chat: Chat; children: ReactNode }) {
         <Link
           id={id}
           {...dashboardLink(target.id, target.title)}
-          search={{ tab: "activity" }}
+          search={{ tab: "discussion" }}
           className={chatLinkClass}
         >
           {children}
