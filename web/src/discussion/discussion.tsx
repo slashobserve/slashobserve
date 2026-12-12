@@ -409,9 +409,7 @@ export function DiscussionFeed({
               const waitingOn = unansweredRun(message, messages)
               const blockId =
                 message.block_id ??
-                (message.is_root
-                  ? (answerThread?.panel_id ?? null)
-                  : null)
+                (message.is_root ? (answerThread?.panel_id ?? null) : null)
               const block =
                 blockId === null
                   ? undefined
