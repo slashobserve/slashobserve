@@ -400,12 +400,8 @@ func (r *RunDesk) view(ctx context.Context, row Run, caller auth.Principal, stat
 
 		ObservationID: optionalUUID(row.ObservationID),
 		SubjectID:     optionalUUID(row.Input.SubjectObservationID),
-		ChatID:        chatShownTo(row, caller),
 	}
-	if out.ChatID != nil {
-		out.MessageID = optionalUUID(row.MessageID)
-		out.ThreadID = optionalUUID(row.ThreadID)
-	}
+	out.ChatID, out.MessageID, out.ThreadID = placeShownTo(row, caller)
 	out.Anchor, out.BlockID = pointShownTo(row.RequestedByKind, row.RequestedByID, row.Input.Anchor, row.Input.BlockID, caller)
 	if row.CanceledByKind.Valid {
 		out.CanceledBy = &authorJSON{Kind: row.CanceledByKind.String, ID: row.CanceledByID.String(), Name: row.CanceledByName.String}
@@ -520,12 +516,12 @@ func readsTheChat(row Run, caller auth.Principal) bool {
 	return audienceOf(row).readsTheChat(caller)
 }
 
-func chatShownTo(row Run, caller auth.Principal) *string {
+func placeShownTo(row Run, caller auth.Principal) (chat, message, thread *string) {
 	if !row.ChatID.Valid || !readsTheChat(row, caller) {
-		return nil
+		return nil, nil, nil
 	}
-	chat := row.ChatID.String()
-	return &chat
+	id := row.ChatID.String()
+	return &id, optionalUUID(row.MessageID), optionalUUID(row.ThreadID)
 }
 
 func (s *Service) orLiveUsage(ctx context.Context, row Run, caller auth.Principal, stored *Usage) *Usage {
