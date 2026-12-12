@@ -53,7 +53,14 @@ export function SidePanelTabs({
           <TabsTrigger value="chat">{tabLabels.chat}</TabsTrigger>
           <TabsTrigger value="discussion">
             {tabLabels.discussion}
-            {openThreads > 0 ? <Count value={openThreads} /> : null}
+            {openThreads > 0 ? (
+              <>
+                <span aria-hidden="true">
+                  <Count value={openThreads} />
+                </span>
+                <span className="sr-only">{openThreads} open</span>
+              </>
+            ) : null}
           </TabsTrigger>
           <TabsTrigger value="activity">{tabLabels.activity}</TabsTrigger>
         </TabsList>

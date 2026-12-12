@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { SmilePlusIcon } from "lucide-react"
 import type { QueryKey } from "@tanstack/react-query"
 
@@ -30,8 +30,15 @@ export function MessageReactions({
 }) {
   const react = useReactToMessage(queryKey)
   const [picking, setPicking] = useState(false)
-  const set = (emoji: string, on: boolean) =>
-    react.mutate({ messageId, emoji, on })
+  const add = useRef<HTMLButtonElement>(null)
+  const set = (reaction: Reaction | undefined, emoji: string, on: boolean) => {
+    if (react.isPending) return
+    const removesChip = !on && reaction?.count === 1
+    react.mutate(
+      { messageId, emoji, on },
+      { onSuccess: () => (removesChip ? add.current?.focus() : undefined) }
+    )
+  }
 
   return (
     <span className="flex flex-wrap items-center gap-1">
@@ -43,9 +50,9 @@ export function MessageReactions({
           size="xs"
           aria-pressed={reaction.mine}
           aria-label={`${reaction.count} reacted ${reaction.emoji}${reactedBy(reaction)}`}
-          disabled={react.isPending}
+          aria-disabled={react.isPending}
           className={cn(reaction.mine && "border-primary bg-muted")}
-          onClick={() => set(reaction.emoji, !reaction.mine)}
+          onClick={() => set(reaction, reaction.emoji, !reaction.mine)}
         >
           <span aria-hidden="true">{reaction.emoji}</span>
           <span className="tabular-nums">{reaction.count}</span>
@@ -55,6 +62,7 @@ export function MessageReactions({
         <PopoverTrigger
           render={
             <Button
+              ref={add}
               type="button"
               size="icon-xs"
               aria-label="Add a reaction"
@@ -77,9 +85,15 @@ export function MessageReactions({
                 type="button"
                 size="icon-sm"
                 aria-pressed={mine}
+                aria-disabled={react.isPending}
                 aria-label={mine ? `Remove ${emoji}` : `React with ${emoji}`}
                 onClick={() => {
-                  set(emoji, !mine)
+                  if (react.isPending) return
+                  set(
+                    reactions.find((reaction) => reaction.emoji === emoji),
+                    emoji,
+                    !mine
+                  )
                   setPicking(false)
                 }}
               >

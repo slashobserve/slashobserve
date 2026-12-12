@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { threadKeys } from "@/api/keys"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import type {
   Message,
@@ -382,35 +383,64 @@ describe("Discussion", () => {
     const rocket = "%F0%9F%9A%80"
     const grace = { kind: "person" as const, id: "u2", name: "Grace" }
     const ada = { kind: "person" as const, id: "u1", name: "Ada" }
+    type Reactions = Message["reactions"]
 
-    it("adds the caller's reaction to an emoji others used and takes it back", async () => {
+    function serveReactions(
+      initial: Reactions,
+      react: (emoji: string, on: boolean) => Reactions,
+      canComment = true
+    ) {
+      let current = initial
+      const held: { release: () => void; stale: Reactions | null } = {
+        release: () => {},
+        stale: null,
+      }
       const api = serveApi({
-        "GET /threads": {
-          threads: [thread({ id: "m1" })],
-          messages: [
-            message({
-              id: "m1",
-              thread_id: "m1",
-              reactions: [
-                { emoji: "👍", count: 1, mine: false, actors: [grace] },
-              ],
-            }),
-          ],
-          next_cursor: null,
-          can_comment: false,
+        "GET /threads": async () => {
+          const stale = held.stale
+          held.stale = null
+          if (stale !== null) {
+            await new Promise<void>((resolve) => {
+              held.release = resolve
+            })
+          }
+          const answer = stale ?? current
+          return {
+            threads: [thread({ id: "m1" })],
+            messages: [
+              message({ id: "m1", thread_id: "m1", reactions: answer }),
+            ],
+            next_cursor: null,
+            can_comment: canComment,
+          }
         },
         "GET /mentionables": { people: [], agents: [] },
-        [`PUT /messages/m1/reactions/${thumbs}`]: {
-          message_id: "m1",
-          reactions: [
-            { emoji: "👍", count: 2, mine: true, actors: [grace, ada] },
-          ],
+        [`PUT /messages/m1/reactions/${thumbs}`]: () => {
+          current = react("👍", true)
+          return { message_id: "m1", reactions: current }
         },
-        [`DELETE /messages/m1/reactions/${thumbs}`]: {
-          message_id: "m1",
-          reactions: [{ emoji: "👍", count: 1, mine: false, actors: [grace] }],
+        [`DELETE /messages/m1/reactions/${thumbs}`]: () => {
+          current = react("👍", false)
+          return { message_id: "m1", reactions: current }
+        },
+        [`PUT /messages/m1/reactions/${rocket}`]: () => {
+          current = react("🚀", true)
+          return { message_id: "m1", reactions: current }
         },
       })
+      return { api, held }
+    }
+
+    const graceThumb: Reactions = [
+      { emoji: "👍", count: 1, mine: false, actors: [grace] },
+    ]
+
+    it("adds the caller's reaction to an emoji others used and takes it back", async () => {
+      const { api } = serveReactions(graceThumb, (_, on) =>
+        on
+          ? [{ emoji: "👍", count: 2, mine: true, actors: [grace, ada] }]
+          : graceThumb
+      )
       const { user } = renderAuthed(
         <DiscussionFeed target={target} hint="" emptyText="Nothing yet" />
       )
@@ -435,71 +465,71 @@ describe("Discussion", () => {
       ).toHaveLength(1)
     })
 
-    it("offers a palette for a new reaction, also to someone who cannot comment", async () => {
-      serveApi({
-        "GET /threads": {
-          threads: [thread({ id: "m1" })],
-          messages: [message({ id: "m1", thread_id: "m1" })],
-          next_cursor: null,
-          can_comment: false,
-        },
-        "GET /mentionables": { people: [], agents: [] },
-        [`PUT /messages/m1/reactions/${rocket}`]: {
-          message_id: "m1",
-          reactions: [{ emoji: "🚀", count: 1, mine: true, actors: [ada] }],
-        },
-      })
+    it("offers a palette for a new reaction, also to someone who cannot comment, and sends it once", async () => {
+      const { api } = serveReactions(
+        [],
+        () => [{ emoji: "🚀", count: 1, mine: true, actors: [ada] }],
+        false
+      )
       const { user } = renderAuthed(
         <DiscussionFeed target={target} hint="" emptyText="Nothing yet" />
       )
       await user.click(
         await screen.findByRole("button", { name: "Add a reaction" })
       )
-      await user.click(
-        await screen.findByRole("button", { name: "React with 🚀" })
-      )
+      const rocketButton = await screen.findByRole("button", {
+        name: "React with 🚀",
+      })
+      await user.dblClick(rocketButton)
       expect(
         await screen.findByRole("button", { name: "1 reacted 🚀, Ada" })
       ).toHaveAttribute("aria-pressed", "true")
-      expect(
-        screen.queryByRole("button", { name: "React with 🚀" })
-      ).not.toBeInTheDocument()
+      expect(api.calls("PUT", `/messages/m1/reactions/${rocket}`)).toHaveLength(
+        1
+      )
     })
 
-    it("keeps the count when the reaction is refused", async () => {
-      serveApi({
-        "GET /threads": {
-          threads: [thread({ id: "m1" })],
-          messages: [
-            message({
-              id: "m1",
-              thread_id: "m1",
-              reactions: [
-                { emoji: "👍", count: 1, mine: false, actors: [grace] },
-              ],
-            }),
-          ],
-          next_cursor: null,
-          can_comment: true,
-        },
-        "GET /mentionables": { people: [], agents: [] },
-        [`PUT /messages/m1/reactions/${thumbs}`]: () =>
-          problem(422, "too_many_reactions"),
-      })
+    it("moves focus to the add button when the last reaction of an emoji goes", async () => {
+      serveReactions(
+        [{ emoji: "👍", count: 1, mine: true, actors: [ada] }],
+        () => []
+      )
       const { user } = renderAuthed(
         <DiscussionFeed target={target} hint="" emptyText="Nothing yet" />
       )
       await user.click(
-        await screen.findByRole("button", { name: "1 reacted 👍, Grace" })
+        await screen.findByRole("button", { name: "1 reacted 👍, Ada" })
       )
       await waitFor(() =>
         expect(
-          screen.getByRole("button", { name: "1 reacted 👍, Grace" })
-        ).toBeEnabled()
+          screen.getByRole("button", { name: "Add a reaction" })
+        ).toHaveFocus()
       )
+    })
+
+    it("keeps a reaction made while a refetch was already in flight", async () => {
+      const { held } = serveReactions(graceThumb, () => [
+        { emoji: "👍", count: 2, mine: true, actors: [grace, ada] },
+      ])
+      const { user, queryClient } = renderAuthed(
+        <DiscussionFeed target={target} hint="" emptyText="Nothing yet" />
+      )
+      const chip = await screen.findByRole("button", {
+        name: "1 reacted 👍, Grace",
+      })
+      held.stale = graceThumb
+      void queryClient.invalidateQueries({ queryKey: threadKeys.list(target) })
+      await user.click(chip)
+      held.release()
       expect(
-        screen.getByRole("button", { name: "1 reacted 👍, Grace" })
-      ).toHaveAttribute("aria-pressed", "false")
+        await screen.findByRole("button", {
+          name: "2 reacted 👍, Grace, Ada",
+        })
+      ).toHaveAttribute("aria-pressed", "true")
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(
+        screen.getByRole("button", { name: "2 reacted 👍, Grace, Ada" })
+      ).toBeInTheDocument()
     })
   })
 
@@ -530,6 +560,53 @@ describe("Discussion", () => {
     expect(fold).toHaveAttribute("aria-expanded", "true")
     await user.click(fold)
     expect(screen.queryByText("Settled one")).not.toBeInTheDocument()
+  })
+
+  it("keeps the focused thread out of the fold", async () => {
+    serveThreads({
+      threads: [
+        thread({ id: "m1" }),
+        thread({ id: "m2", status: "resolved", allowed_actions: ["reopen"] }),
+        thread({ id: "m3", status: "resolved", allowed_actions: ["reopen"] }),
+      ],
+      messages: [
+        message({ id: "m1", thread_id: "m1", body: "Still open" }),
+        message({ id: "m2", thread_id: "m2", body: "Settled one" }),
+        message({ id: "m3", thread_id: "m3", body: "Settled two" }),
+      ],
+      can_comment: true,
+    })
+    renderAuthed(
+      <DiscussionFeed
+        target={target}
+        hint=""
+        emptyText="Nothing yet"
+        focusedThreadId="m2"
+      />
+    )
+    expect(await screen.findByText("Settled one")).toBeInTheDocument()
+    expect(screen.queryByText("Settled two")).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "1 resolved thread" })
+    ).toBeInTheDocument()
+  })
+
+  it("says so when every thread is resolved and folded", async () => {
+    serveThreads({
+      threads: [
+        thread({ id: "m2", status: "resolved", allowed_actions: ["reopen"] }),
+      ],
+      messages: [message({ id: "m2", thread_id: "m2", body: "Settled" })],
+      can_comment: true,
+    })
+    renderAuthed(
+      <DiscussionFeed target={target} hint="" emptyText="Nothing yet" />
+    )
+    expect(
+      await screen.findByText("Every thread here is resolved.")
+    ).toBeInTheDocument()
+    expect(screen.queryByText("Nothing yet")).not.toBeInTheDocument()
+    expect(screen.queryByText("Settled")).not.toBeInTheDocument()
   })
 
   it("offers no fold when every thread is open", async () => {

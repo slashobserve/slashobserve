@@ -259,7 +259,7 @@ describe("ActivityCard", () => {
       await screen.findByText("Deploy freeze until 16:00")
     ).toBeInTheDocument()
     expect(
-      within(tabs).getByRole("tab", { name: "Discussion 1" })
+      within(tabs).getByRole("tab", { name: "Discussion 1 open" })
     ).toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: "Add a reaction" })

@@ -46,11 +46,14 @@ export function useReactToMessage(queryKey: QueryKey) {
           : api.DELETE("/messages/{message_id}/reactions/{emoji}", params)
       ).then(unwrap)
     },
-    onSuccess: (body) =>
+    onSuccess: async (body) => {
+      await queryClient.cancelQueries({ queryKey })
       queryClient.setQueryData<InfiniteData<ThreadPage, string | undefined>>(
         queryKey,
         (data) => withReactions(data, body.message_id, body.reactions)
-      ),
+      )
+    },
     onError: () => toast.error("Could not update the reaction"),
+    onSettled: () => queryClient.invalidateQueries({ queryKey }),
   })
 }
