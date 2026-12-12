@@ -183,3 +183,37 @@ func (s *Service) assigneeOf(ctx context.Context, agent *dbsqlc.GetResponderAgen
 	}
 	return revisions.Assignee{}, nil
 }
+
+func (s *Service) ChooseResponder(ctx context.Context, by auth.Principal, pick revisions.AgentPick) (context.Context, revisions.ChosenAgent, error) {
+	ref, err := parseAgentRef(&agentRefJSON{Kind: pick.Kind, ID: pick.ID})
+	if err == nil {
+		var agent dbsqlc.GetResponderAgentRow
+		if agent, err = s.chosenAgent(ctx, by, *ref, agentsview.PurposePrivateResponder); err == nil {
+			return s.responderRun(ctx, by, agent)
+		}
+	}
+	var invalid *InvalidInputError
+	if errors.As(err, &invalid) {
+		return ctx, revisions.ChosenAgent{}, &revisions.AgentRefusal{Code: invalid.Code, Message: invalid.Message}
+	}
+	return ctx, revisions.ChosenAgent{}, err
+}
+
+func (s *Service) responderRun(ctx context.Context, by auth.Principal, agent dbsqlc.GetResponderAgentRow) (context.Context, revisions.ChosenAgent, error) {
+	if agent.Kind == AgentKindSaved {
+		return ctx, revisions.ChosenAgent{}, &revisions.AgentRefusal{Code: errAgentNotSupported.Code, Message: errAgentNotSupported.Message}
+	}
+	assignee, err := s.assigneeOf(ctx, &agent)
+	if err != nil {
+		return ctx, revisions.ChosenAgent{}, err
+	}
+	chosen := revisions.ChosenAgent{Kind: agent.Kind, ID: agent.ID, Name: agent.Name, Assignee: assignee}
+	if agent.Kind != AgentKindA2A {
+		return ctx, chosen, nil
+	}
+	chosen.Ref = a2aAgentRef(agent.ID)
+	if ctx, err = s.withA2AScope(ctx, by, agent.ID); errors.Is(err, errA2AUnavailable) {
+		err = revisions.ErrAssigneeUnavailable
+	}
+	return ctx, chosen, err
+}
