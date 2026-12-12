@@ -15,7 +15,7 @@ import {
   type SavedAgentDraft,
 } from "./queries"
 
-type DescribeTurn = { request: string; draft: SavedAgentDraft }
+export type DescribeTurn = { request: string; draft: SavedAgentDraft }
 
 type ChangeTarget = { agentId: string; baseVersion: number }
 
@@ -47,14 +47,21 @@ type Send = {
   replace?: boolean
 }
 
-export function useDescribe(target?: ChangeTarget): DescribeSession {
+export type CarriedTurns = { turns: readonly DescribeTurn[]; stale: boolean }
+
+export function useDescribe(
+  target?: ChangeTarget,
+  carried?: CarriedTurns
+): DescribeSession {
   const draft = useDraftSavedAgent()
-  const [turns, setTurns] = useState<readonly DescribeTurn[]>([])
+  const [turns, setTurns] = useState<readonly DescribeTurn[]>(
+    carried?.turns ?? []
+  )
   const [existing, setExisting] = useState<Existing | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [staleRequests, setStaleRequests] = useState<readonly string[] | null>(
-    null
+    () => (carried?.stale ? carried.turns.map((turn) => turn.request) : null)
   )
   const latest = turns.at(-1)?.draft ?? null
   const requests = turns.map((turn) => turn.request)

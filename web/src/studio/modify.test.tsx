@@ -265,6 +265,79 @@ describe("Modify agent", () => {
     ).toBeInTheDocument()
   })
 
+  it("carries the requests and the draft from the panel to the full page", async () => {
+    const made = draft()
+    const { user, calls, router } = app(`/agents/saved/${agentId}`, {
+      "POST /saved-agents/draft": answer(made),
+      [`POST /saved-agents/${agentId}/apply-draft`]: Response.json(
+        savedAgent({ version: 4 })
+      ),
+    })
+    await user.click(
+      await screen.findByRole("button", { name: "Modify agent" })
+    )
+    const panel = await screen.findByRole("complementary", {
+      name: "Modify agent",
+    })
+    await user.type(
+      within(panel).getByLabelText("Describe the change"),
+      "Add a p95 trigger"
+    )
+    await user.click(
+      within(panel).getByRole("button", { name: "Ask for the change" })
+    )
+    await within(panel).findByRole("region", {
+      name: "Modify Checkout watcher",
+    })
+    await user.click(
+      within(panel).getByRole("link", { name: "Open full page" })
+    )
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        `/agents/saved/${agentId}/modify`
+      )
+    })
+    const full = await screen.findByRole("complementary", {
+      name: "Modify Checkout watcher",
+    })
+    expect(
+      within(full).getByText("Version 3 to 4 · not applied")
+    ).toBeInTheDocument()
+    expect(screen.getByText("Add a p95 trigger")).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        "Drafted a change to Checkout watcher. Changed: triggers."
+      )
+    ).toBeInTheDocument()
+    expect(calls("POST", "/saved-agents/draft")).toHaveLength(1)
+
+    await user.click(within(full).getByRole("button", { name: "Apply" }))
+    await waitFor(() => {
+      expect(
+        calls("POST", `/saved-agents/${agentId}/apply-draft`)
+      ).toHaveLength(1)
+    })
+    expect(
+      must(calls("POST", `/saved-agents/${agentId}/apply-draft`)[0]).body
+    ).toEqual({ draft: made })
+  })
+
+  it("starts the full page empty when nothing was drafted in the panel", async () => {
+    const { user } = app(`/agents/saved/${agentId}`)
+    await user.click(
+      await screen.findByRole("button", { name: "Modify agent" })
+    )
+    const panel = await screen.findByRole("complementary", {
+      name: "Modify agent",
+    })
+    await user.click(
+      within(panel).getByRole("link", { name: "Open full page" })
+    )
+    expect(await screen.findByText("What should change?")).toBeInTheDocument()
+    expect(screen.queryByRole("region", { name: /^Modify / })).toBeNull()
+  })
+
   it("offers to draft again inside the panel when the agent moved", async () => {
     let version = 3
     const replies = [

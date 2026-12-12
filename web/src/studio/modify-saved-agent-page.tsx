@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link, useLocation, useNavigate } from "@tanstack/react-router"
 
 import { ApiError, loadProblemText, problemText } from "@/api/errors"
 import { ComposerDock } from "@/components/composer-dock"
@@ -24,8 +24,9 @@ import {
   type SavedAgent,
   type SavedAgentDraft,
 } from "./queries"
+import { carriedTurns } from "./modify-carry"
 import { mayDo, savedAgentLink } from "./state"
-import { useDescribe, type Outcome } from "./use-describe"
+import { useDescribe, type DescribeSession, type Outcome } from "./use-describe"
 
 function versionText(base: number): string {
   return `Version ${base} to ${base + 1} · not applied`
@@ -33,13 +34,13 @@ function versionText(base: number): string {
 
 type BodyProps = {
   agent: SavedAgent
+  session: DescribeSession
   variant: "page" | "panel"
   onApplied: () => void
 }
 
-export function ModifyBody({ agent, variant, onApplied }: BodyProps) {
+export function ModifyBody({ agent, session, variant, onApplied }: BodyProps) {
   const queryClient = useQueryClient()
-  const session = useDescribe({ agentId: agent.id, baseVersion: agent.version })
   const apply = useApplySavedAgentDraft(agent.id)
   const [applyProblem, setApplyProblem] = useState<string | null>(null)
   const [composerFocus, setComposerFocus] = useState(0)
@@ -199,8 +200,32 @@ export function ModifyBody({ agent, variant, onApplied }: BodyProps) {
   )
 }
 
-export function ModifySavedAgentPage({ id }: { id: string }) {
+function ModifyPage({ agent }: { agent: SavedAgent }) {
   const navigate = useNavigate()
+  const state = useLocation({
+    select: (location) => location.state.modifyCarry,
+  })
+  const [carried] = useState(() => carriedTurns(state, agent))
+  const session = useDescribe(
+    { agentId: agent.id, baseVersion: agent.version },
+    carried
+  )
+  return (
+    <ModifyBody
+      agent={agent}
+      session={session}
+      variant="page"
+      onApplied={() =>
+        void navigate({
+          ...savedAgentLink(agent.id),
+          search: { tab: "setup" },
+        })
+      }
+    />
+  )
+}
+
+export function ModifySavedAgentPage({ id }: { id: string }) {
   const query = useQuery(savedAgentQuery(id))
   const agent = query.data
   if (agent === undefined) {
@@ -248,17 +273,7 @@ export function ModifySavedAgentPage({ id }: { id: string }) {
   return (
     <>
       <PageHeader title={`Modify ${agent.name}`} />
-      <ModifyBody
-        key={agent.id}
-        agent={agent}
-        variant="page"
-        onApplied={() =>
-          void navigate({
-            ...savedAgentLink(agent.id),
-            search: { tab: "setup" },
-          })
-        }
-      />
+      <ModifyPage key={agent.id} agent={agent} />
     </>
   )
 }
