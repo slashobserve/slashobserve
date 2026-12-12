@@ -51,7 +51,7 @@ import { RunNowButton } from "./run-now-button"
 import { AgentHistory } from "./agent-history"
 import { Card, CardRow, Muted, Section } from "./section"
 import { budgetText, mayDo, monthText, SavedAgentStatus } from "./state"
-import { AgentChat } from "./agent-chat"
+import { AgentAskDock, AgentChat } from "./agent-chat"
 import { RunThreads } from "./run-threads"
 import { TriggersCard } from "./triggers-section"
 
@@ -249,7 +249,7 @@ type TabProps = { tab: AgentTab; onTab: (tab: AgentTab) => void }
 
 function ScopedBody({ agent, tab, onTab }: { agent: SavedAgent } & TabProps) {
   return (
-    <div className="mx-auto flex w-full max-w-[820px] flex-col">
+    <div className="mx-auto flex min-h-full w-full max-w-[820px] flex-col">
       <Facts agent={agent} />
       <Tabs
         value={tab}
@@ -257,7 +257,7 @@ function ScopedBody({ agent, tab, onTab }: { agent: SavedAgent } & TabProps) {
           const next = agentTabs.find((t) => t === value)
           if (next !== undefined) onTab(next)
         }}
-        className="gap-4"
+        className="flex-1 gap-4"
       >
         <TabsList variant="line">
           <TabsTrigger value="runs">Runs</TabsTrigger>
@@ -273,11 +273,7 @@ function ScopedBody({ agent, tab, onTab }: { agent: SavedAgent } & TabProps) {
               mayAnswer: mayDo(agent, "run"),
             }}
           />
-          <AgentChat
-            chatId={agent.chat_id}
-            agentName={agent.name}
-            answersQuestions={agent.protocol !== "a2a"}
-          />
+          <AgentChat chatId={agent.chat_id} />
         </TabsContent>
         <TabsContent value="setup">
           <Setup agent={agent} />
@@ -286,6 +282,13 @@ function ScopedBody({ agent, tab, onTab }: { agent: SavedAgent } & TabProps) {
           <AgentHistory agent={agent} />
         </TabsContent>
       </Tabs>
+      {tab === "runs" ? (
+        <AgentAskDock
+          chatId={agent.chat_id}
+          agentName={agent.name}
+          answersQuestions={agent.protocol !== "a2a"}
+        />
+      ) : null}
     </div>
   )
 }

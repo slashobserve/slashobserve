@@ -31,8 +31,7 @@ To ask Observer a question from Home, follow these steps:
 
 In the address, `REQUEST_ID` is the ID of your request.
 
-The page is headed "What do you want to see?" and reads "Every answer here is for the scope above. Change it once, every run uses it."
-A phone leaves that line out.
+The page is headed "What do you want to see?".
 The box names the scope, such as "Ask about the last 1h".
 
 **Suggested for this scope** lists the suggestions for that scope, one per row with its kind (Ask, Investigate, or Revise).
