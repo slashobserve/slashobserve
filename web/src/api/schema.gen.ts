@@ -3975,6 +3975,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/saved-agents/a2a-card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read an A2A agent's card without adding the agent.
+         * @description Fetches the card at `card_url` as `POST /saved-agents` does for an A2A agent, under the same rules: the host must be on the outbound domain allowlist, the card and the agent must be at https URLs, and a private address is refused unless `allow_private` is true. Answers the card's name, description, binding, endpoint and skills, and saves nothing and sends the agent no credential. Only an Admin may ask, as only an Admin may add an A2A agent. A card the server cannot use answers 422 with the code of a failed connect: `a2a_card_unreachable`, `a2a_card_refused`, `a2a_card_invalid` or `a2a_no_supported_binding`.
+         */
+        get: operations["previewA2ASavedAgentCard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/saved-agents/backtest": {
         parameters: {
             query?: {
@@ -10297,6 +10317,23 @@ export interface components {
              */
             protocol: "mcp" | "a2a";
             a2a: components["schemas"]["SavedAgentA2A"];
+        };
+        A2ACardPreview: {
+            name: string;
+            description: string;
+            /**
+             * @description The first interface on the card with a binding the server speaks.
+             * @enum {string}
+             */
+            binding: "JSONRPC" | "HTTP+JSON";
+            endpoint_url: string;
+            /** @description Whether the card says the agent streams. */
+            streaming: boolean;
+            skills: {
+                id: string;
+                name: string;
+                description: string;
+            }[];
         };
         /** @description How the server reaches an A2A agent; null for any other agent. The secret is never returned. */
         SavedAgentA2A: {
@@ -23319,6 +23356,43 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    previewA2ASavedAgentCard: {
+        parameters: {
+            query: {
+                card_url: string;
+                allow_private?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The card. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["A2ACardPreview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkspaceNotFound"];
+            /** @description The card could not be read or used (`a2a_card_unreachable`, `a2a_card_refused`, `a2a_card_invalid`, `a2a_no_supported_binding`) or `card_url` breaks a rule (`invalid_saved_agent`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             500: components["responses"]["Internal"];
         };
     };

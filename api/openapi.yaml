@@ -369,6 +369,8 @@ paths:
     $ref: "./paths/saved-agents.yaml#/saved-agents"
   /saved-agent-tools:
     $ref: "./paths/saved-agents.yaml#/saved-agent-tools"
+  /saved-agents/a2a-card:
+    $ref: "./paths/saved-agents.yaml#/saved-agents-a2a-card"
   /saved-agents/backtest:
     $ref: "./paths/saved-agent-triggers.yaml#/saved-agents-backtest"
   /saved-agents/pause-all:
@@ -8884,6 +8886,37 @@ components:
           description: How the agent connects. `mcp` is a saved agent the Observer runs; `a2a` is an outside agent reached over A2A, which takes no instructions, tools, model, effort or budget.
         a2a:
           $ref: "#/components/schemas/SavedAgentA2A"
+    A2ACardPreview:
+      type: object
+      additionalProperties: false
+      required: [name, description, binding, endpoint_url, streaming, skills]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        binding:
+          type: string
+          enum: [JSONRPC, HTTP+JSON]
+          description: The first interface on the card with a binding the server speaks.
+        endpoint_url:
+          type: string
+        streaming:
+          type: boolean
+          description: Whether the card says the agent streams.
+        skills:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, description]
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+              description:
+                type: string
     SavedAgentA2A:
       type: object
       nullable: true

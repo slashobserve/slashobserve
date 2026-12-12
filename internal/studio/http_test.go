@@ -5,11 +5,14 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/slashobserve/slashobserve/internal/a2a"
+	"github.com/slashobserve/slashobserve/internal/a2a/a2atest"
 	"github.com/slashobserve/slashobserve/internal/auth"
 )
 
@@ -233,4 +236,23 @@ func TestTheAPIRefusesADraftRunItCannotCreateAnAgentFrom(t *testing.T) {
 	if got := e.scalar(`SELECT count(*)::text FROM agents WHERE owner_id IS NOT NULL`); got != "1" {
 		t.Errorf("%s saved agents after the refusals, want only the first", got)
 	}
+}
+
+func TestTheCardRouteAnswersTheCardAndRefusesWhatConnectingRefuses(t *testing.T) {
+	e := newEnv(t)
+	fake := e.withA2A(a2atest.Script{Binding: a2a.BindingHTTPJSON})
+	target := "/saved-agents/a2a-card?card_url=" + url.QueryEscape(fake.CardURL())
+
+	got := decodeBody(t, e.do("Ada", http.MethodGet, target+"&allow_private=true", ""), http.StatusOK)
+	skills, _ := got["skills"].([]any)
+	if got["name"] != "Fake agent" || got["binding"] != string(a2a.BindingHTTPJSON) || len(skills) != 1 {
+		t.Errorf("card %v", got)
+	}
+	if refused := decodeBody(t, e.do("Ada", http.MethodGet, target, ""), http.StatusUnprocessableEntity); refused["code"] != CodeA2ACardRefused {
+		t.Errorf("a private address without allow_private: %v", refused)
+	}
+	decodeBody(t, e.do("Ada", http.MethodGet, "/saved-agents/a2a-card", ""), http.StatusBadRequest)
+	decodeBody(t, e.do("Ada", http.MethodGet, target+"&allow_private=maybe", ""), http.StatusBadRequest)
+	decodeBody(t, e.do("Ed", http.MethodGet, target+"&allow_private=true", ""), http.StatusForbidden)
+	decodeBody(t, e.do("Vic", http.MethodGet, target+"&allow_private=true", ""), http.StatusForbidden)
 }

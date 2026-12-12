@@ -731,3 +731,34 @@ func (s *Service) A2ARunScope(ctx context.Context, by auth.Principal, id pgtype.
 	}
 	return scopeOf(row, row.CostCapUsd), true, nil
 }
+
+type A2ACardPreview struct {
+	Name        string
+	Description string
+	Binding     string
+	EndpointURL string
+	Streaming   bool
+	Skills      []A2ASkill
+}
+
+func (s *Service) PreviewA2ACard(ctx context.Context, by auth.Principal, cardURL string, allowPrivate bool) (A2ACardPreview, error) {
+	if by.Role != auth.RoleAdmin {
+		return A2ACardPreview{}, needAdmin()
+	}
+	conn, err := cleanConnection(A2AInput{CardURL: cardURL, AllowPrivate: allowPrivate})
+	if err != nil {
+		return A2ACardPreview{}, err
+	}
+	card, err := s.fetchCard(ctx, conn)
+	if err != nil {
+		return A2ACardPreview{}, err
+	}
+	skills := make([]A2ASkill, len(card.card.Skills))
+	for i, sk := range card.card.Skills {
+		skills[i] = A2ASkill(sk)
+	}
+	return A2ACardPreview{
+		Name: card.card.Name, Description: card.card.Description, Binding: string(card.card.Binding),
+		EndpointURL: card.card.Endpoint, Streaming: card.card.Streaming, Skills: skills,
+	}, nil
+}

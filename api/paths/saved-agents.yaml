@@ -98,6 +98,53 @@ saved-agents:
               $ref: "../openapi.yaml#/components/schemas/Error"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
+saved-agents-a2a-card:
+  get:
+    operationId: previewA2ASavedAgentCard
+    x-audit: { none: "read only; nothing is saved" }
+    summary: Read an A2A agent's card without adding the agent.
+    description: >-
+      Fetches the card at `card_url` as `POST /saved-agents` does for an A2A agent, under the same rules: the host must be on the outbound domain allowlist, the card and the agent must be at https URLs, and a private address is refused unless `allow_private` is true.
+      Answers the card's name, description, binding, endpoint and skills, and saves nothing and sends the agent no credential.
+      Only an Admin may ask, as only an Admin may add an A2A agent.
+      A card the server cannot use answers 422 with the code of a failed connect: `a2a_card_unreachable`, `a2a_card_refused`, `a2a_card_invalid` or `a2a_no_supported_binding`.
+    parameters:
+      - name: card_url
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 2048
+      - name: allow_private
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+    responses:
+      "200":
+        description: The card.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/A2ACardPreview"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/WorkspaceNotFound"
+      "422":
+        description: The card could not be read or used (`a2a_card_unreachable`, `a2a_card_refused`, `a2a_card_invalid`, `a2a_no_supported_binding`) or `card_url` breaks a rule (`invalid_saved_agent`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
 saved-agent-tools:
   get:
     operationId: listSavedAgentTools

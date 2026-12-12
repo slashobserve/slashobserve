@@ -733,3 +733,72 @@ func TestAMentionRunsAnA2AAgentOnlyWhereTheRunMoveAllowsItAndCarriesItsScope(t *
 		t.Errorf("a paused agent's scope was allowed: %v, %v", got, err)
 	}
 }
+
+func TestAnAdminReadsACardWithoutAddingTheAgent(t *testing.T) {
+	e := newEnv(t)
+	fake := e.withA2A(a2atest.Script{Binding: a2a.BindingHTTPJSON})
+	before := e.scalar(`SELECT count(*)::text FROM agents WHERE protocol = 'a2a'`)
+
+	got, err := e.service.PreviewA2ACard(t.Context(), e.people["Ada"], fake.CardURL(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "Fake agent" || got.Binding != string(a2a.BindingHTTPJSON) || got.EndpointURL != "https://"+a2atest.Host+a2atest.RESTPath {
+		t.Errorf("card %+v", got)
+	}
+	if len(got.Skills) != 1 || got.Skills[0].ID != "investigate" {
+		t.Errorf("skills %+v", got.Skills)
+	}
+	if after := e.scalar(`SELECT count(*)::text FROM agents WHERE protocol = 'a2a'`); after != before {
+		t.Errorf("reading a card left %s A2A agents, had %s", after, before)
+	}
+}
+
+func TestOnlyAnAdminReadsACard(t *testing.T) {
+	e := newEnv(t)
+	fake := e.withA2A(a2atest.Script{})
+	for _, who := range []string{"Ed", "Vic"} {
+		if _, err := e.service.PreviewA2ACard(t.Context(), e.people[who], fake.CardURL(), true); !errors.Is(err, folders.ErrForbidden) {
+			t.Errorf("%s reads a card: %v, want forbidden", who, err)
+		}
+	}
+}
+
+func TestACardTheServerCannotUseIsNotPreviewed(t *testing.T) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/invalid.json":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"name":`))
+		case "/ok.json":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"name":"Okay","supportedInterfaces":[{"url":"https://agent.example/a2a","protocolBinding":"JSONRPC","protocolVersion":"1.0"}]}`))
+		default:
+			http.Error(w, "down", http.StatusBadGateway)
+		}
+	})
+	cases := []struct {
+		name         string
+		url          string
+		allowPrivate bool
+		code         string
+	}{
+		{"not JSON", "https://agent.example/invalid.json", true, CodeA2ACardInvalid},
+		{"server error", "https://agent.example/missing.json", true, CodeA2ACardUnreachable},
+		{"off the allowlist", "https://elsewhere.example/card.json", true, CodeA2ACardRefused},
+		{"plain http", "http://agent.example/ok.json", false, CodeA2ACardRefused},
+		{"a private address", "https://agent.example/ok.json", false, CodeA2ACardRefused},
+	}
+	e := newEnv(t)
+	e.service.Key = sealed.Key(bytes.Repeat([]byte{7}, 32))
+	e.service.Egress = egresstest.NewClient(t, allowHosts{"agent.example"}, handler, "agent.example", "elsewhere.example")
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := e.service.PreviewA2ACard(t.Context(), e.people["Ada"], c.url, c.allowPrivate)
+			wantInvalid(t, err, c.code)
+		})
+	}
+	if got, err := e.service.PreviewA2ACard(t.Context(), e.people["Ada"], "https://agent.example/ok.json", true); err != nil || got.Name != "Okay" {
+		t.Errorf("a private address the Admin allowed: %+v, %v", got, err)
+	}
+}
