@@ -20,7 +20,7 @@ const threadViewsSnapshot = `SELECT jsonb_build_object(
 
 type oldShapes struct {
 	t  *testing.T
-	ws uuid.UUID
+	ws string
 	by uuid.UUID
 	do []func(exec func(sql string, args ...any))
 }

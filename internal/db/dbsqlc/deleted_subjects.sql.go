@@ -20,6 +20,9 @@ WITH roots AS (
   SELECT m.id FROM messages m
   WHERE m.conversation_id = $1::uuid AND m.kind IN ('message', 'run') AND m.state = 'sent'
     AND (m.id IN (SELECT r.id FROM roots r) OR m.thread_id IN (SELECT r.id FROM roots r))
+), unmapped AS (
+  DELETE FROM thread_id_map mp
+  WHERE mp.conversation_id = $1::uuid AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = mp.thread_id)
 ), forgotten AS (
   DELETE FROM person_state p WHERE p.target_kind = 'message' AND p.target_id IN (SELECT o.id FROM orphaned o)
 )

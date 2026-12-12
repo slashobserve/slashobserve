@@ -332,6 +332,12 @@ type AuditExportCursor struct {
 	UpdatedAt  pgtype.Timestamptz
 }
 
+type CardThread struct {
+	ID             pgtype.UUID
+	ConversationID pgtype.UUID
+	WorkspaceID    pgtype.UUID
+}
+
 type Chat struct {
 	ID            pgtype.UUID
 	OwnerKind     string
