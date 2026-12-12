@@ -201,14 +201,43 @@ describe("thread link cards", () => {
     ).toBe(`?id=${threadId}`)
   })
 
-  it("shows nothing for a thread the reader cannot read", async () => {
-    serveApi({})
+  it("shows nothing for a thread the reader cannot read and keeps the plain link", async () => {
+    const { sent } = serveApi({})
     renderMessage({ message: message({ body: `See ${link()}` }) })
-    await screen.findByText(/See/)
     await waitFor(() =>
-      expect(screen.queryByText("Latency doubled at 14:10")).toBeNull()
+      expect(
+        sent.filter((call) => call.path === "/objects/thread/card")
+      ).toHaveLength(1)
     )
+    expect(
+      await screen.findByRole("link", { name: link() })
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole("link")).toHaveLength(1)
     expect(screen.queryByText("Open")).toBeNull()
+  })
+
+  it("shows at most three cards and leaves the rest as plain links", async () => {
+    const ids = [1, 2, 3, 4].map(
+      (n) => `0a1b2c3d-0000-4000-8000-0000000000f${n}`
+    )
+    serveApi({
+      "GET /objects/thread/card": (request: Request) => {
+        const id = new URL(request.url).searchParams.get("id") ?? ""
+        return card("thread", id, `Thread ${id.slice(-1)}`, "open")
+      },
+    })
+    renderMessage({
+      message: message({
+        body: ids
+          .map((id) => `${window.location.origin}/dashboards/d1?thread=${id}`)
+          .join("\n\n"),
+      }),
+    })
+    expect(
+      await screen.findByRole("link", { name: /Thread 1/ })
+    ).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /Thread 3/ })).toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: /Thread 4/ })).toBeNull()
   })
 
   it("shows no card under an agent's message", async () => {

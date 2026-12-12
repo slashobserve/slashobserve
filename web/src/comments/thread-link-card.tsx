@@ -5,6 +5,7 @@ import { api } from "@/api/client"
 import { unwrap } from "@/api/errors"
 import { objectKeys } from "@/api/keys"
 import { StatusLabel } from "@/components/status-label"
+import { appPath, base } from "@/lib/workspace-base"
 
 import { threadLinksIn, type ThreadLink } from "./thread-link"
 
@@ -33,17 +34,24 @@ function ThreadLinkCard({ link }: { link: ThreadLink }) {
     ...cardQuery("chat", chatId ?? ""),
     enabled: chatId !== undefined,
   })
-  if (thread.data === undefined) return null
+  if (thread.data === undefined || thread.data.title === "") return null
   const resolved = thread.data.state.name === "resolved"
   return (
     <a
-      href={link.href}
+      href={appPath(link.path, base)}
       onClick={(event) => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey) return
+        if (
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey
+        ) {
+          return
+        }
         event.preventDefault()
-        void router.navigate({ href: link.href })
+        void router.navigate({ href: link.path })
       }}
-      className="mt-1.5 flex min-w-0 flex-col gap-0.5 rounded-md border border-border px-2.5 py-1.5 text-13 no-underline hover:bg-accent"
+      className="mt-1.5 flex min-w-0 flex-col gap-0.5 rounded-card border border-border px-2.5 py-1.5 text-13 no-underline outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="truncate">{chat.data?.title}</span>
@@ -57,7 +65,7 @@ function ThreadLinkCard({ link }: { link: ThreadLink }) {
 }
 
 export function ThreadLinkCards({ body }: { body: string }) {
-  const links = threadLinksIn(body, window.location.origin)
+  const links = threadLinksIn(body, window.location.origin, base)
   if (links.length === 0) return null
   return (
     <div className="flex flex-col">
