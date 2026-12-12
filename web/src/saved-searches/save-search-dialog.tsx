@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -29,12 +28,6 @@ import { defaultTitle, saveTargets, type SearchDraft } from "./draft"
 import { useSaveSearch } from "./queries"
 
 const maxTitleLength = 120
-
-const searchNoun = {
-  logs: "logs search",
-  traces: "trace search",
-  metrics: "metrics search",
-} as const
 
 type Props = {
   draft: SearchDraft
@@ -64,7 +57,6 @@ export function SaveSearchDialog({
     value: choice.id,
     label: choice.title,
   }))
-  const noun = searchNoun[draft.kind]
 
   function close() {
     onOpenChange(false)
@@ -106,9 +98,6 @@ export function SaveSearchDialog({
         <form className="grid gap-4" onSubmit={submit} noValidate>
           <DialogHeader>
             <DialogTitle>Save search</DialogTitle>
-            <DialogDescription>
-              {`Saves this ${noun} with its time range. Everyone who can view the folder can open it.`}
-            </DialogDescription>
           </DialogHeader>
           <div className="grid gap-2">
             <Label htmlFor={`${ids}-title`}>Title</Label>

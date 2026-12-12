@@ -64,8 +64,7 @@ export function DeleteSavedSearchDialog({
             Delete {saved.title}?
           </AlertDialogTitle>
           <AlertDialogDescription>
-            Everyone who can view {saved.folder.title} loses this saved search.
-            The deletion stays in the activity log.
+            Removed for everyone in {saved.folder.title}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {problem !== null ? (

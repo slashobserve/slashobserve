@@ -10,7 +10,13 @@ import {
   type AskEvent,
   type AskPhase,
 } from "./ask-agent-state"
-import { parseNames, parseNumber, parseTags } from "./display-options/parse"
+import { displayOptions } from "./display-options/index"
+import {
+  numberProblem,
+  parseNames,
+  parseNumber,
+  parseTags,
+} from "./display-options/parse"
 import {
   entryHint,
   entryPlaceholder,
@@ -107,6 +113,36 @@ describe("display option entries", () => {
     [".5", { min: 0, max: 1 }, 0.5],
   ])("reads %s under %j", (entry, rule, value) => {
     expect(parseNumber(entry, rule)).toBe(value)
+  })
+
+  it.each([
+    [{ min: 1, max: 100, integer: true }, "A whole number from 1 to 100."],
+    [{ min: -85, max: 85 }, "A number from -85 to 85."],
+    [{ min: 0, max: 1, minExclusive: true }, "A number above 0, at most 1."],
+    [{ min: 0, max: Infinity, minExclusive: true }, "A number above 0."],
+    [{ min: 2, max: Infinity, integer: true }, "A whole number of at least 2."],
+    [{ min: -Infinity, max: Infinity }, "A number."],
+    [{ min: -Infinity, max: 5 }, "A number of at most 5."],
+  ])("names the range of %j", (rule, text) => {
+    expect(numberProblem(rule)).toBe(text)
+  })
+
+  it("names a finite range for the heatmap and histogram options", () => {
+    const rules = [
+      ...displayOptions.heatmap,
+      ...displayOptions.histogram,
+    ].flatMap((option) => (option.kind === "number" ? [option.rule] : []))
+    expect(rules.length).toBeGreaterThan(0)
+    for (const rule of rules) {
+      expect(numberProblem(rule)).not.toMatch(/Infinity|NaN/)
+    }
+    const unbounded = rules.filter(
+      (rule) => rule.min === -Infinity && rule.max === Infinity
+    )
+    expect(unbounded.length).toBeGreaterThan(0)
+    expect(unbounded.map(numberProblem)).toEqual(
+      unbounded.map(() => "A number.")
+    )
   })
 
   it("reads tag and name lists", () => {

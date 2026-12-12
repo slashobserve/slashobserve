@@ -8,7 +8,7 @@ import { useAsk } from "@/ask/use-ask"
 import { useInputModeShortcut } from "@/ask/use-input-mode-shortcut"
 import { Button } from "@/components/ui/button"
 import { languageReference } from "@/datasources/sources"
-import { isModEnter, modChordLabel } from "@/lib/shortcuts"
+import { isModEnter } from "@/lib/shortcuts"
 import { cn } from "@/lib/utils"
 import { MetricsBrowser } from "@/panel-editor/metrics-browser"
 import { useAgentInfo } from "@/observe/queries"
@@ -19,9 +19,6 @@ import { syntaxProblem } from "./problems"
 import { SyntaxProblemView } from "./syntax-problem"
 import { useMetricsWorkspace } from "./workspace"
 
-const helpText = "Ctrl Space completes metric names, labels and functions."
-const askPlaceholder =
-  "Ask in plain language, like: requests per second by service over the last hour"
 const modeLabels: Record<InputMode, string> = {
   ask: askModeLabel,
   builder: "Builder",
@@ -133,7 +130,6 @@ export function QueryBar() {
             onAsk={ask.ask}
             pending={ask.asking}
             onCancel={ask.cancel}
-            placeholder={askPlaceholder}
           />
         ) : null}
         {asking && ask.answer !== null ? (
@@ -169,20 +165,15 @@ export function QueryBar() {
         {problem === null || !editorShown ? null : (
           <SyntaxProblemView problem={problem} />
         )}
-        {asking ? null : (
-          <p className="text-xs text-muted-foreground">
-            {helpText}{" "}
-            {reference === null ? null : (
-              <a
-                href={reference.url}
-                target="_blank"
-                rel="noreferrer"
-                className="underline underline-offset-3"
-              >
-                {reference.label}
-              </a>
-            )}
-          </p>
+        {asking || reference === null ? null : (
+          <a
+            href={reference.url}
+            target="_blank"
+            rel="noreferrer"
+            className="self-start text-xs underline underline-offset-3"
+          >
+            {reference.label}
+          </a>
         )}
       </div>
       {editorShown ? (
@@ -199,9 +190,6 @@ export function QueryBar() {
               {browsing ? "Hide metrics" : "Browse metrics"}
             </Button>
           )}
-          <span className="text-xs text-muted-foreground">
-            or press {modChordLabel(navigator.userAgent, "")}Enter
-          </span>
           {!asking && ask.fromQuestion !== null ? (
             <AskedFrom
               question={ask.fromQuestion}

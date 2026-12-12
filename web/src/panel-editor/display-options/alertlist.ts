@@ -5,7 +5,6 @@ export const alertlist: readonly DisplayOption[] = [
     kind: "number",
     key: "limit",
     label: "Limit",
-    hint: "A whole number from 1 to 100.",
     rule: { min: 1, max: 100, integer: true },
   },
   {

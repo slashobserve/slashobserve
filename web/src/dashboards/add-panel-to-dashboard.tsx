@@ -26,7 +26,6 @@ import { saveToast } from "./save-outcome"
 type Props = {
   idBase: string
   defaultTitle: string
-  description: string
   summary: string
   panelFor: (slot: { id: string; y: number; title: string }) => DataPanel
   onClose: () => void
@@ -119,7 +118,6 @@ function AddButton({
 export function AddPanelToDashboard({
   idBase,
   defaultTitle,
-  description,
   summary,
   panelFor,
   onClose,
@@ -211,7 +209,6 @@ export function AddPanelToDashboard({
   return (
     <SidePanel
       title="Add to dashboard"
-      description={description}
       onClose={onClose}
       trigger={trigger}
       footer={
@@ -268,9 +265,6 @@ export function AddPanelToDashboard({
             {problem.lines.map((line) => (
               <p key={line}>{line}</p>
             ))}
-            {problem.hint ? (
-              <p className="text-muted-foreground">{problem.hint}</p>
-            ) : null}
           </AlertDescription>
         </Alert>
       ) : null}

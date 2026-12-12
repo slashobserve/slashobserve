@@ -57,7 +57,6 @@ function add(routes: Routes = {}) {
       <AddPanelToDashboard
         idBase="logs"
         defaultTitle="Logs"
-        description="Adds a logs panel."
         summary="Add a logs panel"
         panelFor={({ id, y, title }) => ({
           id,

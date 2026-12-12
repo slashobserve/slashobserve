@@ -120,49 +120,12 @@ function count(n: number): string {
   return n.toLocaleString("en")
 }
 
-function sampleText(
-  set: TraceCompare["selected"],
-  total: number,
-  group: (n: number) => string
-): string {
-  if (set.read >= total) return group(total)
-  if (set.read === set.requested) {
-    return `the ${count(set.read)} newest of ${group(total)}`
-  }
-  return `${count(set.read)} of ${group(total)}`
-}
-
-export function compareDescription(
-  result: TraceCompare,
-  selectedCount: number,
-  otherCount: number
-): string {
-  const selected = sampleText(
-    result.selected,
-    selectedCount,
-    (n) => `the ${count(n)} selected traces`
-  )
-  const others = sampleText(
-    result.baseline,
-    otherCount,
-    (n) => `the other ${count(n)}`
-  )
-  return `Attribute values that appear far more often in ${selected} than in ${others}. Ranked by the size of the gap.`
-}
-
-export function compareNote(result: TraceCompare): string {
-  const parts = [
-    `Compared ${count(result.attributes)} attributes across the spans of each trace. Attributes with one value everywhere are left out.`,
-  ]
-  if (result.partial) {
-    const unread =
-      result.selected.requested -
-      result.selected.read +
-      result.baseline.requested -
-      result.baseline.read
-    parts.push(
-      `${count(unread)} traces were not read before the time limit; the shares are from the rest.`
-    )
-  }
-  return parts.join(" ")
+export function compareNote(result: TraceCompare): string | null {
+  if (!result.partial) return null
+  const unread =
+    result.selected.requested -
+    result.selected.read +
+    result.baseline.requested -
+    result.baseline.read
+  return `${count(unread)} traces were not read before the time limit; the shares are from the rest.`
 }

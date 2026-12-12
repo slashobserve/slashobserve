@@ -94,14 +94,6 @@ const noIds: ReadonlySet<string> = new Set()
 const noDatasources: readonly DatasourceStatus[] = []
 const skeletonRows = [0, 1, 2, 3, 4, 5]
 const pageMaxSpans = 20000
-const toolbarHint = "Click a row for details. Drag on the ruler to zoom."
-const foldedToolbarHint = `Find searches every loaded span. ${toolbarHint}`
-const legendHint = "Click a service to dim its spans."
-const foldedLegendHint = `${legendHint} Counts include folded spans.`
-const keysHint =
-  "Use j and k to move, Enter to open a span, Escape to close the details."
-const foldedHint =
-  "Folded rows keep the hidden spans' totals so the timeline still adds up. Open a folded row to see its slowest 50 spans; open the rest from there."
 
 type SearchUpdate = (next: Partial<TraceViewSearch>, replace?: boolean) => void
 
@@ -179,11 +171,11 @@ function TraceForId({ id }: { id: string }) {
               onChange={(ds) => update({ ds })}
               label="Datasource"
             />
-            <p className="text-13 text-muted-foreground">
-              {eligible.length === 0
-                ? "No traces datasource is configured. An Admin adds a Tempo, Jaeger or ClickHouse datasource in the datasources file."
-                : "Pick a Tempo, Jaeger or ClickHouse datasource to open this trace."}
-            </p>
+            {eligible.length === 0 ? (
+              <p className="text-13 text-muted-foreground">
+                No traces datasource is configured.
+              </p>
+            ) : null}
           </div>
         </>
       )}
@@ -760,16 +752,9 @@ function TraceExplorer({
     searchRef.current?.focus()
   }
 
-  const status = [
-    showPath
-      ? `Critical path on: the ${pathIds.size.toLocaleString("en")} outlined spans are the chain that decides when the trace ends; the ${(spans.length - pathIds.size).toLocaleString("en")} dimmed spans ran alongside them.`
-      : "",
-    folded ? foldedToolbarHint : toolbarHint,
-    folded ? foldedHint : "",
-    keysHint,
-  ]
-    .filter(Boolean)
-    .join(" ")
+  const status = showPath
+    ? `Critical path on: ${pathIds.size.toLocaleString("en")} outlined spans, ${(spans.length - pathIds.size).toLocaleString("en")} dimmed.`
+    : ""
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" onKeyDown={onKeyDown}>
@@ -869,7 +854,6 @@ function TraceExplorer({
                   services={services}
                   hiddenServices={hiddenServices}
                   onToggleService={toggleService}
-                  hint={folded ? foldedLegendHint : legendHint}
                   formatDuration={model.formatDuration}
                 />
                 <TraceMinimap model={model} zoom={zoom} onZoom={setZoom} />

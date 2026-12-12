@@ -39,7 +39,6 @@ type ServiceLegendProps = {
   services: TraceService[]
   hiddenServices: ReadonlySet<string>
   onToggleService: (name: string) => void
-  hint: string
   formatDuration: (ms: number) => string
 }
 
@@ -235,9 +234,6 @@ export function ServiceLegend(props: ServiceLegendProps) {
           </Button>
         )
       })}
-      <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground narrow:ml-0 narrow:basis-full narrow:pl-0">
-        {props.hint}
-      </span>
     </div>
   )
 }

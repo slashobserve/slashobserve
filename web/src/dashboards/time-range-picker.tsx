@@ -13,7 +13,6 @@ import { Label } from "@/components/ui/label"
 import {
   Popover,
   PopoverContent,
-  PopoverDescription,
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover"
@@ -23,7 +22,6 @@ import {
   displayZone,
   quickRanges as defaultQuickRanges,
   type QuickRange,
-  timeFormatHint,
   zonedTimeValue,
 } from "@/lib/time"
 import { preferredDisplayZone, usePreferences } from "@/lib/preferences"
@@ -203,11 +201,6 @@ export function TimeRangeControl({
               problem={fieldProblem("to")}
               onChange={setDraftTo}
             />
-            {shownProblem === null ? (
-              <PopoverDescription className="text-xs">
-                Use {timeFormatHint(typedZone)}
-              </PopoverDescription>
-            ) : null}
             <Button
               type="button"
               variant="outline"

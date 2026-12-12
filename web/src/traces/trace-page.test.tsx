@@ -149,24 +149,30 @@ describe("trace page", () => {
     ).toBeInTheDocument()
   })
 
-  it.each([
-    [
-      [tempo, jaeger],
-      "Pick a Tempo, Jaeger or ClickHouse datasource to open this trace.",
-    ],
-    [[loki], /^No traces datasource is configured/],
-  ])(
-    "asks for a source when the address names none (%#)",
-    async (sources, text) => {
-      openTrace(`/t/${traceId}`, {
-        "GET /datasources": pageOf("datasources", sources),
-      })
-      expect(await screen.findByText(text)).toBeInTheDocument()
-      expect(
-        screen.getByRole("link", { name: "Search traces" })
-      ).toHaveAttribute("href", "/traces")
-    }
-  )
+  it("says when no traces datasource is configured", async () => {
+    openTrace(`/t/${traceId}`, {
+      "GET /datasources": pageOf("datasources", [loki]),
+    })
+    expect(
+      await screen.findByText(/^No traces datasource is configured/)
+    ).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Search traces" })).toHaveAttribute(
+      "href",
+      "/traces"
+    )
+  })
+
+  it("offers the datasource picker when the address names none", async () => {
+    openTrace(`/t/${traceId}`, {
+      "GET /datasources": pageOf("datasources", [tempo, jaeger]),
+    })
+    expect(
+      await screen.findByRole("link", { name: "Search traces" })
+    ).toHaveAttribute("href", "/traces")
+    expect(
+      screen.queryByText(/^No traces datasource is configured/)
+    ).not.toBeInTheDocument()
+  })
 
   it("shows the trace's summary, services and span tree", async () => {
     openTrace(`/t/${traceId}?ds=tempo`)
@@ -183,9 +189,6 @@ describe("trace page", () => {
       "true"
     )
     expect(document.title).toBe("frontend root - Trace - SlashObserve")
-    expect(
-      screen.getByText(/Click a row for details\. Drag on the ruler to zoom\./)
-    ).toBeInTheDocument()
   })
 
   it("finds spans, turns on the critical path and dims a service", async () => {
@@ -211,7 +214,7 @@ describe("trace page", () => {
 
     await user.click(screen.getByRole("button", { name: "Critical path" }))
     expect(
-      screen.getByText(/^Critical path on: the \d+ outlined spans/)
+      screen.getByText(/^Critical path on: \d+ outlined spans/)
     ).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Errors only" }))
     expect(screen.getByRole("button", { name: "Errors only" })).toHaveAttribute(
@@ -235,9 +238,6 @@ describe("trace page", () => {
       await screen.findByRole("complementary", { name: "auth" })
     )
     expect(await details.findByText("token refused")).toBeInTheDocument()
-    expect(
-      details.getByText("Matched on trace_id and span_id in the auth stream.")
-    ).toBeInTheDocument()
     expect(details.getByRole("link", { name: "Open in Logs" })).toHaveAttribute(
       "href",
       expect.stringContaining("/logs/loki")
@@ -272,13 +272,10 @@ describe("trace page", () => {
     ).toBeInTheDocument()
     await user.click(details.getByRole("combobox"))
     await user.click(await screen.findByRole("option", { name: /Search/ }))
-    expect(
-      await details.findByText(
-        "Matched on the trace id and span id fields of the datasource."
+    await waitFor(() =>
+      expect(localStorage.getItem("slashobserve-trace-logs-datasource")).toBe(
+        "es"
       )
-    ).toBeInTheDocument()
-    expect(localStorage.getItem("slashobserve-trace-logs-datasource")).toBe(
-      "es"
     )
   })
 

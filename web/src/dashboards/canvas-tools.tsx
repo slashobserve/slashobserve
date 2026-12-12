@@ -193,18 +193,7 @@ const toolNames: Record<CanvasTool, string> = {
   ask: "Ask",
 }
 
-const commentModeText =
-  "Click a spot on a panel to comment on it. Esc returns to Select."
-
-const askModeText =
-  "Click a spot on a panel to ask the agent about it. Esc returns to Select."
-
 export type ModeTexts = Record<DraftTool, string>
-
-const dashboardModeTexts: ModeTexts = {
-  comment: commentModeText,
-  ask: askModeText,
-}
 
 export function activeTool(
   tool: CanvasTool,
@@ -272,7 +261,7 @@ function ToolButton({
 export function CanvasTools({
   permissions,
   idle,
-  modeTexts = dashboardModeTexts,
+  modeTexts,
   pageFooter = false,
 }: Props) {
   const tool = useCanvasTool((state) => state.tool)
@@ -316,7 +305,7 @@ function ToolBar({
   active: CanvasTool
   idle: boolean
   mayAsk: boolean
-  modeTexts: ModeTexts
+  modeTexts: ModeTexts | undefined
   pageFooter: boolean
   leave: (to: Leaving) => void
 }) {
@@ -352,11 +341,12 @@ function ToolBar({
     </div>
   )
   const docked = active !== "select"
-  const hint = docked ? (
-    <p role="status" className="text-center text-xs text-muted-foreground">
-      {modeTexts[active]}
-    </p>
-  ) : null
+  const hint =
+    docked && modeTexts !== undefined ? (
+      <p role="status" className="text-center text-xs text-muted-foreground">
+        {modeTexts[active]}
+      </p>
+    ) : null
   if (pageFooter) {
     return (
       <PageFooter docked={docked} bar={bar} leave={leave}>

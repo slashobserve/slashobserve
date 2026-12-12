@@ -48,7 +48,7 @@ export function TruncatedNote({ show }: { show: boolean }) {
   if (!show) return null
   return (
     <p className="m-0 border-t border-border px-2.5 py-1.5 text-muted-foreground">
-      Showing the first 100. Type to narrow.
+      Showing the first 100.
     </p>
   )
 }

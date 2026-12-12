@@ -93,8 +93,7 @@ function EntryOption({ name, stored, set, disabled }: OptionProps) {
   return (
     <EntryField
       label={optionLabels[name]}
-      hint={invalid ? entryHint(name) : undefined}
-      invalid={invalid}
+      error={invalid ? entryHint(name) : undefined}
     >
       {(props) => (
         <Input
@@ -177,9 +176,6 @@ function GroupSection({
   )
 }
 
-const jsonOnlyText =
-  "Value mappings, links, actions, cell types, dash patterns, gap and null handling, overrides and transformations are edited in JSON."
-
 export function FieldOptions({
   panel,
   dispatch,
@@ -204,7 +200,6 @@ export function FieldOptions({
           open={index === 0 && group.id !== "panel"}
         />
       ))}
-      <p className="text-xs text-muted-foreground">{jsonOnlyText}</p>
       {onOpenJson === undefined ? null : (
         <Button
           variant="outline"

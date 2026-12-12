@@ -163,7 +163,7 @@ describe("Saved searches table", () => {
     expect(listed.at(-1)?.search.get("offset")).toBe("50")
   })
 
-  it("explains how to save a search when there are none", async () => {
+  it("says when there are no saved searches", async () => {
     logsList({
       "GET /saved-searches": {
         saved_searches: [],
@@ -172,9 +172,6 @@ describe("Saved searches table", () => {
       },
     })
     expect(await screen.findByText("No saved searches yet")).toBeInTheDocument()
-    expect(
-      screen.getByText(/keeps its query, columns and time range/)
-    ).toBeInTheDocument()
   })
 
   it.each([
@@ -319,7 +316,7 @@ describe("Saved search row menu", () => {
       name: "Delete Checkout errors?",
     })
     expect(
-      within(dialog).getByText(/Everyone who can view Payments loses/)
+      within(dialog).getByText("Removed for everyone in Payments")
     ).toBeInTheDocument()
     await user.click(
       within(dialog).getByRole("button", { name: "Delete saved search" })

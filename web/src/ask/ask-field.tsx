@@ -37,7 +37,7 @@ export function AskField({
   onAsk: (question: string) => void
   pending: boolean
   onCancel: () => void
-  placeholder: string
+  placeholder?: string | undefined
   ref?: Ref<HTMLTextAreaElement>
 }) {
   const fieldId = useId()

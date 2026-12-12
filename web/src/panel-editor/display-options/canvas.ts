@@ -21,14 +21,12 @@ export const canvas: readonly DisplayOption[] = [
     kind: "number",
     key: "borderWidth",
     label: "Border width",
-    hint: "Pixels, a whole number from 0 to 20",
     rule: { min: 0, max: 20, integer: true },
   },
   {
     kind: "number",
     key: "borderRadius",
     label: "Border radius",
-    hint: "Pixels, a whole number from 0 to 100",
     rule: { min: 0, max: 100, integer: true },
   },
   { kind: "toggle", key: "panZoom", label: "Pan and zoom" },
@@ -41,9 +39,5 @@ export const canvas: readonly DisplayOption[] = [
       { value: "details", label: "Details" },
       { value: "none", label: "None" },
     ],
-  },
-  {
-    kind: "note",
-    text: "Edit elements, connections and background images in the JSON view.",
   },
 ]

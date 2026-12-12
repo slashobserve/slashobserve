@@ -26,14 +26,6 @@ import { savedSearchLocation } from "./links"
 import { savedSearchesPageQuery, type SavedSearch } from "./queries"
 import { SavedSearchRowMenu } from "./saved-search-row-menu"
 
-const emptyHint = {
-  logs: "Save search on a log source's page keeps its query, columns and time range for everyone who can view the folder.",
-  traces:
-    "Save search on a trace source's page keeps its filters and time range for everyone who can view the folder.",
-  metrics:
-    "Save search on a metrics source's page keeps its query, view and time range for everyone who can view the folder.",
-} as const
-
 type Row =
   | {
       kind: "folder"
@@ -231,9 +223,7 @@ export function SavedSearchTable({
           onRetry={() => void query.refetch()}
         />
       ) : query.data !== undefined && total === 0 ? (
-        <EmptyState framed title="No saved searches yet">
-          {emptyHint[kind]}
-        </EmptyState>
+        <EmptyState framed title="No saved searches yet" />
       ) : folderResult.isError ? (
         <LoadProblem
           title="Could not load folders"

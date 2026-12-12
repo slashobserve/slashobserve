@@ -78,14 +78,13 @@ export function MeasureReadout({
   points: number
   meters: number
 }) {
+  if (points < 2) return null
   return (
     <div
       role="status"
       className="pointer-events-none absolute top-2 left-11 rounded-control border border-border bg-background px-2 py-1 text-xs tabular-nums"
     >
-      {points < 2
-        ? "Click the map to add points. Enter adds the centre, Escape clears."
-        : `Distance ${formatMetric(meters)} (${formatImperial(meters)})`}
+      {`Distance ${formatMetric(meters)} (${formatImperial(meters)})`}
     </div>
   )
 }

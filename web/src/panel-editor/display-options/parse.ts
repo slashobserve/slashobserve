@@ -15,6 +15,18 @@ export function parseNumber(entry: string, rule: NumberRule): number | null {
   return value === 0 ? 0 : value
 }
 
+export function numberProblem(rule: NumberRule): string {
+  const what = rule.integer ? "A whole number" : "A number"
+  if (rule.min === -Infinity && rule.max === Infinity) return `${what}.`
+  if (rule.min === -Infinity) return `${what} of at most ${rule.max}.`
+  if (rule.max === Infinity) {
+    return `${what} ${rule.minExclusive ? "above" : "of at least"} ${rule.min}.`
+  }
+  return rule.minExclusive
+    ? `${what} above ${rule.min}, at most ${rule.max}.`
+    : `${what} from ${rule.min} to ${rule.max}.`
+}
+
 function splitList(entry: string): string[] {
   return entry
     .split(",")

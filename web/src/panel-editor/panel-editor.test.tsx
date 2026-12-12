@@ -277,6 +277,22 @@ describe("the panel editor", () => {
     )
   })
 
+  it("names the allowed range of a display number only while it is wrong", async () => {
+    const { user } = edit()
+    await screen.findByRole("textbox", { name: "Query A" })
+    await user.click(screen.getByRole("combobox", { name: "Panel type" }))
+    await user.click(await screen.findByRole("option", { name: "Stat" }))
+    const size = await screen.findByRole("textbox", { name: "Value size" })
+    expect(size).not.toHaveAccessibleDescription()
+    await user.type(size, "abc")
+    expect(size).toHaveAttribute("aria-invalid", "true")
+    expect(size).toHaveAccessibleDescription("A whole number from 1 to 200.")
+    await user.clear(size)
+    await user.type(size, "20")
+    expect(size).not.toHaveAttribute("aria-invalid", "true")
+    expect(size).not.toHaveAccessibleDescription()
+  })
+
   it("adds a threshold", async () => {
     const { user } = edit()
     await screen.findByRole("textbox", { name: "Query A" })

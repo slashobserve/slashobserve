@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -75,13 +74,11 @@ function Field({
   id,
   label,
   error,
-  hint,
   children,
 }: {
   id: string
   label: string
   error: string | null | undefined
-  hint?: string
   children: ReactNode
 }) {
   return (
@@ -91,10 +88,6 @@ function Field({
       {error ? (
         <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
           {error}
-        </p>
-      ) : hint !== undefined ? (
-        <p id={`${id}-hint`} className="text-sm text-muted-foreground">
-          {hint}
         </p>
       ) : null}
     </div>
@@ -204,10 +197,6 @@ function NewAnnotation({
         <form className="grid gap-4" onSubmit={submit} noValidate>
           <DialogHeader>
             <DialogTitle>Add annotation</DialogTitle>
-            <DialogDescription>
-              Marks a moment or a range of time on the charts. It saves no
-              version.
-            </DialogDescription>
           </DialogHeader>
           <Field id={`${ids}-text`} label="What happened" error={errors.text}>
             <Textarea
@@ -234,12 +223,7 @@ function NewAnnotation({
                 onChange={(event) => set({ from: event.target.value })}
               />
             </Field>
-            <Field
-              id={`${ids}-to`}
-              label="To (optional)"
-              error={errors.to}
-              hint="Empty marks one moment."
-            >
+            <Field id={`${ids}-to`} label="To (optional)" error={errors.to}>
               <Input
                 id={`${ids}-to`}
                 autoComplete="off"
@@ -247,32 +231,22 @@ function NewAnnotation({
                 value={fields.to}
                 readOnly={pending}
                 aria-invalid={errors.to !== undefined}
-                aria-describedby={
-                  errors.to ? `${ids}-to-error` : `${ids}-to-hint`
-                }
+                aria-describedby={errors.to ? `${ids}-to-error` : undefined}
                 onChange={(event) => set({ to: event.target.value })}
               />
             </Field>
           </div>
           <p className="-mt-2 text-sm text-muted-foreground">
-            Times are in {zoneLabel(draft.fromMs, zone)}. Type 2026-11-18 14:22
-            or now-15m.
+            Times are in {zoneLabel(draft.fromMs, zone)}.
           </p>
-          <Field
-            id={`${ids}-tags`}
-            label="Tags"
-            error={errors.tags}
-            hint="Separate tags with commas or spaces, such as incident, db."
-          >
+          <Field id={`${ids}-tags`} label="Tags" error={errors.tags}>
             <Input
               id={`${ids}-tags`}
               autoComplete="off"
               value={fields.tags}
               readOnly={pending}
               aria-invalid={errors.tags !== undefined}
-              aria-describedby={
-                errors.tags ? `${ids}-tags-error` : `${ids}-tags-hint`
-              }
+              aria-describedby={errors.tags ? `${ids}-tags-error` : undefined}
               onChange={(event) => set({ tags: event.target.value })}
             />
           </Field>
@@ -364,10 +338,6 @@ function EditAnnotation({
         <form className="grid gap-4" onSubmit={submit} noValidate>
           <DialogHeader>
             <DialogTitle>Edit annotation</DialogTitle>
-            <DialogDescription>
-              Changes the text and tags. Its time, dashboard and author stay as
-              they are.
-            </DialogDescription>
           </DialogHeader>
           <Field id={`${ids}-text`} label="What happened" error={errors.text}>
             <Textarea
@@ -383,21 +353,14 @@ function EditAnnotation({
               }
             />
           </Field>
-          <Field
-            id={`${ids}-tags`}
-            label="Tags"
-            error={errors.tags}
-            hint="Separate tags with commas or spaces."
-          >
+          <Field id={`${ids}-tags`} label="Tags" error={errors.tags}>
             <Input
               id={`${ids}-tags`}
               autoComplete="off"
               value={fields.tags}
               readOnly={pending}
               aria-invalid={errors.tags !== undefined}
-              aria-describedby={
-                errors.tags ? `${ids}-tags-error` : `${ids}-tags-hint`
-              }
+              aria-describedby={errors.tags ? `${ids}-tags-error` : undefined}
               onChange={(event) =>
                 setFields({ ...fields, tags: event.target.value })
               }

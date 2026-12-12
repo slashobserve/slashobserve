@@ -149,8 +149,7 @@ export function canvasIsEmpty(model: CanvasModel): boolean {
   )
 }
 
-export const emptyCanvasReason =
-  "This canvas has no elements. Add elements, such as metrics, text or shapes, to the panel's display in the Spec."
+export const emptyCanvasReason = "No elements"
 
 const noDataText = "No data"
 const defaultLineColor = "var(--muted-foreground)"

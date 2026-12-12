@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button"
 import {
   Sheet,
   SheetContent,
-  SheetDescription,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
@@ -146,9 +145,6 @@ export function DashboardTopRow({
           >
             <SheetHeader className="pb-0">
               <SheetTitle>Controls</SheetTitle>
-              <SheetDescription>
-                Time range, refresh, annotations and dashboard actions.
-              </SheetDescription>
             </SheetHeader>
             <CloseControlsProvider value={closeControls}>
               <div className="flex flex-wrap items-center gap-1.5 px-4 pb-4">

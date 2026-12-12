@@ -111,11 +111,7 @@ function sourceText(
     .join(" ")
 }
 
-const lokiPagingNote =
-  "Loki pages by time from the last line shown, so there is no page count."
-
 function pagingNote(type: string, state: PageState): string | undefined {
-  if (type === "loki") return lokiPagingNote
   if (isSearchFamily(type))
     return windowNote(state, typeName(type)) ?? undefined
   return undefined
@@ -490,13 +486,7 @@ export function ResultsSection({ actions }: { actions: ReactNode }) {
     if (patterns) return <PatternsView />
     if (q === undefined) {
       if (mode === "ask") return null
-      return (
-        <EmptyState title="Write a query and press Run">
-          {datasource.type === "loki"
-            ? 'Pick a label to start, or write a stream selector such as {service_name="checkout"}.'
-            : null}
-        </EmptyState>
-      )
+      return <EmptyState title="Write a query and press Run" />
     }
     if (unreadableKql(q, datasource.type) !== null) {
       return (

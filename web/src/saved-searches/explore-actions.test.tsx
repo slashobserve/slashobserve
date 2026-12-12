@@ -122,9 +122,6 @@ describe("Save search", () => {
     })
     await user.click(await screen.findByRole("button", { name: "Save search" }))
     const dialog = await screen.findByRole("dialog", { name: "Save search" })
-    expect(
-      within(dialog).getByText(/Saves this logs search with its time range/)
-    ).toBeInTheDocument()
     expect(within(dialog).getByLabelText("Title")).toHaveValue(
       '{app="cart"} |= "error"'
     )
@@ -379,9 +376,7 @@ describe("OpenSavedSearch", () => {
       "PATCH /saved-searches/s1": savedSearch("s1", "Checkout errors"),
     })
     const status = await screen.findByRole("status")
-    expect(status).toHaveTextContent(
-      "You changed it. Update saved search saves the change into it"
-    )
+    expect(status).toHaveTextContent("You changed it.")
     await user.click(
       within(status).getByRole("button", { name: "Update saved search" })
     )
@@ -409,7 +404,7 @@ describe("OpenSavedSearch", () => {
   it("offers only a new save when the person cannot edit it", async () => {
     renderOpen(draft, false)
     const status = await screen.findByRole("status")
-    expect(status).toHaveTextContent("this one stays as it was saved")
+    expect(status).toHaveTextContent("You changed it.")
     expect(
       within(status).queryByRole("button", { name: "Update saved search" })
     ).not.toBeInTheDocument()

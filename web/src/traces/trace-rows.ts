@@ -224,15 +224,6 @@ const sortHints: Record<TraceSortKey, [string, string]> = {
   errors: ["Fewest errors first.", "Most errors first."],
 }
 
-export type SortScope = "all" | "page"
-
-export function sortHint(sort: TraceSort | null, scope: SortScope): string {
-  const action = `Click a column to sort ${scope === "all" ? "all matching traces" : "this page"}.`
-  if (sort === null) return action
-  const [ascending, descending] = sortHints[sort.key]
-  return `${sort.direction === "ascending" ? ascending : descending} ${action}`
-}
-
 export type ListOrder = { text: string; newest: boolean }
 
 const newestSort: TraceSort = { key: "start", direction: "descending" }

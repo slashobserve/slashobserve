@@ -377,7 +377,6 @@ function VolumeBars({
                   ? ""
                   : undefined
               }
-              title="Click to show only this level. Shift-click or Cmd/Ctrl-click to add or remove it."
               className={chipClasses}
               onClick={(event) =>
                 pick(kind, event.shiftKey || event.metaKey || event.ctrlKey)

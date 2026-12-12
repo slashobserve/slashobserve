@@ -25,7 +25,6 @@ import {
   logsBodyHeight,
   logsDatasourceCandidates,
   logsDatasourceFor,
-  matchNote,
   opensLogsPage,
   previewTime,
   rememberLogsDatasource,
@@ -322,12 +321,7 @@ function TraceLogsBody({
         <p className="m-0 text-muted-foreground">{truncationNote}</p>
       ) : null}
       {result.data && lines.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {open}
-          <span className="text-muted-foreground">
-            {matchNote(datasource.type, span)}
-          </span>
-        </div>
+        <div className="flex flex-wrap items-center gap-2">{open}</div>
       ) : null}
     </section>
   )

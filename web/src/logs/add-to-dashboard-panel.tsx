@@ -21,7 +21,6 @@ export function AddToDashboardPanel({
     <AddPanelToDashboard
       idBase="logs"
       defaultTitle="Logs"
-      description="Adds a full-width logs panel with this query under the dashboard's last row."
       summary="Add a logs panel from the logs page"
       panelFor={(slot) => logsPanelFor({ ...slot, datasource, query })}
       onClose={onClose}

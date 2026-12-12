@@ -67,8 +67,7 @@ export function DeleteDashboardDialog({
             Delete {dashboard.title}?
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {deleteDescription(dashboard.versions)} To keep a copy, export the
-            spec JSON from the dashboard&apos;s More menu first.
+            {deleteDescription(dashboard.versions)}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {problem !== null ? (

@@ -35,7 +35,7 @@ import { languageReference } from "@/datasources/sources"
 import { matcherInsert } from "@/panel-editor/insert-text"
 import { labelNamesQuery } from "@/panel-editor/queries"
 import { formatDateTime } from "@/lib/time"
-import { isModEnter, modChordLabel } from "@/lib/shortcuts"
+import { isModEnter } from "@/lib/shortcuts"
 import { useAfterMainQuery } from "@/lib/use-after-main-query"
 import { cn } from "@/lib/utils"
 import { useAgentInfo } from "@/observe/queries"
@@ -69,8 +69,6 @@ import { isSearchFamily, queryModeLabel, type LogsSearch } from "./search"
 import { useLogsWorkspace } from "./workspace"
 import { isRecord } from "@/lib/parse"
 
-const askPlaceholder =
-  "Ask in plain language, like: errors from checkout in the last hour with a trace id"
 const builderBlockedText = "The builder cannot show this query. Edit it as KQL."
 const unknownFieldMessage = /^unknown field "([^"]*)"/
 const formItems = (["kql", "lucene", "dsl"] as const).map((value) => ({
@@ -440,7 +438,6 @@ export function QueryBar({ filters }: { filters?: ReactNode }) {
               onAsk={onAsk}
               pending={ask.asking}
               onCancel={ask.cancel}
-              placeholder={askPlaceholder}
             />
           </div>
         ) : null}
@@ -532,20 +529,15 @@ export function QueryBar({ filters }: { filters?: ReactNode }) {
                 }}
               />
             ))}
-            {shown === "ask" ? null : (
-              <p className="text-xs text-muted-foreground">
-                {helpText(type, datasource.index)}{" "}
-                {reference === null ? null : (
-                  <a
-                    href={reference.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="underline underline-offset-3"
-                  >
-                    {reference.label}
-                  </a>
-                )}
-              </p>
+            {shown === "ask" || reference === null ? null : (
+              <a
+                href={reference.url}
+                target="_blank"
+                rel="noreferrer"
+                className="self-start text-xs underline underline-offset-3"
+              >
+                {reference.label}
+              </a>
             )}
           </div>
         ) : null}
@@ -571,9 +563,6 @@ export function QueryBar({ filters }: { filters?: ReactNode }) {
         {filters}
         {toolbarShown ? (
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-            <span className="text-xs text-muted-foreground">
-              or press {modChordLabel(navigator.userAgent, "")}Enter
-            </span>
             <span
               data-slot="language"
               className="flex items-center gap-2 empty:hidden"
@@ -635,16 +624,6 @@ export function QueryBar({ filters }: { filters?: ReactNode }) {
       </div>
     </>
   )
-}
-
-function helpText(type: string, index: string | undefined): string {
-  if (isSearchFamily(type)) {
-    return `Ctrl Space completes field names from the ${index === undefined ? "" : index + " "}mapping.`
-  }
-  if (type === "loki") {
-    return "Ctrl Space completes stream labels."
-  }
-  return "Ctrl Space completes keywords and columns."
 }
 
 function UnknownField({

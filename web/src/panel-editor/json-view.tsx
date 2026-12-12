@@ -13,7 +13,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -175,10 +174,6 @@ export function JsonView({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="text-xs text-muted-foreground">
-        The draft panel as it will be saved in the ObserveSpec. Edits here
-        update the editor.
-      </p>
       {invalid ? (
         <ul aria-live="polite" className="flex flex-col gap-1">
           {rows.map((row, index) => (
@@ -221,9 +216,6 @@ export function JsonView({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Discard the JSON edits?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The JSON has errors. The editor keeps the last valid draft.
-            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep editing</AlertDialogCancel>

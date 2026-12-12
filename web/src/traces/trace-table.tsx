@@ -42,7 +42,6 @@ import {
   openTraceLabel,
   percentile,
   rowDurationText,
-  sortHint,
   sortTraceRows,
   type TraceRow,
   type TraceSort,
@@ -350,10 +349,7 @@ function SortedTraceTable({
     [hidden, spans, status]
   )
   const footer =
-    footerNote ??
-    (p95 === null
-      ? null
-      : `The tick on each bar is the ${durationText(p95)} ${p95Label}.`)
+    footerNote ?? (p95 === null ? null : `${durationText(p95)} ${p95Label}`)
   const { from, to } = range
   const gridColumns = useMemo(() => {
     const context = {
@@ -410,16 +406,12 @@ function SortedTraceTable({
             : countText(listed.length, "selected trace")}
         </h2>
         {selection !== null ? (
-          <p className="text-muted-foreground">
-            Showing only the selection. Clear it to see all{" "}
-            {rows.length.toLocaleString("en")}.
-          </p>
+          <p className="text-muted-foreground">Showing only the selection.</p>
         ) : null}
-        <p className="ml-auto text-xs text-muted-foreground">
-          {sortHint(sort, sortControl === undefined ? "page" : "all")}
-        </p>
-        {headerActions}
-        <ColumnsMenu hidden={hidden} onToggle={onToggleColumn} />
+        <div className="ml-auto flex items-center gap-x-3">
+          {headerActions}
+          <ColumnsMenu hidden={hidden} onToggle={onToggleColumn} />
+        </div>
       </div>
       <DataGrid
         label="Traces"
