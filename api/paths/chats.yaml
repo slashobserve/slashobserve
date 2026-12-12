@@ -320,7 +320,7 @@ chats-id-messages:
                 allOf:
                   - $ref: "../openapi.yaml#/components/schemas/AgentRef"
                 nullable: true
-                description: The agent that answers this message, one `GET /agents` lists. In a private chat it wins over the chat's responder; in a shared chat it is the agent the message asks, as if the body mentioned it, and it is refused with `to` everyone (422 `field_not_allowed`).
+                description: The agent that answers this message, one `GET /agents` lists for `purpose=private_responder` in a private chat and `comment_agent` in a shared one. In a private chat it wins over the chat's responder; in a shared chat it is the agent the message asks, as if the body mentioned it, and it is refused with `to` everyone (422 `field_not_allowed`).
               context:
                 type: array
                 maxItems: 20
@@ -392,7 +392,7 @@ chats-id-responder:
     x-audit: { action: chat.responder, target: { kind: chat, id: path.id } }
     summary: Choose the agent that answers a private chat's messages, or clear the choice.
     description: >-
-      The body replaces the responder: an agent of kind `builtin`, `saved`, `mcp`, `service_account` or `a2a` as `GET /agents` lists it, or null to clear it.
+      The body replaces the responder: an agent of kind `builtin`, `saved`, `mcp`, `service_account` or `a2a` as `GET /agents?purpose=private_responder` lists it, or null to clear it.
       The agent must be one the caller may choose, else 422 `invalid_responder`.
       Only the chat's owner may change it; an Admin who can read the chat gets 403 `chat_read_only`, anyone else, an archived chat and an unknown id 404.
       A shared chat has no responder you set: 422 `responder_private_only`.

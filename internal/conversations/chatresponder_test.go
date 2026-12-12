@@ -43,7 +43,7 @@ func TestOnlyAPrivateChatsOwnerChoosesItsResponderAmongTheAgentsTheyMayChoose(t 
 	w := newWorld(t, false)
 	ed := w.user(t, "ed", auth.RoleEditor)
 	w.user(t, "bo", auth.RoleEditor)
-	w.user(t, "ad", auth.RoleAdmin)
+	ad := w.user(t, "ad", auth.RoleAdmin)
 	observer := w.uuid(t, `SELECT id FROM agents WHERE builtin AND owner_id IS NULL`)
 	connected := w.agentOfKind(t, ed, bylineCase{kind: "mcp", agent: "claude-code"})
 	bos := w.agentOfKind(t, w.user(t, "bo2", auth.RoleEditor), bylineCase{kind: "mcp", agent: "cursor"})
@@ -80,13 +80,16 @@ func TestOnlyAPrivateChatsOwnerChoosesItsResponderAmongTheAgentsTheyMayChoose(t 
 	wantError(t, w.setResponder(t, "ed", chatID, agentRefBody("robot", connected)), http.StatusUnprocessableEntity, "invalid_responder", "")
 	wantError(t, w.setResponder(t, "ed", chatID, `{"responder":{"kind":"mcp","id":"nope"}}`), http.StatusUnprocessableEntity, "invalid_responder", "")
 	wantError(t, w.setResponder(t, "ed", chatID, agentRefBody("mcp", id(t, "0190a5c0-0000-7000-8000-0000000000d1"))), http.StatusUnprocessableEntity, "invalid_responder", "")
-	wantError(t, w.setResponder(t, "ed", chatID, agentRefBody("a2a", incident)), http.StatusUnprocessableEntity, "invalid_responder", "")
 	gate := &switchableA2A{}
 	w.svc.A2AAgentsWith(gate)
-	wantError(t, w.setResponder(t, "ed", chatID, agentRefBody("a2a", incident)), http.StatusUnprocessableEntity, "invalid_responder", "")
 	gate.may.Store(true)
-	wantStatus(t, w.setResponder(t, "ed", chatID, agentRefBody("a2a", incident)), http.StatusOK)
-	if got := w.text(t, `SELECT responder_ref::text FROM conversations WHERE id = $1`, id(t, chatID)); !strings.Contains(got, incident.String()) || !strings.Contains(got, "a2a") {
+	wantError(t, w.setResponder(t, "ed", chatID, agentRefBody("a2a", incident)), http.StatusUnprocessableEntity, "invalid_responder", "")
+	adChat := w.uuid(t, `SELECT conversation_id FROM messages WHERE id = $1`, w.chatAsk(t, ad, nil, nil)).String()
+	gate.may.Store(false)
+	wantError(t, w.setResponder(t, "ad", adChat, agentRefBody("a2a", incident)), http.StatusUnprocessableEntity, "invalid_responder", "")
+	gate.may.Store(true)
+	wantStatus(t, w.setResponder(t, "ad", adChat, agentRefBody("a2a", incident)), http.StatusOK)
+	if got := w.text(t, `SELECT responder_ref::text FROM conversations WHERE id = $1`, id(t, adChat)); !strings.Contains(got, incident.String()) || !strings.Contains(got, "a2a") {
 		t.Errorf("responder_ref of an A2A agent = %q", got)
 	}
 

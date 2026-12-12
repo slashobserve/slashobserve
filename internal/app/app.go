@@ -662,6 +662,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	})
 	var startHealthRun func(context.Context)
 	agentsHandler := agentsview.NewHandler(database, agentsview.Observe{Enabled: revisionsService.BuiltIn, ModuleOn: module.enabled, Provider: observeOpts.Provider, Model: observeOpts.Model}, workspaceSettings, logger)
+	threadsService.AgentChoicesWith(agentsHandler)
 	toolRegistry := tools.New(tools.Deps{
 		StartHealthRun: func(ctx context.Context) { startHealthRun(ctx) },
 		Datasources:    registry,

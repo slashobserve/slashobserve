@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/agentsview"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/revisions"
@@ -91,7 +92,11 @@ func (a *Asks) Post(ctx context.Context, by auth.Principal, in PostInput) (Poste
 	}
 	var pick *dbsqlc.GetResponderAgentRow
 	if in.Agent != nil {
-		agent, err := a.service.chosenAgent(ctx, by, *in.Agent)
+		purpose := agentsview.PurposeCommentAgent
+		if chat.Visibility == visibilityPrivate {
+			purpose = agentsview.PurposePrivateResponder
+		}
+		agent, err := a.service.chosenAgent(ctx, by, *in.Agent, purpose)
 		if err != nil {
 			return Posted{}, err
 		}
@@ -255,7 +260,7 @@ func mentionNameOf(name string) string {
 func (a *Asks) privateResponder(ctx context.Context, by auth.Principal, chat dbsqlc.GetPostConversationRow, pick *dbsqlc.GetResponderAgentRow) (*dbsqlc.GetResponderAgentRow, error) {
 	agent := pick
 	if agent == nil && chat.ResponderID.Valid {
-		row, err := a.service.responderAgent(ctx, by, chat.ResponderID)
+		row, err := a.service.responderAgent(ctx, chat.ResponderID)
 		switch {
 		case err == nil:
 			agent = &row

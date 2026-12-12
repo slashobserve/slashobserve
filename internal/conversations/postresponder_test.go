@@ -194,10 +194,7 @@ func TestAnAgentPickInASharedChatAsksThatAgentAsIfTheBodyMentionedIt(t *testing.
 		t.Errorf("the recorded mention = %q", got)
 	}
 
-	service := w.postTo(t, "ed", chat, pick("service_account", deploy), http.StatusCreated)
-	if service.delivery() != "waits_for_agent" || service.Run == nil || service.Run.AssignedKind != "service_account" {
-		t.Errorf("pick of a service account = %+v", service)
-	}
+	wantCode(t, w, "ed", "/api/v1/chats/"+chat+"/messages", pick("service_account", deploy), http.StatusUnprocessableEntity, "invalid_responder")
 	off := w.postTo(t, "ed", chat, pick("builtin", observer), http.StatusCreated)
 	if off.delivery() != "no_run" || off.Run != nil || off.RunRefusal == nil || off.RunRefusal.Code != "agent_unavailable" || off.Agent == nil || off.Agent.Name != "Observer" {
 		t.Errorf("pick of Observer with the agent off = %+v", off)

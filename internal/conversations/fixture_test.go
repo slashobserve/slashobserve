@@ -21,6 +21,7 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 
+	"github.com/slashobserve/slashobserve/internal/agentsview"
 	"github.com/slashobserve/slashobserve/internal/annotations"
 	"github.com/slashobserve/slashobserve/internal/answers"
 	"github.com/slashobserve/slashobserve/internal/auth"
@@ -41,6 +42,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/signals"
 	"github.com/slashobserve/slashobserve/internal/tctest"
+	"github.com/slashobserve/slashobserve/internal/workspacesettings"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -171,6 +173,7 @@ func newWorld(t *testing.T, builtin bool) *world {
 	})
 	w.svc.ReadAnswersWith(w.queue, threadAnswers{findings: w.answers})
 	w.svc.ReadChatsWith(w.queue)
+	w.svc.AgentChoicesWith(agentsview.NewHandler(d.DB, agentsview.Observe{Enabled: w.queue.BuiltIn, Provider: "anthropic", Model: "claude"}, workspacesettings.New(d.DB, quiet, nil), quiet))
 	w.asks = conversations.NewAsks(w.svc, w.queue)
 	w.general = w.uuid(t, `SELECT general_folder_id()`)
 	w.api = newClient(conversations.NewThreads(w.svc, w.asks).Register)

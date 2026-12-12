@@ -9,10 +9,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/agentsview"
 	"github.com/slashobserve/slashobserve/internal/auth"
-	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
-	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
@@ -60,7 +59,7 @@ func (s *Service) ChatResponder(ctx context.Context, by auth.Principal, chatID s
 	if !chat.row.ResponderID.Valid {
 		return out, nil
 	}
-	agent, err := s.responderAgent(ctx, by, chat.row.ResponderID)
+	agent, err := s.responderAgent(ctx, chat.row.ResponderID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return out, nil
 	}
@@ -84,7 +83,7 @@ func (s *Service) SetChatResponder(ctx context.Context, by auth.Principal, chatI
 	}
 	var agent dbsqlc.GetResponderAgentRow
 	if ref != nil {
-		if agent, err = s.chosenAgent(ctx, by, *ref); err != nil {
+		if agent, err = s.chosenAgent(ctx, by, *ref, agentsview.PurposePrivateResponder); err != nil {
 			return ChatResponder{}, err
 		}
 	}
@@ -105,18 +104,26 @@ func (s *Service) SetChatResponder(ctx context.Context, by auth.Principal, chatI
 	return out, nil
 }
 
-func (s *Service) chosenAgent(ctx context.Context, by auth.Principal, ref AgentRef) (dbsqlc.GetResponderAgentRow, error) {
+type AgentChoices interface {
+	MayChoose(ctx context.Context, caller auth.Principal, subject *agentsview.Subject, purpose agentsview.Purpose, agent pgtype.UUID) (bool, error)
+}
+
+func (s *Service) AgentChoicesWith(choices AgentChoices) {
+	s.choices = choices
+}
+
+func (s *Service) chosenAgent(ctx context.Context, by auth.Principal, ref AgentRef, purpose agentsview.Purpose) (dbsqlc.GetResponderAgentRow, error) {
 	if !slices.Contains(agentKinds, ref.Kind) || !ref.ID.Valid {
 		return dbsqlc.GetResponderAgentRow{}, errInvalidResponder
 	}
-	agent, err := s.responderAgent(ctx, by, ref.ID)
+	agent, err := s.responderAgent(ctx, ref.ID)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && agent.Kind != ref.Kind {
 		return dbsqlc.GetResponderAgentRow{}, errInvalidResponder
 	}
 	if err != nil {
 		return dbsqlc.GetResponderAgentRow{}, err
 	}
-	may, err := s.mayChooseResponder(ctx, by, agent)
+	may, err := s.mayChooseResponder(ctx, by, agent, purpose)
 	if err != nil {
 		return dbsqlc.GetResponderAgentRow{}, err
 	}
@@ -126,9 +133,13 @@ func (s *Service) chosenAgent(ctx context.Context, by auth.Principal, ref AgentR
 	return agent, nil
 }
 
-func (s *Service) mayChooseResponder(ctx context.Context, by auth.Principal, agent dbsqlc.GetResponderAgentRow) (bool, error) {
-	if !agent.Choosable {
+func (s *Service) mayChooseResponder(ctx context.Context, by auth.Principal, agent dbsqlc.GetResponderAgentRow, purpose agentsview.Purpose) (bool, error) {
+	if s.choices == nil {
 		return false, nil
+	}
+	may, err := s.choices.MayChoose(ctx, by, nil, purpose, agent.ID)
+	if err != nil || !may {
+		return false, err
 	}
 	if agent.Kind != AgentKindA2A {
 		return true, nil
@@ -136,29 +147,15 @@ func (s *Service) mayChooseResponder(ctx context.Context, by auth.Principal, age
 	if s.a2a == nil {
 		return false, nil
 	}
-	may, err := s.a2a.MayRunA2A(ctx, by, agent.ID)
+	may, err = s.a2a.MayRunA2A(ctx, by, agent.ID)
 	if err != nil {
 		return false, fmt.Errorf("check who may run the A2A agent: %w", err)
 	}
 	return may, nil
 }
 
-func (s *Service) responderAgent(ctx context.Context, by auth.Principal, id pgtype.UUID) (dbsqlc.GetResponderAgentRow, error) {
-	callerID, err := db.ParseUUID(by.ID)
-	if err != nil {
-		return dbsqlc.GetResponderAgentRow{}, fmt.Errorf("caller id: %w", err)
-	}
-	levels, err := s.access.Levels(ctx, by)
-	if err != nil && !errors.Is(err, folders.ErrForbidden) {
-		return dbsqlc.GetResponderAgentRow{}, fmt.Errorf("folder access: %w", err)
-	}
-	return s.db.Queries().GetResponderAgent(ctx, dbsqlc.GetResponderAgentParams{
-		ID:         id,
-		CallerID:   callerID,
-		CallerKind: string(by.Kind),
-		SeesAll:    by.Role.AtLeast(auth.RoleAdmin),
-		Folders:    levels.Visible(),
-	})
+func (s *Service) responderAgent(ctx context.Context, id pgtype.UUID) (dbsqlc.GetResponderAgentRow, error) {
+	return s.db.Queries().GetResponderAgent(ctx, id)
 }
 
 func (s *Service) assigneeOf(ctx context.Context, agent *dbsqlc.GetResponderAgentRow) (revisions.Assignee, error) {

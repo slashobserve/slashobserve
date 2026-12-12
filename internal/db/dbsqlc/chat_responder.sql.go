@@ -12,56 +12,26 @@ import (
 )
 
 const getResponderAgent = `-- name: GetResponderAgent :one
-SELECT a.id, a.name, a.kind,
-  (CASE a.kind
-    WHEN 'builtin' THEN true
-    WHEN 'service_account' THEN coalesce(sa.takes_runs, false)
-    WHEN 'mcp' THEN coalesce(g.user_id = $1::uuid AND oauth_grant_live(g), false)
-    WHEN 'a2a' THEN true
-    ELSE $2::boolean OR (a.owner_kind = $3::text AND a.owner_id = $1::uuid) OR coalesce(o.folder_id = ANY($4::uuid[]), false)
-  END)::boolean AS choosable
+SELECT a.id, a.name, a.kind
 FROM (SELECT x.id, x.workspace_id, x.name, x.owner_kind, x.owner_id, x.instructions, x.datasource_uids, x.folder_ids, x.tools, x.tell_user_ids, x.tell_team_ids, x.model, x.effort, x.activation, x.cost_cap_usd, x.state, x.observation_id, x.created_at, x.updated_at, x.monthly_cap_usd, x.state_changed_at, x.version, x.seen_xid, x.seen_seq, x.protocol, x.builtin, x.grant_id, x.service_account_id, x.role, x.write_mode, x.allow_private, x.card_url, x.card, x.card_fetched_at, x.skills, x.binding, x.endpoint_url, x.auth_kind, x.secret, CASE
         WHEN x.protocol = 'a2a' THEN 'a2a'
         WHEN x.grant_id IS NOT NULL THEN 'mcp'
         WHEN x.service_account_id IS NOT NULL THEN 'service_account'
         WHEN x.builtin AND x.owner_id IS NULL THEN 'builtin'
         WHEN x.owner_id IS NOT NULL THEN 'saved'
-        ELSE 'mcp' END::text AS kind FROM agents x WHERE x.id = $5) a
-LEFT JOIN observations o ON o.id = a.observation_id
-LEFT JOIN oauth_grants g ON g.id = a.grant_id
-LEFT JOIN service_accounts sa ON sa.id = a.service_account_id
+        ELSE 'mcp' END::text AS kind FROM agents x WHERE x.id = $1) a
 `
 
-type GetResponderAgentParams struct {
-	CallerID   pgtype.UUID
-	SeesAll    bool
-	CallerKind string
-	Folders    []pgtype.UUID
-	ID         pgtype.UUID
-}
-
 type GetResponderAgentRow struct {
-	ID        pgtype.UUID
-	Name      string
-	Kind      string
-	Choosable bool
+	ID   pgtype.UUID
+	Name string
+	Kind string
 }
 
-func (q *Queries) GetResponderAgent(ctx context.Context, arg GetResponderAgentParams) (GetResponderAgentRow, error) {
-	row := q.db.QueryRow(ctx, getResponderAgent,
-		arg.CallerID,
-		arg.SeesAll,
-		arg.CallerKind,
-		arg.Folders,
-		arg.ID,
-	)
+func (q *Queries) GetResponderAgent(ctx context.Context, id pgtype.UUID) (GetResponderAgentRow, error) {
+	row := q.db.QueryRow(ctx, getResponderAgent, id)
 	var i GetResponderAgentRow
-	err := row.Scan(
-		&i.ID,
-		&i.Name,
-		&i.Kind,
-		&i.Choosable,
-	)
+	err := row.Scan(&i.ID, &i.Name, &i.Kind)
 	return i, err
 }
 
