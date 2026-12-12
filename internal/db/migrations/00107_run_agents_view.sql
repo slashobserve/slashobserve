@@ -18,7 +18,7 @@ ALTER TABLE runs ADD COLUMN agent_kind text, ADD COLUMN agent_name text;
 
 UPDATE runs r SET agent_kind = i.kind, agent_name = i.name
 FROM agent_identities i
-WHERE i.agent_id = r.agent_id;
+WHERE i.agent_id = r.agent_id AND r.agent_kind IS NULL;
 
 CREATE VIEW run_agents WITH (security_invoker = true) AS
 SELECT r.id AS run_id, r.workspace_id, i.agent_id,
