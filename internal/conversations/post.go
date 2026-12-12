@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -17,7 +18,15 @@ const (
 	visibilityPrivate   = "private"
 	CodeFieldNotAllowed = "field_not_allowed"
 	CodeChatNotPostable = "chat_not_postable"
+
+	CodeAgentNotSupported = "agent_not_supported"
+
+	DeliveryRun           = "run"
+	DeliveryWaitsForAgent = "waits_for_agent"
+	DeliveryNoRun         = "no_run"
 )
+
+var errAgentNotSupported = &InvalidInputError{Code: CodeAgentNotSupported, Message: "this agent cannot answer a message here yet"}
 
 type PostInput struct {
 	ChatID    pgtype.UUID
@@ -32,6 +41,7 @@ type PostInput struct {
 	Effort    *string
 	TimeZone  *string
 	Context   []revisions.ContextRef
+	Agent     *AgentRef
 }
 
 type Posted struct {
@@ -43,6 +53,8 @@ type Posted struct {
 	To             To
 	Replayed       bool
 	ContextDropped int
+	Delivery       string
+	Agent          *Responder
 }
 
 type PostedRun struct {
@@ -77,17 +89,56 @@ func (a *Asks) Post(ctx context.Context, by auth.Principal, in PostInput) (Poste
 	if err != nil {
 		return Posted{}, fmt.Errorf("read the chat: %w", err)
 	}
-	if chat.Visibility == visibilityPrivate {
-		return a.postPrivate(ctx, by, chat.ID, in)
+	var pick *dbsqlc.GetResponderAgentRow
+	if in.Agent != nil {
+		agent, err := a.service.chosenAgent(ctx, by, *in.Agent)
+		if err != nil {
+			return Posted{}, err
+		}
+		pick = &agent
 	}
-	return a.postShared(ctx, by, chat, in)
+	if chat.Visibility == visibilityPrivate {
+		return a.postPrivate(ctx, by, chat, pick, in)
+	}
+	posted, err := a.postShared(ctx, by, chat, pick, in)
+	if err != nil {
+		return Posted{}, err
+	}
+	return posted.delivered(pick), nil
 }
 
-func (a *Asks) postPrivate(ctx context.Context, by auth.Principal, chatID pgtype.UUID, in PostInput) (Posted, error) {
+func (p Posted) delivered(agent *dbsqlc.GetResponderAgentRow) Posted {
+	switch {
+	case p.Delivery != "":
+	case p.Run != nil && revisions.AssigneeKind(p.Run.AssignedKind) != revisions.AssignBuiltin && p.Run.AssignedKind != "":
+		p.Delivery = DeliveryWaitsForAgent
+	case p.Run != nil:
+		p.Delivery = DeliveryRun
+	case p.Refusal != nil:
+		p.Delivery = DeliveryNoRun
+	}
+	if agent != nil {
+		p.Agent = &Responder{Kind: agent.Kind, ID: agent.ID.String(), Name: agent.Name}
+	}
+	return p
+}
+
+func (a *Asks) postPrivate(ctx context.Context, by auth.Principal, chat dbsqlc.GetPostConversationRow, pick *dbsqlc.GetResponderAgentRow, in PostInput) (Posted, error) {
 	if in.BlockID != nil || in.ReplyToID != nil {
 		return Posted{}, fieldNotAllowed("block_id and reply_to_id apply only to a shared chat's threads")
 	}
-	id := chatID.String()
+	agent, err := a.privateResponder(ctx, by, chat, pick)
+	if err != nil {
+		return Posted{}, err
+	}
+	if !a.queue.BuiltIn(ctx) {
+		posted, err := a.postWithoutRun(ctx, by, chat.ID, in)
+		if err != nil {
+			return Posted{}, err
+		}
+		return posted.delivered(agent), nil
+	}
+	id := chat.ID.String()
 	req := revisions.StartRequest{Prompt: &in.Body, ChatID: &id, Kind: in.Kind, TimeZone: in.TimeZone, Context: in.Context, Model: in.Model, Effort: in.Effort}
 	if in.ThreadID.Valid {
 		thread := in.ThreadID.String()
@@ -112,10 +163,10 @@ func (a *Asks) postPrivate(ctx context.Context, by auth.Principal, chatID pgtype
 	if in.ThreadID.Valid {
 		out.ThreadID = in.ThreadID.String()
 	}
-	return out, nil
+	return out.delivered(agent), nil
 }
 
-func (a *Asks) postShared(ctx context.Context, by auth.Principal, chat dbsqlc.GetPostConversationRow, in PostInput) (Posted, error) {
+func (a *Asks) postShared(ctx context.Context, by auth.Principal, chat dbsqlc.GetPostConversationRow, pick *dbsqlc.GetResponderAgentRow, in PostInput) (Posted, error) {
 	if chat.AgentID.Valid {
 		return a.postAgentChat(ctx, by, chat, in)
 	}
@@ -125,6 +176,12 @@ func (a *Asks) postShared(ctx context.Context, by auth.Principal, chat dbsqlc.Ge
 	}
 	if in.Kind != nil {
 		return Posted{}, fieldNotAllowed("kind applies only to a private chat; in a shared chat, mention the agent that should answer")
+	}
+	if pick != nil {
+		var err error
+		if in, err = withPickedAgent(in, *pick); err != nil {
+			return Posted{}, err
+		}
 	}
 	if in.ThreadID.Valid {
 		root, err := a.service.db.Queries().GetThreadRootInChat(ctx, dbsqlc.GetThreadRootInChatParams{MessageID: in.ThreadID, ConversationID: chat.ID})
@@ -164,6 +221,40 @@ func (a *Asks) postShared(ctx context.Context, by auth.Principal, chat dbsqlc.Ge
 		out.Run = &PostedRun{ID: sent.Run.ID, Status: sent.Run.Status, AssignedKind: sent.Run.AssignedKind}
 	}
 	return out, nil
+}
+
+func withPickedAgent(in PostInput, agent dbsqlc.GetResponderAgentRow) (PostInput, error) {
+	switch {
+	case in.To == ToEveryone:
+		return in, fieldNotAllowed("agent and to everyone exclude each other")
+	case agent.Kind == AgentKindSaved:
+		return in, errAgentNotSupported
+	}
+	in.Body = strings.TrimSpace(in.Body) + " @[" + mentionNameOf(agent.Name) + "](agent:" + agent.ID.String() + ")"
+	return in, nil
+}
+
+var mentionNameCleaner = strings.NewReplacer("]", " ", "\n", " ", "\r", " ")
+
+func mentionNameOf(name string) string {
+	return strings.TrimSpace(mentionNameCleaner.Replace(name))
+}
+
+func (a *Asks) privateResponder(ctx context.Context, by auth.Principal, chat dbsqlc.GetPostConversationRow, pick *dbsqlc.GetResponderAgentRow) (*dbsqlc.GetResponderAgentRow, error) {
+	agent := pick
+	if agent == nil && chat.ResponderID.Valid {
+		row, err := a.service.responderAgent(ctx, by, chat.ResponderID)
+		switch {
+		case err == nil:
+			agent = &row
+		case !errors.Is(err, pgx.ErrNoRows):
+			return nil, err
+		}
+	}
+	if agent != nil && agent.Kind != AgentKindBuiltin {
+		return nil, errAgentNotSupported
+	}
+	return agent, nil
 }
 
 func (a *Asks) withChoice(ctx context.Context, by auth.Principal, target Target, in PostInput) (context.Context, error) {

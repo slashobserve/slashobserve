@@ -13,7 +13,7 @@ import (
 
 const getConversationCard = `-- name: GetConversationCard :one
 SELECT c.id, c.subject_kind, c.dashboard_id, c.observation_id, c.proposal_id, c.agent_id, c.visibility, c.owner_kind, c.owner_id,
-  c.title, c.last_message_at,
+  c.title, c.last_message_at, c.responder_id,
   (SELECT count(*) FROM card_threads ct
     JOIN messages r ON r.id = ct.id AND r.conversation_id = ct.conversation_id
     WHERE ct.conversation_id = c.id AND r.thread_id IS NULL AND r.state = 'sent' AND r.resolved_at IS NULL)::integer AS open_threads
@@ -33,6 +33,7 @@ type GetConversationCardRow struct {
 	OwnerID       pgtype.UUID
 	Title         pgtype.Text
 	LastMessageAt pgtype.Timestamptz
+	ResponderID   pgtype.UUID
 	OpenThreads   int32
 }
 
@@ -51,6 +52,7 @@ func (q *Queries) GetConversationCard(ctx context.Context, id pgtype.UUID) (GetC
 		&i.OwnerID,
 		&i.Title,
 		&i.LastMessageAt,
+		&i.ResponderID,
 		&i.OpenThreads,
 	)
 	return i, err

@@ -11,6 +11,43 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getChatMessageByClient = `-- name: GetChatMessageByClient :one
+SELECT id, thread_id, COALESCE(refs #>> '{run_refusal,code}', '')::text AS run_refusal_code, COALESCE(refs #>> '{run_refusal,message}', '')::text AS run_refusal_message
+FROM messages
+WHERE conversation_id = $1 AND author_kind = $2 AND author_id = $3 AND client_id = $4::text
+`
+
+type GetChatMessageByClientParams struct {
+	ConversationID pgtype.UUID
+	AuthorKind     string
+	AuthorID       pgtype.UUID
+	ClientID       string
+}
+
+type GetChatMessageByClientRow struct {
+	ID                pgtype.UUID
+	ThreadID          pgtype.UUID
+	RunRefusalCode    string
+	RunRefusalMessage string
+}
+
+func (q *Queries) GetChatMessageByClient(ctx context.Context, arg GetChatMessageByClientParams) (GetChatMessageByClientRow, error) {
+	row := q.db.QueryRow(ctx, getChatMessageByClient,
+		arg.ConversationID,
+		arg.AuthorKind,
+		arg.AuthorID,
+		arg.ClientID,
+	)
+	var i GetChatMessageByClientRow
+	err := row.Scan(
+		&i.ID,
+		&i.ThreadID,
+		&i.RunRefusalCode,
+		&i.RunRefusalMessage,
+	)
+	return i, err
+}
+
 const getMessagePlace = `-- name: GetMessagePlace :one
 SELECT conversation_id, thread_id FROM messages WHERE id = $1 AND state = 'sent'
 `
@@ -28,7 +65,7 @@ func (q *Queries) GetMessagePlace(ctx context.Context, id pgtype.UUID) (GetMessa
 }
 
 const getPostConversation = `-- name: GetPostConversation :one
-SELECT id, visibility, subject_kind, dashboard_id, observation_id, proposal_id, agent_id
+SELECT id, visibility, subject_kind, dashboard_id, observation_id, proposal_id, agent_id, responder_id
 FROM conversations
 WHERE id = $1
 `
@@ -41,6 +78,7 @@ type GetPostConversationRow struct {
 	ObservationID pgtype.UUID
 	ProposalID    pgtype.UUID
 	AgentID       pgtype.UUID
+	ResponderID   pgtype.UUID
 }
 
 func (q *Queries) GetPostConversation(ctx context.Context, id pgtype.UUID) (GetPostConversationRow, error) {
@@ -54,6 +92,7 @@ func (q *Queries) GetPostConversation(ctx context.Context, id pgtype.UUID) (GetP
 		&i.ObservationID,
 		&i.ProposalID,
 		&i.AgentID,
+		&i.ResponderID,
 	)
 	return i, err
 }

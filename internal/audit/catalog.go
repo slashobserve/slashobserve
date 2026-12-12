@@ -231,6 +231,7 @@ var catalog = map[Action]Spec{
 	"chat.turn":                   change(CategoryConversation, messageKeys),
 	"chat.archive":                change(CategoryConversation),
 	"chat.scope":                  change(CategoryConversation),
+	"chat.responder":              change(CategoryConversation),
 	"chat.queue_turn":             change(CategoryConversation, messageKeys),
 	"chat.unqueue_turn":           change(CategoryConversation),
 	"message.post":                change(CategoryConversation, messageKeys),

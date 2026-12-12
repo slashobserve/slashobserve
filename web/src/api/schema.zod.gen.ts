@@ -239,7 +239,11 @@ const schemaChatStateInput = z.strictObject({ pinned: z.exactOptional(z.boolean(
 const schemaChatState = z.strictObject({ id: z.string(), pinned_at: z.nullable(z.string()), archived_at: z.nullable(z.string()), read_at: z.nullable(z.string()), muted: z.boolean() })
 const schemaChatList = z.strictObject({ chats: z.array(schemaChat), next_cursor: schemaNextCursor, total_count: schemaTotalCount })
 const schemaChatDetail = z.strictObject({ chat: schemaChat, turns: z.array(schemaAgentRequest) })
-const schemaChatPosted = z.strictObject({ chat_id: z.string(), message_id: z.string(), thread_id: z.nullable(z.string()), to: z.enum(["agent","everyone"]), run: z.nullable(z.strictObject({ id: z.string(), status: z.string(), assigned_kind: z.string() })), run_refusal: z.nullable(z.strictObject({ code: z.string(), message: z.string() })), replayed: z.boolean(), context_dropped: z.exactOptional(z.number()) })
+const schemaAgentRef = z.strictObject({ kind: z.enum(["builtin","saved","mcp","service_account","a2a"]), id: z.string() })
+const schemaChatResponderAgent = z.strictObject({ kind: z.enum(["builtin","saved","mcp","service_account","a2a"]), id: z.string(), name: z.string() })
+const schemaChatResponder = z.strictObject({ chat_id: z.string(), read_only: z.boolean(), responder: z.nullable(schemaChatResponderAgent) })
+const schemaChatResponderInput = z.strictObject({ responder: z.nullable(schemaAgentRef) })
+const schemaChatPosted = z.strictObject({ chat_id: z.string(), message_id: z.string(), thread_id: z.nullable(z.string()), to: z.enum(["agent","everyone"]), run: z.nullable(z.strictObject({ id: z.string(), status: z.string(), assigned_kind: z.string() })), run_refusal: z.nullable(z.strictObject({ code: z.string(), message: z.string() })), replayed: z.boolean(), delivery: z.nullable(z.enum(["run","waits_for_agent","no_run"])), agent: z.nullable(schemaChatResponderAgent), context_dropped: z.exactOptional(z.number()) })
 const schemaChatMessageRun = z.strictObject({ id: z.string(), kind: z.string(), state: z.string() })
 const schemaThreadDigestRef = z.strictObject({ kind: z.string(), id: z.string(), parent: z.exactOptional(z.string()) })
 const schemaThreadDigest = z.strictObject({ v: z.number(), root: z.string(), run: z.exactOptional(z.strictObject({ id: z.string(), state: z.string(), result_kind: z.string() })), answer: z.exactOptional(z.strictObject({ title: z.exactOptional(z.string()), leading_cause: z.exactOptional(z.string()) })), proposal: z.exactOptional(z.strictObject({ title: z.string() })), refs: z.exactOptional(z.array(schemaThreadDigestRef)), links: z.exactOptional(z.array(schemaThreadDigestRef)), resolved: z.exactOptional(z.boolean()), participants: z.exactOptional(z.array(schemaActor)) })
@@ -680,6 +684,10 @@ export const componentSchemas = {
   ChatState: schemaChatState,
   ChatList: schemaChatList,
   ChatDetail: schemaChatDetail,
+  AgentRef: schemaAgentRef,
+  ChatResponderAgent: schemaChatResponderAgent,
+  ChatResponder: schemaChatResponder,
+  ChatResponderInput: schemaChatResponderInput,
   ChatPosted: schemaChatPosted,
   ChatMessageRun: schemaChatMessageRun,
   ThreadDigestRef: schemaThreadDigestRef,
@@ -1022,6 +1030,7 @@ export const responseSchemas = {
   "/chats/{id}/messages": { get: { 200: schemaChatMessages, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError }, post: { 200: schemaChatPosted, 201: schemaChatPosted, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 422: schemaError, 429: schemaError, 500: schemaError } },
   "/chats/{id}/events": { get: { 200: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 429: schemaError, 500: schemaError, 503: schemaError } },
   "/chats/{id}/queued-turn": { put: { 200: schemaChat, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 500: schemaError }, delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },
+  "/chats/{id}/responder": { get: { 200: schemaChatResponder, 401: schemaError, 404: schemaError, 500: schemaError }, put: { 200: schemaChatResponder, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 422: schemaError, 500: schemaError } },
   "/chats/{id}/scope": { put: { 200: schemaChat, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 500: schemaError } },
   "/chats/{id}/state": { put: { 200: schemaChatState, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 500: schemaError } },
   "/chats/{id}/pins": { get: { 200: schemaEvidencePinList, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, post: { 201: schemaEvidencePin, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 500: schemaError } },

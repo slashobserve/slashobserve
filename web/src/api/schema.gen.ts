@@ -2991,7 +2991,7 @@ export interface paths {
         put?: never;
         /**
          * Post a message in a chat, at its top level or in one of its threads.
-         * @description In one of your private chats the message is a new turn for the chat's responder, as `POST /observe` with `chat_id` and `thread_id` starts it: `kind` picks the run (`ask` by default, or `investigate`), and the answer carries `run`. Only the chat's owner posts there; an Admin who can read it gets 403 `chat_read_only`, and anyone else, an archived chat or an unknown id 404. In a dashboard's, observation's or proposal's shared chat the message goes to everyone who can read the subject, and an agent answers only when the message mentions it or `to` is `agent`, as on `POST /threads`: without `thread_id` it starts a thread on the subject, and with one it is a reply there, as on `POST /threads/{thread_id}/messages`. Writing there needs Comment on the subject, and a subject you cannot read answers 404. `thread_id` names one of the chat's threads by its root message or by any message of it; any other id answers 422 `invalid_thread`. `kind` is refused in a shared chat, and `block_id` and `reply_to_id` in a private one, with 422 `field_not_allowed`; `to` has no effect in a private chat, where every message goes to its responder. In a saved agent's chat a message at the top level is a question for Observer: it runs as the person who posts, with the agent's instructions and scope as its definition, counts against Observer and not the agent's budget, answers inline in the chat and adds nothing to the person's Chats list. The agent's owner, Admins and anyone who can read the agent's observation can post there, and the run needs Comment on that observation; anyone else gets 404. `to` everyone, `thread_id`, `kind`, `block_id` and `reply_to_id` are refused there, and an A2A agent's chat answers 422 `chat_not_postable`. With the built-in agent off the post is refused as a private chat's is, with `agent_unavailable`, and stores nothing. The body rules, mentions, `client_id`, `time_zone`, `model`, `effort` and `context` are those of `POST /threads/{thread_id}/messages`. The post is recorded as that route records it: a run queued in a private chat as `run.queue`, a shared chat's message as `thread.open` or `thread.message`.
+         * @description In one of your private chats the message is a new turn for the chat's responder, as `POST /observe` with `chat_id` and `thread_id` starts it: `kind` picks the run (`ask` by default, or `investigate`), and the answer carries `run`. `agent` names who answers this message and wins over the chat's responder, set by `PUT /chats/{id}/responder`; it must be an agent the caller may choose, else 422 `invalid_responder`, and a saved agent or an agent that is not built in cannot answer a message yet (422 `agent_not_supported`). With the built-in agent off, a message to a chat whose responder is Observer, or to a chat with no responder and no `agent`, is stored with no run: `delivery` is `no_run` and `run_refusal` is `no_responder`. Only the chat's owner posts there; an Admin who can read it gets 403 `chat_read_only`, and anyone else, an archived chat or an unknown id 404. In a dashboard's, observation's or proposal's shared chat the message goes to everyone who can read the subject, and an agent answers only when the message mentions it or `to` is `agent`, as on `POST /threads`: without `thread_id` it starts a thread on the subject, and with one it is a reply there, as on `POST /threads/{thread_id}/messages`. Writing there needs Comment on the subject, and a subject you cannot read answers 404. `thread_id` names one of the chat's threads by its root message or by any message of it; any other id answers 422 `invalid_thread`. `kind` is refused in a shared chat, and `block_id` and `reply_to_id` in a private one, with 422 `field_not_allowed`; `to` has no effect in a private chat, where every message goes to its responder. In a saved agent's chat a message at the top level is a question for Observer: it runs as the person who posts, with the agent's instructions and scope as its definition, counts against Observer and not the agent's budget, answers inline in the chat and adds nothing to the person's Chats list. The agent's owner, Admins and anyone who can read the agent's observation can post there, and the run needs Comment on that observation; anyone else gets 404. `to` everyone, `thread_id`, `kind`, `block_id` and `reply_to_id` are refused there, and an A2A agent's chat answers 422 `chat_not_postable`. With the built-in agent off the post is refused with 503 `agent_unavailable` and stores nothing. The body rules, mentions, `client_id`, `time_zone`, `model`, `effort` and `context` are those of `POST /threads/{thread_id}/messages`. The post is recorded as that route records it: a run queued in a private chat as `run.queue`, a shared chat's message as `thread.open` or `thread.message`.
          */
         post: operations["postChatMessage"];
         delete?: never;
@@ -3043,6 +3043,32 @@ export interface paths {
          * @description Only the chat's owner may remove it, while it is `waiting`; an Admin who can read the chat gets 403 `chat_read_only`, anyone else, an archived chat and an unknown id 404. A chat with no queued question answers 404 `not_found`, and one whose question is already starting 409 `queued_turn_starting`. Each removal is recorded in the audit trail as `chat.unqueue_turn`.
          */
         delete: operations["removeQueuedChatTurn"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chats/{id}/responder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the agent that answers a chat's messages.
+         * @description `responder` is the agent a private chat's messages go to when a post names none, or null when the chat has none. The same people read it as `GET /chats/{id}/messages`: the owner, or an Admin read only, when `read_only` is true. A shared chat has no responder you set, so it answers null unless one was stored; an unknown id, an archived chat or a chat of someone else's for anyone but an Admin answers 404.
+         */
+        get: operations["getChatResponder"];
+        /**
+         * Choose the agent that answers a private chat's messages, or clear the choice.
+         * @description The body replaces the responder: an agent of kind `builtin`, `saved`, `mcp`, `service_account` or `a2a` as `GET /agents` lists it, or null to clear it. The agent must be one the caller may choose, else 422 `invalid_responder`. Only the chat's owner may change it; an Admin who can read the chat gets 403 `chat_read_only`, anyone else, an archived chat and an unknown id 404. A shared chat has no responder you set: 422 `responder_private_only`. Each change is recorded in the audit trail as `chat.responder`.
+         */
+        put: operations["setChatResponder"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -9523,6 +9549,33 @@ export interface components {
             chat: components["schemas"]["Chat"];
             turns: components["schemas"]["AgentRequest"][];
         };
+        AgentRef: {
+            /** @enum {string} */
+            kind: "builtin" | "saved" | "mcp" | "service_account" | "a2a";
+            /**
+             * Format: uuid
+             * @description The agent's id as `GET /agents` lists it.
+             */
+            id: string;
+        };
+        ChatResponderAgent: {
+            /** @enum {string} */
+            kind: "builtin" | "saved" | "mcp" | "service_account" | "a2a";
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        ChatResponder: {
+            /** Format: uuid */
+            chat_id: string;
+            /** @description True when the caller is an Admin reading a chat of someone else's. */
+            read_only: boolean;
+            responder: components["schemas"]["ChatResponderAgent"] | null;
+        };
+        ChatResponderInput: {
+            /** @description The agent that answers, or null to clear the choice. */
+            responder: components["schemas"]["AgentRef"] | null;
+        };
         ChatPosted: {
             /** Format: uuid */
             chat_id: string;
@@ -9555,6 +9608,13 @@ export interface components {
             } | null;
             /** @description True when `client_id` named a message already posted. */
             replayed: boolean;
+            /**
+             * @description What became of a message that asked an agent. `run` is a run Observer works on, `waits_for_agent` a run assigned to an agent outside the server that claims it when it next looks, and `no_run` a message stored with no run, as the web app says "Saved without a run". Null when the message asked nobody.
+             * @enum {string|null}
+             */
+            delivery: "run" | "waits_for_agent" | "no_run" | null;
+            /** @description The agent the message asked, from `agent` in the request or the chat's responder; null when neither named one. */
+            agent: components["schemas"]["ChatResponderAgent"] | null;
             /** @description How many `context` references were left out because they could not be read or no longer exist; absent when none. */
             context_dropped?: number;
         };
@@ -20846,6 +20906,8 @@ export interface operations {
                     model?: string;
                     /** @description The effort the built-in agent runs with when this message asks it. */
                     effort?: string;
+                    /** @description The agent that answers this message, one `GET /agents` lists. In a private chat it wins over the chat's responder; in a shared chat it is the agent the message asks, as if the body mentioned it, and it is refused with `to` everyone (422 `field_not_allowed`). */
+                    agent?: components["schemas"]["AgentRef"] | null;
                     /** @description Typed references the message carries, at most 20, as on `POST /threads/{thread_id}/messages`. */
                     context?: components["schemas"]["ContextRefInput"][];
                 };
@@ -21001,6 +21063,64 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            500: components["responses"]["Internal"];
+        };
+    };
+    getChatResponder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The chat's responder. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatResponder"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    setChatResponder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatResponderInput"];
+            };
+        };
+        responses: {
+            /** @description The chat with its new responder. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatResponder"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["TooLarge"];
+            422: components["responses"]["ThreadRefused"];
             500: components["responses"]["Internal"];
         };
     };

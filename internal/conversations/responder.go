@@ -1,0 +1,162 @@
+package conversations
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/revisions"
+)
+
+const (
+	CodeInvalidResponder     = "invalid_responder"
+	CodeResponderPrivateOnly = "responder_private_only"
+
+	AgentKindBuiltin        = "builtin"
+	AgentKindSaved          = "saved"
+	AgentKindMCP            = "mcp"
+	AgentKindServiceAccount = "service_account"
+	AgentKindA2A            = "a2a"
+)
+
+var agentKinds = []string{AgentKindBuiltin, AgentKindSaved, AgentKindMCP, AgentKindServiceAccount, AgentKindA2A}
+
+var (
+	errInvalidResponder     = &InvalidInputError{Code: CodeInvalidResponder, Message: "responder must be the id and kind of an agent you can choose, as GET /agents lists them"}
+	errResponderPrivateOnly = &InvalidInputError{Code: CodeResponderPrivateOnly, Message: "only a private chat has a responder you set; in a shared chat, mention the agent or pick one for the message"}
+)
+
+type AgentRef struct {
+	Kind string
+	ID   pgtype.UUID
+}
+
+type Responder struct {
+	Kind string
+	ID   string
+	Name string
+}
+
+type ChatResponder struct {
+	ChatID    string
+	ReadOnly  bool
+	Responder *Responder
+}
+
+func (s *Service) ChatResponder(ctx context.Context, by auth.Principal, chatID string) (ChatResponder, error) {
+	chat, err := s.readableChat(ctx, by, chatID)
+	if err != nil {
+		return ChatResponder{}, err
+	}
+	out := ChatResponder{ChatID: chat.row.ID.String(), ReadOnly: chat.readOnly}
+	if !chat.row.ResponderID.Valid {
+		return out, nil
+	}
+	agent, err := s.responderAgent(ctx, by, chat.row.ResponderID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, nil
+	}
+	if err != nil {
+		return ChatResponder{}, err
+	}
+	out.Responder = &Responder{Kind: agent.Kind, ID: agent.ID.String(), Name: agent.Name}
+	return out, nil
+}
+
+func (s *Service) SetChatResponder(ctx context.Context, by auth.Principal, chatID string, ref *AgentRef) (ChatResponder, error) {
+	chat, err := s.readableChat(ctx, by, chatID)
+	if err != nil {
+		return ChatResponder{}, err
+	}
+	if chat.row.Visibility != visibilityPrivate {
+		return ChatResponder{}, errResponderPrivateOnly
+	}
+	if chat.readOnly {
+		return ChatResponder{}, revisions.ErrChatReadOnly
+	}
+	var agent dbsqlc.GetResponderAgentRow
+	if ref != nil {
+		if agent, err = s.chosenAgent(ctx, by, *ref); err != nil {
+			return ChatResponder{}, err
+		}
+	}
+	params := dbsqlc.SetChatResponderParams{ID: chat.row.ID}
+	if ref != nil {
+		params.ResponderID = agent.ID
+		if agent.Kind == AgentKindA2A {
+			params.ResponderRef = a2aAgentRef(agent.ID)
+		}
+	}
+	if err := s.db.Queries().SetChatResponder(ctx, params); err != nil {
+		return ChatResponder{}, fmt.Errorf("set the chat's responder: %w", err)
+	}
+	out := ChatResponder{ChatID: chat.row.ID.String()}
+	if ref != nil {
+		out.Responder = &Responder{Kind: agent.Kind, ID: agent.ID.String(), Name: agent.Name}
+	}
+	return out, nil
+}
+
+func (s *Service) chosenAgent(ctx context.Context, by auth.Principal, ref AgentRef) (dbsqlc.GetResponderAgentRow, error) {
+	if !slices.Contains(agentKinds, ref.Kind) || !ref.ID.Valid {
+		return dbsqlc.GetResponderAgentRow{}, errInvalidResponder
+	}
+	agent, err := s.responderAgent(ctx, by, ref.ID)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && agent.Kind != ref.Kind {
+		return dbsqlc.GetResponderAgentRow{}, errInvalidResponder
+	}
+	if err != nil {
+		return dbsqlc.GetResponderAgentRow{}, err
+	}
+	may, err := s.mayChooseResponder(ctx, by, agent)
+	if err != nil {
+		return dbsqlc.GetResponderAgentRow{}, err
+	}
+	if !may {
+		return dbsqlc.GetResponderAgentRow{}, errInvalidResponder
+	}
+	return agent, nil
+}
+
+func (s *Service) mayChooseResponder(ctx context.Context, by auth.Principal, agent dbsqlc.GetResponderAgentRow) (bool, error) {
+	if !agent.Choosable {
+		return false, nil
+	}
+	if agent.Kind != AgentKindA2A {
+		return true, nil
+	}
+	if s.a2a == nil {
+		return false, nil
+	}
+	may, err := s.a2a.MayRunA2A(ctx, by, agent.ID)
+	if err != nil {
+		return false, fmt.Errorf("check who may run the A2A agent: %w", err)
+	}
+	return may, nil
+}
+
+func (s *Service) responderAgent(ctx context.Context, by auth.Principal, id pgtype.UUID) (dbsqlc.GetResponderAgentRow, error) {
+	callerID, err := db.ParseUUID(by.ID)
+	if err != nil {
+		return dbsqlc.GetResponderAgentRow{}, fmt.Errorf("caller id: %w", err)
+	}
+	levels, err := s.access.Levels(ctx, by)
+	if err != nil && !errors.Is(err, folders.ErrForbidden) {
+		return dbsqlc.GetResponderAgentRow{}, fmt.Errorf("folder access: %w", err)
+	}
+	return s.db.Queries().GetResponderAgent(ctx, dbsqlc.GetResponderAgentParams{
+		ID:         id,
+		CallerID:   callerID,
+		CallerKind: string(by.Kind),
+		SeesAll:    by.Role.AtLeast(auth.RoleAdmin),
+		Folders:    levels.Visible(),
+	})
+}

@@ -19,7 +19,7 @@ ORDER BY m.created_at DESC, m.id DESC
 LIMIT @row_limit::int;
 
 -- name: GetPostConversation :one
-SELECT id, visibility, subject_kind, dashboard_id, observation_id, proposal_id, agent_id
+SELECT id, visibility, subject_kind, dashboard_id, observation_id, proposal_id, agent_id, responder_id
 FROM conversations
 WHERE id = @id;
 
@@ -67,3 +67,8 @@ FROM (
 ) p
 WHERE p.position <= @row_limit::int
 ORDER BY p.root_id, p.position;
+
+-- name: GetChatMessageByClient :one
+SELECT id, thread_id, COALESCE(refs #>> '{run_refusal,code}', '')::text AS run_refusal_code, COALESCE(refs #>> '{run_refusal,message}', '')::text AS run_refusal_message
+FROM messages
+WHERE conversation_id = @conversation_id AND author_kind = @author_kind AND author_id = @author_id AND client_id = @client_id::text;

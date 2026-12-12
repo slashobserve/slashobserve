@@ -254,6 +254,8 @@ func (th *Threads) Register(api auth.Routes) {
 	api.PUT("/messages/:message_id/reactions/:emoji", auth.RoleViewer, th.react)
 	api.DELETE("/messages/:message_id/reactions/:emoji", auth.RoleViewer, th.unreact)
 	api.GET("/chats/:id/messages", auth.RoleViewer, th.chatMessages)
+	api.GET("/chats/:id/responder", auth.RoleViewer, th.chatResponder)
+	api.PUT("/chats/:id/responder", auth.RoleViewer, th.setChatResponder)
 	api.POST("/chats/:id/messages", auth.RoleViewer, th.postMessage)
 }
 
