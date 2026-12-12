@@ -194,6 +194,10 @@ const (
 	envAgentRunMaxModelCalls   = "SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS"
 	envAgentCodeMode           = "SLASHOBSERVE_AGENT_CODE_MODE"
 
+	envPrivateChatConnectedAgents = "SLASHOBSERVE_PRIVATE_CHAT_CONNECTED_AGENTS"
+	envPrivateChatServiceAccounts = "SLASHOBSERVE_PRIVATE_CHAT_SERVICE_ACCOUNTS"
+	envPrivateChatA2AAgents       = "SLASHOBSERVE_PRIVATE_CHAT_A2A_AGENTS"
+
 	envWorkspaces   = "SLASHOBSERVE_WORKSPACES"
 	envBuiltinAgent = "SLASHOBSERVE_BUILTIN_AGENT"
 
@@ -211,6 +215,7 @@ var serverEnvNames = []string{
 	envLLMProvider, envLLMModel, envLLMModels, envLLMAPIKey, envLLMAPIKeyFile, envLLMBaseURL,
 	envLLMEffort, envLLMMaxTokens, envLLMRequestTimeout, envLLMIdleTimeout, envLLMReplayDir,
 	envLLMLogProviderErrors, envLLMPricesFile, envAgentRunTimeout, envAgentRunMaxCostUSD, envAgentDailyMaxCostUSD, envAgentRunMaxModelCalls, envAgentSessionRenewKiB, envAgentWorkers, envAgentInvestigationCalls, envAgentInvestigationLoop, envAgentInvestigationMax, envAgentFindingGrounding, envAgentInvestigationBrief, envAgentCodeMode,
+	envPrivateChatConnectedAgents, envPrivateChatServiceAccounts, envPrivateChatA2AAgents,
 	envProvisionDir, envMetrics, envBackfillCheck, envSecretKey, envServiceAccountsFile, envMCPSourcesFile, envModelProvidersFile, envWorkspaces, envBuiltinAgent,
 }
 

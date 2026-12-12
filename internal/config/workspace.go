@@ -113,9 +113,9 @@ var workspaceSettingTable = []workspaceSetting{
 		return nil
 	}},
 	switchSetting(KeyBuiltinAgent, envBuiltinAgent, func(w *WorkspaceSettings) *bool { return &w.BuiltinAgent }),
-	switchSetting(KeyPrivateChatConnectedAgents, "", func(w *WorkspaceSettings) *bool { return &w.PrivateChatResponders.ConnectedAgents }),
-	switchSetting(KeyPrivateChatServiceAccounts, "", func(w *WorkspaceSettings) *bool { return &w.PrivateChatResponders.ServiceAccounts }),
-	switchSetting(KeyPrivateChatA2AAgents, "", func(w *WorkspaceSettings) *bool { return &w.PrivateChatResponders.A2AAgents }),
+	switchSetting(KeyPrivateChatConnectedAgents, envPrivateChatConnectedAgents, func(w *WorkspaceSettings) *bool { return &w.PrivateChatResponders.ConnectedAgents }),
+	switchSetting(KeyPrivateChatServiceAccounts, envPrivateChatServiceAccounts, func(w *WorkspaceSettings) *bool { return &w.PrivateChatResponders.ServiceAccounts }),
+	switchSetting(KeyPrivateChatA2AAgents, envPrivateChatA2AAgents, func(w *WorkspaceSettings) *bool { return &w.PrivateChatResponders.A2AAgents }),
 }
 
 func switchSetting(key, env string, field func(*WorkspaceSettings) *bool) workspaceSetting {
@@ -189,7 +189,7 @@ func (w WorkspaceSettings) With(key, raw string) (WorkspaceSettings, error) {
 func loadWorkspaceSettings(lookup func(string) (string, bool), cfg *Config) []error {
 	var errs []error
 	for _, s := range workspaceSettingTable {
-		if s.key == KeyBuiltinAgent || s.env == "" {
+		if s.key == KeyBuiltinAgent {
 			continue
 		}
 		raw := get(lookup, s.env)

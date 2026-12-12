@@ -242,6 +242,29 @@ func TestASettingFromTheEnvironmentShowsItsVariableAndRefusesAChange(t *testing.
 	}
 }
 
+func TestAPrivateChatSwitchFromTheEnvironmentShowsItsVariableAndRefusesAChange(t *testing.T) {
+	e := newHTTPEnv(t, map[string]string{"SLASHOBSERVE_PRIVATE_CHAT_A2A_AGENTS": "off"})
+	var env *string
+	for _, s := range e.read().Settings {
+		if s.Key == "private_chat_a2a_agents" {
+			if s.Source != "environment" || s.Value != "off" {
+				t.Fatalf("entry = %+v", s)
+			}
+			env = s.Environment
+		}
+	}
+	if env == nil || *env != "SLASHOBSERVE_PRIVATE_CHAT_A2A_AGENTS" {
+		t.Fatalf("environment = %v", env)
+	}
+	w := e.call(http.MethodPatch, "/workspace/settings", `{"settings":{"private_chat_a2a_agents":"on"}}`)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"set_by_environment"`) {
+		t.Errorf("PATCH = %d %s", w.Code, w.Body)
+	}
+	if w := e.call(http.MethodPatch, "/workspace/settings", `{"settings":{"private_chat_connected_agents":"off"}}`); w.Code != http.StatusOK {
+		t.Errorf("a switch the environment leaves alone = %d %s", w.Code, w.Body)
+	}
+}
+
 func TestARefusedRequestIsPlainAndChangesNothing(t *testing.T) {
 	e := newHTTPEnv(t, nil)
 	e.call(http.MethodPatch, "/workspace/settings", `{"limits":{"daily_spend_usd":10}}`)

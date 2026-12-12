@@ -3,7 +3,6 @@ package config_test
 import (
 	"errors"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -111,9 +110,8 @@ func TestEveryWorkspaceSettingNamesItsVariableAndDefault(t *testing.T) {
 	if len(infos) != 9 {
 		t.Fatalf("%d settings", len(infos))
 	}
-	withoutVariable := []string{config.KeyPrivateChatConnectedAgents, config.KeyPrivateChatServiceAccounts, config.KeyPrivateChatA2AAgents}
 	for _, info := range infos {
-		if info.Default == "" || (info.Environment == "") != slices.Contains(withoutVariable, info.Key) || (info.Environment != "" && !strings.HasPrefix(info.Environment, "SLASHOBSERVE_")) {
+		if !strings.HasPrefix(info.Environment, "SLASHOBSERVE_") || info.Default == "" {
 			t.Errorf("%+v", info)
 		}
 	}
@@ -169,5 +167,20 @@ func TestTheBuiltInAgentSettingTakesOnOrOffAndIsNotSeededFromTheInstallSwitch(t 
 		if _, seeded := cfg.WorkspaceFromEnv[config.KeyBuiltinAgent]; seeded {
 			t.Errorf("SLASHOBSERVE_BUILTIN_AGENT=%s is seeded as a workspace setting", value)
 		}
+	}
+}
+
+func TestAPrivateChatSwitchGivenInTheEnvironmentIsSeededAsAWorkspaceSetting(t *testing.T) {
+	t.Parallel()
+	cfg := mustLoad(t, map[string]string{
+		"SLASHOBSERVE_PRIVATE_CHAT_A2A_AGENTS":       "off",
+		"SLASHOBSERVE_PRIVATE_CHAT_SERVICE_ACCOUNTS": " on ",
+	})
+	want := map[string]string{config.KeyPrivateChatA2AAgents: "off", config.KeyPrivateChatServiceAccounts: "on"}
+	if !reflect.DeepEqual(cfg.WorkspaceFromEnv, want) {
+		t.Errorf("recorded %v, want %v", cfg.WorkspaceFromEnv, want)
+	}
+	if cfg.Workspace.PrivateChatResponders.A2AAgents || !cfg.Workspace.PrivateChatResponders.ConnectedAgents {
+		t.Errorf("responders = %+v", cfg.Workspace.PrivateChatResponders)
 	}
 }
