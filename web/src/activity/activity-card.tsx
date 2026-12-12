@@ -10,6 +10,7 @@ import {
 import { withoutKeys } from "@/lib/without-keys"
 import type { Selections } from "@/api/keys"
 import { DashboardChat, type OpenChat } from "@/chat/dashboard-chat"
+import { openThreadCount, useThreads } from "@/comments/thread-queries"
 import { editWidth } from "@/components/dock/card-width"
 import { DockHeader } from "@/components/dock/dock-header"
 import { DockPanel } from "@/components/dock/dock-panel"
@@ -26,6 +27,7 @@ import { findPanel, type Dashboard } from "@/spec"
 import type { SidePanelCard } from "@/dashboards/dock"
 
 import { ActivityFeed } from "./activity-feed"
+import { DashboardDiscussion } from "./dashboard-discussion"
 import {
   dashboardPanelKind,
   useActivityStacked,
@@ -90,9 +92,13 @@ export function ActivityCard({
   const editingId = canEdit && cardView === "edit" ? panelId : undefined
   const editing = editingId !== undefined
   const sharing = cardView === "share"
-  const tab: SidePanelTab = cardView === "chat" ? "chat" : "activity"
+  const tab: SidePanelTab =
+    cardView === "chat" || cardView === "discussion" ? cardView : "activity"
   const view: EditorView = search.edit === "json" ? "json" : "editor"
   const stacked = useActivityStacked(editing)
+  const openThreads = openThreadCount(
+    useThreads(`dashboard:${dashboardId}`).threads
+  )
 
   const openerOfPane = useCallback(
     () => paneOpener(sharing ? "share" : "activity"),
@@ -231,6 +237,7 @@ export function ActivityCard({
           headingId={headingId}
           headingRef={heading}
           tab={tab}
+          openThreads={openThreads}
           onTabChange={onTabChange}
           onClose={close}
         >
@@ -241,6 +248,12 @@ export function ActivityCard({
               chatId={chatId}
               onOpenChat={onOpenChat}
               panel={chatPanel}
+            />
+          ) : tab === "discussion" ? (
+            <DashboardDiscussion
+              dashboardId={dashboardId}
+              apiId={apiId}
+              focusedThreadId={search.thread}
             />
           ) : (
             <ActivityFeed

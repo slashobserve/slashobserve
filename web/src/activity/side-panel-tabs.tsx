@@ -2,11 +2,13 @@ import type { ReactNode, Ref } from "react"
 import { XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Count } from "@/components/ui/count"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { SidePanelTab } from "@/dashboards/search"
 
 const tabLabels: Record<SidePanelTab, string> = {
   chat: "Chat",
+  discussion: "Discussion",
   activity: "Activity",
 }
 
@@ -14,6 +16,7 @@ type Props = {
   headingId: string
   headingRef: Ref<HTMLHeadingElement>
   tab: SidePanelTab
+  openThreads?: number
   onTabChange: (tab: SidePanelTab) => void
   onClose: () => void
   children: ReactNode
@@ -23,6 +26,7 @@ export function SidePanelTabs({
   headingId,
   headingRef,
   tab,
+  openThreads = 0,
   onTabChange,
   onClose,
   children,
@@ -47,6 +51,17 @@ export function SidePanelTabs({
         </h2>
         <TabsList aria-label="Side panel">
           <TabsTrigger value="chat">{tabLabels.chat}</TabsTrigger>
+          <TabsTrigger value="discussion">
+            {tabLabels.discussion}
+            {openThreads > 0 ? (
+              <>
+                <span aria-hidden="true">
+                  <Count value={openThreads} />
+                </span>
+                <span className="sr-only">{openThreads} open</span>
+              </>
+            ) : null}
+          </TabsTrigger>
           <TabsTrigger value="activity">{tabLabels.activity}</TabsTrigger>
         </TabsList>
         <Button size="icon-sm" aria-label="Close panel" onClick={onClose}>
