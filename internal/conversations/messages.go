@@ -132,16 +132,23 @@ func writeMessage(ctx context.Context, q *dbsqlc.Queries, author actor.Actor, em
 			return threadMessage{}, fmt.Errorf("map thread: %w", err)
 		}
 		if !home.root.Valid {
-			named, err := q.SetConversationPageThread(ctx, dbsqlc.SetConversationPageThreadParams{ThreadID: m.threadID, ConversationID: home.conversation})
-			if err != nil {
-				return threadMessage{}, fmt.Errorf("name the page thread: %w", err)
-			}
-			if named != m.threadID {
-				return threadMessage{}, fmt.Errorf("name the page thread: conversation %s already has page thread %s", home.conversation.String(), named.String())
+			if err := namePageThread(ctx, q, m.threadID, home.conversation); err != nil {
+				return threadMessage{}, err
 			}
 		}
 	}
 	return readMessage(ctx, q, m.id)
+}
+
+func namePageThread(ctx context.Context, q *dbsqlc.Queries, thread, conversation pgtype.UUID) error {
+	named, err := q.SetConversationPageThread(ctx, dbsqlc.SetConversationPageThreadParams{ThreadID: thread, ConversationID: conversation})
+	if err != nil {
+		return fmt.Errorf("name the page thread: %w", err)
+	}
+	if named != thread {
+		return fmt.Errorf("name the page thread: conversation %s already has page thread %s", conversation.String(), named.String())
+	}
+	return nil
 }
 
 func (m newMessage) stamped(ctx context.Context, q *dbsqlc.Queries) (newMessage, error) {
