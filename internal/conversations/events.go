@@ -112,7 +112,7 @@ func (e emitter) edited(ctx context.Context, q *dbsqlc.Queries, message threadMe
 	data := e.data()
 	data.MessageID = message.ID.String()
 	var parent pgtype.UUID
-	if message.ID != e.thread.ID {
+	if !message.IsRoot {
 		parent = e.thread.ID
 	}
 	return e.append(ctx, q, activity.TypeThreadEdited, data, e.live(events.TypeCommentUpdated, message.ID, parent, e.thread.Status))

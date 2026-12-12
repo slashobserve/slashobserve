@@ -21,6 +21,7 @@
       "created_at": "<time>",
       "edited_at": null,
       "id": "c1570786-61d2-4a23-a99b-b77f756f0878",
+      "is_root": true,
       "mentions": [],
       "reactions": [],
       "reply_to": null,

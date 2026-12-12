@@ -350,6 +350,7 @@ type opened struct {
 type message struct {
 	ID        string  `json:"id"`
 	ThreadID  string  `json:"thread_id"`
+	IsRoot    bool    `json:"is_root"`
 	Body      string  `json:"body"`
 	CanEdit   bool    `json:"can_edit"`
 	CanDelete bool    `json:"can_delete"`

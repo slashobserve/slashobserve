@@ -94,6 +94,7 @@ function message(partial: Partially<Message>): Message {
   return fixture(componentSchemas.Message, {
     id: "t1",
     thread_id: "t1",
+    is_root: true,
     body: "Errors look high",
     actor: author,
     created_at: "2026-12-01T10:00:00Z",

@@ -25,11 +25,11 @@ func TestComments(t *testing.T) {
 			args: []string{"threads", "list", id1, "--panel", "p1", "--status", "all", "--limit", "500"},
 			calls: []call{{req: "GET threads?limit=500&panel_id=p1&status=all&target=dashboard%3A" + id1, reply: `{"threads":[` + thread("dashboard", `,"panel_id":"p1","panel_present":false,"status":"open"`) + `,` + strings.Replace(thread("dashboard", `,"panel_id":null,"status":"resolved"`), id2, id4, 1) + `],"messages":[` +
 				message(`,"actor":{"label":"Ada"},"created_at":"`+at1+`","body":"`+long+`\nmore"`) + `,` +
-				`{"id":"` + id1 + `","thread_id":"` + id2 + `","body":"Answer:","created_at":"` + at1 + `","answer":{"finding":{"title":"disk"}}},` +
-				`{"id":"` + id4 + `","thread_id":"` + id4 + `","body":"","created_at":"` + at1 + `","answer":null}],"next_cursor":null}`}},
+				`{"id":"` + id1 + `","thread_id":"` + id2 + `","is_root":true,"body":"Answer:","created_at":"` + at1 + `","answer":{"finding":{"title":"disk"}}},` +
+				`{"id":"` + id4 + `","thread_id":"` + id4 + `","is_root":true,"body":"","created_at":"` + at1 + `","answer":null}],"next_cursor":null}`}},
 			out: tab("ID\tTHREAD\tPANEL\tSTATUS\tAUTHOR\tCREATED\tCOMMENT",
 				id3+"\t"+id2+"\tp1 (removed)\topen\tAda\t2026-01-02T03:04Z\t"+strings.Repeat("c", 80)+"...",
-				id1+"\t"+id2+"\tp1 (removed)\topen\tx\t2026-01-02T03:04Z\tAnswer: disk",
+				id1+"\t-\tp1 (removed)\topen\tx\t2026-01-02T03:04Z\tAnswer: disk",
 				id4+"\t-\tdashboard\tresolved\tx\t2026-01-02T03:04Z\t"),
 		},
 		{

@@ -53,6 +53,7 @@ function thread(partial: Partially<Thread>): Thread {
 
 function message(partial: Partially<Message>): Message {
   return fixture(componentSchemas.Message, {
+    is_root: partial.id === partial.thread_id,
     actor: actor("u2", "Grace"),
     created_at: "2026-12-01T10:00:00Z",
     block_id: null,
@@ -98,6 +99,7 @@ describe("discussion model", () => {
   it.each([
     [message({ id: "m1", thread_id: "m1" }), "commented"],
     [message({ id: "m2", thread_id: "m1" }), "replied"],
+    [message({ id: "m1", thread_id: "t0", is_root: true }), "commented"],
     [
       message({
         id: "m2",

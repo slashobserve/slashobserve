@@ -52,6 +52,7 @@ func (t Thread) recipientState() threadAgent {
 type Message struct {
 	ID          string
 	ThreadID    string
+	IsRoot      bool
 	Body        string
 	Author      actor.Actor
 	AuthorEmail string
@@ -153,6 +154,7 @@ func messageOf(row threadMessage, mentions []Mention, reader auth.Principal, can
 	m := Message{
 		ID:       row.ID.String(),
 		ThreadID: row.ThreadID.String(),
+		IsRoot:   row.IsRoot,
 		Body:     row.Body,
 		Author: actor.FromColumns(actor.Columns{
 			Kind:   row.AuthorKind,

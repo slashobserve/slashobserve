@@ -243,6 +243,7 @@ describe("ActivityCard", () => {
           fixture(componentSchemas.Message, {
             id: "m1",
             thread_id: "m1",
+            is_root: true,
             body: "Deploy freeze until 16:00",
             created_at: "2026-12-01T10:00:00Z",
             block_id: null,

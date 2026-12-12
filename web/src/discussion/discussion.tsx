@@ -409,7 +409,7 @@ export function DiscussionFeed({
               const waitingOn = unansweredRun(message, messages)
               const blockId =
                 message.block_id ??
-                (message.id === message.thread_id
+                (message.is_root
                   ? (answerThread?.panel_id ?? null)
                   : null)
               const block =
@@ -441,7 +441,7 @@ export function DiscussionFeed({
                     people={people}
                     target={target}
                     queryKey={threadKeys.list(target)}
-                    root={message.id === message.thread_id}
+                    root={message.is_root}
                     bodyHidden={answerCoversBody(message, answer)}
                   />
                   {answer === null || answerThread === undefined ? null : (

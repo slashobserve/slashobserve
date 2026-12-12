@@ -21,6 +21,7 @@
       "created_at": "<time>",
       "edited_at": null,
       "id": "e2f57687-b3be-443d-a5b6-a0caea87ca4b",
+      "is_root": true,
       "mentions": [],
       "reactions": [],
       "reply_to": null,
@@ -49,6 +50,7 @@
       "created_at": "<time>",
       "edited_at": null,
       "id": "d81d9f69-dc4f-4fc5-a25e-6849e6c714df",
+      "is_root": false,
       "mentions": [],
       "reactions": [],
       "reply_to": null,
@@ -77,6 +79,7 @@
       "created_at": "<time>",
       "edited_at": null,
       "id": "11d1b6b9-e0ea-468e-8eb3-4f7b41f750aa",
+      "is_root": true,
       "mentions": [
         {
           "id": "observe",
@@ -197,6 +200,7 @@
       "created_at": "<time>",
       "edited_at": null,
       "id": "380a2a6d-c388-4566-a7ad-ea0395dddc0d",
+      "is_root": false,
       "mentions": [],
       "reactions": [],
       "reply_to": null,
@@ -225,6 +229,7 @@
       "created_at": "<time>",
       "edited_at": null,
       "id": "633da596-86b7-4b2a-8b84-eefff4cf4a92",
+      "is_root": true,
       "mentions": [
         {
           "id": "ed309087-38c1-4554-81c6-3dda66ee0a37",

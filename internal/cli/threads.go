@@ -86,6 +86,7 @@ type commentThread struct {
 type threadMessage struct {
 	ID         string        `json:"id"`
 	ThreadID   string        `json:"thread_id"`
+	IsRoot     bool          `json:"is_root"`
 	Actor      actorText     `json:"actor"`
 	CreatedAt  string        `json:"created_at"`
 	Body       string        `json:"body"`
@@ -328,7 +329,7 @@ func commentRows(data []byte) ([]commentRow, *string, error) {
 	for _, m := range page.Messages {
 		th := threads[m.ThreadID]
 		thread := "-"
-		if m.ID != m.ThreadID {
+		if !m.IsRoot {
 			thread = text(m.ThreadID)
 		}
 		rows = append(rows, commentRow{

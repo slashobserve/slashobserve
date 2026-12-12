@@ -215,7 +215,7 @@ func (s *Service) reactionTarget(ctx context.Context, by auth.Principal, message
 		PanelID:     thread.PanelID.String,
 		Status:      thread.Status,
 	}
-	if messageID != thread.ID {
+	if !row.IsRoot {
 		live.ParentID = thread.ID.String()
 	}
 	return live, nil
