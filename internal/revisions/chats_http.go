@@ -38,24 +38,48 @@ type chatSubjectJSON struct {
 }
 
 type chatJSON struct {
-	ID             string          `json:"id"`
-	Title          string          `json:"title"`
-	Visibility     string          `json:"visibility"`
-	Subject        chatSubjectJSON `json:"subject"`
-	DashboardID    *string         `json:"dashboard_id"`
-	DashboardTitle *string         `json:"dashboard_title"`
-	ObservationID  *string         `json:"observation_id"`
-	PinnedAt       *string         `json:"pinned_at"`
-	CreatedAt      string          `json:"created_at"`
-	LastTurnAt     string          `json:"last_turn_at"`
-	Turns          int             `json:"turns"`
-	LastTurn       *chatTurnJSON   `json:"last_turn"`
-	Owner          chatOwnerJSON   `json:"owner"`
-	ReadOnly       bool            `json:"read_only"`
-	Scope          *scopeJSON      `json:"scope"`
-	QueuedTurn     *queuedTurnJSON `json:"queued_turn"`
+	ID             string            `json:"id"`
+	Title          string            `json:"title"`
+	Visibility     string            `json:"visibility"`
+	Subject        chatSubjectJSON   `json:"subject"`
+	DashboardID    *string           `json:"dashboard_id"`
+	DashboardTitle *string           `json:"dashboard_title"`
+	ObservationID  *string           `json:"observation_id"`
+	PinnedAt       *string           `json:"pinned_at"`
+	CreatedAt      string            `json:"created_at"`
+	LastTurnAt     string            `json:"last_turn_at"`
+	Turns          int               `json:"turns"`
+	LastTurn       *chatTurnJSON     `json:"last_turn"`
+	Owner          chatOwnerJSON     `json:"owner"`
+	ReadOnly       bool              `json:"read_only"`
+	Scope          *scopeJSON        `json:"scope"`
+	QueuedTurn     *queuedTurnJSON   `json:"queued_turn"`
+	Threads        chatThreadsJSON   `json:"threads"`
+	Participants   []participantJSON `json:"participants"`
 
 	ContextDropped int `json:"context_dropped,omitempty"`
+}
+
+type chatThreadsJSON struct {
+	Total    int `json:"total"`
+	Running  int `json:"running"`
+	Open     int `json:"open"`
+	Resolved int `json:"resolved"`
+}
+
+type participantJSON struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Tint *int   `json:"tint"`
+}
+
+func newParticipantsJSON(in []ChatParticipant) []participantJSON {
+	out := make([]participantJSON, len(in))
+	for i, p := range in {
+		out[i] = participantJSON{Kind: p.Kind, ID: p.ID.String(), Name: p.Name, Tint: personTint(p.Kind, p.ID.String())}
+	}
+	return out
 }
 
 type chatStateJSON struct {
@@ -117,6 +141,8 @@ func newChatJSON(c Chat) chatJSON {
 		Owner:          chatOwnerJSON{Kind: c.Owner.Kind, Name: c.Owner.Name},
 		ReadOnly:       c.ReadOnly,
 		Scope:          chatScopeJSON(c.Scope),
+		Threads:        chatThreadsJSON(c.Threads),
+		Participants:   newParticipantsJSON(c.Participants),
 	}
 	if c.QueuedTurn != nil {
 		out.QueuedTurn = newQueuedTurnJSON(c.QueuedTurn)

@@ -392,6 +392,84 @@ func (q *Queries) KeyShareChatProposal(ctx context.Context, id pgtype.UUID) (pgt
 	return id_2, err
 }
 
+const listChatActivity = `-- name: ListChatActivity :many
+SELECT q.id::uuid AS chat_id, th.total, th.running, th.open, th.resolved, p.kinds, p.ids, p.names
+FROM unnest($1::uuid[]) AS q(id)
+CROSS JOIN LATERAL (
+  SELECT count(*)::integer AS total,
+    count(*) FILTER (WHERE t.running)::integer AS running,
+    count(*) FILTER (WHERE t.resolved_at IS NULL)::integer AS open,
+    count(*) FILTER (WHERE t.resolved_at IS NOT NULL)::integer AS resolved
+  FROM (
+    SELECT m.resolved_at,
+      EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = m.conversation_id AND r.thread_id = m.id AND r.state IN ('queued', 'running')) AS running
+    FROM messages m
+    WHERE m.conversation_id = q.id AND m.thread_id IS NULL AND m.state = 'sent' AND m.kind IN ('message', 'run')
+      AND (EXISTS (SELECT 1 FROM card_threads ct WHERE ct.id = m.id)
+        OR EXISTS (SELECT 1 FROM messages x WHERE x.conversation_id = m.conversation_id AND x.thread_id = m.id)
+        OR EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = m.conversation_id AND r.thread_id = m.id))
+  ) t
+) th
+CROSS JOIN LATERAL (
+  SELECT coalesce(array_agg(a.author_kind ORDER BY a.first_at, a.author_id), '{}')::text[] AS kinds,
+    coalesce(array_agg(a.author_id ORDER BY a.first_at, a.author_id), '{}')::uuid[] AS ids,
+    coalesce(array_agg(a.author_name ORDER BY a.first_at, a.author_id), '{}')::text[] AS names
+  FROM (
+    SELECT m.author_kind, m.author_id, min(m.created_at) AS first_at, (array_agg(m.author_name ORDER BY m.created_at DESC, m.id DESC))[1] AS author_name
+    FROM messages m
+    WHERE m.conversation_id = q.id AND m.state = 'sent' AND m.kind IN ('message', 'run')
+    GROUP BY m.author_kind, m.author_id
+    ORDER BY min(m.created_at), m.author_id
+    LIMIT $2::integer
+  ) a
+) p
+`
+
+type ListChatActivityParams struct {
+	ChatIds          []pgtype.UUID
+	ParticipantLimit int32
+}
+
+type ListChatActivityRow struct {
+	ChatID   pgtype.UUID
+	Total    int32
+	Running  int32
+	Open     int32
+	Resolved int32
+	Kinds    []string
+	Ids      []pgtype.UUID
+	Names    []string
+}
+
+func (q *Queries) ListChatActivity(ctx context.Context, arg ListChatActivityParams) ([]ListChatActivityRow, error) {
+	rows, err := q.db.Query(ctx, listChatActivity, arg.ChatIds, arg.ParticipantLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChatActivityRow
+	for rows.Next() {
+		var i ListChatActivityRow
+		if err := rows.Scan(
+			&i.ChatID,
+			&i.Total,
+			&i.Running,
+			&i.Open,
+			&i.Resolved,
+			&i.Kinds,
+			&i.Ids,
+			&i.Names,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listChatRequests = `-- name: ListChatRequests :many
 SELECT id, workspace_id, dashboard_id, comment_id, status, state, attempts, check_failures, lease_until, result_version, result_kind, build_saved_at, committed_kind, committed_version, committed_dashboard_id, error, failure_code, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, run_usage, draft, suggestion, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, conclude_requested_at, continues_id, retries_id, rerun_of, applies_finding_id, title, pinned_at, archived_at, trigger, assigned_kind, assigned_id, claim_epoch, observation_id, thread_message_id, thread_context, thread_replied_at, thread_reply_abandoned_at, chat_id, client_id, intent, kind, investigation, read_restricted, model, effort, input, prompt, conversation_id, message_id, agent_id, applies_run_id, run_kind, run_origin, subject_observation_id, base_version, anchor, has_finding, thread_id FROM run_rows WHERE conversation_id = $1 ORDER BY created_at, id
 `

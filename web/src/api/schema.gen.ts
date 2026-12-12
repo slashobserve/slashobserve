@@ -9445,8 +9445,28 @@ export interface components {
             scope: components["schemas"]["Scope"] | null;
             /** @description The question the owner queued with `PUT /chats/{id}/queued-turn` to start once every turn of the chat has ended; null when there is none. */
             queued_turn: components["schemas"]["QueuedTurn"] | null;
+            /** @description The chat's threads. In a shared chat a thread is a top-level message of a dashboard, observation, proposal or Home discussion; in a private chat it is a turn a run was placed in a thread of. `running` counts threads with a queued or running run, `open` and `resolved` split the total by whether the thread was resolved, and a running thread is also counted in one of those two. */
+            threads: {
+                total: number;
+                running: number;
+                open: number;
+                resolved: number;
+            };
+            /** @description Up to 5 distinct authors of the chat's sent messages, people and agents, the earliest first. */
+            participants: components["schemas"]["Participant"][];
             /** @description Present only in the answer to a request whose `context` held references the caller cannot read or that no longer exist; how many were left out, with the rest kept. */
             context_dropped?: number;
+        };
+        /** @description Who wrote in a chat, with what a mark needs. */
+        Participant: {
+            /** @enum {string} */
+            kind: "user" | "service_account" | "agent";
+            /** Format: uuid */
+            id: string;
+            /** @description The name the author last wrote under. */
+            name: string;
+            /** @description The person's mark tint, the one the web derives from the id; null for a service account or an agent. */
+            tint: number | null;
         };
         /** @description A question held on the server for a chat with a queued or running turn, at most one per chat. When the chat's last queued or running turn ends, whether it succeeded, failed or was canceled, the server starts it as the chat's next turn, as the owner, with the checks `POST /observe` makes, and the chat then shows it as a turn instead. */
         QueuedTurn: {
