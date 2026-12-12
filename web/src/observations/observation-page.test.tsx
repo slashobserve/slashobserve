@@ -13,6 +13,7 @@ import {
   respond,
 } from "@/test/signed-in"
 
+import { blockSubject } from "./discussion-changes"
 import { ObservationPage } from "./observation-page"
 import type { Block, Observation } from "./queries"
 
@@ -100,7 +101,6 @@ function page() {
       <ObservationPage
         observationId="o1"
         rca={{ open: false, onOpenChange: vi.fn() }}
-        onClearThread={vi.fn()}
       />
     </ActionsHost>
   )
@@ -119,6 +119,142 @@ const agentBlock = block({
 })
 
 describe("ObservationPage", () => {
+  it("holds the discussion in the centre and the observation in a right panel", async () => {
+    fakeApi(routes())
+    await renderSignedIn(page(), { url: "/o/o1" })
+    const panel = await screen.findByRole("complementary", {
+      name: "Observation",
+    })
+    expect(
+      within(panel).getByRole("button", { name: "Checkout slowed down" })
+    ).toBeVisible()
+    expect(within(panel).getByText("doubled")).toBeVisible()
+    const feed = await screen.findByRole("list", { name: "Discussion" })
+    expect(panel).not.toContainElement(feed)
+    expect(
+      screen.getByPlaceholderText("Comment, or type @ to ask an agent")
+    ).toBeVisible()
+    expect(
+      within(panel).queryByPlaceholderText("Comment, or type @ to ask an agent")
+    ).toBeNull()
+  })
+
+  it("keeps the focused thread out of the resolved fold", async () => {
+    const thread = (id: string, status: "open" | "resolved") =>
+      fixture(componentSchemas.Thread, {
+        id,
+        status,
+        allowed_actions: status === "open" ? ["reply", "resolve"] : ["reopen"],
+        anchor: null,
+        block_id: null,
+        created_at: "2026-12-01T10:00:00Z",
+      })
+    const message = (id: string, body: string) =>
+      fixture(componentSchemas.Message, {
+        id,
+        thread_id: id,
+        body,
+        actor,
+        created_at: "2026-12-01T10:00:00Z",
+        block_id: null,
+        reply_to: null,
+        edited_at: null,
+      })
+    fakeApi(
+      routes({
+        "GET /threads": {
+          threads: [
+            thread("m1", "open"),
+            thread("m2", "resolved"),
+            thread("m3", "resolved"),
+          ],
+          messages: [
+            message("m1", "Still open"),
+            message("m2", "Settled one"),
+            message("m3", "Settled two"),
+          ],
+          next_cursor: null,
+          can_comment: true,
+        },
+      })
+    )
+    await renderSignedIn(
+      <ActionsHost>
+        <ObservationPage
+          observationId="o1"
+          focusedThreadId="m2"
+          rca={{ open: false, onOpenChange: vi.fn() }}
+        />
+      </ActionsHost>,
+      { url: "/o/o1" }
+    )
+    expect(await screen.findByText("Settled one")).toBeVisible()
+    expect(screen.queryByText("Settled two")).toBeNull()
+    expect(
+      screen.getByRole("button", { name: "1 resolved thread" })
+    ).toBeVisible()
+  })
+
+  it("hides the observation panel and brings it back from the top row", async () => {
+    fakeApi(routes())
+    const { user } = await renderSignedIn(page(), { url: "/o/o1" })
+    const toggle = await screen.findByRole("button", { name: "Observation" })
+    expect(toggle).toHaveAttribute("aria-pressed", "true")
+    await user.click(
+      screen.getByRole("button", { name: "Hide the observation" })
+    )
+    expect(
+      screen.queryByRole("complementary", { name: "Observation" })
+    ).toBeNull()
+    expect(screen.queryByText("doubled")).toBeNull()
+    expect(toggle).toHaveAttribute("aria-pressed", "false")
+    expect(toggle).toHaveFocus()
+    expect(
+      screen.getByPlaceholderText("Comment, or type @ to ask an agent")
+    ).toBeVisible()
+    await user.click(toggle)
+    expect(
+      await screen.findByRole("complementary", { name: "Observation" })
+    ).toBeVisible()
+    expect(screen.getByText("doubled")).toBeVisible()
+    expect(screen.getByRole("heading", { name: "Observation" })).toHaveFocus()
+  })
+
+  it("opens the observation panel when the discussion shows a block", async () => {
+    fakeApi(routes())
+    const { user } = await renderSignedIn(page(), { url: "/o/o1" })
+    await user.click(
+      await screen.findByRole("button", { name: "Hide the observation" })
+    )
+    const feed = await screen.findByRole("list", { name: "Discussion" })
+    await user.click(
+      within(feed).getByRole("button", { name: blockSubject(block()) })
+    )
+    expect(
+      await screen.findByRole("complementary", { name: "Observation" })
+    ).toBeVisible()
+    expect(screen.getByText("doubled")).toBeVisible()
+  })
+
+  it("closes the RCA panel when the discussion shows a block", async () => {
+    fakeApi(routes())
+    const onOpenChange = vi.fn()
+    const { user } = await renderSignedIn(
+      <ActionsHost>
+        <ObservationPage
+          observationId="o1"
+          rca={{ open: true, onOpenChange }}
+        />
+      </ActionsHost>,
+      { url: "/o/o1" }
+    )
+    const feed = await screen.findByRole("list", { name: "Discussion" })
+    await user.click(
+      within(feed).getByRole("button", { name: blockSubject(block()) })
+    )
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
   it("renders an observation from its own record", async () => {
     const api = fakeApi(
       routes({
@@ -589,7 +725,6 @@ describe("ObservationPage", () => {
         <ObservationPage
           observationId="o1"
           rca={{ open: false, onOpenChange }}
-          onClearThread={vi.fn()}
         />
       </ActionsHost>,
       { url: "/o/o1" }
