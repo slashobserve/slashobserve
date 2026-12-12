@@ -41,6 +41,7 @@ type Item struct {
 	Origin         string
 	OriginClient   string
 	RunID          string
+	Agent          actor.Agent
 	Awaits         dashboards.Awaits
 	CreatedAt      time.Time
 	UpdatedAt      time.Time

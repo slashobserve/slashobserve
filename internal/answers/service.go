@@ -128,7 +128,9 @@ func (s *Service) Save(ctx context.Context, by auth.Principal, in SaveInput) (An
 	if chatOnly {
 		conclude = func(*dbsqlc.Queries) (pgtype.UUID, bool, error) { return pgtype.UUID{}, false, nil }
 	}
-	return s.store.insert(ctx, actor.In(ctx, by, in.AgentRequestID.String()), in, inheritingRestricted(ctx, in.AgentRequestID, conclude), s.holding(ctx, by))
+	f, existing, err := s.store.insert(ctx, actor.In(ctx, by, in.AgentRequestID.String()), in, inheritingRestricted(ctx, in.AgentRequestID, conclude), s.holding(ctx, by))
+	err = cmp.Or(err, actor.Resolve(ctx, s.store.db.Queries(), s.access.Sight(by), &f.Actor))
+	return f, existing, err
 }
 
 func (s *Service) holding(ctx context.Context, by auth.Principal) hold {
@@ -338,7 +340,9 @@ func (s *Service) resolved(ctx context.Context, by auth.Principal, f Answer) (An
 	if err != nil {
 		return Answer{}, err
 	}
-	return s.existingIfViewable(ctx, by, f), nil
+	f = s.existingIfViewable(ctx, by, f)
+	err = actor.Resolve(ctx, s.store.db.Queries(), s.access.Sight(by), &f.Actor)
+	return f, err
 }
 
 func (s *Service) askOnIfViewable(ctx context.Context, by auth.Principal, f Answer) (Answer, error) {
@@ -392,7 +396,7 @@ func (s *Service) SaveAsDashboard(ctx context.Context, by auth.Principal, id pgt
 	if err := s.store.attachChat(ctx, by, f.AgentRequestID, made.ID); err != nil {
 		s.logger.WarnContext(ctx, "attach the chat to the dashboard made from its answer", logattrs.Failure("chat_attach_failed", err, slog.String("finding_id", f.RowID), slog.String("dashboard_id", made.ID))...)
 	}
-	return made, version, nil
+	return s.dashboards.Named(ctx, by, made, version, nil)
 }
 
 func runOf(f Answer) (pgtype.UUID, error) {

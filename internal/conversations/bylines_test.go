@@ -44,6 +44,17 @@ func (w *world) agentOfKind(t *testing.T, owner auth.Principal, c bylineCase) pg
 	return w.uuid(t, `INSERT INTO agents (workspace_id, name, owner_kind, cost_cap_usd, grant_id) VALUES (`+workspaceLiteral+`, $1, 'user', 1, $2) RETURNING id`, c.agent, grant)
 }
 
+func (c bylineCase) private() bool {
+	return c.kind == "saved" || c.kind == "a2a"
+}
+
+func (c bylineCase) generic() string {
+	if c.kind == "a2a" {
+		return "A2A agent"
+	}
+	return "Saved agent"
+}
+
 func wantByline(t *testing.T, site string, c bylineCase, got actorOut) {
 	t.Helper()
 	switch {
@@ -182,6 +193,46 @@ func TestAReplyKeepsTheKindAndNameOfADeletedAgent(t *testing.T) {
 		wantByline(t, "a deleted agent's reply", c, w.replyBy(t, "ad", board, replyID))
 		if got := w.replyBy(t, "bo", board, replyID); got.Agent == nil || got.Agent.Kind != c.wantKind {
 			t.Errorf("bo reads the deleted %s agent as %+v", c.kind, got.Agent)
+		}
+	}
+}
+
+func (w *world) resolverOf(t *testing.T, as, path string) actorOut {
+	t.Helper()
+	rec := w.api.do(t, as, http.MethodGet, path, "")
+	wantStatus(t, rec, http.StatusOK)
+	got := decode[struct {
+		Threads []struct {
+			ResolvedActor *actorOut `json:"resolved_actor"`
+		} `json:"threads"`
+	}](t, rec)
+	if len(got.Threads) != 1 || got.Threads[0].ResolvedActor == nil {
+		t.Fatalf("%s reads %s as %+v", as, path, got)
+	}
+	return *got.Threads[0].ResolvedActor
+}
+
+func TestAThreadNamesTheAgentThatResolvedItToWhoMaySeeIt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	w.user(t, "bo", auth.RoleEditor)
+	w.user(t, "ad", auth.RoleAdmin)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+	thread, run := w.asked(t, "ed", board, "@observe look")
+
+	for _, c := range bylineCases {
+		w.exec(t, `UPDATE runs SET agent_id = $2 WHERE id = $1`, run, w.agentOfKind(t, ed, c))
+		w.exec(t, `UPDATE messages SET resolved_at = now(), resolved_by_kind = 'user', resolved_by_id = $2, resolved_by_name = 'ed', resolved_run_id = $3,
+			refs = CASE WHEN $4::text = '' THEN refs - 'resolution' ELSE refs || jsonb_build_object('resolution', jsonb_build_object('origin', $4::text, 'client', $5::text)) END WHERE id = $1`,
+			id(t, thread), id(t, ed.ID), run, c.origin, c.client)
+		for as, sees := range map[string]bool{"ed": true, "ad": true, "bo": false} {
+			want := c
+			if c.private() && !sees {
+				want.wantName, want.wantLabel = c.generic(), c.generic()
+			}
+			wantByline(t, as+" reading the threads of the target", want, w.resolverOf(t, as, "/api/v1/threads?status=all&target=dashboard:"+board.String()))
+			wantByline(t, as+" reading the thread", want, w.resolverOf(t, as, "/api/v1/threads/"+thread+"/messages"))
 		}
 	}
 }

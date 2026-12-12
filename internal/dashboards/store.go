@@ -58,6 +58,7 @@ type Creator struct {
 	OriginClient string
 	Via          string
 	RunID        string
+	Agent        actor.Agent
 }
 
 type Dashboard struct {
@@ -91,6 +92,7 @@ type VersionMeta struct {
 	Origin         string
 	OriginClient   string
 	AgentRequestID string
+	Agent          actor.Agent
 
 	MergedProposalID string
 }

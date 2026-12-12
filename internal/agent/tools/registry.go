@@ -21,6 +21,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/accessrequests"
 	"github.com/slashobserve/slashobserve/internal/activity"
+	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/agent/route"
 	"github.com/slashobserve/slashobserve/internal/annotations"
 	"github.com/slashobserve/slashobserve/internal/answers"
@@ -578,6 +579,9 @@ func (r *Registry) call(ctx context.Context, name string, input json.RawMessage,
 		return refused, nil
 	}
 	ctx = attributed(ctx, name, run, inRun)
+	if inRun {
+		ctx = actor.WithoutPrivateNames(ctx)
+	}
 	res, err := r.handle(ctx, e, name, input)
 	if err != nil {
 		return Result{}, err

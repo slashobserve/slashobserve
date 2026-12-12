@@ -179,6 +179,7 @@ func creatorActor(c Creator) actor.Actor {
 		Name:   cmp.Or(c.Author.Name, c.Author.Email),
 		Origin: origin.Origin{Kind: origin.Kind(c.Origin), Client: c.OriginClient},
 		RunID:  c.RunID,
+		Agent:  c.Agent,
 	}
 }
 
@@ -189,6 +190,7 @@ func versionActor(v VersionMeta) actor.Actor {
 		Name:   cmp.Or(v.Author.Name, v.Author.Email),
 		Origin: origin.Origin{Kind: origin.Kind(v.Origin), Client: v.OriginClient},
 		RunID:  v.AgentRequestID,
+		Agent:  v.Agent,
 	}
 }
 

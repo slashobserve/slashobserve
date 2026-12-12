@@ -28,7 +28,7 @@ func (w *world) digestOf(t *testing.T, thread string) digest.Digest {
 	return got
 }
 
-func (w *world) backfillMatches(t *testing.T, root any) {
+func (w *world) runBackfill(t *testing.T) {
 	t.Helper()
 	files, err := filepath.Glob("../db/migrations/*_backfill_digests_of_ended_thread_runs.sql")
 	if err != nil || len(files) != 1 {
@@ -39,9 +39,14 @@ func (w *world) backfillMatches(t *testing.T, root any) {
 		t.Fatal(err)
 	}
 	up, _, _ := strings.Cut(string(raw), "-- +goose Down")
+	w.exec(t, strings.TrimPrefix(strings.TrimSpace(up), "-- +goose Up"))
+}
+
+func (w *world) backfillMatches(t *testing.T, root any) {
+	t.Helper()
 	want := w.text(t, `SELECT digest::text FROM messages WHERE id = $1`, root)
 	w.exec(t, `UPDATE messages SET digest = NULL WHERE id = $1`, root)
-	w.exec(t, strings.TrimPrefix(strings.TrimSpace(up), "-- +goose Up"))
+	w.runBackfill(t)
 	if got := w.text(t, `SELECT coalesce(digest::text, 'none') FROM messages WHERE id = $1`, root); w.text(t, `SELECT ($1::jsonb = $2::jsonb)::text`, got, want) != "true" {
 		t.Errorf("the backfilled digest differs from the one the run wrote:\n got %s\nwant %s", got, want)
 	}

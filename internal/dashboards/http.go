@@ -2,6 +2,7 @@ package dashboards
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -103,6 +104,7 @@ func (s *Service) createDashboard(c *gin.Context) {
 		return
 	}
 	dash, ver, err := s.Create(c.Request.Context(), httpapi.Caller(c), folderID, req.Spec, req.Summary)
+	dash, ver, err = s.Named(c.Request.Context(), httpapi.Caller(c), dash, ver, err)
 	if err != nil {
 		s.fail(c, "create dashboard", err)
 		return
@@ -287,6 +289,7 @@ func (s *Service) getDashboard(c *gin.Context) {
 		return
 	}
 	dash, ver, err := s.Get(c.Request.Context(), id)
+	dash, ver, err = s.Named(c.Request.Context(), httpapi.Caller(c), dash, ver, err)
 	if err != nil {
 		s.fail(c, "get dashboard", err)
 		return
@@ -318,6 +321,7 @@ func (s *Service) moveDashboard(c *gin.Context) {
 		return
 	}
 	dash, ver, err := s.Move(c.Request.Context(), httpapi.Caller(c), id, folderID)
+	dash, ver, err = s.Named(c.Request.Context(), httpapi.Caller(c), dash, ver, err)
 	if err != nil {
 		s.fail(c, "move dashboard", err)
 		return
@@ -347,6 +351,7 @@ func (s *Service) listVersions(c *gin.Context) {
 		return
 	}
 	page, err := s.ListVersions(c.Request.Context(), id, paging)
+	err = cmp.Or(err, s.withAgents(c.Request.Context(), httpapi.Caller(c), nil, pointersOf(page.Items)))
 	if err != nil {
 		s.fail(c, "list dashboard versions", err)
 		return
@@ -368,6 +373,7 @@ func (s *Service) getVersion(c *gin.Context) {
 		return
 	}
 	dash, ver, err := s.GetVersion(c.Request.Context(), id, number)
+	dash, ver, err = s.Named(c.Request.Context(), httpapi.Caller(c), dash, ver, err)
 	if err != nil {
 		s.fail(c, "get dashboard version", err)
 		return
@@ -408,6 +414,7 @@ func (s *Service) addVersion(c *gin.Context) {
 		Merge:           req.Merge != nil,
 		ProposeIfNeeded: req.ProposeIfNeeded,
 	})
+	res, err = s.namedSave(c.Request.Context(), httpapi.Caller(c), res, err)
 	if err != nil {
 		s.fail(c, "add dashboard version", err)
 		return
@@ -469,6 +476,7 @@ func (s *Service) patchPanels(c *gin.Context) {
 		ProposeIfNeeded: req.ProposeIfNeeded,
 		AcceptEmpty:     req.AcceptEmpty,
 	})
+	res, err = s.namedSave(c.Request.Context(), httpapi.Caller(c), res, err)
 	if err != nil {
 		s.fail(c, "patch dashboard panels", err)
 		return
@@ -494,6 +502,7 @@ func (s *Service) restoreVersion(c *gin.Context) {
 		return
 	}
 	dash, ver, err := s.Restore(c.Request.Context(), httpapi.Caller(c), id, from, *req.ParentVersion, req.Summary)
+	dash, ver, err = s.Named(c.Request.Context(), httpapi.Caller(c), dash, ver, err)
 	if err != nil {
 		s.fail(c, "restore dashboard version", err)
 		return
