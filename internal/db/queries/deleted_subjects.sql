@@ -14,10 +14,14 @@ WITH gone AS (
 DELETE FROM conversations c USING gone g WHERE c.id = g.id;
 
 -- name: DeleteMessagesOfDeletedThreads :exec
-WITH orphaned AS (
+WITH roots AS (
+  SELECT m.id FROM messages m
+  WHERE m.conversation_id = @conversation_id::uuid AND m.thread_id IS NULL AND m.refs #>> '{anchor,annotation_id}' IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM annotations a WHERE a.id = (m.refs #>> '{anchor,annotation_id}')::uuid)
+), orphaned AS (
   SELECT m.id FROM messages m
   WHERE m.conversation_id = @conversation_id::uuid AND m.kind IN ('message', 'run') AND m.state = 'sent'
-    AND NOT EXISTS (SELECT 1 FROM thread_messages tm WHERE tm.id = m.id)
+    AND (m.id IN (SELECT r.id FROM roots r) OR m.thread_id IN (SELECT r.id FROM roots r))
 ), unmapped AS (
   DELETE FROM thread_id_map mp
   WHERE mp.conversation_id = @conversation_id::uuid AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = mp.thread_id)

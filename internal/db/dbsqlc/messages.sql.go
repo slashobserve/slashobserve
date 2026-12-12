@@ -21,8 +21,8 @@ func (q *Queries) DeleteMessagesByID(ctx context.Context, ids []pgtype.UUID) err
 }
 
 const deleteThreadMessages = `-- name: DeleteThreadMessages :exec
-WITH mapped AS (DELETE FROM thread_id_map mp WHERE mp.thread_id = $1::uuid)
-DELETE FROM messages WHERE id IN (SELECT tm.id FROM thread_messages tm WHERE tm.thread_id = $1::uuid)
+WITH unpaged AS (UPDATE conversations SET page_thread_id = NULL WHERE page_thread_id = $1::uuid)
+DELETE FROM messages WHERE id IN (SELECT thread_message_ids($1::uuid))
 `
 
 func (q *Queries) DeleteThreadMessages(ctx context.Context, threadID pgtype.UUID) error {
@@ -81,7 +81,7 @@ func (q *Queries) GetSharedConversation(ctx context.Context, arg GetSharedConver
 }
 
 const getThreadHome = `-- name: GetThreadHome :one
-SELECT conversation_id, message_id FROM thread_id_map WHERE thread_id = $1
+SELECT conversation_id, message_id FROM thread_homes WHERE thread_id = $1
 `
 
 type GetThreadHomeRow struct {
@@ -148,10 +148,6 @@ SELECT $1::uuid, $2::uuid, $3::uuid, 'run', 'sent', $4::uuid, $5::text, $6::uuid
 WHERE NOT EXISTS (
     SELECT 1 FROM messages WHERE run_id = $4::uuid AND kind = 'run'
       AND conversation_id = $2::uuid AND thread_id IS NOT DISTINCT FROM $3::uuid
-  )
-  AND NOT EXISTS (
-    SELECT 1 FROM thread_messages tm JOIN thread_id_map mp ON mp.thread_id = tm.thread_id
-    WHERE tm.run_id = $4::uuid AND mp.conversation_id = $2::uuid AND mp.message_id IS NOT DISTINCT FROM $3::uuid
   )
   AND EXISTS (SELECT 1 FROM runs WHERE id = $4::uuid)
 RETURNING created_at
@@ -519,7 +515,8 @@ SELECT m.id,
   (m.refs #>> '{anchor,block_id}')::uuid AS observation_block_id,
   m.client_id::uuid AS client_id,
   COALESCE(m.refs #>> '{run_refusal,code}', '')::text AS run_refusal_code,
-  COALESCE(m.refs #>> '{run_refusal,message}', '')::text AS run_refusal_message
+  COALESCE(m.refs #>> '{run_refusal,message}', '')::text AS run_refusal_message,
+  (m.id = message_thread_id(m.id, m.conversation_id, m.thread_id) OR COALESCE(m.legacy_thread_id = message_thread_id(m.id, m.conversation_id, m.thread_id), false))::boolean AS is_root
 FROM messages m
 WHERE m.id = ANY($1::uuid[]) AND m.kind IN ('message', 'run') AND m.state = 'sent' AND message_thread_id(m.id, m.conversation_id, m.thread_id) IS NOT NULL
 `
@@ -543,6 +540,7 @@ type ReadThreadMessagesRow struct {
 	ClientID           pgtype.UUID
 	RunRefusalCode     string
 	RunRefusalMessage  string
+	IsRoot             bool
 }
 
 func (q *Queries) ReadThreadMessages(ctx context.Context, ids []pgtype.UUID) ([]ReadThreadMessagesRow, error) {
@@ -573,6 +571,7 @@ func (q *Queries) ReadThreadMessages(ctx context.Context, ids []pgtype.UUID) ([]
 			&i.ClientID,
 			&i.RunRefusalCode,
 			&i.RunRefusalMessage,
+			&i.IsRoot,
 		); err != nil {
 			return nil, err
 		}
@@ -582,6 +581,22 @@ func (q *Queries) ReadThreadMessages(ctx context.Context, ids []pgtype.UUID) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const setConversationPageThread = `-- name: SetConversationPageThread :one
+UPDATE conversations SET page_thread_id = COALESCE(page_thread_id, $1::uuid) WHERE id = $2::uuid RETURNING page_thread_id::uuid
+`
+
+type SetConversationPageThreadParams struct {
+	ThreadID       pgtype.UUID
+	ConversationID pgtype.UUID
+}
+
+func (q *Queries) SetConversationPageThread(ctx context.Context, arg SetConversationPageThreadParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, setConversationPageThread, arg.ThreadID, arg.ConversationID)
+	var page_thread_id pgtype.UUID
+	err := row.Scan(&page_thread_id)
+	return page_thread_id, err
 }
 
 const setMessageDigest = `-- name: SetMessageDigest :exec
@@ -635,18 +650,18 @@ func (q *Queries) SetMessageRefusalRef(ctx context.Context, arg SetMessageRefusa
 }
 
 const setThreadConversationResponder = `-- name: SetThreadConversationResponder :exec
-UPDATE conversations v SET responder_id = $1::uuid
-FROM thread_id_map mp
-WHERE mp.thread_id = $2::uuid AND mp.message_id IS NULL AND v.workspace_id = mp.workspace_id AND v.id = mp.conversation_id
+UPDATE conversations SET responder_id = $1::uuid, responder_ref = $2::jsonb
+WHERE page_thread_id = $3::uuid
 `
 
 type SetThreadConversationResponderParams struct {
-	ResponderID pgtype.UUID
-	ThreadID    pgtype.UUID
+	ResponderID  pgtype.UUID
+	ResponderRef []byte
+	ThreadID     pgtype.UUID
 }
 
 func (q *Queries) SetThreadConversationResponder(ctx context.Context, arg SetThreadConversationResponderParams) error {
-	_, err := q.db.Exec(ctx, setThreadConversationResponder, arg.ResponderID, arg.ThreadID)
+	_, err := q.db.Exec(ctx, setThreadConversationResponder, arg.ResponderID, arg.ResponderRef, arg.ThreadID)
 	return err
 }
 
@@ -662,8 +677,9 @@ UPDATE messages m SET
     (SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND a.id = m.agent_id AND t.agent_kind IN ('grant', 'service_account')
       AND NOT a.builtin AND a.owner_id IS NULL AND a.grant_id IS NULL AND a.service_account_id IS NULL)),
   agent_off = t.agent_off,
-  refs = CASE WHEN t.resolved_origin IS NULL AND t.resolved_origin_client IS NULL THEN m.refs - 'resolution'
-    ELSE m.refs || jsonb_build_object('resolution', jsonb_strip_nulls(jsonb_build_object('origin', t.resolved_origin, 'client', t.resolved_origin_client))) END,
+  refs = (CASE WHEN t.resolved_origin IS NULL AND t.resolved_origin_client IS NULL THEN m.refs - 'resolution'
+    ELSE m.refs || jsonb_build_object('resolution', jsonb_strip_nulls(jsonb_build_object('origin', t.resolved_origin, 'client', t.resolved_origin_client))) END - 'agent')
+    || CASE WHEN t.agent_kind = 'a2a' THEN jsonb_build_object('agent', jsonb_build_object('kind', 'a2a', 'id', t.agent_id)) ELSE '{}'::jsonb END,
   digest = CASE WHEN m.digest IS NULL THEN NULL WHEN t.resolved_at IS NULL THEN m.digest - 'resolved' ELSE m.digest || '{"resolved": true}'::jsonb END
 FROM threads t JOIN thread_id_map mp ON mp.thread_id = t.id
 WHERE t.id = $1 AND m.id = mp.message_id

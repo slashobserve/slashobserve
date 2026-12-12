@@ -11,7 +11,7 @@ Chats, queued turns, evidence pins and the chat stream are written by `revisions
 | Conversation (a chat) | one row per chat: `subject_kind` (`home`, `dashboard`, `observation`, `proposal`, `agent`), `visibility` (`private` or `shared`), the owner, `responder_id`, `scope`, `last_message_at` | `conversations` |
 | Subject | what a shared chat is about; at most one shared conversation per subject | `conversations_shared_subject_key` |
 | Message | one row: `thread_id` is empty for a top-level message and the root message's id for a reply; `kind`, `state` (`sent` or `queued`), `refs` (mentions, anchor, objects, `run_refusal`), `digest`, `last_reply_at`, the resolved columns, the thread's `agent_id` and `agent_off`, `client_id` | `messages` |
-| Thread | a top-level message and its replies, named by the root message's id; the old thread kept its own id, which `thread_id_map` maps to the root `message_id` (which can be empty) and the `conversation_id` | `messages`, with `thread_id_map` |
+| Thread | a top-level message and its replies, named by the root message's id; an observation's page discussion has no root message and is named by its conversation's `page_thread_id` | `messages`, with `conversations.page_thread_id` |
 | Turn | a message that started a run; the run holds `conversation_id`, `message_id` and `thread_id` | `runs` |
 | Old mirrors | `threads` and `thread_messages`, written with the same ids as the rows above | `mirror.go`, dropped by package 18 |
 
@@ -19,9 +19,11 @@ Chats, queued turns, evidence pins and the chat stream are written by `revisions
 - A private chat's top-level messages are its turns; a thread there exists when a run is placed in one (`place.For`).
   In a shared chat every top-level message is a thread, opened by `Asks.Open`.
 - New code reads `messages`: a thread's root is `COALESCE(thread_id, id)` of any message of the chat (`GetThreadRootInChat`).
-  A thread's root state (`GetThread`, status, agent) and the thread a message is in (`GetThreadOfMessage`) come from the `thread_roots` view over `thread_id_map`, the root message and its conversation, and no longer from `threads`; the resolver's origin is in the root's `refs.resolution`.
-  A page discussion has no root message (its `thread_id_map.message_id` is empty), so its root state comes from its conversation.
-  `thread_id_map` is still read for thread cards and `ThreadMessages` (`TestReadingAThreadWithoutAnIdMapRowAnswersNotFound`).
+  A thread's root state (`GetThread`, status, agent) and the thread a message is in (`GetThreadOfMessage`) come from the `thread_roots` view over `thread_homes`, the root message and its conversation, and no longer from `threads`; the resolver's origin is in the root's `refs.resolution`.
+  `thread_homes` says where a thread lives: a top-level message of a shared dashboard, observation (with an anchor of its own in its refs, since a page message that mentions a block carries only `block_id`), proposal or Home conversation is its own thread root, and an observation's page discussion is the conversation whose `page_thread_id` names it.
+  A thread the id map named with an id other than its root message keeps that id in the root's `messages.legacy_thread_id`, and `thread_homes` gives `coalesce(legacy_thread_id, id)`; a root in a private chat (an answer thread of a run in a chat) is a root only through that marker, never by its shape.
+  A page discussion has no root message, so its root state comes from its conversation.
+  `TestNoQueryReadsTheOldTables` keeps every query off `thread_id_map`, `threads`, `thread_messages` and `thread_mentions` except the ones that keep them in step.
   Every row that exists in both agrees (`dbtest.RequireMirrorAgrees`, `conversation_mirror_problems()`).
 - A thread's `updated_at` is the latest of when it started, was last replied to and was resolved.
 
@@ -52,7 +54,8 @@ Chats, queued turns, evidence pins and the chat stream are written by `revisions
 - Message bodies never enter an event's `data`.
 - Every thread write goes through `writeMessage` and its siblings in `messages.go`, which write `messages` and the shared `conversations` row first, then `mirror.go` writes the old `threads` and `thread_messages` rows with the same ids, while mentions are written only to `refs.mentions` (`SetMessageMentions`); `TestOnlyTheMirrorWritesTheOldTables` keeps `mirror.go` the only writer of those rows and `conversation_mirror_problems()` (run by `dbtest.RequireMirrorAgrees` after every contract test) names any disagreement.
 - Message reads (`ReadThreadMessages`, mentions, quotes, transcripts, locks) come from `messages`, `refs` and `message_thread_id()`, which names the old thread id of a root, a reply or a page-thread message; a read of one thread's messages lists them through `thread_message_ids()`, which returns the same set through the thread, message and conversation indexes and expects at most one page thread per conversation; `run_refusal` is in `refs.run_refusal`.
-- Thread-root reads (`GetThread`, status, agent, the thread a message is in) come from the `thread_roots` view over `thread_id_map`, the root message and its conversation; the resolver's origin is in the root's `refs.resolution`, and `conversation_mirror_problems()` names any thread whose `threads` row reads differently.
+- Thread-root reads (`GetThread`, status, agent, the thread a message is in) come from the `thread_roots` view over `thread_homes`, the root message and its conversation; the resolver's origin is in the root's `refs.resolution`, and `conversation_mirror_problems()` names any thread whose `threads` row reads differently.
+  An A2A agent's thread keeps `{"kind":"a2a","id":...}` in the root's `refs.agent`, or in `conversations.responder_ref` for a page discussion, so a thread whose agent row was deleted still answers `agent_unavailable` (`SyncThreadRoot`, `writeResponder`).
   Migration `00106` defines `conversation_mirror_problems()` with the A2A thread rows and the `thread_roots` comparison together, so a later redefinition copies both (`TestTheMirrorCheckNamesAThreadThatReadsDifferentlyFromItsThreadRootsRow`, `TestTheWayBackFromA2AAgentsInThreadsRestoresTheMirrorCheckOfTheStepBefore`).
 - An old thread on an answer (`finding_id`) has no dashboard, observation or proposal in `thread_roots`, as in `threads`, so no list shows it and no one reads or writes it; an annotation thread keeps the annotation's access.
   A root's `block_id` reads as null once its block is removed, and an agent whose grant or service account is gone reads as a grant with no id, which answers `agent_unavailable`.
@@ -65,14 +68,14 @@ Chats, queued turns, evidence pins and the chat stream are written by `revisions
 - A health repair never opens a private chat: `repairs.Batch` opens the dashboard's shared conversation through `subject.OpenShared` (a lost race on `conversations_shared_subject_key` reads the winner's row), locks it in `subject.Lock`'s order, and starts the run with `revisions.WithPost` as a `system` thread in it, in the same transaction; a skipped dashboard rolls that back.
   Any other run started without a chat opens a private Home chat for whoever it runs as, the person or the service account's agent row.
 - `client_id` is unique per author: a resend is `ON CONFLICT DO NOTHING`, re-reads the stored message with `replayed`, and starts nothing.
-- A thread's read mark is a `person_state` row of kind `read` on its root message, or on the conversation for an observation's page discussion, found through `thread_id_map`; `thread_reads` is no longer written.
+- A thread's read mark is a `person_state` row of kind `read` on its root message, or on the conversation for an observation's page discussion, found through `thread_homes`; `thread_reads` is no longer written.
 - An observation has one page thread (`threads_observation_page_idx`); `Asks.Open` turns a lost race for it into a reply.
 - Deleting a dashboard, observation or saved agent calls `subject.Deleting` first, in its transaction, which deletes the subject's shared conversations (a dashboard's proposals' too) with their messages, reactions and read marks, as v0.1.7 deleted their threads; private chats about the subject stay with the subject unlinked.
   An annotation's threads live in a conversation that stays, so `DeletingAnnotation` and `Done` delete only their messages and read marks.
 
 ## Cards
 
-- `chat` (a conversation id) and `thread` (a top-level, sent message with a `thread_id_map` row, `GetThreadCard`) are read straight from `conversations` and `messages`, never through `threads` or `chats`.
+- `chat` (a conversation id) and `thread` (a top-level, sent message that is a thread root, `GetThreadCard` over `card_threads`) are read straight from `conversations` and `messages`, never through `threads` or `chats`.
 - A private chat is read through the `ChatGate` (so an Admin reads another person's chat read only, and the read is audited as a chat view); a shared chat through its subject's `Access` (`subjectOf`), and a saved agent's through `ReadAgentChatsWith`, which `internal/app` wires to the saved agent's own read.
 - A thread is read as its chat, and its `State` actions come from `ThreadMachine` with the caller's abilities on the subject.
 - A card carries the subject's folder, so the restricted-titles rule in `internal/objects` applies to a chat or thread in an Admins-only folder.

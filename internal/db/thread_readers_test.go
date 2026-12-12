@@ -51,11 +51,6 @@ func (h discussions) panelThread(conversation uuid.UUID, dashboard pgtype.UUID, 
 	return id
 }
 
-func (h discussions) thread(thread, conversation uuid.UUID, root any) {
-	h.t.Helper()
-	h.raw.Exec(h.t, `INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id, message_id) VALUES ($1, $2, $3, $4)`, h.ws, thread, conversation, root)
-}
-
 func TestTheCommentCountsFollowTheMessagesOfTheSharedConversations(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.New(t)
@@ -117,9 +112,8 @@ func TestTheCommentCountsFollowTheMessagesOfTheSharedConversations(t *testing.T)
 	h.message(obsTalk, block, "message", nil)
 	h.message(obsTalk, nil, "wake", nil)
 	h.message(privateTalk, nil, "message", nil)
-	page, blockThread := uuid.New(), block
-	h.thread(page, obsTalk, nil)
-	h.thread(blockThread, obsTalk, block)
+	page := uuid.New()
+	raw.Exec(t, `UPDATE conversations SET page_thread_id = $1 WHERE id = $2`, page, obsTalk)
 
 	counted, err := q.CountObservationMessages(w.a, []pgtype.UUID{obs.ID, other.ID})
 	if err != nil {
@@ -247,7 +241,6 @@ func TestTheRunReadersFindTheirThreadThroughMessages(t *testing.T) {
 
 	thread := func(conversation uuid.UUID, dashboard pgtype.UUID) uuid.UUID {
 		root := h.panelThread(conversation, dashboard, "p1", false)
-		h.thread(root, conversation, root)
 		raw.Exec(t, `INSERT INTO threads (id, workspace_id, dashboard_id, dashboard_version) VALUES ($1, $2, $3, 1)`, root, h.ws, dashboard)
 		raw.Exec(t, `INSERT INTO thread_messages (id, workspace_id, thread_id, body, author_kind, author_id, author_name) VALUES ($1, $2, $1, 'look', 'user', $3, 'Ada')`, root, h.ws, w.user)
 		return root

@@ -49,7 +49,7 @@ func (s *Service) canDeleteOne(ctx context.Context, q *dbsqlc.Queries, row threa
 	if !sc.abilities.Comment {
 		return false, nil
 	}
-	if sc.abilities.Manage || !ownMessage(row, by) || row.ID != row.ThreadID {
+	if sc.abilities.Manage || !ownMessage(row, by) || !row.IsRoot {
 		return mayDelete(row, by, sc, false), nil
 	}
 	others, err := s.threadsWithOtherAuthors(ctx, q, by, []pgtype.UUID{row.ThreadID})
@@ -71,7 +71,7 @@ func (s *Service) Delete(ctx context.Context, by auth.Principal, messageID pgtyp
 	if !sc.abilities.Comment {
 		return folders.ErrForbidden
 	}
-	root := messageRow.ID == row.ID
+	root := messageRow.IsRoot
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		if _, err := lockTargetAndThread(ctx, q, sc, row.ID, false); err != nil {
 			return err
@@ -109,7 +109,7 @@ func (s *Service) otherAuthorsOnPage(ctx context.Context, by auth.Principal, sc 
 	}
 	var roots []pgtype.UUID
 	for _, r := range rows {
-		if r.ThreadMessage.ID == r.Thread.ID && ownMessage(r.ThreadMessage, by) {
+		if r.ThreadMessage.IsRoot && ownMessage(r.ThreadMessage, by) {
 			roots = append(roots, r.Thread.ID)
 		}
 	}

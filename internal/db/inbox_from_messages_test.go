@@ -44,10 +44,20 @@ func (m inboxMessages) answerRoot(conversation uuid.UUID) uuid.UUID {
 	return id
 }
 
-func (m inboxMessages) thread(id, conversation uuid.UUID, root any) {
+func (m inboxMessages) pageConversation() (conversation, page uuid.UUID) {
+	conversation, page = uuid.New(), uuid.New()
 	execWithoutKeys(m.t, m.raw, map[string][]any{
-		`INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id, message_id) VALUES ($1, $2, $3, $4)`: {workspace.DefaultID, id, conversation, root},
+		`INSERT INTO conversations (id, workspace_id, subject_kind, observation_id, visibility, page_thread_id) VALUES ($1, $2, 'observation', gen_random_uuid(), 'shared', $3)`: {conversation, workspace.DefaultID, page},
 	})
+	return conversation, page
+}
+
+func (m inboxMessages) anchoredRoot(conversation, author uuid.UUID, minutesAgo int) uuid.UUID {
+	id := m.message(conversation, nil, author, minutesAgo, nil)
+	execWithoutKeys(m.t, m.raw, map[string][]any{
+		`UPDATE messages SET refs = '{"anchor":{"kind":"text"}}' WHERE id = $1`: {id},
+	})
+	return id
 }
 
 func (m inboxMessages) run(state string) uuid.UUID {
@@ -75,33 +85,27 @@ func (m inboxMessages) superseded(seq int64) bool {
 func TestAReplyReachesTheInboxOfWhoeverSpokeEarlierInTheSameThread(t *testing.T) {
 	t.Parallel()
 	m := inboxMessages{t: t, raw: dbtest.New(t), reader: uuid.New(), other: uuid.New()}
-	conv, otherConv := m.conversation(), m.conversation()
+	conv, page := m.pageConversation()
+	otherConv, pageOnly := m.pageConversation()
 
-	anchored, anchoredRoot := uuid.New(), m.message(conv, nil, m.reader, 10, nil)
-	m.thread(anchored, conv, anchoredRoot)
-	anchoredReply := m.message(conv, anchoredRoot, m.other, 5, nil)
+	anchored := m.anchoredRoot(conv, m.reader, 10)
+	anchoredReply := m.message(conv, anchored, m.other, 5, nil)
 
-	page := uuid.New()
 	m.message(conv, nil, m.reader, 20, nil)
-	m.thread(page, conv, nil)
 	pageReply := m.message(conv, nil, m.other, 3, nil)
 
-	strangers, strangersRoot := uuid.New(), m.message(conv, nil, m.other, 9, nil)
-	m.thread(strangers, conv, strangersRoot)
-	strangersReply := m.message(conv, strangersRoot, m.other, 2, nil)
+	strangers := m.anchoredRoot(conv, m.other, 9)
+	strangersReply := m.message(conv, strangers, m.other, 2, nil)
 
-	pageOnly := uuid.New()
 	m.message(otherConv, nil, m.other, 30, nil)
-	m.thread(pageOnly, otherConv, nil)
-	ownRoot, ownRootThread := m.message(otherConv, nil, m.reader, 25, nil), uuid.New()
-	m.thread(ownRootThread, otherConv, ownRoot)
+	m.anchoredRoot(otherConv, m.reader, 25)
 	pageOnlyReply := m.message(otherConv, nil, m.other, 1, nil)
 
 	for name, c := range map[string]struct {
 		thread, message uuid.UUID
 		want            string
 	}{
-		"a thread whose id is not its root message, the reader wrote the root":  {anchored, anchoredReply, "reply"},
+		"an anchored thread, the reader wrote the root":                         {anchored, anchoredReply, "reply"},
 		"a page thread the reader spoke in earlier":                             {page, pageReply, "reply"},
 		"a thread of the same conversation the reader never spoke in":           {strangers, strangersReply, "none"},
 		"a page thread where the reader only started an anchored thread beside": {pageOnly, pageOnlyReply, "none"},
@@ -116,8 +120,8 @@ func TestAReplyThatReportsAFailedRunSupersedesItsInboxItemOnlyForTheRunsRequeste
 	t.Parallel()
 	m := inboxMessages{t: t, raw: dbtest.New(t), reader: uuid.New(), other: uuid.New()}
 	conv := m.conversation()
-	thread, root := uuid.New(), m.message(conv, nil, m.reader, 10, nil)
-	m.thread(thread, conv, root)
+	thread := m.message(conv, nil, m.reader, 10, nil)
+	root := thread
 
 	failed, succeeded := m.run("failed"), m.run("succeeded")
 	for name, c := range map[string]struct {
@@ -147,10 +151,8 @@ func TestAnAnswerThreadsTextIsHiddenFromEveryoneButAdmins(t *testing.T) {
 	m := inboxMessages{t: t, raw: dbtest.New(t), reader: uuid.New(), other: uuid.New()}
 	conv := m.conversation()
 	plainRoot := m.message(conv, nil, m.other, 9, nil)
-	m.thread(uuid.New(), conv, plainRoot)
 	plainReply := m.message(conv, plainRoot, m.other, 8, nil)
 	answerRoot := m.answerRoot(conv)
-	m.thread(uuid.New(), conv, answerRoot)
 	answerReply := m.message(conv, answerRoot, m.other, 5, nil)
 
 	q := m.raw.Queries()

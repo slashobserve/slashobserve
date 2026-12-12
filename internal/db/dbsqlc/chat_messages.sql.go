@@ -59,7 +59,7 @@ func (q *Queries) GetPostConversation(ctx context.Context, id pgtype.UUID) (GetP
 }
 
 const getThreadIDOfRoot = `-- name: GetThreadIDOfRoot :one
-SELECT thread_id FROM thread_id_map WHERE message_id = $1
+SELECT thread_id FROM thread_homes WHERE message_id = $1
 `
 
 func (q *Queries) GetThreadIDOfRoot(ctx context.Context, messageID pgtype.UUID) (pgtype.UUID, error) {
@@ -226,6 +226,35 @@ func (q *Queries) ListOneThreadMessageIDs(ctx context.Context, arg ListOneThread
 	for rows.Next() {
 		var i ListOneThreadMessageIDsRow
 		if err := rows.Scan(&i.ID, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listThreadRootMessages = `-- name: ListThreadRootMessages :many
+SELECT thread_id, message_id::uuid AS message_id FROM thread_homes WHERE thread_id = ANY($1::uuid[]) AND message_id IS NOT NULL
+`
+
+type ListThreadRootMessagesRow struct {
+	ThreadID  pgtype.UUID
+	MessageID pgtype.UUID
+}
+
+func (q *Queries) ListThreadRootMessages(ctx context.Context, threadIds []pgtype.UUID) ([]ListThreadRootMessagesRow, error) {
+	rows, err := q.db.Query(ctx, listThreadRootMessages, threadIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListThreadRootMessagesRow
+	for rows.Next() {
+		var i ListThreadRootMessagesRow
+		if err := rows.Scan(&i.ThreadID, &i.MessageID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -93,13 +93,13 @@ func (q *Queries) InboxObjectTitles(ctx context.Context, arg InboxObjectTitlesPa
 
 const inboxPlaces = `-- name: InboxPlaces :many
 SELECT mp.thread_id AS id, mp.conversation_id, mp.thread_id AS thread_id
-FROM thread_id_map mp
+FROM thread_homes mp
 JOIN conversations c ON c.id = mp.conversation_id
 WHERE mp.thread_id = ANY($1::uuid[])
   AND (c.visibility = 'shared' OR (c.owner_kind = 'person' AND c.owner_id = $2::uuid))
 UNION ALL
 SELECT r.id, r.conversation_id,
-  coalesce((SELECT mp.thread_id FROM thread_id_map mp WHERE mp.message_id = r.thread_id), r.thread_id)::uuid
+  coalesce((SELECT mp.thread_id FROM thread_homes mp WHERE mp.message_id = r.thread_id), r.thread_id)::uuid
 FROM runs r
 JOIN conversations c ON c.id = r.conversation_id
 WHERE r.id = ANY($3::uuid[])

@@ -154,7 +154,7 @@ func TestAPrivateChatAndItsThreadAreCardsForItsOwnerAndReadOnlyForAdmins(t *test
 	}
 	chat := first.ChatID.String()
 	message := w.uuid(t, `SELECT message_id FROM runs WHERE id = $1`, first.ID)
-	w.exec(t, `INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id, message_id) VALUES (`+workspaceLiteral+`, gen_random_uuid(), $1, $2)`, first.ChatID, message)
+	w.exec(t, `UPDATE messages SET legacy_thread_id = gen_random_uuid() WHERE id = $1`, message)
 
 	card, err := w.card(t, ada, "chat", chat, 0)
 	if err != nil || !strings.HasPrefix(card.Text, "Chat, private, subject: home.") || card.Title != "Why is checkout slow?" || len(card.Links) != 1 || !hasLink(card, "thread", message.String()) {

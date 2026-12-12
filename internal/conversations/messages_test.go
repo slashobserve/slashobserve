@@ -336,18 +336,18 @@ func TestReadingAnObservationsPageDiscussionClearsItsUnreadMark(t *testing.T) {
 	}
 }
 
-func TestReadingAThreadWithoutAnIdMapRowAnswersNotFound(t *testing.T) {
+func TestReadingAThreadThatIsNotThereAnswersNotFound(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, false)
 	ed := w.user(t, "ed", auth.RoleEditor)
 	w.user(t, "co", auth.RoleCommenter)
 	board := w.dashboard(t, ed, w.general, "Checkout")
 	th := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"Look"}`)
-	w.exec(t, `DELETE FROM thread_id_map WHERE thread_id = $1`, th.Thread.ID)
+	w.exec(t, `DELETE FROM messages WHERE id = $1`, th.Thread.ID)
 
 	wantError(t, w.api.do(t, "co", "POST", "/api/v1/threads/"+th.Thread.ID+"/read", ""), http.StatusNotFound, "not_found", "comment not found")
 	if n := w.count(t, `SELECT count(*) FROM person_state WHERE kind = 'read' AND user_id = (SELECT id FROM users WHERE email = 'co@example.com')`); n != 0 {
-		t.Errorf("%d read rows written for a thread with no id map row", n)
+		t.Errorf("%d read rows written for a thread with no root message", n)
 	}
 }
 

@@ -81,13 +81,13 @@ WHERE m.id = ANY(@ids::uuid[])
 
 -- name: InboxPlaces :many
 SELECT mp.thread_id AS id, mp.conversation_id, mp.thread_id AS thread_id
-FROM thread_id_map mp
+FROM thread_homes mp
 JOIN conversations c ON c.id = mp.conversation_id
 WHERE mp.thread_id = ANY(@thread_ids::uuid[])
   AND (c.visibility = 'shared' OR (c.owner_kind = 'person' AND c.owner_id = @reader_id::uuid))
 UNION ALL
 SELECT r.id, r.conversation_id,
-  coalesce((SELECT mp.thread_id FROM thread_id_map mp WHERE mp.message_id = r.thread_id), r.thread_id)::uuid
+  coalesce((SELECT mp.thread_id FROM thread_homes mp WHERE mp.message_id = r.thread_id), r.thread_id)::uuid
 FROM runs r
 JOIN conversations c ON c.id = r.conversation_id
 WHERE r.id = ANY(@run_ids::uuid[])

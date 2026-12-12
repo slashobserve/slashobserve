@@ -631,7 +631,7 @@ func (s *Service) presentPage(ctx context.Context, by auth.Principal, sc scope, 
 			page.Threads = append(page.Threads, thread)
 		}
 		message := messageOf(r.ThreadMessage, pd.mentions[r.ThreadMessage.ID], by, sc.abilities.Comment)
-		message.CanDelete = mayDelete(r.ThreadMessage, by, sc, r.ThreadMessage.ID == r.Thread.ID && pd.others[r.Thread.ID])
+		message.CanDelete = mayDelete(r.ThreadMessage, by, sc, r.ThreadMessage.IsRoot && pd.others[r.Thread.ID])
 		message.ReplyTo = pd.quotes[r.ThreadMessage.ID]
 		message.Run = pd.runs[r.ThreadMessage.ID]
 		message.Answer = answerOf(pd.answers, r.ThreadMessage)
@@ -980,11 +980,49 @@ func (s *Service) MarkRead(ctx context.Context, by auth.Principal, id pgtype.UUI
 }
 
 func (s *Service) startedBy(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, threadID pgtype.UUID) (bool, error) {
-	first, err := readMessage(ctx, q, threadID)
+	firsts, err := firstMessagesOf(ctx, q, []pgtype.UUID{threadID})
 	if err != nil {
-		return false, threadLookup(err)
+		return false, err
+	}
+	first, ok := firsts[threadID]
+	if !ok {
+		return false, threadLookup(pgx.ErrNoRows)
 	}
 	return ownMessage(first, by), nil
+}
+
+func firstMessagesOf(ctx context.Context, q *dbsqlc.Queries, threads []pgtype.UUID) (map[pgtype.UUID]threadMessage, error) {
+	roots, err := q.ListThreadRootMessages(ctx, threads)
+	if err != nil {
+		return nil, fmt.Errorf("list the root messages of threads: %w", err)
+	}
+	rootOf := make(map[pgtype.UUID]pgtype.UUID, len(roots))
+	for _, r := range roots {
+		rootOf[r.ThreadID] = r.MessageID
+	}
+	ids := make([]pgtype.UUID, 0, len(threads))
+	for _, thread := range threads {
+		if root, ok := rootOf[thread]; ok {
+			ids = append(ids, root)
+		} else {
+			ids = append(ids, thread)
+		}
+	}
+	firsts, err := readMessages(ctx, q, ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[pgtype.UUID]threadMessage, len(firsts))
+	for _, first := range firsts {
+		byID[first.ID] = first
+	}
+	byThread := make(map[pgtype.UUID]threadMessage, len(firsts))
+	for i, thread := range threads {
+		if first, ok := byID[ids[i]]; ok {
+			byThread[thread] = first
+		}
+	}
+	return byThread, nil
 }
 
 func threadIDsOf(rows []listedMessage) []pgtype.UUID {
@@ -996,13 +1034,13 @@ func threadIDsOf(rows []listedMessage) []pgtype.UUID {
 }
 
 func (s *Service) startedAmong(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, rows []listedMessage) (map[pgtype.UUID]bool, error) {
-	firsts, err := readMessages(ctx, q, threadIDsOf(rows))
+	firsts, err := firstMessagesOf(ctx, q, threadIDsOf(rows))
 	if err != nil {
 		return nil, fmt.Errorf("list the first messages of threads: %w", err)
 	}
 	started := make(map[pgtype.UUID]bool, len(firsts))
-	for _, first := range firsts {
-		started[first.ID] = ownMessage(first, by)
+	for thread, first := range firsts {
+		started[thread] = ownMessage(first, by)
 	}
 	return started, nil
 }

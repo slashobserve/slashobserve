@@ -172,15 +172,16 @@ func TestThreadsOfTwoWorkspacesStayApart(t *testing.T) {
 		t.Errorf("workspace A sees %d mentions of workspace B", n)
 	}
 
-	conversationB := rawScalar[string](t, raw, `INSERT INTO conversations (workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES ($1, 'home', 'private', 'person', $2) RETURNING id::text`, w.bID, w.user)
-	raw.Exec(t, `INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id) VALUES ($1, $2, $3)`, w.bID, threadB.ID, conversationB)
+	conversationB := rawScalar[string](t, raw, `INSERT INTO conversations (workspace_id, subject_kind, dashboard_id, visibility) VALUES ($1, 'dashboard', $2, 'shared') RETURNING id::text`, w.bID, boardB.ID)
+	raw.Exec(t, `INSERT INTO messages (id, workspace_id, conversation_id, author_kind, author_id, author_name, body) VALUES ($1, $2, $3, 'user', $4, 'Ada', 'hello')`, threadB.ID, w.bID, conversationB, w.user)
+	raw.Exec(t, `INSERT INTO messages (id, workspace_id, conversation_id, thread_id, author_kind, author_id, author_name, body) VALUES ($1, $2, $3, $4, 'user', $5, 'Ada', 'hello')`, messageB.ID, w.bID, conversationB, threadB.ID, w.user)
 	if n, err := q.MarkThreadRead(w.a, dbsqlc.MarkThreadReadParams{ThreadID: threadB.ID, UserID: w.user}); err != nil || n != 0 {
 		t.Errorf("workspace A read workspace B's thread: %d rows, %v", n, err)
 	}
 	if n, err := q.MarkThreadRead(w.b, dbsqlc.MarkThreadReadParams{ThreadID: threadB.ID, UserID: w.user}); err != nil || n != 1 {
 		t.Fatalf("workspace B read its own thread: %d rows, %v", n, err)
 	}
-	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM person_state WHERE kind = 'read' AND target_id = $1`, conversationB); got != w.bID {
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM person_state WHERE kind = 'read' AND target_id = $1`, threadB.ID); got != w.bID {
 		t.Errorf("a read made in workspace B landed in %s", got)
 	}
 	if n := w.countIn(w.a, t, `SELECT count(*) FROM person_state WHERE kind = 'read'`); n != 0 {
@@ -204,6 +205,7 @@ func TestThreadsOfTwoWorkspacesStayApart(t *testing.T) {
 	if tag, err := scoped.Exec(w.b, `DELETE FROM threads WHERE id = $1`, threadB.ID); err != nil || tag.RowsAffected() != 1 {
 		t.Fatalf("workspace B deleted %v of its threads, %v", tag, err)
 	}
+	raw.Exec(t, `DELETE FROM messages WHERE conversation_id = $1`, conversationB)
 	for table, count := range map[string]string{
 		"thread_messages": `SELECT count(*)::int FROM thread_messages WHERE workspace_id = $1`,
 		"thread_mentions": `SELECT count(*)::int FROM thread_mentions WHERE workspace_id = $1`,
@@ -301,9 +303,9 @@ func TestThreadsOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {
 	run := rawScalar[string](t, raw, `INSERT INTO agent_requests (workspace_id, dashboard_id, prompt, intent, base_version, requested_by_kind, requested_by_id, requested_by_name)
 		VALUES ($1, $2, 'why', 'apply', 1, 'user', $3, 'Ed') RETURNING id::text`, workspace.DefaultID, dash, user)
 	thread := rawScalar[string](t, raw, `INSERT INTO threads (dashboard_id, dashboard_version) VALUES ($1, 1) RETURNING id::text`, dash)
-	pageThread := rawScalar[string](t, raw, `INSERT INTO threads (observation_id, anchor, block_id) VALUES ($1, '{}', $2) RETURNING id::text`, obs, block)
-	first := rawScalar[string](t, raw, `INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name, client_id) VALUES ($1, 'one', 'user', $2, 'Ed', gen_random_uuid()) RETURNING id::text`, thread, user)
-	raw.Exec(t, `INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name, reply_to_id, run_id, observation_block_id) VALUES ($1, 'two', 'user', $2, 'Ed', $3, $4, $5)`, pageThread, user, nil, nil, block)
+	pageThread := rawScalar[string](t, raw, `INSERT INTO threads (observation_id, anchor, block_id) VALUES ($1, '{"kind":"text"}', $2) RETURNING id::text`, obs, block)
+	first := rawScalar[string](t, raw, `INSERT INTO thread_messages (id, thread_id, body, author_kind, author_id, author_name, client_id) VALUES ($1, $1, 'one', 'user', $2, 'Ed', gen_random_uuid()) RETURNING id::text`, thread, user)
+	raw.Exec(t, `INSERT INTO thread_messages (id, thread_id, body, author_kind, author_id, author_name, reply_to_id, run_id, observation_block_id) VALUES ($1, $1, 'two', 'user', $2, 'Ed', $3, $4, $5)`, pageThread, user, nil, nil, block)
 	raw.Exec(t, `INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name, reply_to_id, run_id) VALUES ($1, 'three', 'user', $2, 'Ed', $3, $4)`, thread, user, first, run)
 	raw.Exec(t, `INSERT INTO thread_mentions (message_id, user_id, name) VALUES ($1, $2, 'Ed')`, first, user)
 	account := rawScalar[string](t, raw, `INSERT INTO service_accounts (name, workspace_id) VALUES ('bot', $1) RETURNING id::text`, workspace.DefaultID)

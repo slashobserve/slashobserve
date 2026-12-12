@@ -332,6 +332,12 @@ type AuditExportCursor struct {
 	UpdatedAt  pgtype.Timestamptz
 }
 
+type CardThread struct {
+	ID             pgtype.UUID
+	ConversationID pgtype.UUID
+	WorkspaceID    pgtype.UUID
+}
+
 type Chat struct {
 	ID            pgtype.UUID
 	OwnerKind     string
@@ -412,6 +418,8 @@ type Conversation struct {
 	LastMessageAt pgtype.Timestamptz
 	PinnedAt      pgtype.Timestamptz
 	ArchivedAt    pgtype.Timestamptz
+	PageThreadID  pgtype.UUID
+	ResponderRef  []byte
 }
 
 type Dashboard struct {
@@ -900,6 +908,7 @@ type Message struct {
 	ClientID          pgtype.Text
 	CreatedAt         pgtype.Timestamptz
 	EditedAt          pgtype.Timestamptz
+	LegacyThreadID    pgtype.UUID
 }
 
 type MessageReaction struct {
@@ -1597,6 +1606,13 @@ type Thread struct {
 	Anchor               []byte
 	BlockID              pgtype.UUID
 	WorkspaceID          pgtype.UUID
+}
+
+type ThreadHome struct {
+	ThreadID       pgtype.UUID
+	ConversationID pgtype.UUID
+	MessageID      pgtype.UUID
+	WorkspaceID    pgtype.UUID
 }
 
 type ThreadIDMap struct {

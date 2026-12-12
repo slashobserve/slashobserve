@@ -206,8 +206,7 @@ func TestAnAnswerSharedInAThreadIsReadByThoseWhoReadTheThread(t *testing.T) {
 	run := w.chatRun(t, vi)
 	f := w.save(t, vi, answers.SaveInput{AgentRequestID: run})
 	obs := w.observation(t, w.user(t, "ed", auth.RoleEditor), w.general, "Thread home")
-	thread := w.uuid(t, `INSERT INTO threads (workspace_id, observation_id) VALUES ('00000000-0000-0000-0000-000000000001', $1) RETURNING id`, obs)
-	message := w.uuid(t, `INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name, run_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'see', 'user', $2, 'vi', $3) RETURNING id`, thread, vi.ID, run)
+	message := w.sharedThreadMessage(t, obs, vi.ID, "vi")
 	w.exec(t, `UPDATE runs SET input = input || jsonb_build_object('thread_message_id', $1::uuid) WHERE id = $2`, message, run)
 
 	wantStatus(t, w.api.do(t, "reader", "GET", "/api/v1/observe/"+f.ID+"/answer"), 404)
@@ -244,8 +243,7 @@ func TestASavedAnswerWhoseObservationIsHiddenStaysReadableThroughItsThread(t *te
 	w.exec(t, `WITH n AS (UPDATE runs SET last_output_seq = last_output_seq + 1 WHERE id = $2 RETURNING workspace_id, id, last_output_seq)
 		INSERT INTO run_outputs (workspace_id, run_id, seq, kind, ref_kind, ref_id, body) SELECT workspace_id, id, last_output_seq, 'block', 'observation', $1, '{}' FROM n`, hidden, run)
 	f := w.save(t, admin, answers.SaveInput{AgentRequestID: run})
-	thread := w.uuid(t, `INSERT INTO threads (workspace_id, observation_id) VALUES ('00000000-0000-0000-0000-000000000001', $1) RETURNING id`, hidden)
-	message := w.uuid(t, `INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name, run_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'see', 'user', $2, 'admin', $3) RETURNING id`, thread, admin.ID, run)
+	message := w.sharedThreadMessage(t, hidden, admin.ID, "admin")
 	w.exec(t, `UPDATE runs SET input = input || jsonb_build_object('thread_message_id', $1::uuid) WHERE id = $2`, message, run)
 	w.svc.ReadThreadsWith(func(context.Context, auth.Principal, pgtype.UUID) error { return nil })
 
@@ -462,4 +460,11 @@ func TestAnAnswerBecomesADashboardThroughItsRun(t *testing.T) {
 	if decode[map[string]any](t, rec)["dashboard"].(map[string]any)["title"] != "Checkout errors" {
 		t.Errorf("body %s", rec.Body.String())
 	}
+}
+
+func (w *world) sharedThreadMessage(t *testing.T, observation pgtype.UUID, author, name string) pgtype.UUID {
+	t.Helper()
+	conversation := w.uuid(t, `INSERT INTO conversations (workspace_id, subject_kind, observation_id, visibility) VALUES ('00000000-0000-0000-0000-000000000001', 'observation', $1, 'shared') RETURNING id`, observation)
+	return w.uuid(t, `INSERT INTO messages (workspace_id, conversation_id, kind, author_kind, author_id, author_name, body, refs)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'message', 'user', $2, $3, 'see', '{"anchor":{"kind":"text"}}') RETURNING id`, conversation, author, name)
 }

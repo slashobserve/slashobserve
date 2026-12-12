@@ -25,14 +25,12 @@ func TestAMessageNamesTheOldThreadItsRootOrRepliesOrPageBelongTo(t *testing.T) {
 		`INSERT INTO conversations (id, workspace_id, subject_kind, visibility) VALUES ($1, $2, 'home', 'private')`: {other, ws},
 		message + ` /* root */`:  insert(root, conv, nil),
 		message + ` /* reply */`: insert(reply, conv, root),
-		`INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id, message_id) VALUES ($3, $1, $2, $1)`: {root, conv, ws},
 	})
 	execWithoutKeys(t, raw, map[string][]any{
-		`INSERT INTO conversations (id, workspace_id, subject_kind, visibility) VALUES ($1, $2, 'home', 'shared')`: {pageThread, ws},
+		`INSERT INTO conversations (id, workspace_id, subject_kind, observation_id, visibility, page_thread_id) VALUES ($1, $2, 'observation', gen_random_uuid(), 'shared', $3)`: {pageThread, ws, pageFirst},
 		message + ` /* page first */`: insert(pageFirst, pageThread, nil),
 		message + ` /* page next */`:  insert(pageNext, pageThread, nil),
-		`INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id, message_id) VALUES ($3, $1, $2, NULL)`: {pageFirst, pageThread, ws},
-		message + ` /* stray */`: insert(stray, other, nil),
+		message + ` /* stray */`:      insert(stray, other, nil),
 	})
 	for name, c := range map[string]struct {
 		id   uuid.UUID
@@ -72,6 +70,7 @@ func TestTheMigrationGivesEveryMentionedAgentARowAndTheMessageItsID(t *testing.T
 		`INSERT INTO messages (id, workspace_id, conversation_id, author_kind, author_id, author_name, body, refs)
 		 VALUES ($1, $2, $3, 'user', $1, 'Ada', 'hi', '{"mentions":[{"kind":"agent","name":"pager"}]}')`: {message, ws, conv},
 		`INSERT INTO thread_mentions (workspace_id, message_id, name, agent_service_account_id) VALUES ($1, $2, 'pager', $3)`: {ws, message, pager},
+		`INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id, message_id) VALUES ($1, $2, $3, $2)`:            {ws, message, conv},
 	})
 
 	if _, err := d.Migrate(t.Context()); err != nil {

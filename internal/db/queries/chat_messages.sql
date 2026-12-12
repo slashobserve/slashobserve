@@ -37,7 +37,10 @@ WHERE m.id = @message_id AND m.conversation_id = @conversation_id
   );
 
 -- name: GetThreadIDOfRoot :one
-SELECT thread_id FROM thread_id_map WHERE message_id = @message_id;
+SELECT thread_id FROM thread_homes WHERE message_id = @message_id;
+
+-- name: ListThreadRootMessages :many
+SELECT thread_id, message_id::uuid AS message_id FROM thread_homes WHERE thread_id = ANY(@thread_ids::uuid[]) AND message_id IS NOT NULL;
 
 -- name: ListOneThreadMessageIDs :many
 SELECT m.id, m.created_at
