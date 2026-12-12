@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent } from "react"
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 
 import { NoAgentNote } from "@/chat/no-agent-note"
@@ -28,10 +28,30 @@ type Props = {
   problem: string | null
   onSend: (request: string) => Promise<boolean>
   initialText?: string
+  changing?: boolean
+  focusToken?: number
 }
 
-const startPlaceholder = "Describe the agent you want"
-const revisePlaceholder = "Ask for a change"
+const wording = {
+  agent: {
+    label: "Describe the agent",
+    send: "Draft the agent",
+    form: "Describe an agent",
+    placeholder: "Describe the agent you want",
+  },
+  change: {
+    label: "Describe the change",
+    send: "Ask for the change",
+    form: "Describe a change",
+    placeholder: "Describe what should change",
+  },
+  revise: {
+    label: "Ask for a change",
+    send: "Ask for the change",
+    form: "Change the draft",
+    placeholder: "Ask for a change",
+  },
+}
 const toTheAgent: Delivery = { to: "agent", visibleTo: "me" }
 
 export function DescribeComposer({
@@ -40,6 +60,8 @@ export function DescribeComposer({
   problem,
   onSend,
   initialText = "",
+  changing = false,
+  focusToken = 0,
 }: Props) {
   const errorId = useId()
   const field = useRef<HTMLTextAreaElement | null>(null)
@@ -56,10 +78,13 @@ export function DescribeComposer({
     },
     toTheAgent
   )
-  const label = revising ? "Ask for a change" : "Describe the agent"
-  const sendLabel = revising ? "Ask for the change" : "Draft the agent"
+  const words = wording[revising ? "revise" : changing ? "change" : "agent"]
   const held = gate.kind === "hold"
   const shownProblem = unreachable ? agentFailedText : problem
+
+  useEffect(() => {
+    if (focusToken > 0) field.current?.focus()
+  }, [focusToken])
 
   if (gate.kind === "no-model") return <NoAgentNote />
 
@@ -86,7 +111,7 @@ export function DescribeComposer({
   return (
     <div className="flex w-full flex-col gap-1.5">
       <form
-        aria-label={revising ? "Change the draft" : "Describe an agent"}
+        aria-label={words.form}
         onSubmit={(event) => {
           event.preventDefault()
           void send()
@@ -95,12 +120,12 @@ export function DescribeComposer({
       >
         <textarea
           ref={field}
-          aria-label={label}
+          aria-label={words.label}
           aria-describedby={shownProblem === null ? undefined : errorId}
           aria-invalid={shownProblem !== null || undefined}
           value={text}
           rows={revising ? 1 : 3}
-          placeholder={revising ? revisePlaceholder : startPlaceholder}
+          placeholder={words.placeholder}
           autoFocus={initialText !== ""}
           readOnly={pending}
           enterKeyHint={coarse ? "enter" : "send"}
@@ -115,7 +140,7 @@ export function DescribeComposer({
         <div className="flex items-center justify-between gap-2 pt-1 pr-2 pb-2 pl-3">
           <RecipientLine recipient="Observer" onlyYou runHint={null} />
           <ComposerSendButton
-            label={sendLabel}
+            label={words.send}
             empty={text.trim() === ""}
             disabled={pending || held}
             busy={pending}

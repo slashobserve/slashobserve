@@ -193,6 +193,11 @@ type Props = {
   problem: string | null
   onSave: () => void
   onDiscard: () => void
+  title?: string
+  description?: string
+  saveLabel?: string
+  saveDisabled?: boolean
+  changes?: ReactNode
 }
 
 export function DraftPanel({
@@ -202,6 +207,11 @@ export function DraftPanel({
   problem,
   onSave,
   onDiscard,
+  title: givenTitle,
+  description: givenDescription,
+  saveLabel = "Save agent",
+  saveDisabled = false,
+  changes,
 }: Props) {
   const narrow = useNarrow()
   const titleId = useId()
@@ -226,9 +236,11 @@ export function DraftPanel({
         ]
 
   const busy = saving || drafting
-  const title = draft?.name ?? "New agent"
+  const title = givenTitle ?? draft?.name ?? "New agent"
   const description =
-    draft === null ? undefined : `Draft ${draft.number} · not saved`
+    draft === null
+      ? undefined
+      : (givenDescription ?? `Draft ${draft.number} · not saved`)
   const controls = (
     <>
       {draft === null ? null : (
@@ -237,7 +249,7 @@ export function DraftPanel({
         </Button>
       )}
       <Button
-        disabled={draft === null || busy}
+        disabled={draft === null || busy || saveDisabled}
         aria-busy={saving}
         onClick={onSave}
       >
@@ -247,7 +259,7 @@ export function DraftPanel({
             className="motion-safe:animate-spin"
           />
         ) : null}
-        Save agent
+        {saveLabel}
       </Button>
     </>
   )
@@ -258,6 +270,7 @@ export function DraftPanel({
           <AlertDescription>{problem}</AlertDescription>
         </Alert>
       )}
+      {changes}
       <div className="flex flex-col">
         <dl className="flex flex-col">
           <Row label="Watches">
