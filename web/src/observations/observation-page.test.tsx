@@ -236,22 +236,23 @@ describe("ObservationPage", () => {
     expect(screen.getByText("doubled")).toBeVisible()
   })
 
-  it("closes the block editor and shows the panel when the discussion shows a block", async () => {
+  it("closes the RCA panel when the discussion shows a block", async () => {
     fakeApi(routes())
-    const { user } = await renderSignedIn(page(), { url: "/o/o1" })
-    await user.click(await screen.findByRole("button", { name: "Edit" }))
-    expect(screen.getByRole("textbox", { name: "Text block" })).toBeVisible()
+    const onOpenChange = vi.fn()
+    const { user } = await renderSignedIn(
+      <ActionsHost>
+        <ObservationPage
+          observationId="o1"
+          rca={{ open: true, onOpenChange }}
+        />
+      </ActionsHost>,
+      { url: "/o/o1" }
+    )
     const feed = await screen.findByRole("list", { name: "Discussion" })
     await user.click(
       within(feed).getByRole("button", { name: blockSubject(block()) })
     )
-    await waitFor(() =>
-      expect(screen.queryByRole("textbox", { name: "Text block" })).toBeNull()
-    )
-    expect(
-      screen.getByRole("complementary", { name: "Observation" })
-    ).toBeVisible()
-    expect(screen.getByText("doubled")).toBeVisible()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
   it("renders an observation from its own record", async () => {
