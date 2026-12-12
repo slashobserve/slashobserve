@@ -110,6 +110,10 @@ func takeChat(ctx context.Context, conversations Conversations, q *dbsqlc.Querie
 			return chatSlot{}, fmt.Errorf("touch the latest chat on the dashboard: %w", err)
 		}
 	}
+	return openNewChat(ctx, conversations, q, owner, ownerID, subject)
+}
+
+func openNewChat(ctx context.Context, conversations Conversations, q *dbsqlc.Queries, owner string, ownerID pgtype.UUID, subject chatSubject) (chatSlot, error) {
 	id := pgtype.UUID{Bytes: uuid.New(), Valid: true}
 	opening := ChatOpening{ID: id, OwnerKind: owner, OwnerID: ownerID, DashboardID: subject.dashboard, ObservationID: subject.observation, Scope: scopeColumn(ctx)}
 	if err := conversations.OpenChat(ctx, q, opening); err != nil {
