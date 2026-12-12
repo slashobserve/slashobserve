@@ -71,13 +71,13 @@ UPDATE messages SET body = @body::text, edited_at = clock_timestamp() WHERE id =
 -- name: SetMessageRefusalRef :exec
 UPDATE messages SET refs = refs || jsonb_build_object('run_refusal', jsonb_build_object('code', @code::text, 'message', @message::text)) WHERE id = @id;
 
--- name: SyncMessageMentions :exec
+-- name: SetMessageMentions :exec
 UPDATE messages m SET refs = (m.refs - 'mentions') || COALESCE((SELECT jsonb_build_object('mentions', jsonb_agg(
     CASE WHEN x.user_id IS NOT NULL THEN jsonb_build_object('kind', 'user', 'id', x.user_id, 'name', x.name)
-    ELSE jsonb_strip_nulls(jsonb_build_object('kind', 'agent', 'name', x.name, 'id', (SELECT a.id FROM agents a WHERE a.workspace_id = x.workspace_id AND (
-        (x.agent IS NOT NULL AND a.builtin AND a.owner_id IS NULL) OR a.grant_id = x.agent_grant_id OR a.service_account_id = x.agent_service_account_id OR a.id = x.a2a_agent_id))))
+    ELSE jsonb_strip_nulls(jsonb_build_object('kind', 'agent', 'name', x.name, 'id', (SELECT a.id FROM agents a WHERE a.workspace_id = m.workspace_id AND (
+        (x.agent IS NOT NULL AND a.builtin AND a.owner_id IS NULL) OR a.grant_id = x.grant_id OR a.service_account_id = x.service_account_id OR a.id = x.a2a_agent_id))))
     END ORDER BY x.name, x.user_id))
-  FROM thread_mentions x WHERE x.workspace_id = m.workspace_id AND x.message_id = m.id HAVING count(*) > 0), '{}'::jsonb)
+  FROM jsonb_to_recordset(@mentions::jsonb) AS x(user_id uuid, agent text, grant_id uuid, service_account_id uuid, a2a_agent_id uuid, name text) HAVING count(*) > 0), '{}'::jsonb)
 WHERE m.id = @id;
 
 -- name: SyncThreadRoot :exec

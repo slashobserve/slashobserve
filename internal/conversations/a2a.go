@@ -89,7 +89,21 @@ func mentionOfAgentRow(ctx context.Context, q *dbsqlc.Queries, m Mention) (Menti
 	return Mention{}, errInvalidMention
 }
 
-func (s *Service) mentionableA2A(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, m Mention) (string, error) {
+type mentionedAgentRow struct {
+	name string
+	a2a  bool
+}
+
+func readMentionedAgent(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, lock bool) (mentionedAgentRow, error) {
+	if lock {
+		row, err := q.LockMentionableAgentRow(ctx, id)
+		return mentionedAgentRow{name: row.Name, a2a: row.A2a}, err
+	}
+	row, err := q.MentionableAgentRow(ctx, id)
+	return mentionedAgentRow{name: row.Name, a2a: row.A2a}, err
+}
+
+func (s *Service) mentionableA2A(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, m Mention, lock bool) (string, error) {
 	if s.a2a == nil {
 		return "", errInvalidMention
 	}
@@ -100,14 +114,14 @@ func (s *Service) mentionableA2A(ctx context.Context, q *dbsqlc.Queries, by auth
 	if !may {
 		return "", errInvalidMention
 	}
-	row, err := q.MentionableAgentRow(ctx, m.A2AAgentID)
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && !row.A2a {
+	row, err := readMentionedAgent(ctx, q, m.A2AAgentID, lock)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && !row.a2a {
 		return "", errInvalidMention
 	}
 	if err != nil {
 		return "", fmt.Errorf("read the mentioned A2A agent: %w", err)
 	}
-	return row.Name, nil
+	return row.name, nil
 }
 
 func (r *ask) withA2AScope(agent revisions.Assignee) (context.Context, error) {

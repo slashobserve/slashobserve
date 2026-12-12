@@ -6,7 +6,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
@@ -43,23 +42,6 @@ func mirrorSetAgent(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.SetThr
 
 func mirrorRefusal(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.SetMessageRunRefusalParams) error {
 	return q.SetMessageRunRefusal(ctx, params)
-}
-
-func mirrorClearMentions(ctx context.Context, q *dbsqlc.Queries, message pgtype.UUID) error {
-	return q.DeleteMentions(ctx, message)
-}
-
-func mirrorMention(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.InsertMentionParams) error {
-	return mentionWriteError(q.InsertMention(ctx, params))
-}
-
-const a2aMentionForeignKey = "thread_mentions_a2a_agent_id_fkey"
-
-func mentionWriteError(err error) error {
-	if db.ViolatedForeignKey(err) == a2aMentionForeignKey {
-		return errInvalidMention
-	}
-	return err
 }
 
 func mirrorDeleteThread(ctx context.Context, q *dbsqlc.Queries, thread pgtype.UUID) error {
