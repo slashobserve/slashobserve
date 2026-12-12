@@ -2,6 +2,8 @@ package tools_test
 
 import (
 	"testing"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
 )
 
 func TestTheModelToolsListTheCatalogueAndRunsTakeAModelAndEffortFromIt(t *testing.T) {
@@ -146,4 +148,24 @@ func TestRunToolsStartListAndControlARequestersRuns(t *testing.T) {
 	if archived.body["archived"] != true {
 		t.Errorf("archive_run = %s", archived.raw)
 	}
+}
+
+func TestReadChatReadsTheSharedChatOfADashboardForWhoeverCanViewIt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	id := w.dashboard(w.editor, w.general, "Shop")
+	w.ok(w.editor, "open_thread", map[string]any{"target": "dashboard:" + id, "body": "Why is this flat?"})
+	var chat string
+	if err := w.db.SQLDB(t).QueryRowContext(t.Context(), `SELECT id::text FROM conversations WHERE dashboard_id = $1 AND visibility = 'shared'`, id).Scan(&chat); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, reader := range map[string]auth.Principal{"the person who wrote": w.editor, "a viewer of the dashboard": w.viewer} {
+		read := w.ok(reader, "read_chat", map[string]any{"id": chat})
+		if len(read.list("messages")) != 1 || read.body["read_only"] != false {
+			t.Errorf("%s reads %s", name, read.raw)
+		}
+		wantIn(t, read, "Why is this flat?")
+	}
+	wantCode(t, w.call(w.editor, "read_chat", map[string]any{"id": unknownID}), "not_found")
 }

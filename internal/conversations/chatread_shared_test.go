@@ -9,7 +9,18 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/conversations"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 )
+
+type viewRecordingGate struct {
+	*revisions.Service
+	viewed []pgtype.UUID
+}
+
+func (g *viewRecordingGate) RecordSharedChatView(ctx context.Context, chat pgtype.UUID) {
+	g.viewed = append(g.viewed, chat)
+	g.Service.RecordSharedChatView(ctx, chat)
+}
 
 func (w *world) readAgentChatsAsTheirOwnersAdminsAndObservationReaders(t *testing.T) {
 	t.Helper()
@@ -73,4 +84,48 @@ func TestAPrivateChatOfSomeoneElseStaysClosedToANonAdminEvenWithItsSubjectReadab
 	private := w.uuid(t, `INSERT INTO conversations (workspace_id, subject_kind, agent_id, visibility, owner_kind, owner_id) VALUES (`+workspaceLiteral+`, 'agent', (SELECT agent_id FROM conversations WHERE id = $1), 'private', 'person', $2) RETURNING id`, agentChat, id(t, ada.ID))
 
 	wantError(t, w.api.do(t, "Grace", http.MethodGet, "/api/v1/chats/"+private.String()+"/messages", ""), http.StatusNotFound, "not_found", "")
+}
+
+func TestASharedChatWhoseSubjectIsGoneReadsAsNotFound(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	w.readAgentChatsAsTheirOwnersAdminsAndObservationReaders(t)
+	ada := w.user(t, "Ada", auth.RoleEditor)
+	board := w.dashboard(t, ada, w.general, "Checkout")
+	first := w.open(t, "Ada", `{"target":"dashboard:`+board.String()+`","body":"Looks off"}`)
+	root := w.uuid(t, `SELECT message_id FROM thread_id_map WHERE thread_id = $1`, id(t, first.Thread.ID))
+	chat := w.uuid(t, `SELECT conversation_id FROM messages WHERE id = $1`, root)
+	path := "/api/v1/chats/" + chat.String() + "/messages"
+	if read := decode[chatMessagesBody](t, w.api.do(t, "Ada", http.MethodGet, path, "")); len(read.Messages) != 1 {
+		t.Fatalf("the chat reads as %+v before its dashboard goes", read)
+	}
+
+	w.exec(t, `DELETE FROM dashboards WHERE id = $1`, board)
+
+	wantError(t, w.api.do(t, "Ada", http.MethodGet, path, ""), http.StatusNotFound, "not_found", "")
+}
+
+func TestReadingASharedChatIsRecordedAsAViewOfThatChatOnlyWhenItIsRead(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	w.readAgentChatsAsTheirOwnersAdminsAndObservationReaders(t)
+	ada := w.user(t, "Ada", auth.RoleEditor, "sre")
+	w.user(t, "Bob", auth.RoleEditor)
+	secret := w.restricted(t, "Secret", "sre")
+	board := w.dashboard(t, ada, secret, "Checkout")
+	first := w.open(t, "Ada", `{"target":"dashboard:`+board.String()+`","body":"Looks off"}`)
+	root := w.uuid(t, `SELECT message_id FROM thread_id_map WHERE thread_id = $1`, id(t, first.Thread.ID))
+	chat := w.uuid(t, `SELECT conversation_id FROM messages WHERE id = $1`, root)
+	gate := &viewRecordingGate{Service: w.queue}
+	w.svc.ReadChatsWith(gate)
+	path := "/api/v1/chats/" + chat.String() + "/messages"
+
+	wantError(t, w.api.do(t, "Bob", http.MethodGet, path, ""), http.StatusNotFound, "not_found", "")
+	if len(gate.viewed) != 0 {
+		t.Fatalf("a refused read was recorded as a view of %v", gate.viewed)
+	}
+	w.api.do(t, "Ada", http.MethodGet, path, "")
+	if len(gate.viewed) != 1 || gate.viewed[0] != chat {
+		t.Errorf("recorded views = %v, want the chat %v once", gate.viewed, chat)
+	}
 }

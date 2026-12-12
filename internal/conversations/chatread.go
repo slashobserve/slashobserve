@@ -31,6 +31,7 @@ var (
 
 type ChatGate interface {
 	Chat(ctx context.Context, by auth.Principal, id pgtype.UUID) (revisions.Chat, []revisions.Run, error)
+	RecordSharedChatView(ctx context.Context, id pgtype.UUID)
 }
 
 func (s *Service) ReadChatsWith(gate ChatGate) {
@@ -122,6 +123,9 @@ func (s *Service) readableChatMessages(ctx context.Context, by auth.Principal, c
 	_, err = s.subjectOf(ctx, by, row)
 	if errors.Is(err, objects.ErrNotFound) {
 		return false, revisions.ErrChatNotFound
+	}
+	if err == nil {
+		s.chats.RecordSharedChatView(ctx, chatID)
 	}
 	return false, err
 }
