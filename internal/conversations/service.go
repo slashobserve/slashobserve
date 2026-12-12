@@ -1167,7 +1167,7 @@ func (s *Service) agentMentionParams(ctx context.Context, q *dbsqlc.Queries, by 
 		params.ServiceAccountID, params.Name = m.ServiceAccountID, m.Name
 		return m, mentionedAgent(ctx, q, revisions.AssignServiceAccount, m.ServiceAccountID)
 	}
-	name, err := s.mentionableA2A(ctx, q, by, m)
+	name, err := s.mentionableA2A(ctx, q, by, m, true)
 	if err != nil {
 		return m, err
 	}

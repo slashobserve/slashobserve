@@ -28,7 +28,7 @@ VALUES ($1, '00000000-0000-0000-0000-000000000001', 'Triage', 'user', 1, 'a2a', 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := dbsqlc.New(mentioning).LockMentionedA2AAgent(t.Context(), pgUUID(t, agent.String())); err != nil {
+	if _, err := dbsqlc.New(mentioning).LockMentionableAgentRow(t.Context(), pgUUID(t, agent.String())); err != nil {
 		t.Fatalf("lock the agent: %v", err)
 	}
 

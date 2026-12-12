@@ -123,8 +123,9 @@ SELECT name FROM service_accounts WHERE id = @id AND takes_runs;
 SELECT a.name, (a.builtin AND a.owner_id IS NULL)::boolean AS observer, a.grant_id, a.service_account_id, (a.protocol = 'a2a')::boolean AS a2a
 FROM agents a WHERE a.id = @id;
 
--- name: LockMentionedA2AAgent :one
-SELECT a.id FROM agents a WHERE a.id = @id AND a.protocol = 'a2a' FOR KEY SHARE;
+-- name: LockMentionableAgentRow :one
+SELECT a.name, (a.protocol = 'a2a')::boolean AS a2a
+FROM agents a WHERE a.id = @id FOR KEY SHARE;
 
 -- name: CountObservationMessages :many
 SELECT c.observation_id, count(m.id)::int AS messages

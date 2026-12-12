@@ -468,15 +468,21 @@ func (q *Queries) LockDashboardKeyShareSkipLocked(ctx context.Context, id pgtype
 	return folder_id, err
 }
 
-const lockMentionedA2AAgent = `-- name: LockMentionedA2AAgent :one
-SELECT a.id FROM agents a WHERE a.id = $1 AND a.protocol = 'a2a' FOR KEY SHARE
+const lockMentionableAgentRow = `-- name: LockMentionableAgentRow :one
+SELECT a.name, (a.protocol = 'a2a')::boolean AS a2a
+FROM agents a WHERE a.id = $1 FOR KEY SHARE
 `
 
-func (q *Queries) LockMentionedA2AAgent(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, lockMentionedA2AAgent, id)
-	var id_2 pgtype.UUID
-	err := row.Scan(&id_2)
-	return id_2, err
+type LockMentionableAgentRowRow struct {
+	Name string
+	A2a  bool
+}
+
+func (q *Queries) LockMentionableAgentRow(ctx context.Context, id pgtype.UUID) (LockMentionableAgentRowRow, error) {
+	row := q.db.QueryRow(ctx, lockMentionableAgentRow, id)
+	var i LockMentionableAgentRowRow
+	err := row.Scan(&i.Name, &i.A2a)
+	return i, err
 }
 
 const lockObservationBlock = `-- name: LockObservationBlock :one
