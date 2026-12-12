@@ -38,9 +38,17 @@ export function requestProblem(request: string): string | null {
   return null
 }
 
-export function redraftText(requests: readonly string[]): string {
+export const redraftTruncatedText =
+  "Only your latest request was used; the earlier ones were too long to send together."
+
+export function redraftText(requests: readonly string[]): {
+  text: string
+  truncated: boolean
+} {
   const all = requests.join("\n")
-  return requestProblem(all) === null ? all : (requests.at(-1) ?? "")
+  return requestProblem(all) === null
+    ? { text: all, truncated: false }
+    : { text: requests.at(-1) ?? "", truncated: requests.length > 1 }
 }
 
 export const versionConflictCode = "version_conflict"

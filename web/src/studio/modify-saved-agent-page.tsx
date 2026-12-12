@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 
@@ -25,7 +25,7 @@ import {
   type SavedAgentDraft,
 } from "./queries"
 import { mayDo, savedAgentLink } from "./state"
-import { useDescribe } from "./use-describe"
+import { useDescribe, type Outcome } from "./use-describe"
 
 function versionText(base: number): string {
   return `Version ${base} to ${base + 1} · not applied`
@@ -37,7 +37,13 @@ function ModifyBody({ agent }: { agent: SavedAgent }) {
   const session = useDescribe({ agentId: agent.id, baseVersion: agent.version })
   const apply = useApplySavedAgentDraft(agent.id)
   const [applyProblem, setApplyProblem] = useState<string | null>(null)
+  const [composerFocus, setComposerFocus] = useState(0)
+  const redraftButton = useRef<HTMLButtonElement>(null)
   const { turns, latest } = session
+
+  useEffect(() => {
+    if (session.stale) redraftButton.current?.focus()
+  }, [session.stale])
 
   function applyDraft(draft: SavedAgentDraft) {
     setApplyProblem(null)
@@ -57,19 +63,22 @@ function ModifyBody({ agent }: { agent: SavedAgent }) {
     })
   }
 
-  async function redraft() {
+  async function redraft(extra?: string): Promise<Outcome> {
     try {
       const current = await queryClient.query({
         ...savedAgentQuery(agent.id),
         staleTime: 0,
       })
       setApplyProblem(null)
-      await session.redraft({
-        agentId: current.id,
-        baseVersion: current.version,
-      })
+      const outcome = await session.redraft(
+        { agentId: current.id, baseVersion: current.version },
+        extra
+      )
+      if (outcome === "drafted") setComposerFocus((count) => count + 1)
+      return outcome
     } catch (error) {
       setApplyProblem(problemText(error, savedAgentProblems))
+      return "failed"
     }
   }
 
@@ -98,6 +107,7 @@ function ModifyBody({ agent }: { agent: SavedAgent }) {
                 now.
               </p>
               <Button
+                ref={redraftButton}
                 variant="outline"
                 size="sm"
                 className="text-foreground"
@@ -138,6 +148,11 @@ function ModifyBody({ agent }: { agent: SavedAgent }) {
             Observer is drafting the change.
           </p>
         ) : null}
+        {session.notice === null ? null : (
+          <p role="status" className="text-13 text-muted-foreground">
+            {session.notice}
+          </p>
+        )}
       </div>
       <ComposerDock>
         <DescribeComposer
@@ -145,9 +160,12 @@ function ModifyBody({ agent }: { agent: SavedAgent }) {
           changing
           pending={session.pending || apply.isPending}
           problem={session.problem}
+          focusToken={composerFocus}
           onSend={(request) => {
             setApplyProblem(null)
-            return session.ask(request)
+            return session.stale
+              ? redraft(request).then((outcome) => outcome !== "failed")
+              : session.ask(request)
           }}
         />
       </ComposerDock>

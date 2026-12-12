@@ -5,6 +5,7 @@ import { ApiError, problemText } from "@/api/errors"
 import {
   describeProblems,
   redraftText,
+  redraftTruncatedText,
   requestProblem,
   versionConflictCode,
 } from "./describe-state"
@@ -26,17 +27,20 @@ export type DescribeSession = {
   existing: Existing | null
   pending: boolean
   problem: string | null
+  notice: string | null
   stale: boolean
   ask: (request: string) => Promise<boolean>
   buildNew: () => Promise<boolean>
   discard: () => void
   markStale: () => void
-  redraft: (target: ChangeTarget) => Promise<boolean>
+  redraft: (target: ChangeTarget, extra?: string) => Promise<Outcome>
 }
+
+export type Outcome = "drafted" | "stale" | "failed"
 
 type Send = {
   request: string
-  history: readonly string[]
+  stale: readonly string[]
   previous: SavedAgentDraft | null
   target?: ChangeTarget | undefined
   buildNew?: boolean
@@ -48,6 +52,7 @@ export function useDescribe(target?: ChangeTarget): DescribeSession {
   const [turns, setTurns] = useState<readonly DescribeTurn[]>([])
   const [existing, setExisting] = useState<Existing | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [staleRequests, setStaleRequests] = useState<readonly string[] | null>(
     null
   )
@@ -56,16 +61,16 @@ export function useDescribe(target?: ChangeTarget): DescribeSession {
 
   async function send({
     request,
-    history,
+    stale,
     previous,
     target: sentTarget,
     buildNew = false,
     replace = false,
-  }: Send): Promise<boolean> {
+  }: Send): Promise<Outcome> {
     const invalid = requestProblem(request)
     if (invalid !== null) {
       setProblem(invalid)
-      return false
+      return "failed"
     }
     setProblem(null)
     try {
@@ -82,7 +87,7 @@ export function useDescribe(target?: ChangeTarget): DescribeSession {
       })
       if (result.draft === null) {
         setExisting({ request, agents: result.existing })
-        return true
+        return "drafted"
       }
       const made = result.draft
       setExisting(null)
@@ -92,14 +97,14 @@ export function useDescribe(target?: ChangeTarget): DescribeSession {
           ? [{ request, draft: made }]
           : [...current, { request, draft: made }]
       )
-      return true
+      return "drafted"
     } catch (error) {
       if (error instanceof ApiError && error.code === versionConflictCode) {
-        setStaleRequests([...history, request])
-      } else {
-        setProblem(problemText(error, describeProblems))
+        setStaleRequests(stale)
+        return "stale"
       }
-      return false
+      setProblem(problemText(error, describeProblems))
+      return "failed"
     }
   }
 
@@ -109,33 +114,49 @@ export function useDescribe(target?: ChangeTarget): DescribeSession {
     existing,
     pending: draft.isPending,
     problem,
+    notice,
     stale: staleRequests !== null,
-    ask: (request) =>
-      send({ request, history: requests, previous: latest, target }),
-    buildNew: () =>
-      existing === null
-        ? Promise.resolve(false)
-        : send({
-            request: existing.request,
-            history: requests,
-            previous: latest,
-            target,
-            buildNew: true,
-          }),
+    ask: async (request) => {
+      setNotice(null)
+      const outcome = await send({
+        request,
+        stale: [...(staleRequests ?? requests), request],
+        previous: latest,
+        target,
+      })
+      return outcome !== "failed"
+    },
+    buildNew: async () =>
+      existing !== null &&
+      (await send({
+        request: existing.request,
+        stale: [...requests, existing.request],
+        previous: latest,
+        target,
+        buildNew: true,
+      })) !== "failed",
     discard: () => {
       setTurns([])
       setExisting(null)
       setProblem(null)
       setStaleRequests(null)
+      setNotice(null)
     },
     markStale: () => setStaleRequests(requests),
-    redraft: (fresh) =>
-      send({
-        request: redraftText(staleRequests ?? requests),
-        history: [],
+    redraft: (fresh, extra) => {
+      const all = [
+        ...(staleRequests ?? requests),
+        ...(extra === undefined ? [] : [extra]),
+      ]
+      const joined = redraftText(all)
+      setNotice(joined.truncated ? redraftTruncatedText : null)
+      return send({
+        request: joined.text,
+        stale: all,
         previous: null,
         target: fresh,
         replace: true,
-      }),
+      })
+    },
   }
 }

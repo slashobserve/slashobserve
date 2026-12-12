@@ -314,10 +314,18 @@ describe("Modify agent", () => {
     const alert = await screen.findByRole("alert")
     expect(alert).toHaveTextContent("Checkout watcher changed after this draft")
     expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled()
+    await waitFor(() => {
+      expect(
+        within(alert).getByRole("button", { name: "Draft again" })
+      ).toHaveFocus()
+    })
 
     version = 4
     await user.click(within(alert).getByRole("button", { name: "Draft again" }))
     await screen.findByText("Version 4 to 5 · not applied")
+    await waitFor(() => {
+      expect(screen.getByLabelText("Ask for a change")).toHaveFocus()
+    })
     expect(screen.queryByText(/changed after this draft/)).toBeNull()
     expect(screen.getByRole("button", { name: "Apply" })).toBeEnabled()
     expect(must(calls("POST", "/saved-agents/draft")[1]).body).toEqual({
@@ -354,6 +362,85 @@ describe("Modify agent", () => {
       request: "Add a p95 trigger\nSpend less",
       agent_id: agentId,
       base_version: 4,
+    })
+  })
+
+  it("keeps the conflicted request and the earlier ones when another is typed while the alert shows", async () => {
+    let version = 3
+    const replies = [
+      answer(draft()),
+      problem(409, "version_conflict", "Moved from version 3 to 4"),
+      answer(draft({ change: change({ base_version: 4 }) })),
+    ]
+    const { user, calls } = app(`/agents/saved/${agentId}/modify`, {
+      [`GET /saved-agents/${agentId}`]: () =>
+        Response.json(savedAgent({ version })),
+      "POST /saved-agents/draft": () => replies.shift(),
+    })
+    await ask(user, "First")
+    await screen.findByText("Version 3 to 4 · not applied")
+    await user.type(screen.getByLabelText("Ask for a change"), "Second")
+    await user.click(screen.getByRole("button", { name: "Ask for the change" }))
+    await screen.findByRole("alert")
+
+    version = 4
+    await user.type(screen.getByLabelText("Ask for a change"), "Third")
+    await user.click(screen.getByRole("button", { name: "Ask for the change" }))
+    await screen.findByText("Version 4 to 5 · not applied")
+    expect(calls("POST", "/saved-agents/draft")).toHaveLength(3)
+    expect(must(calls("POST", "/saved-agents/draft")[2]).body).toEqual({
+      request: "First\nSecond\nThird",
+      agent_id: agentId,
+      base_version: 4,
+    })
+  })
+
+  it("keeps the first request when it conflicts and another is typed", async () => {
+    let version = 3
+    const replies = [
+      problem(409, "version_conflict", "Moved from version 3 to 4"),
+      answer(draft({ change: change({ base_version: 4 }) })),
+    ]
+    const { user, calls } = app(`/agents/saved/${agentId}/modify`, {
+      [`GET /saved-agents/${agentId}`]: () =>
+        Response.json(savedAgent({ version })),
+      "POST /saved-agents/draft": () => replies.shift(),
+    })
+    await ask(user, "First")
+    await screen.findByRole("alert")
+
+    version = 4
+    await ask(user, "Second")
+    await screen.findByText("Version 4 to 5 · not applied")
+    expect(must(calls("POST", "/saved-agents/draft")[1]).body).toEqual({
+      request: "First\nSecond",
+      agent_id: agentId,
+      base_version: 4,
+    })
+  })
+
+  it("says when earlier requests were too long to send again with the latest", async () => {
+    const replies = [
+      problem(409, "version_conflict", "Moved from version 3 to 4"),
+      answer(draft({ change: change({ base_version: 3 }) })),
+    ]
+    const { user, calls } = app(`/agents/saved/${agentId}/modify`, {
+      "POST /saved-agents/draft": () => replies.shift(),
+    })
+    await user.click(await screen.findByLabelText("Describe the change"))
+    await user.paste("x".repeat(1500))
+    await user.click(screen.getByRole("button", { name: "Ask for the change" }))
+    await screen.findByRole("alert")
+    await user.click(screen.getByLabelText("Describe the change"))
+    await user.paste("y".repeat(600))
+    await user.click(screen.getByRole("button", { name: "Ask for the change" }))
+    expect(
+      await screen.findByText(
+        "Only your latest request was used; the earlier ones were too long to send together."
+      )
+    ).toBeInTheDocument()
+    expect(must(calls("POST", "/saved-agents/draft")[1]).body).toMatchObject({
+      request: "y".repeat(600),
     })
   })
 

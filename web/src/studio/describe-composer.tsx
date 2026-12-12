@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent } from "react"
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 
 import { NoAgentNote } from "@/chat/no-agent-note"
@@ -29,6 +29,7 @@ type Props = {
   onSend: (request: string) => Promise<boolean>
   initialText?: string
   changing?: boolean
+  focusToken?: number
 }
 
 const wording = {
@@ -60,6 +61,7 @@ export function DescribeComposer({
   onSend,
   initialText = "",
   changing = false,
+  focusToken = 0,
 }: Props) {
   const errorId = useId()
   const field = useRef<HTMLTextAreaElement | null>(null)
@@ -79,6 +81,10 @@ export function DescribeComposer({
   const words = wording[revising ? "revise" : changing ? "change" : "agent"]
   const held = gate.kind === "hold"
   const shownProblem = unreachable ? agentFailedText : problem
+
+  useEffect(() => {
+    if (focusToken > 0) field.current?.focus()
+  }, [focusToken])
 
   if (gate.kind === "no-model") return <NoAgentNote />
 
