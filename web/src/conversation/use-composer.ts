@@ -263,7 +263,7 @@ export function chosenDelivery(
 export function placeKey(place: Place): string {
   switch (place.kind) {
     case "chat":
-      return `chat:${place.chatId ?? ""}`
+      return `chat:${place.chatId ?? ""}${place.threadId === undefined ? "" : `:${place.threadId}`}`
     case "thread":
       return `thread:${place.threadId ?? ""}`
     case "canvas":
@@ -382,6 +382,9 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
           withModelChoice(
             {
               chatId: send.chatId,
+              ...(send.threadId === undefined
+                ? {}
+                : { thread_id: send.threadId }),
               prompt: send.prompt,
               kind: send.kind,
               ...withContext(send.context),

@@ -12,7 +12,7 @@ export type ThreadAgent = {
 }
 
 export type Place =
-  | { kind: "chat"; chatId: string | null }
+  | { kind: "chat"; chatId: string | null; threadId?: string }
   | {
       kind: "thread"
       threadId: string | null

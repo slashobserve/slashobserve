@@ -276,6 +276,7 @@ type ObserveKind = NonNullable<
 export type ObserveTurn = {
   kind: ObserveKind
   chatId?: string
+  threadId?: string
   clientId?: string
   dashboardId?: string
   observationId?: string
@@ -323,6 +324,7 @@ export function useCreateObserveRequest() {
     mutationFn: ({
       kind,
       chatId,
+      threadId,
       clientId,
       dashboardId,
       observationId,
@@ -350,6 +352,7 @@ export function useCreateObserveRequest() {
             kind,
             ...(dashboardId === undefined ? {} : { dashboard_id: dashboardId }),
             ...(chatId === undefined ? {} : { chat_id: chatId }),
+            ...(threadId === undefined ? {} : { thread_id: threadId }),
             ...(clientId === undefined ? {} : { client_id: clientId }),
             ...(panelId === undefined ? {} : { panel_id: panelId }),
             ...(anchor === undefined ? {} : { anchor }),
