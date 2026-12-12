@@ -249,25 +249,9 @@ func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, pa
 	if err != nil {
 		return ChatListing{}, fmt.Errorf("list chats: %w", err)
 	}
-	total, err := s.db.Queries().CountChats(ctx, dbsqlc.CountChatsParams{
-		Folders:       params.Folders,
-		OwnerKind:     params.OwnerKind,
-		OwnerID:       params.OwnerID,
-		ReaderKind:    params.ReaderKind,
-		ReaderID:      params.ReaderID,
-		ReaderAdmin:   params.ReaderAdmin,
-		DashboardID:   params.DashboardID,
-		ObservationID: params.ObservationID,
-		SubjectKind:   params.SubjectKind,
-		SubjectID:     params.SubjectID,
-		Visibility:    params.Visibility,
-		Mine:          params.Mine,
-		SavedAgent:    params.SavedAgent,
-		Pinned:        params.Pinned,
-		Pattern:       params.Pattern,
-	})
+	total, err := s.countChats(ctx, params)
 	if err != nil {
-		return ChatListing{}, fmt.Errorf("count chats: %w", err)
+		return ChatListing{}, err
 	}
 	next := ""
 	if len(rows) > page.Limit {
@@ -312,6 +296,30 @@ func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, pa
 	}
 	s.recordList(ctx, actionChatList, f.scope())
 	return ChatListing{Chats: chats, NextCursor: next, Total: int(total)}, nil
+}
+
+func (s *Service) countChats(ctx context.Context, params dbsqlc.ListChatsParams) (int64, error) {
+	total, err := s.db.Queries().CountChats(ctx, dbsqlc.CountChatsParams{
+		Folders:       params.Folders,
+		OwnerKind:     params.OwnerKind,
+		OwnerID:       params.OwnerID,
+		ReaderKind:    params.ReaderKind,
+		ReaderID:      params.ReaderID,
+		ReaderAdmin:   params.ReaderAdmin,
+		DashboardID:   params.DashboardID,
+		ObservationID: params.ObservationID,
+		SubjectKind:   params.SubjectKind,
+		SubjectID:     params.SubjectID,
+		Visibility:    params.Visibility,
+		Mine:          params.Mine,
+		SavedAgent:    params.SavedAgent,
+		Pinned:        params.Pinned,
+		Pattern:       params.Pattern,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("count chats: %w", err)
+	}
+	return total, nil
 }
 
 func idsOfChatRows(rows []dbsqlc.ListChatsRow) []pgtype.UUID {

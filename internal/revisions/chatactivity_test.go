@@ -151,11 +151,8 @@ func TestAChatListsUpToFiveDistinctAuthorsEarliestFirst(t *testing.T) {
 
 	agent := uuid.New()
 	w.author(chat, "agent", agent, "Observer")
-	var others []uuid.UUID
 	for _, name := range []string{"Bea", "Cy", "Dee", "Eli"} {
-		id := uuid.New()
-		others = append(others, id)
-		w.author(chat, "user", id, name)
+		w.author(chat, "user", uuid.New(), name)
 	}
 	w.author(chat, "user", uuid.MustParse(ada.ID), "Ada Lovelace")
 	w.d.Exec(t, `INSERT INTO messages (workspace_id, conversation_id, author_kind, author_id, author_name, body, state)
