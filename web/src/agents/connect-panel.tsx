@@ -17,6 +17,7 @@ import { CodeSnippet } from "@/service-accounts/code-snippet"
 import { SidePanel } from "@/shell/side-panel"
 import { a2aCreateBody, a2aProblems, blankA2AForm } from "@/studio/a2a"
 import { A2ACardSummary } from "@/studio/a2a-card"
+import { useCardRead } from "@/studio/a2a-card-read"
 import { A2AFormFields } from "@/studio/a2a-form"
 import { useAddA2AAgent, type SavedAgent } from "@/studio/queries"
 
@@ -137,6 +138,7 @@ export function ConnectPanel({ onClose, trigger, start = "mcp" }: Props) {
   const formId = useId()
   const firstInput = useRef<HTMLInputElement>(null)
   const add = useAddA2AAgent()
+  const cardRead = useCardRead()
   const [addedA2A, setAddedA2A] = useState<SavedAgent | null>(null)
   const isAdmin = roleAtLeast(principal.role, "admin")
   const adding = kind === "a2a" && isAdmin && addedA2A === null
@@ -197,6 +199,7 @@ export function ConnectPanel({ onClose, trigger, start = "mcp" }: Props) {
           formId={formId}
           initial={blankA2AForm}
           firstInputRef={firstInput}
+          cardRead={cardRead}
           serverError={add.isError ? problemText(add.error, a2aProblems) : null}
           onSubmit={(form) => {
             if (pending) return
