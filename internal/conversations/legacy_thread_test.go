@@ -170,3 +170,20 @@ func TestAThreadWithALegacyIdTellsWhoMayAnswerItsWaitingAgent(t *testing.T) {
 		t.Fatalf("the answer in the legacy thread = %+v", answer.Message)
 	}
 }
+
+func TestAPostInASharedChatRepliesToAThreadWithALegacyIdByItsRootMessage(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+	root := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"Why is this flat?"}`)
+	w.giveLegacyID(t, root.Thread.ID)
+	chat := w.text(t, `SELECT conversation_id::text FROM messages WHERE id = $1`, root.Message.ID)
+
+	rec := w.api.do(t, "ed", http.MethodPost, "/api/v1/chats/"+chat+"/messages", `{"body":"It is the cache.","thread_id":"`+root.Message.ID+`","to":"everyone"}`)
+
+	wantStatus(t, rec, http.StatusCreated)
+	if n := w.count(t, `SELECT count(*) FROM messages WHERE thread_id = $1`, root.Message.ID); n != 1 {
+		t.Errorf("%d replies hang on the root message, want 1", n)
+	}
+}
