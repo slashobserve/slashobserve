@@ -249,10 +249,7 @@ func shownBlocks(ctx context.Context, q *dbsqlc.Queries, rows []dbsqlc.Observati
 	for i := range shown {
 		authors = append(authors, &shown[i].Actor)
 	}
-	if err := actor.Resolve(ctx, q, authors...); err != nil {
-		return nil, err
-	}
-	return shown, nil
+	return shown, actor.Resolve(ctx, q, authors...)
 }
 
 func (s *Service) Arrange(ctx context.Context, by auth.Principal, observationID pgtype.UUID, items []BlockLayout, runID pgtype.UUID) ([]Block, error) {

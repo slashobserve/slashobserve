@@ -330,10 +330,7 @@ func (s *Service) AddBlock(ctx context.Context, by auth.Principal, observationID
 	}
 	shown := blockOf(added, held, who)
 	shown.Position = readerAt
-	if err := actor.Resolve(ctx, s.store.db.Queries(), &shown.Actor); err != nil {
-		return Block{}, err
-	}
-	return shown, nil
+	return s.resolved(ctx, shown)
 }
 
 func readableBlocks(rows []dbsqlc.ObservationBlock, abilities folders.Abilities, viewer actor.Actor) []dbsqlc.ObservationBlock {
@@ -500,10 +497,11 @@ func staleVersion(ctx context.Context, q *dbsqlc.Queries, current dbsqlc.Observa
 		return nil
 	}
 	block := blockOf(current, abilities, who)
-	if err := actor.Resolve(ctx, q, &block.Actor); err != nil {
-		return err
+	err := actor.Resolve(ctx, q, &block.Actor)
+	if err == nil {
+		err = &ConflictError{Current: block}
 	}
-	return &ConflictError{Current: block}
+	return err
 }
 
 func blockEvent(parent dbsqlc.Observation, block dbsqlc.ObservationBlock) blockEventData {
@@ -682,10 +680,7 @@ func (s *Service) KeepBlock(ctx context.Context, by auth.Principal, blockID pgty
 }
 
 func (s *Service) resolved(ctx context.Context, block Block) (Block, error) {
-	if err := actor.Resolve(ctx, s.store.db.Queries(), &block.Actor); err != nil {
-		return Block{}, err
-	}
-	return block, nil
+	return block, actor.Resolve(ctx, s.store.db.Queries(), &block.Actor)
 }
 
 func (s *Service) RemoveBlock(ctx context.Context, by auth.Principal, blockID pgtype.UUID, version int, runID pgtype.UUID) error {
