@@ -295,6 +295,7 @@ describe("ChatPage", () => {
             replies: 1,
             last_reply_at: null,
             resolved_at: null,
+            queued_turn: null,
             digest: null,
           },
         }),
