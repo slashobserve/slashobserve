@@ -136,3 +136,29 @@ func TestAnEditOrAReactionOnTheRootOfAThreadWithALegacyIdIsNotAnnouncedAsAReply(
 		}
 	}
 }
+
+func TestAThreadWithALegacyIdTellsWhoMayAnswerItsWaitingAgent(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	ada := w.user(t, "ada", auth.RoleAdmin)
+	w.user(t, "bob", auth.RoleEditor)
+	board := w.dashboard(t, ada, w.general, "Checkout")
+	triage := w.a2aAgent(t, ada, "Triage")
+	gate := &switchableA2A{}
+	gate.may.Store(true)
+	gate.active.Store(true)
+	gate.only.Store(ada.ID)
+	w.svc.A2AAgentsWith(gate)
+	w.queue.A2ARunnersWith(gate)
+	asked := w.parkedInThread(t, "ada", `"target":"dashboard:`+board.String()+`"`, triage.String())
+	legacy := w.giveLegacyID(t, asked.thread)
+	listed := "target=dashboard:" + board.String()
+
+	if !w.asking(t, "ada", listed) || w.asking(t, "bob", listed) {
+		t.Errorf("asking: ada %v, bob %v; want only the person who may run the agent to be told the thread asks", w.asking(t, "ada", listed), w.asking(t, "bob", listed))
+	}
+	answer := w.reply(t, "ada", legacy, `{"body":"eu-west"}`)
+	if answer.To != "agent" || answer.Message.Run == nil || answer.Message.Run.ID != asked.run || answer.Message.Run.Status != "queued" {
+		t.Fatalf("the answer in the legacy thread = %+v", answer.Message)
+	}
+}
