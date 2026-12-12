@@ -160,6 +160,10 @@ func (s *Service) render(ctx context.Context, by auth.Principal, rows []dbsqlc.A
 	if err != nil {
 		return nil, err
 	}
+	chats, err := s.chatsOf(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Agent, len(rows))
 	for i, row := range rows {
 		state, reason, actions := State(row.State), "", offeredActions(Machine.Allowed(State(row.State), capabilities(by, row)))
@@ -184,6 +188,7 @@ func (s *Service) render(ctx context.Context, by auth.Principal, rows []dbsqlc.A
 			StateReason:    reason,
 			StateChangedAt: row.StateChangedAt.Time,
 			ObservationID:  row.ObservationID.String(),
+			ChatID:         chats[row.ID],
 			Version:        int(row.Version),
 			CreatedAt:      row.CreatedAt.Time,
 			UpdatedAt:      row.UpdatedAt.Time,
@@ -192,6 +197,22 @@ func (s *Service) render(ctx context.Context, by auth.Principal, rows []dbsqlc.A
 			A2A:            a2aOf(row),
 		}
 		out[i].Model, out[i].Effort = textPtr(row.Model), textPtr(row.Effort)
+	}
+	return out, nil
+}
+
+func (s *Service) chatsOf(ctx context.Context, rows []dbsqlc.Agent) (map[pgtype.UUID]string, error) {
+	ids := make([]pgtype.UUID, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ID
+	}
+	found, err := s.store.db.Queries().SavedAgentChatIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("look up the chats of saved agents: %w", err)
+	}
+	out := make(map[pgtype.UUID]string, len(found))
+	for _, chat := range found {
+		out[chat.AgentID] = chat.ID.String()
 	}
 	return out, nil
 }

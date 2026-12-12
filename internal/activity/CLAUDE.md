@@ -4,6 +4,7 @@
 - An activity `data` object holds ids, numbers, enums, titles and the version summary, never prompt, comment, annotation or finding text, query text or Spec JSON; nothing checks it, so review each new type for it.
 - Read with `WHERE xid < pg_snapshot_xmin(pg_current_snapshot())`, ordered and cursored by `(xid, seq)`, never `seq` alone, with the horizon and the scan in one statement.
   `seq` is only the public event id (`id:` in SSE, `Last-Event-ID`), and the dashboard stream never sends it.
+- A stream with no `Last-Event-ID` starts at the newest row older than that horizon, and a transaction of any database in the cluster holds the horizon back, so it may replay rows committed just before it opened; tests match frames by content and never assume the next frame is the next row.
 - A row's folder follows its owner (`activity.Owner`); a row with no folder is visible only to its actor and Admins.
 - `Append` takes a shared advisory lock on the owner and never locks the owner's row (`TestAnAppendTakesNoDashboardRowLock`), because a delete holds that row and cascades.
 - A move updates the owner row, then runs `activity.Move` (the lock taken exclusively), then appends `*.moved` (`TestAConcurrentAppendFollowsAMove` in `internal/dashboards`).

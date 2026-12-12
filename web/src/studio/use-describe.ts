@@ -15,7 +15,7 @@ import {
   type SavedAgentDraft,
 } from "./queries"
 
-type DescribeTurn = { request: string; draft: SavedAgentDraft }
+export type DescribeTurn = { request: string; draft: SavedAgentDraft }
 
 type ChangeTarget = { agentId: string; baseVersion: number }
 
@@ -29,6 +29,7 @@ export type DescribeSession = {
   problem: string | null
   notice: string | null
   stale: boolean
+  staleRequests: readonly string[] | null
   ask: (request: string) => Promise<boolean>
   buildNew: () => Promise<boolean>
   discard: () => void
@@ -47,14 +48,24 @@ type Send = {
   replace?: boolean
 }
 
-export function useDescribe(target?: ChangeTarget): DescribeSession {
+export type CarriedSession = {
+  turns: readonly DescribeTurn[]
+  staleRequests: readonly string[] | null
+}
+
+export function useDescribe(
+  target?: ChangeTarget,
+  carried?: CarriedSession
+): DescribeSession {
   const draft = useDraftSavedAgent()
-  const [turns, setTurns] = useState<readonly DescribeTurn[]>([])
+  const [turns, setTurns] = useState<readonly DescribeTurn[]>(
+    carried?.turns ?? []
+  )
   const [existing, setExisting] = useState<Existing | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [staleRequests, setStaleRequests] = useState<readonly string[] | null>(
-    null
+    () => carried?.staleRequests ?? null
   )
   const latest = turns.at(-1)?.draft ?? null
   const requests = turns.map((turn) => turn.request)
@@ -116,6 +127,7 @@ export function useDescribe(target?: ChangeTarget): DescribeSession {
     problem,
     notice,
     stale: staleRequests !== null,
+    staleRequests,
     ask: async (request) => {
       setNotice(null)
       const outcome = await send({

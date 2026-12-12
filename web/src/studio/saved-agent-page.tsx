@@ -1,13 +1,7 @@
 import { useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
-import {
-  BotIcon,
-  FileIcon,
-  PauseIcon,
-  PlayIcon,
-  SparklesIcon,
-} from "lucide-react"
+import { BotIcon, FileIcon, PauseIcon, PlayIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { ApiError, loadProblemText, problemText } from "@/api/errors"
@@ -52,10 +46,12 @@ import {
 } from "./a2a"
 import { A2ACardSummary } from "./a2a-card"
 import { EditA2AButton } from "./a2a-edit"
+import { ModifyButton } from "./modify-panel"
 import { RunNowButton } from "./run-now-button"
 import { AgentHistory } from "./agent-history"
 import { Card, CardRow, Muted, Section } from "./section"
 import { budgetText, mayDo, monthText, SavedAgentStatus } from "./state"
+import { AgentChat } from "./agent-chat"
 import { RunThreads } from "./run-threads"
 import { TriggersCard } from "./triggers-section"
 
@@ -160,16 +156,7 @@ function Actions({ agent }: { agent: SavedAgent }) {
   return (
     <>
       {a2a ? <SavedAgentStatus state={agent.state} /> : null}
-      {!a2a && mayDo(agent, "update") ? (
-        <Link
-          to="/agents/saved/$savedAgentId/modify"
-          params={{ savedAgentId: agent.id }}
-          className={cn(buttonVariants({ variant: "outline" }))}
-        >
-          <SparklesIcon aria-hidden="true" />
-          Modify agent
-        </Link>
-      ) : null}
+      {!a2a && mayDo(agent, "update") ? <ModifyButton agent={agent} /> : null}
       {!mayDo(agent, "update") ? null : a2a ? (
         <EditA2AButton agent={agent} />
       ) : (
@@ -279,6 +266,11 @@ function ScopedBody({ agent, tab, onTab }: { agent: SavedAgent } & TabProps) {
         </TabsList>
         <TabsContent value="runs">
           <RunThreads agentId={agent.id} />
+          <AgentChat
+            chatId={agent.chat_id}
+            agentName={agent.name}
+            answersQuestions={agent.protocol !== "a2a"}
+          />
         </TabsContent>
         <TabsContent value="setup">
           <Setup agent={agent} />

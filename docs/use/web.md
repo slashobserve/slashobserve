@@ -491,7 +491,7 @@ The panel editor opens as a sheet at the bottom of the screen, and the panel men
 
 ### Resize a right panel
 
-Every panel that opens on the right of a page, such as a dashboard's side panel, the discussion on an observation, the inbox, Inspect, **Connect an agent** or an agent's edit panel, has a handle on its left edge.
+Every panel that opens on the right of a page, such as a dashboard's side panel, the observation beside its discussion, the inbox, Inspect, **Connect an agent** or an agent's edit panel, has a handle on its left edge.
 Drag the handle to make the panel wider or narrower, or focus it and press the left arrow to widen it and the right arrow to narrow it, with `Shift` for larger steps.
 `Home` makes the panel as narrow as it goes, `End` as wide as it goes, and `Enter` or a double-click puts it back to its starting width.
 A panel starts 520 pixels wide, and the signals and evidence rails beside a chat start 384 pixels wide.

@@ -7,6 +7,10 @@ ON CONFLICT (subject_kind, (COALESCE(dashboard_id, observation_id, proposal_id, 
 -- name: GetAgentConversation :one
 SELECT c.id FROM conversations c WHERE c.subject_kind = 'agent' AND c.agent_id = @agent_id::uuid AND c.visibility = 'shared';
 
+-- name: SavedAgentChatIDs :many
+SELECT c.agent_id::uuid AS agent_id, c.id FROM conversations c
+WHERE c.subject_kind = 'agent' AND c.visibility = 'shared' AND c.agent_id = ANY(@agent_ids::uuid[]);
+
 -- name: InsertRunPost :exec
 INSERT INTO messages (id, conversation_id, kind, state, author_kind, author_id, author_name, body, refs)
 VALUES (@id::uuid, @conversation_id::uuid, @kind::text, 'sent', @author_kind::text, @author_id::uuid, @author_name::text, @body::text, @refs::jsonb);

@@ -188,8 +188,3 @@ export function observationChanges(
     ...eventChanges(events, observation.blocks ?? [], snapshotTitles),
   ]
 }
-
-export function discussionToggleLabel(count: number): string {
-  if (count === 0) return "Discussion"
-  return `Discussion, ${count} ${count === 1 ? "message" : "messages"}`
-}
