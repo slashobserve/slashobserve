@@ -177,7 +177,7 @@ describe("People page", () => {
     )
   })
 
-  it("deactivates a person after saying what happens to their keys", async () => {
+  it("deactivates a person", async () => {
     const { user, calls } = people({
       "POST /users/u-grace/deactivate": undefined,
     })
@@ -193,10 +193,6 @@ describe("People page", () => {
     const dialog = await screen.findByRole("alertdialog", {
       name: "Deactivate Grace Hopper?",
     })
-    expect(dialog).toHaveTextContent("They created 2 API keys")
-    expect(
-      within(dialog).getByRole("link", { name: "Open API keys" })
-    ).toHaveAttribute("href", "/keys")
     await user.click(within(dialog).getByRole("button", { name: "Deactivate" }))
     await waitFor(() =>
       expect(calls("POST", "/users/u-grace/deactivate")).toHaveLength(1)
@@ -206,7 +202,7 @@ describe("People page", () => {
     ).toBeInTheDocument()
   })
 
-  it("removes a deactivated person and lists what goes with them", async () => {
+  it("removes a deactivated person", async () => {
     const { user, calls } = people({
       "DELETE /users/u-linus": problem(409, "not_deactivated"),
     })
@@ -220,9 +216,6 @@ describe("People page", () => {
     const dialog = await screen.findByRole("alertdialog", {
       name: "Remove Linus?",
     })
-    expect(dialog).toHaveTextContent(
-      "Their My Dashboards holds 2 dashboards and 1 observation, deleted with them."
-    )
     await user.click(within(dialog).getByRole("button", { name: "Remove" }))
     expect(
       await within(dialog).findByText(

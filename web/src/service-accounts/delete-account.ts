@@ -20,11 +20,9 @@ export function liveKeyCounts(
   return counts
 }
 
-export function deleteAccountText(liveKeys: number): string {
-  if (liveKeys === 0) return "It has no working keys."
-  return liveKeys === 1
-    ? "Its 1 working key stops at once."
-    : `Its ${liveKeys} working keys stop at once.`
+export function deleteAccountText(liveKeys: number): string | null {
+  if (liveKeys === 0) return null
+  return liveKeys === 1 ? "Removes 1 key" : `Removes ${liveKeys} keys`
 }
 
 export const deleteAccountProblems: ProblemTexts = {

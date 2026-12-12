@@ -6,10 +6,6 @@ export function clientTextAtStart(name: string | null): string {
   return name ?? "An unnamed MCP client"
 }
 
-export function labelText(personName: string, clientName: string | null) {
-  return `${personName} (via ${clientName ?? "MCP"})`
-}
-
 export function remoteWarning(name: string | null, host: string): string {
   const given =
     name === null ? "It gave no name" : `"${name}" is only the name it gave`

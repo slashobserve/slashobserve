@@ -8,6 +8,7 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
+  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -87,6 +88,11 @@ export function RevokeKeyButton({ account, serviceKey, finalFocus }: Props) {
             <AlertDialogTitle className="wrap-anywhere">
               Revoke key {serviceKey.name}?
             </AlertDialogTitle>
+            <AlertDialogDescription>
+              <span className="font-mono text-xs">
+                {serviceKey.display_prefix}
+              </span>
+            </AlertDialogDescription>
           </AlertDialogHeader>
           {problem !== null ? (
             <Alert variant="destructive">

@@ -534,6 +534,7 @@ describe("Webhooks settings", () => {
       await screen.findByText("Signing secret for Deploys")
     ).toBeInTheDocument()
     expect(screen.getByText("whsec_123")).toBeInTheDocument()
+    expect(screen.getByText("Shown once")).toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: "I have copied it" })
     ).toHaveFocus()

@@ -303,7 +303,7 @@ describe("datasources page", () => {
       expect(password).toHaveValue("")
       expect(password).toHaveAttribute("placeholder", "Unchanged")
       expect(panel.getByLabelText("API key")).toHaveValue("")
-      expect(panel.getAllByText("Set")).toHaveLength(2)
+      expect(panel.getAllByText("Set")).toHaveLength(3)
       expect(panel.getByText("X-Org")).toBeInTheDocument()
       expect(panel.getByLabelText("Bearer token")).not.toHaveAttribute(
         "placeholder",

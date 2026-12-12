@@ -9,15 +9,13 @@ import {
 import { useSetGrantMode } from "./queries"
 import { modeChoices, type GrantMode } from "./rows"
 
-const items = modeChoices.map(({ value, label }) => ({ value, label }))
-
 type Props = { grantId: string; mode: GrantMode; name: string }
 
 export function ModeSelect({ grantId, mode, name }: Props) {
   const setMode = useSetGrantMode()
   return (
     <Select
-      items={items}
+      items={modeChoices}
       value={mode}
       onValueChange={(next: GrantMode | null) => {
         if (next === null || next === mode) return

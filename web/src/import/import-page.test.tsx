@@ -468,6 +468,9 @@ describe("Import page", () => {
     expect(await screen.findByText(/Already imported as/)).toHaveTextContent(
       "Already imported as Checkout (version 3)"
     )
+    expect(screen.getByText(/Already imported as/)).not.toHaveTextContent(
+      "you cannot edit it"
+    )
     await user.click(screen.getByRole("button", { name: "Update Checkout" }))
     await screen.findByText("Imported as Checkout, version 1")
     expect(calls("POST", "/imports")[0]?.body).toEqual({
@@ -490,9 +493,9 @@ describe("Import page", () => {
         }),
     })
     await chooseFile(user)
-    expect(
-      await screen.findByText(/Already imported as/)
-    ).toBeInTheDocument()
+    expect(await screen.findByText(/Already imported as/)).toHaveTextContent(
+      "Already imported as Checkout (version 3) - you cannot edit it"
+    )
     expect(
       screen.queryByRole("button", { name: "Update Checkout" })
     ).not.toBeInTheDocument()

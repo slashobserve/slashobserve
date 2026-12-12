@@ -6,7 +6,6 @@ import { ada, problem, renderApp, type Routes, type Sent } from "@/test/web-app"
 import {
   clientText,
   clientTextAtStart,
-  labelText,
   remoteWarning,
   returnUrl,
 } from "./consent-text"
@@ -86,12 +85,11 @@ afterEach(() => {
 
 describe("consent text", () => {
   it.each([
-    [null, "an unnamed MCP client", "An unnamed MCP client", "Ada (via MCP)"],
-    ["Cursor", "Cursor", "Cursor", "Ada (via Cursor)"],
-  ])("names client %j", (name, inline, start, label) => {
+    [null, "an unnamed MCP client", "An unnamed MCP client"],
+    ["Cursor", "Cursor", "Cursor"],
+  ])("names client %j", (name, inline, start) => {
     expect(clientText(name)).toBe(inline)
     expect(clientTextAtStart(name)).toBe(start)
-    expect(labelText("Ada", name)).toBe(label)
   })
 
   it.each([
@@ -171,17 +169,10 @@ describe("Consent page", () => {
     ).toBeInTheDocument()
     expect(
       screen.getByText(
-        /will act as you, Ada Lovelace \(ada@example\.com\), with your role \(Editor\)/
+        "Acts as you, Ada Lovelace (ada@example.com), with your access"
       )
     ).toBeInTheDocument()
-    expect(
-      screen.getByText(/shows as "Ada Lovelace \(via Claude Code\)"/)
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        "After you approve, your browser returns to localhost:33418."
-      )
-    ).toBeInTheDocument()
+    expect(screen.queryByText(/After you approve/)).not.toBeInTheDocument()
     expect(
       screen.getByText(/receives this approval on this computer/)
     ).toBeInTheDocument()
@@ -201,21 +192,6 @@ describe("Consent page", () => {
     expect(calls("GET", "/me/workspaces")).toHaveLength(0)
   })
 
-  it("leaves the role out for a person without one in the request's workspace", async () => {
-    consent({
-      "GET /oauth/requests/r1": {
-        ...request,
-        person: { ...request.person, role: null },
-      },
-    })
-    expect(
-      await screen.findByText(
-        /will act as you, Ada Lovelace \(ada@example\.com\), with your folder access\./
-      )
-    ).toBeInTheDocument()
-    expect(screen.queryByText(/with your role/)).not.toBeInTheDocument()
-  })
-
   it("approves a connection that names a workspace through that workspace", async () => {
     const { user, calls } = inWorkspaces({
       "GET /oauth/requests/r1": (sent: Sent) => ({
@@ -228,9 +204,7 @@ describe("Consent page", () => {
       }),
     })
     expect(await screen.findByText("Workspace: Payments")).toBeInTheDocument()
-    expect(
-      await screen.findByText(/with your role \(Viewer\)/)
-    ).toBeInTheDocument()
+    expect(await screen.findByText(/^Acts as you/)).toBeInTheDocument()
     expect(
       screen.queryByRole("combobox", { name: "Workspace" })
     ).not.toBeInTheDocument()
@@ -250,9 +224,7 @@ describe("Consent page", () => {
     expect(
       screen.queryByRole("option", { name: "Old" })
     ).not.toBeInTheDocument()
-    expect(
-      await screen.findByText(/with your role \(Viewer\)/)
-    ).toBeInTheDocument()
+    expect(await screen.findByText(/^Acts as you/)).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Approve" }))
     await screen.findByText("Approved. Returning to localhost:33418.")
     expect(
@@ -266,9 +238,7 @@ describe("Consent page", () => {
         workspaces: [member("acme", "Acme"), member("old", "Old", "suspended")],
       },
     })
-    expect(
-      await screen.findByText(/with your role \(Viewer\)/)
-    ).toBeInTheDocument()
+    expect(await screen.findByText(/^Acts as you/)).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Approve" }))
     await screen.findByText("Approved. Returning to localhost:33418.")
     expect(

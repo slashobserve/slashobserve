@@ -12,6 +12,7 @@ export function SecretReveal({ webhookName, secret, onDone }: Props) {
   return (
     <SettingsCard title={`Signing secret for ${webhookName}`}>
       <div className="flex flex-col gap-3 px-4 py-3">
+        <span className="text-xs text-muted-foreground">Shown once</span>
         <div className="flex items-center gap-2">
           <code
             data-testid="webhook-secret"

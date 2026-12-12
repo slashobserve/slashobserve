@@ -885,7 +885,7 @@ describe("Outbound access", () => {
       name: "Stop allowing news.example.com?",
     })
     expect(
-      within(dialog).getByText(/Webhook Pager can no longer reach it\./)
+      within(dialog).getByText("Used by Webhook Pager")
     ).toBeInTheDocument()
     await waitFor(() => {
       expect(

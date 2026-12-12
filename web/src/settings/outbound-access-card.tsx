@@ -97,6 +97,7 @@ function AllowedDomains({ list }: { list: OutboundDomains }) {
   const refreshing = useIsFetching({ queryKey: outboundDomainKeys.list() }) > 0
   const confirming =
     list.domains.find((entry) => entry.domain === chosen) ?? null
+  const consequence = confirming === null ? null : removeConsequence(confirming)
   const { principal } = useRouteContext({ from: "/_authed" })
   const managedByConfig = list.managed_by === "config"
   const isAdmin = roleAtLeast(principal.role, "admin")
@@ -158,9 +159,9 @@ function AllowedDomains({ list }: { list: OutboundDomains }) {
             <AlertDialogTitle className="wrap-anywhere">
               Stop allowing {confirming?.domain}?
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirming === null ? null : removeConsequence(confirming)}
-            </AlertDialogDescription>
+            {consequence === null ? null : (
+              <AlertDialogDescription>{consequence}</AlertDialogDescription>
+            )}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel aria-disabled={remove.isPending}>

@@ -462,6 +462,7 @@ export function CreateKeyPanel({ onClose, nameInput, copyButton }: Props) {
               aria-describedby={newKeyLabelId}
             />
           </div>
+          <span className="text-xs text-muted-foreground">Shown once</span>
           <pre className="rounded-[8px] border px-3 py-2.5 font-mono text-xs break-all whitespace-pre-wrap">
             export OBSERVE_TOKEN={step.token}
           </pre>

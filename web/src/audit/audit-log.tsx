@@ -64,6 +64,17 @@ const restartedText =
 
 type Rejection = { q: string; key: string; error: AuditQueryError }
 
+function liveStatus(state: {
+  endsNow: boolean
+  onFirstPage: boolean
+  following: boolean
+  connected: boolean
+}): string | null {
+  if (!state.endsNow) return "Needs a range ending now"
+  if (!state.onFirstPage) return "First page only"
+  return state.following && !state.connected ? "Connecting..." : null
+}
+
 function stamp(): number {
   return Date.now()
 }
@@ -290,6 +301,7 @@ export function AuditLog({
             id={liveId}
             checked={liveOn && canFollow}
             disabled={!canFollow}
+            aria-describedby={`${liveId}-hint`}
             onCheckedChange={(next) => {
               if (next) refresh()
               setLiveOn(next)
@@ -298,8 +310,17 @@ export function AuditLog({
           />
           <Label htmlFor={liveId}>Live</Label>
         </div>
-        <p role="status" className="text-xs text-muted-foreground">
-          {following && !stream.connected ? "Connecting..." : null}
+        <p
+          id={`${liveId}-hint`}
+          role="status"
+          className="text-xs text-muted-foreground"
+        >
+          {liveStatus({
+            endsNow: followsNow(shownView) && window !== null,
+            onFirstPage,
+            following,
+            connected: stream.connected,
+          })}
         </p>
       </div>
       {liveNotice !== null ? (

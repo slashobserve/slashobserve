@@ -22,7 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { refreshSession } from "@/lib/auth"
-import { roleDescriptions, roleLabels, roles, type Role } from "@/lib/roles"
+import { roleLabels, roles, type Role } from "@/lib/roles"
 
 import { setRoleProblems, useSetRole, type User } from "./queries"
 import { RoleSourceLine } from "./role-source-line"
@@ -69,19 +69,10 @@ export function RoleSelect({
       >
         <SelectValue />
       </SelectTrigger>
-      <SelectContent
-        alignItemWithTrigger={false}
-        align="start"
-        className="w-72 max-w-[calc(100vw-2rem)]"
-      >
+      <SelectContent alignItemWithTrigger={false} align="start">
         {roles.map((role) => (
           <SelectItem key={role} value={role}>
-            <span className="flex flex-col py-0.5">
-              <span>{roleLabels[role]}</span>
-              <span className="text-xs whitespace-normal text-muted-foreground">
-                {roleDescriptions[role]}
-              </span>
-            </span>
+            {roleLabels[role]}
           </SelectItem>
         ))}
       </SelectContent>

@@ -323,6 +323,7 @@ describe("audit log", () => {
     })
     await (await rows()).findByText("action.50")
     expect(screen.getByRole("switch")).toHaveAttribute("aria-disabled", "true")
+    expect(screen.getByText("First page only")).toBeInTheDocument()
     await app.user.click(screen.getByRole("link", { name: "Page 1" }))
     await waitFor(() => expect(search(app).page).toBeUndefined())
     await app.user.click(screen.getByRole("switch"))
@@ -502,6 +503,7 @@ describe("audit log", () => {
       await screen.findByText("The time range ends before it starts.")
     ).toBeInTheDocument()
     expect(screen.getByRole("switch")).toHaveAttribute("aria-disabled", "true")
+    expect(screen.getByText("Needs a range ending now")).toBeInTheDocument()
   })
 
   it("reports a list that could not load and retries", async () => {

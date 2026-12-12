@@ -315,6 +315,7 @@ export function ImportPage({ admin }: { admin: boolean }) {
               {existing.title}
             </Link>{" "}
             (version {existing.version})
+            {existing.can_update ? null : " - you cannot edit it"}
           </p>
         ) : null}
       </div>

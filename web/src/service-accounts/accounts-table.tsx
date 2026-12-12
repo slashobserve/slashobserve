@@ -41,6 +41,7 @@ type DeleteProps = {
 }
 
 function DeleteAccountButton({ account, liveKeys, finalFocus }: DeleteProps) {
+  const consequence = deleteAccountText(liveKeys)
   const [open, setOpen] = useState(false)
   const remove = useDeleteServiceAccount()
 
@@ -78,9 +79,9 @@ function DeleteAccountButton({ account, liveKeys, finalFocus }: DeleteProps) {
             <AlertDialogTitle className="wrap-anywhere">
               Delete service account {account.name}?
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              {deleteAccountText(liveKeys)}
-            </AlertDialogDescription>
+            {consequence === null ? null : (
+              <AlertDialogDescription>{consequence}</AlertDialogDescription>
+            )}
           </AlertDialogHeader>
           {remove.isError ? (
             <Alert variant="destructive">

@@ -242,21 +242,24 @@ function CreatedLink({ url }: { url: string }) {
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => input.current?.focus(), [url])
   return (
-    <div className="flex gap-1.5">
-      <label htmlFor={inputId} className="sr-only">
-        Public link
-      </label>
-      <Input
-        ref={input}
-        id={inputId}
-        readOnly
-        value={url}
-        onFocus={(event) => event.currentTarget.select()}
-        className="flex-1 font-mono text-xs"
-      />
-      <CopyButton text={url} label="Copy public link" icon={false}>
-        Copy
-      </CopyButton>
+    <div className="flex flex-col gap-1.5">
+      <div className="flex gap-1.5">
+        <label htmlFor={inputId} className="sr-only">
+          Public link
+        </label>
+        <Input
+          ref={input}
+          id={inputId}
+          readOnly
+          value={url}
+          onFocus={(event) => event.currentTarget.select()}
+          className="flex-1 font-mono text-xs"
+        />
+        <CopyButton text={url} label="Copy public link" icon={false}>
+          Copy
+        </CopyButton>
+      </div>
+      <span className="text-xs text-muted-foreground">Shown once</span>
     </div>
   )
 }

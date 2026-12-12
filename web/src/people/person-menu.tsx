@@ -1,5 +1,5 @@
 import { useRef, useState } from "react"
-import { Link, useRouteContext } from "@tanstack/react-router"
+import { useRouteContext } from "@tanstack/react-router"
 import { EllipsisIcon, LoaderCircleIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -10,7 +10,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -26,7 +25,6 @@ import {
 import {
   actionsFor,
   lifecycleProblems,
-  removalText,
   usePeopleScope,
   usePersonAction,
   type PersonAction,
@@ -61,33 +59,6 @@ function doneText(action: PersonAction, user: User, workspace: string | null) {
 
 function destructive(action: PersonAction): boolean {
   return action !== "reactivate"
-}
-
-function keysNote(count: number): string {
-  return count === 1
-    ? "They created 1 API key."
-    : `They created ${count} API keys.`
-}
-
-function Description({ user, action }: { user: User; action: PersonAction }) {
-  if (action === "remove" && user.personal_items !== null) {
-    return (
-      <AlertDialogDescription>
-        {removalText(user.personal_items)}
-      </AlertDialogDescription>
-    )
-  }
-  if (action === "deactivate" && user.key_count > 0) {
-    return (
-      <AlertDialogDescription>
-        {keysNote(user.key_count)}{" "}
-        <Link to="/keys" className="underline underline-offset-2">
-          Open API keys
-        </Link>
-      </AlertDialogDescription>
-    )
-  }
-  return null
 }
 
 export function PersonMenu({ user }: { user: User }) {
@@ -155,7 +126,6 @@ export function PersonMenu({ user }: { user: User }) {
                 <AlertDialogTitle className="wrap-anywhere">
                   {title(confirming, user, scope.workspace)}
                 </AlertDialogTitle>
-                <Description user={user} action={confirming} />
               </AlertDialogHeader>
               {change.isError ? (
                 <Alert variant="destructive">

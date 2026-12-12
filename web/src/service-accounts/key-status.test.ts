@@ -191,9 +191,9 @@ describe("deleting an account", () => {
   })
 
   it.each([
-    [0, "It has no working keys."],
-    [1, "Its 1 working key stops at once."],
-    [3, "Its 3 working keys stop at once."],
+    [0, null],
+    [1, "Removes 1 key"],
+    [3, "Removes 3 keys"],
   ])("describes deleting an account with %i working keys", (count, text) => {
     expect(deleteAccountText(count)).toBe(text)
   })

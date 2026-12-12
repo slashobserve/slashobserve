@@ -147,9 +147,7 @@ describe("outbound domains", () => {
   })
 
   it("names every user of a domain that is removed", () => {
-    const fetches =
-      "Dashboard news feeds, actions and assets that fetch from it stop loading."
-    expect(removeConsequence(entry({}))).toBe(fetches)
+    expect(removeConsequence(entry({}))).toBeNull()
     expect(
       removeConsequence(
         entry({
@@ -162,7 +160,7 @@ describe("outbound domains", () => {
         })
       )
     ).toBe(
-      `Webhook Pager, Grafana connection Prod, Datasource Loki, MCP source Docs can no longer reach it. ${fetches}`
+      "Used by Webhook Pager, Grafana connection Prod, Datasource Loki, MCP source Docs"
     )
   })
 })

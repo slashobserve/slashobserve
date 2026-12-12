@@ -7,6 +7,7 @@ import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { useDisabledReason } from "@/components/ui/disabled-reason"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import {
   Select,
@@ -66,6 +67,7 @@ export function ImportLauncher({ connection, onCancel, onStarted }: Props) {
     [datasources.data, changes]
   )
   const nothingChosen = scope === "some" && chosen.size === 0
+  const chooseReason = useDisabledReason(nothingChosen ? "Pick a folder" : null)
   const title = `Import from ${connection.name}`
 
   if (folders.isError || datasources.isError) {
@@ -155,6 +157,7 @@ export function ImportLauncher({ connection, onCancel, onStarted }: Props) {
             focusableWhenDisabled
             aria-busy={start.isPending}
             onClick={begin}
+            {...chooseReason.props}
           >
             {start.isPending ? (
               <LoaderCircleIcon
@@ -167,6 +170,7 @@ export function ImportLauncher({ connection, onCancel, onStarted }: Props) {
           <Button variant="outline" onClick={onCancel}>
             Cancel
           </Button>
+          {chooseReason.hint}
         </div>
       </div>
     </SettingsCard>

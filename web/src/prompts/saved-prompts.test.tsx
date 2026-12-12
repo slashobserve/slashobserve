@@ -180,9 +180,6 @@ describe("SavedPrompts", () => {
     )
     await user.click(await screen.findByRole("menuitem", { name: "Delete..." }))
     const dialog = await screen.findByRole("alertdialog")
-    expect(
-      within(dialog).getByText(/Everyone on this server loses it/)
-    ).toBeInTheDocument()
 
     await user.click(within(dialog).getByRole("button", { name: "Delete" }))
     expect(
