@@ -45,19 +45,6 @@ export function threadStatusLine(
     .join(" · ")
 }
 
-export type QueuedFollowUp = { prompt: string; at: string }
-
-export function queuedFollowUpFor(
-  followUp: QueuedFollowUp | null | undefined,
-  request: ObserveRequest | undefined
-): QueuedFollowUp | null {
-  if (followUp === null || followUp === undefined) return null
-  if (!threadWorking(request)) return null
-  const startedAt = request?.started_at
-  if (startedAt === null || startedAt === undefined) return followUp
-  return Date.parse(followUp.at) >= Date.parse(startedAt) ? followUp : null
-}
-
 export function replyRunStatus(reply: {
   run?: { status: string } | null
 }): "queued" | "running" | null {

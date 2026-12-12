@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from "react"
-import { skipToken, useQuery } from "@tanstack/react-query"
 import {
   ArrowLeftIcon,
   EllipsisIcon,
@@ -9,7 +8,6 @@ import {
 } from "lucide-react"
 
 import { loadProblemText } from "@/api/errors"
-import { chatKeys } from "@/api/keys"
 import { useRailStore } from "@/bench/rail-store"
 import { ComposerDock } from "@/components/composer-dock"
 import { LoadProblem } from "@/components/load-problem"
@@ -41,10 +39,8 @@ import {
 } from "./thread-controls"
 import { ThreadEvidence } from "./thread-evidence"
 import {
-  queuedFollowUpFor,
   runAtText,
   tabCounts,
-  type QueuedFollowUp,
   threadStatusLine,
   threadTitle,
   threadWorking,
@@ -155,12 +151,7 @@ function ThreadTabsBody({
     state.root?.thread?.replies ?? state.posted.length,
     request
   )
-  const queued = useQuery<QueuedFollowUp | null>({
-    queryKey: chatKeys.threadQueued(chatId, threadId),
-    queryFn: skipToken,
-    initialData: null,
-  }).data
-  const waiting = queuedFollowUpFor(queued, request)
+  const waiting = state.root?.thread?.queued_turn ?? null
   const pick = useRailStore((store) => store.pick)
   const cite = (evidenceId: string) => {
     if (runId !== null) pick(runId, evidenceId)

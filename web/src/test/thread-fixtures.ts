@@ -1,4 +1,5 @@
 import { componentSchemas } from "@/api/schema.zod.gen"
+import type { components } from "@/api/schema.gen"
 import type { ObserveRequest } from "@/observe/queries"
 import { fixture, type Partially } from "@/test/api-fixtures"
 import { chatMessage, chatMessages } from "@/test/chat-messages"
@@ -61,7 +62,12 @@ export function request(patch: Partially<ObserveRequest> = {}): ObserveRequest {
   })
 }
 
-export function root(resolvedAt: string | null = null) {
+type Thread = components["schemas"]["ChatMessageThread"]
+
+export function root(
+  resolvedAt: string | null = null,
+  queuedTurn: Thread["queued_turn"] = null
+) {
   return chatMessage({
     id: "m1",
     body: "Why did checkout 5xx jump at 13:40?",
@@ -71,6 +77,7 @@ export function root(resolvedAt: string | null = null) {
       replies: 1,
       last_reply_at: null,
       resolved_at: resolvedAt,
+      queued_turn: queuedTurn,
       digest: {
         v: 1,
         root: "Why did checkout 5xx jump at 13:40?",

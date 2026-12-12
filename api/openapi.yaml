@@ -7353,11 +7353,16 @@ components:
     QueuedTurn:
       type: object
       additionalProperties: false
-      required: [prompt, kind, state, context, created_at, updated_at]
+      required: [thread_id, prompt, kind, state, context, created_at, updated_at]
       description: >-
-        A question held on the server for a chat with a queued or running turn, at most one per chat.
+        A question held on the server for a chat with a queued or running turn, at most one per chat and one per thread.
         When the chat's last queued or running turn ends, whether it succeeded, failed or was canceled, the server starts it as the chat's next turn, as the owner, with the checks `POST /observe` makes, and the chat then shows it as a turn instead.
       properties:
+        thread_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The thread the question waits in, null for the chat's own question.
         prompt:
           type: string
           description: The trimmed question, 1 to 4000 characters.
@@ -7664,7 +7669,7 @@ components:
     ChatMessageThread:
       type: object
       additionalProperties: false
-      required: [replies, last_reply_at, resolved_at, digest]
+      required: [replies, last_reply_at, resolved_at, digest, queued_turn]
       properties:
         replies:
           type: integer
@@ -7680,6 +7685,12 @@ components:
           allOf:
             - $ref: "#/components/schemas/ThreadDigest"
           nullable: true
+        queued_turn:
+          allOf:
+            - $ref: "#/components/schemas/QueuedTurn"
+          nullable: true
+          description: >-
+            The question the owner holds for this thread while a turn of it runs, as `PUT /chats/{id}/queued-turn` with `thread_id` set it; null when none, and always null in a chat that is not the caller's private one.
     ThreadDigest:
       type: object
       additionalProperties: false

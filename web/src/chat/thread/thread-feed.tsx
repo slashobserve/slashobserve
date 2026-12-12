@@ -16,13 +16,10 @@ import {
 import { observeRequestQuery, type ObserveRequest } from "@/observe/queries"
 
 import { ChatMessageRow } from "../chat-message-row"
+import type { QueuedTurn } from "../queued-turn"
 import { clockTime, runKindWord } from "../message-model"
 import { RunCard } from "./run-card"
-import {
-  queuedLineText,
-  replyRunStatus,
-  type QueuedFollowUp,
-} from "./thread-model"
+import { queuedLineText, replyRunStatus } from "./thread-model"
 import {
   repliesUnreadable,
   type ThreadReply,
@@ -148,7 +145,7 @@ function Reply({
   )
 }
 
-export function QueuedLine({ followUp }: { followUp: QueuedFollowUp }) {
+export function QueuedLine({ followUp }: { followUp: QueuedTurn }) {
   return (
     <>
       <article className="-mx-3 rounded-card px-3 py-2.5 text-sm leading-[1.55] whitespace-pre-wrap">
@@ -160,10 +157,10 @@ export function QueuedLine({ followUp }: { followUp: QueuedFollowUp }) {
       >
         <span>{queuedLineText}</span>
         <time
-          dateTime={followUp.at}
+          dateTime={followUp.created_at}
           className="ml-auto text-xs text-muted-foreground"
         >
-          {clockTime(followUp.at)}
+          {clockTime(followUp.created_at)}
         </time>
       </p>
     </>
@@ -181,7 +178,7 @@ export function ThreadFeed({
   chatId: string
   threadId: string
   state: ThreadState
-  queued: QueuedFollowUp | null
+  queued: QueuedTurn | null
   onCite: (evidenceId: string) => void
   onRerun: (next: ObserveRequest) => void
 }) {

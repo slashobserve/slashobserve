@@ -42,7 +42,7 @@ func TestAQueuedTurnInAThreadWaitsForThatThreadAndStartsInIt(t *testing.T) {
 
 	w.start(ada, map[string]any{"prompt": "And payments?", "chat_id": chat, "thread_id": root})
 	queued := w.want(ada, http.MethodPut, path, map[string]any{"prompt": "Then compare in the thread", "thread_id": root}, http.StatusOK)["queued_turn"].(map[string]any)
-	if queued["prompt"] != "Then compare in the thread" || queued["state"] != "waiting" {
+	if queued["prompt"] != "Then compare in the thread" || queued["state"] != "waiting" || queued["thread_id"] != root {
 		t.Errorf("the thread's queued turn = %v", queued)
 	}
 	if detail := w.want(ada, http.MethodGet, "/chats/"+chat, nil, http.StatusOK)["chat"].(map[string]any); detail["queued_turn"] != nil {

@@ -6,7 +6,6 @@ import { chatMessage } from "@/test/chat-messages"
 import type { ObserveRequest } from "@/observe/queries"
 
 import {
-  queuedFollowUpFor,
   queuedLineText,
   replyRunStatus,
   runAtText,
@@ -45,6 +44,7 @@ function root(resolvedAt: string | null = null) {
       replies: 2,
       last_reply_at: null,
       resolved_at: resolvedAt,
+      queued_turn: null,
       digest: {
         v: 1,
         root: "Why did checkout 5xx jump?",
@@ -120,24 +120,6 @@ describe("thread model", () => {
       evidence: 0,
     })
     expect(queuedLineText).toBe("Queued: starts when this step ends")
-  })
-
-  it("shows a queued follow-up only for the run that was working when it was sent", () => {
-    const followUp = { prompt: "Also check cart", at: "2026-12-09T13:50:00Z" }
-    const working = request({ state: "running", finished_at: null })
-    expect(queuedFollowUpFor(followUp, working)).toEqual(followUp)
-    expect(queuedFollowUpFor(followUp, request())).toBeNull()
-    expect(queuedFollowUpFor(null, working)).toBeNull()
-    expect(
-      queuedFollowUpFor(
-        followUp,
-        request({
-          state: "running",
-          finished_at: null,
-          started_at: "2026-12-09T14:10:00Z",
-        })
-      )
-    ).toBeNull()
   })
 
   it("reads a reply's run status when it still waits or works", () => {

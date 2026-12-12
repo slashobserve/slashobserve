@@ -71,6 +71,7 @@ type ChatMessageThread struct {
 	LastReplyAt *time.Time
 	ResolvedAt  *time.Time
 	Digest      *digest.Digest
+	QueuedTurn  *revisions.QueuedTurn
 }
 
 func (s *Service) ChatMessages(ctx context.Context, by auth.Principal, chatID pgtype.UUID, limit int, cursor string) (ChatMessagesPage, error) {
@@ -81,7 +82,7 @@ func (s *Service) ChatMessages(ctx context.Context, by auth.Principal, chatID pg
 	if !ok {
 		return ChatMessagesPage{}, ErrInvalidCursor
 	}
-	readOnly, err := s.readableChatMessages(ctx, by, chatID)
+	readOnly, private, err := s.readableChatMessages(ctx, by, chatID)
 	if err != nil {
 		return ChatMessagesPage{}, err
 	}
@@ -110,6 +111,11 @@ func (s *Service) ChatMessages(ctx context.Context, by auth.Principal, chatID pg
 	if err := s.addReactions(ctx, by, page.Messages); err != nil {
 		return ChatMessagesPage{}, err
 	}
+	if private {
+		if err := s.addQueuedTurns(ctx, page.Messages); err != nil {
+			return ChatMessagesPage{}, err
+		}
+	}
 	participants, err := s.threadParticipants(ctx, chatID, page.Messages)
 	if err != nil {
 		return ChatMessagesPage{}, err
@@ -125,6 +131,39 @@ func (s *Service) ChatMessages(ctx context.Context, by auth.Principal, chatID pg
 		return ChatMessagesPage{}, err
 	}
 	return page, nil
+}
+
+func (s *Service) addQueuedTurns(ctx context.Context, messages []ChatMessage) error {
+	if len(messages) == 0 {
+		return nil
+	}
+	ids := make([]pgtype.UUID, 0, len(messages))
+	for _, m := range messages {
+		id, err := db.ParseUUID(m.ID)
+		if err != nil {
+			return fmt.Errorf("message id: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	rows, err := s.db.Queries().ReadChatQueuedTurns(ctx, dbsqlc.ReadChatQueuedTurnsParams{ThreadIds: ids})
+	if err != nil {
+		return fmt.Errorf("read queued thread turns: %w", err)
+	}
+	queued := make(map[pgtype.UUID]*revisions.QueuedTurn, len(rows))
+	for _, row := range rows {
+		queued[row.ThreadID] = revisions.QueuedTurnOf(row)
+	}
+	for i, id := range ids {
+		turn := queued[id]
+		if turn == nil {
+			continue
+		}
+		if messages[i].Thread == nil {
+			messages[i].Thread = &ChatMessageThread{}
+		}
+		messages[i].Thread.QueuedTurn = turn
+	}
+	return nil
 }
 
 func (s *Service) addReactions(ctx context.Context, by auth.Principal, messages []ChatMessage) error {
@@ -172,26 +211,26 @@ func (s *Service) threadParticipants(ctx context.Context, chatID pgtype.UUID, me
 	return out, nil
 }
 
-func (s *Service) readableChatMessages(ctx context.Context, by auth.Principal, chatID pgtype.UUID) (bool, error) {
+func (s *Service) readableChatMessages(ctx context.Context, by auth.Principal, chatID pgtype.UUID) (bool, bool, error) {
 	chat, _, err := s.chats.Chat(ctx, by, chatID)
 	if !errors.Is(err, revisions.ErrChatNotFound) {
-		return chat.ReadOnly, err
+		return chat.ReadOnly, err == nil, err
 	}
 	row, err := s.db.Queries().GetConversationCard(ctx, chatID)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && row.Visibility == visibilityPrivate {
-		return false, revisions.ErrChatNotFound
+		return false, false, revisions.ErrChatNotFound
 	}
 	if err != nil {
-		return false, fmt.Errorf("read a chat: %w", err)
+		return false, false, fmt.Errorf("read a chat: %w", err)
 	}
 	_, err = s.subjectOf(ctx, by, row)
 	if errors.Is(err, objects.ErrNotFound) {
-		return false, revisions.ErrChatNotFound
+		return false, false, revisions.ErrChatNotFound
 	}
 	if err == nil {
 		s.chats.RecordSharedChatView(ctx, chatID)
 	}
-	return false, err
+	return false, false, err
 }
 
 func chatMessageOf(row dbsqlc.ListChatMessagesRow) ChatMessage {

@@ -135,6 +135,7 @@ describe("digestTitle", () => {
         replies: 0,
         last_reply_at: null,
         resolved_at: null,
+        queued_turn: null,
         digest: digest({
           answer: { title: "Deploy raised latency" },
           proposal: { title: "Add a panel" },
@@ -147,6 +148,7 @@ describe("digestTitle", () => {
         replies: 0,
         last_reply_at: null,
         resolved_at: null,
+        queued_turn: null,
         digest: digest({ proposal: { title: "Add a panel" } }),
       },
     })
@@ -156,6 +158,7 @@ describe("digestTitle", () => {
         replies: 0,
         last_reply_at: null,
         resolved_at: null,
+        queued_turn: null,
         digest: digest(),
       },
     })

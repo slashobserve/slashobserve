@@ -59,6 +59,7 @@ var QueuedTurnStates = lifecycle.Derived{Name: "queued turn", States: []lifecycl
 }}
 
 type QueuedTurn struct {
+	ThreadID  pgtype.UUID
 	Prompt    string
 	Kind      string
 	State     QueuedTurnState
@@ -113,8 +114,9 @@ func queuedTurnOfMessages(ids []pgtype.UUID) dbsqlc.ReadChatQueuedTurnsParams {
 	return dbsqlc.ReadChatQueuedTurnsParams{MessageIds: ids}
 }
 
-func queuedTurnOf(row queuedTurnRow) *QueuedTurn {
+func QueuedTurnOf(row dbsqlc.ReadChatQueuedTurnsRow) *QueuedTurn {
 	return &QueuedTurn{
+		ThreadID:  row.ThreadID,
 		Prompt:    row.Prompt,
 		Kind:      row.Kind,
 		State:     queuedTurnStateOf(row),
@@ -265,7 +267,7 @@ func (s *Service) queuedTurnIn(ctx context.Context, chat, thread pgtype.UUID) (*
 	case err != nil:
 		return nil, fmt.Errorf("get queued chat turn: %w", err)
 	}
-	return queuedTurnOf(row), nil
+	return QueuedTurnOf(row), nil
 }
 
 func (s *Service) queuedTurnsOfChats(ctx context.Context, chats []dbsqlc.ListChatsRow) (map[pgtype.UUID]*QueuedTurn, error) {
@@ -282,7 +284,7 @@ func (s *Service) queuedTurnsOfChats(ctx context.Context, chats []dbsqlc.ListCha
 	}
 	out := make(map[pgtype.UUID]*QueuedTurn, len(rows))
 	for _, row := range rows {
-		out[row.ChatID] = queuedTurnOf(row)
+		out[row.ChatID] = QueuedTurnOf(row)
 	}
 	return out, nil
 }

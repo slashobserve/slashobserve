@@ -7,7 +7,7 @@ import { PhoneHeaderHostContext } from "@/shell/phone-header"
 import { TitleHostContext } from "@/shell/top-row-title"
 import { fixture } from "@/test/api-fixtures"
 import { chatMessage, chatMessages } from "@/test/chat-messages"
-import { reply, request, routes } from "@/test/thread-fixtures"
+import { reply, request, root, routes } from "@/test/thread-fixtures"
 import {
   ActionsHost,
   LeadHost,
@@ -214,7 +214,7 @@ describe("thread in the centre", () => {
     )
   })
 
-  it("queues a follow-up sent while the run works", async () => {
+  it("queues a follow-up sent while the run works and reads it back from the server", async () => {
     const running = request({
       state: "running",
       status: "running",
@@ -223,32 +223,69 @@ describe("thread in the centre", () => {
       finding: null,
       allowed_actions: ["cancel"],
     })
+    const held = fixture(componentSchemas.QueuedTurn, {
+      thread_id: "m1",
+      prompt: "Also check cart",
+      kind: "ask",
+      state: "waiting",
+      context: [],
+      created_at: "2026-12-09T14:23:00Z",
+      updated_at: "2026-12-09T14:23:00Z",
+    })
+    let queued = false
     const api = fakeApi(
       routes(running, {
-        "PUT /chats/c1/queued-turn": fixture(componentSchemas.Chat, {
-          id: "c1",
-          queued_turn: {
-            prompt: "Also check cart",
-            kind: "ask",
-            state: "waiting",
-            context: [],
-            created_at: "2026-12-09T14:23:00Z",
-            updated_at: "2026-12-09T14:23:00Z",
-          },
-        }),
+        "GET /chats/c1/messages": () =>
+          chatMessages([root(null, queued ? held : null)]),
+        "PUT /chats/c1/queued-turn": () => {
+          queued = true
+          return fixture(componentSchemas.Chat, {
+            id: "c1",
+            queued_turn: held,
+          })
+        },
       })
     )
     const { user } = await renderSignedIn(centre())
     const box = await screen.findByRole("textbox", { name: "Message" })
+    expect(screen.queryByText("Queued: starts when this step ends")).toBeNull()
     await user.type(box, "Also check cart{Enter}")
     expect(
       await screen.findByText("Queued: starts when this step ends")
     ).toBeVisible()
-    const [queued] = api.sent("PUT", "/chats/c1/queued-turn")
-    expect(queued?.body).toMatchObject({
+    expect(screen.getByText("Also check cart")).toBeVisible()
+    const [sent] = api.sent("PUT", "/chats/c1/queued-turn")
+    expect(sent?.body).toMatchObject({
       prompt: "Also check cart",
       thread_id: "m1",
     })
+  })
+
+  it("shows a follow-up the server already holds after a reload", async () => {
+    const running = request({
+      state: "running",
+      status: "running",
+      finished_at: null,
+      finding: null,
+    })
+    fakeApi(
+      routes(running, {
+        "GET /chats/c1/messages": chatMessages([
+          root(
+            null,
+            fixture(componentSchemas.QueuedTurn, {
+              thread_id: "m1",
+              prompt: "Then check payments",
+              state: "waiting",
+              created_at: "2026-12-09T14:23:00Z",
+            })
+          ),
+        ]),
+      })
+    )
+    await renderSignedIn(centre())
+    expect(await screen.findByText("Then check payments")).toBeVisible()
+    expect(screen.getByText("Queued: starts when this step ends")).toBeVisible()
   })
 
   it("draws the panel toggle only when a page gives one", async () => {

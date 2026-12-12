@@ -79,6 +79,7 @@ function thread(patch: Record<string, unknown> = {}) {
     replies: 3,
     last_reply_at: new Date(Date.now() - 120_000).toISOString(),
     resolved_at: null,
+    queued_turn: null,
     digest: fixture(componentSchemas.ThreadDigest, {
       v: 1,
       root: "Why is checkout slow?",

@@ -32,7 +32,12 @@ type chatMessagesBody struct {
 			Replies     int     `json:"replies"`
 			LastReplyAt *string `json:"last_reply_at"`
 			ResolvedAt  *string `json:"resolved_at"`
-			Digest      *struct {
+			QueuedTurn  *struct {
+				ThreadID string `json:"thread_id"`
+				Prompt   string `json:"prompt"`
+				State    string `json:"state"`
+			} `json:"queued_turn"`
+			Digest *struct {
 				Root string `json:"root"`
 				Run  *struct {
 					State string `json:"state"`
@@ -77,6 +82,9 @@ func TestAChatReadsAsItsMessagesNewestFirstWithEachThreadsCount(t *testing.T) {
 		oldest.Thread.Replies != 1 || oldest.Thread.LastReplyAt == nil || oldest.Thread.ResolvedAt != nil ||
 		oldest.Thread.Digest == nil || oldest.Thread.Digest.Root != "Why is checkout slow?" || oldest.Thread.Digest.Run.State != "succeeded" {
 		t.Errorf("oldest message = %+v", oldest)
+	}
+	if queued := oldest.Thread.QueuedTurn; queued == nil || queued.ThreadID != firstMessage.String() || queued.Prompt != "Not sent yet" || queued.State != "waiting" {
+		t.Errorf("the queued turn of the thread = %+v", oldest.Thread.QueuedTurn)
 	}
 
 	page := decode[chatMessagesBody](t, w.api.do(t, "Ada", http.MethodGet, path+"?limit=1", ""))
