@@ -64,6 +64,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/transcript"
 	"github.com/slashobserve/slashobserve/internal/viewers"
 	"github.com/slashobserve/slashobserve/internal/workspace"
+	"github.com/slashobserve/slashobserve/internal/workspacesettings"
 )
 
 const (
@@ -275,7 +276,7 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 	runs.ObjectsWith(objectKinds)
 	deps := tools.Deps{
 		SavedAgents:    savedAgents,
-		AgentList:      agentsview.NewHandler(d.DB, agentsview.Observe{}, logger),
+		AgentList:      agentsview.NewHandler(d.DB, agentsview.Observe{}, workspacesettings.New(d.DB, logger, nil), logger),
 		Datasources:    registry,
 		Runner:         runner,
 		Dashboards:     dash,

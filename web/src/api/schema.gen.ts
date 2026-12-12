@@ -4967,7 +4967,7 @@ export interface paths {
         head?: never;
         /**
          * Change the workspace's settings or limits.
-         * @description Only Admins can call this endpoint, signed in or with an Admin service-account key. `settings` maps a setting key to its new value, written as the environment writes it (`72h`, `2.5`), or to `null` to return it to its default. Every change in one request is applied together or not at all. A key whose value is given in the server's environment is refused with `409` and the code `set_by_environment`. A daily spend above the workspace's daily spend limit is refused with `422` and the code `over_limit`. `limits` maps `datasources`, `agent_runs_per_day` or `daily_spend_usd` to a number, or to `null` to remove the limit. `builtin_agent` takes `on` or `off` and turns the built-in agent on or off for this workspace; when the server runs with `SLASHOBSERVE_BUILTIN_AGENT=off` it reads `off` from the `environment` and cannot be changed. Every change is recorded in the audit log with the keys it changed and never the values, and a change to `builtin_agent` is also recorded as `agent_module.toggle`.
+         * @description Only Admins can call this endpoint, signed in or with an Admin service-account key. `settings` maps a setting key to its new value, written as the environment writes it (`72h`, `2.5`), or to `null` to return it to its default. Every change in one request is applied together or not at all. A key whose value is given in the server's environment is refused with `409` and the code `set_by_environment`. A daily spend above the workspace's daily spend limit is refused with `422` and the code `over_limit`. `limits` maps `datasources`, `agent_runs_per_day` or `daily_spend_usd` to a number, or to `null` to remove the limit. `builtin_agent` takes `on` or `off` and turns the built-in agent on or off for this workspace; when the server runs with `SLASHOBSERVE_BUILTIN_AGENT=off` it reads `off` from the `environment` and cannot be changed. `private_chat_connected_agents`, `private_chat_service_accounts` and `private_chat_a2a_agents` take `on` or `off`, are all `on` by default, and decide whether a person's connected agents, service accounts that take runs and A2A agents may answer a private chat; `GET /agents` with `purpose=private_responder` lists only the kinds that are on. Every change is recorded in the audit log with the keys it changed and never the values, and a change to `builtin_agent` is also recorded as `agent_module.toggle`.
          */
         patch: operations["updateWorkspaceSettings"];
         trace?: never;
@@ -6369,6 +6369,11 @@ export interface components {
             truncated: boolean;
         };
         AgentsOverview: {
+            /**
+             * Format: uuid
+             * @description Observer's id when `purpose` is given and Observer is offered; otherwise null.
+             */
+            default_agent_id?: string | null;
             agents: components["schemas"]["AgentListItem"][];
             next_cursor: components["schemas"]["NextCursor"];
             total_count: components["schemas"]["TotalCount"];
@@ -27277,6 +27282,10 @@ export interface operations {
                 state?: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access" | "unreachable";
                 /** @description Case-insensitive text found in the agent's name; leading and trailing whitespace is ignored, and the rest must be 1 to 200 characters. */
                 q?: string;
+                /** @description Keeps only the agents the caller may choose for this use: `private_responder` (who answers a private chat), `shared_responder` (the responder of a shared chat) or `comment_agent` (the agent a comment or reply asks). Observer and saved agents are left out while the built-in agent is off for the workspace. A connected agent is the caller's own, and a saved agent is one the caller can see. Service accounts that take runs are left out of `comment_agent`. An A2A agent is offered only where a run of it could start: to an Admin, while the agent is `active` or `paused_admin`. Only `private_responder` follows the workspace settings `private_chat_connected_agents`, `private_chat_service_accounts` and `private_chat_a2a_agents`; an agent kind that setting turns off is left out. `default_agent_id` then names Observer, or is null when Observer is not offered. */
+                purpose?: "private_responder" | "shared_responder" | "comment_agent";
+                /** @description Where the agent will answer: `home`, or `dashboard`, `observation`, `proposal` or `agent` followed by a colon and an id, such as `dashboard:7c9e6679-7425-40de-944b-e07fc1f90ae7`. Needs `purpose`. A subject the caller cannot read answers 404 `not_found`, the same as an unknown one. */
+                subject?: string;
                 /** @description The page size, 1 to 250. The route says its default. */
                 limit?: components["parameters"]["PageLimit"];
                 /** @description Skip this many rows, for numbered pages; counted in the same order and over the same filtered rows as `total_count`. Cannot be combined with `cursor` (400). */
@@ -27301,7 +27310,15 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            404: components["responses"]["WorkspaceNotFound"];
+            /** @description The workspace the path names does not exist, is not served, or the caller is not a member of it, or the `subject` does not exist or the caller cannot read it; these are never told apart. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             500: components["responses"]["Internal"];
         };
     };

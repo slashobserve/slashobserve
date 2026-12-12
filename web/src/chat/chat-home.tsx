@@ -109,7 +109,6 @@ export function ChatHome({
   const dashboards = useQuery(dashboardTitlesQuery())
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const narrow = useNarrow()
 
   const listed = dashboards.data?.find(
     (dashboard) => dashboard.id === dashboardId
@@ -139,7 +138,7 @@ export function ChatHome({
     (dashboards.isPending || lookup.isLoading)
 
   return (
-    <div className="flex min-h-full w-full flex-col items-start min-[1440px]:items-center">
+    <div className="flex min-h-full w-full flex-col items-center">
       <div className="flex w-full max-w-[820px] flex-1 flex-col gap-7 pb-8 narrow:gap-5">
         <div className="-mt-1 narrow:-mt-[5px]">
           <ScopeBar
@@ -154,12 +153,6 @@ export function ChatHome({
           <h1 className="text-[28px] font-semibold tracking-[-0.01em] narrow:text-[24px]">
             What do you want to see?
           </h1>
-          {noDatasource || narrow ? null : (
-            <p className="text-sm text-muted-foreground">
-              Every answer here is for the scope above. Change it once, every
-              run uses it.
-            </p>
-          )}
         </div>
         {notice}
         {agentOff ? <DashboardsSection /> : null}

@@ -53,7 +53,7 @@ export function EmptyStudio({ agents }: { agents: readonly AgentListItem[] }) {
   }
 
   return (
-    <div className="flex min-h-full w-full flex-col items-start min-[1440px]:items-center">
+    <div className="flex min-h-full w-full flex-col items-center">
       <div className="flex w-full max-w-[820px] flex-1 flex-col gap-7 pb-8 narrow:gap-5">
         <h2 className="pt-[38px] text-[28px] font-semibold tracking-[-0.01em] narrow:pt-3 narrow:text-[24px]">
           What should your first agent watch?
