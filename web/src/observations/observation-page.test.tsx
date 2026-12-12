@@ -153,6 +153,7 @@ describe("ObservationPage", () => {
       fixture(componentSchemas.Message, {
         id,
         thread_id: id,
+        is_root: true,
         body,
         actor,
         created_at: "2026-12-01T10:00:00Z",

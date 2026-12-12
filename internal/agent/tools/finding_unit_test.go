@@ -180,7 +180,7 @@ func TestACommentIsListedWithinItsBudget(t *testing.T) {
 	t.Parallel()
 	version, at := 3, time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
 	thread := conversations.Thread{ID: "t1", Status: "open", PanelID: "p1", Anchor: &anchor.Anchor{Kind: anchor.Time, From: &at}, ResolvedByVersion: &version, Unread: true}
-	head := conversations.Message{ID: "t1", Body: strings.Repeat("b", 50), AuthorEmail: "ada@example.com", CreatedAt: at, EditedAt: &at, BlockID: "blk",
+	head := conversations.Message{ID: "t1", IsRoot: true, Body: strings.Repeat("b", 50), AuthorEmail: "ada@example.com", CreatedAt: at, EditedAt: &at, BlockID: "blk",
 		Mentions: []conversations.Mention{{Agent: "builtin", Name: strings.Repeat("n", 40)}},
 		ReplyTo:  &conversations.ReplyTo{ID: "m0", Author: actor.Actor{Name: "Bo"}, Excerpt: "hi"},
 		Answer:   &conversations.Answer{RunID: "r", Title: "T", Markdown: strings.Repeat("m", maxAnswerOutBytes+1), SuggestedChange: "do it"}}

@@ -409,9 +409,7 @@ export function DiscussionFeed({
               const waitingOn = unansweredRun(message, messages)
               const blockId =
                 message.block_id ??
-                (message.id === message.thread_id
-                  ? (answerThread?.panel_id ?? null)
-                  : null)
+                (message.is_root ? (answerThread?.panel_id ?? null) : null)
               const block =
                 blockId === null
                   ? undefined
@@ -427,7 +425,8 @@ export function DiscussionFeed({
                   edited={message.edited_at !== null}
                   focused={
                     focusedThreadId !== undefined &&
-                    message.id === focusedThreadId
+                    message.is_root &&
+                    message.thread_id === focusedThreadId
                   }
                 >
                   {message.reply_to === null ? null : (
@@ -441,7 +440,7 @@ export function DiscussionFeed({
                     people={people}
                     target={target}
                     queryKey={threadKeys.list(target)}
-                    root={message.id === message.thread_id}
+                    root={message.is_root}
                     bodyHidden={answerCoversBody(message, answer)}
                   />
                   {answer === null || answerThread === undefined ? null : (

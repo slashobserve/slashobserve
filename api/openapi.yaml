@@ -4661,7 +4661,7 @@ components:
     Message:
       type: object
       additionalProperties: false
-      required: [id, thread_id, body, actor, created_at, updated_at, edited_at, mentions, can_edit, can_delete, block_id, reply_to, reactions]
+      required: [id, thread_id, is_root, body, actor, created_at, updated_at, edited_at, mentions, can_edit, can_delete, block_id, reply_to, reactions]
       properties:
         id:
           type: string
@@ -4669,6 +4669,9 @@ components:
         thread_id:
           type: string
           format: uuid
+        is_root:
+          type: boolean
+          description: True when the message starts its thread. Compare this, not `id` with `thread_id`, since a thread opened before 0.1.8 can have an id that differs from its first message's.
         body:
           type: string
         actor:

@@ -85,7 +85,7 @@ export function messageVerb(message: Message): string {
   if (message.reply_to !== null) {
     return `replied to ${actorText(message.reply_to.actor)}`
   }
-  if (message.id !== message.thread_id) return "replied"
+  if (!message.is_root) return "replied"
   if (!message.mentions.some((mention) => mention.kind !== "user")) {
     return "commented"
   }

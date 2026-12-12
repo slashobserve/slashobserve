@@ -98,7 +98,7 @@ func (s *Service) Delete(ctx context.Context, by auth.Principal, messageID pgtyp
 		if err != nil {
 			return fmt.Errorf("delete message: %w", err)
 		}
-		return emitter{scope: sc, thread: row, actor: actorOf(ctx, by)}.deleted(ctx, q, messageID)
+		return emitter{scope: sc, thread: row, actor: actorOf(ctx, by)}.deleted(ctx, q, messageID, root)
 	})
 	return threadGone(err)
 }

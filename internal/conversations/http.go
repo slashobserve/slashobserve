@@ -75,6 +75,7 @@ type threadAgentJSON struct {
 type messageJSON struct {
 	ID         string          `json:"id"`
 	ThreadID   string          `json:"thread_id"`
+	IsRoot     bool            `json:"is_root"`
 	Body       string          `json:"body"`
 	Actor      actor.JSON      `json:"actor"`
 	CreatedAt  string          `json:"created_at"`
@@ -711,6 +712,7 @@ func newMessageJSON(m Message) messageJSON {
 	out := messageJSON{
 		ID:        m.ID,
 		ThreadID:  m.ThreadID,
+		IsRoot:    m.IsRoot,
 		Body:      m.Body,
 		Actor:     m.Author.JSON(),
 		CreatedAt: httpapi.FormatTime(m.CreatedAt),

@@ -112,16 +112,20 @@ func (e emitter) edited(ctx context.Context, q *dbsqlc.Queries, message threadMe
 	data := e.data()
 	data.MessageID = message.ID.String()
 	var parent pgtype.UUID
-	if message.ID != e.thread.ID {
+	if !message.IsRoot {
 		parent = e.thread.ID
 	}
 	return e.append(ctx, q, activity.TypeThreadEdited, data, e.live(events.TypeCommentUpdated, message.ID, parent, e.thread.Status))
 }
 
-func (e emitter) deleted(ctx context.Context, q *dbsqlc.Queries, messageID pgtype.UUID) error {
+func (e emitter) deleted(ctx context.Context, q *dbsqlc.Queries, messageID pgtype.UUID, isRoot bool) error {
 	data := e.data()
 	data.MessageID = messageID.String()
-	return e.append(ctx, q, activity.TypeThreadDeleted, data, e.live(events.TypeCommentUpdated, e.thread.ID, pgtype.UUID{}, e.thread.Status))
+	var parent pgtype.UUID
+	if !isRoot {
+		parent = e.thread.ID
+	}
+	return e.append(ctx, q, activity.TypeThreadDeleted, data, e.live(events.TypeCommentUpdated, messageID, parent, e.thread.Status))
 }
 
 func (e emitter) statusChanged(ctx context.Context, q *dbsqlc.Queries) error {
@@ -134,7 +138,11 @@ func (e emitter) statusChanged(ctx context.Context, q *dbsqlc.Queries) error {
 			data.ResolvedByVersion = &version
 		}
 	}
-	return e.append(ctx, q, typ, data, e.live(events.TypeCommentUpdated, e.thread.ID, pgtype.UUID{}, e.thread.Status))
+	home, err := homeOf(ctx, q, e.thread.ID)
+	if err != nil {
+		return err
+	}
+	return e.append(ctx, q, typ, data, e.live(events.TypeCommentUpdated, home.root, pgtype.UUID{}, e.thread.Status))
 }
 
 func (e emitter) mentioned(ctx context.Context, q *dbsqlc.Queries, message threadMessage, mentions []Mention) error {

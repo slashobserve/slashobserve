@@ -53,6 +53,7 @@ function thread(partial: Partially<Thread>): Thread {
 
 function message(partial: Partially<Message>): Message {
   return fixture(componentSchemas.Message, {
+    is_root: partial.id === partial.thread_id,
     actor: actor("u2", "Grace"),
     created_at: "2026-12-01T10:00:00Z",
     block_id: null,
@@ -98,6 +99,7 @@ describe("discussion model", () => {
   it.each([
     [message({ id: "m1", thread_id: "m1" }), "commented"],
     [message({ id: "m2", thread_id: "m1" }), "replied"],
+    [message({ id: "m1", thread_id: "t0", is_root: true }), "commented"],
     [
       message({
         id: "m2",
@@ -651,6 +653,40 @@ describe("Discussion", () => {
     expect(
       screen.getByRole("button", { name: "1 resolved thread" })
     ).toBeInTheDocument()
+  })
+
+  it("highlights the root of a focused thread whose id is not its root message id", async () => {
+    serveThreads({
+      threads: [thread({ id: "legacy" })],
+      messages: [
+        message({
+          id: "m1",
+          thread_id: "legacy",
+          is_root: true,
+          body: "The root",
+        }),
+        message({
+          id: "m2",
+          thread_id: "legacy",
+          is_root: false,
+          body: "A reply",
+        }),
+      ],
+      can_comment: true,
+    })
+    renderAuthed(
+      <DiscussionFeed
+        target={target}
+        hint=""
+        emptyText="Nothing yet"
+        focusedThreadId="legacy"
+      />
+    )
+    const root = (await screen.findByText("The root")).closest("li")
+    expect(root).toHaveAttribute("aria-current", "true")
+    expect(screen.getByText("A reply").closest("li")).not.toHaveAttribute(
+      "aria-current"
+    )
   })
 
   it("says so when every thread is resolved and folded", async () => {

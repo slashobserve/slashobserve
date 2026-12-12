@@ -1,6 +1,7 @@
 -- name: GetMessageForReaction :one
 SELECT m.id, m.conversation_id, m.thread_id,
   (m.kind IN ('message', 'run') AND message_thread_id(m.id, m.conversation_id, m.thread_id) IS NOT NULL)::boolean AS in_thread,
+  COALESCE(message_thread_id(m.id, m.conversation_id, m.thread_id) IN (m.id, m.legacy_thread_id), false)::boolean AS is_root,
   ch.owner_kind AS chat_owner_kind, ch.owner_id AS chat_owner_id,
   (ch.id IS NOT NULL AND ch.archived_at IS NULL)::boolean AS open_chat,
   (ag.id IS NOT NULL)::boolean AS in_agent_chat,

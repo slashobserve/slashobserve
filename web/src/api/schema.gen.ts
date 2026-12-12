@@ -8062,6 +8062,8 @@ export interface components {
             id: string;
             /** Format: uuid */
             thread_id: string;
+            /** @description True when the message starts its thread. Compare this, not `id` with `thread_id`, since a thread opened before 0.1.8 can have an id that differs from its first message's. */
+            is_root: boolean;
             body: string;
             actor: components["schemas"]["Actor"];
             /** Format: date-time */

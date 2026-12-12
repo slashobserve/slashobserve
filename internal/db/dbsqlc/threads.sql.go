@@ -496,10 +496,11 @@ func (q *Queries) RunsOfMessages(ctx context.Context, messageIds []pgtype.UUID) 
 }
 
 const threadsWithAWaitingRun = `-- name: ThreadsWithAWaitingRun :many
-SELECT t.id AS thread_id, t.agent_id AS agent_id
-FROM messages t
+SELECT h.thread_id::uuid AS thread_id, t.agent_id AS agent_id
+FROM thread_homes h
+JOIN messages t ON t.workspace_id = h.workspace_id AND t.id = h.message_id
 JOIN runs r ON r.conversation_id = t.conversation_id AND r.thread_id = t.id AND r.agent_id = t.agent_id
-WHERE t.id = ANY($1::uuid[]) AND t.agent_id IS NOT NULL AND r.state = 'input_required'
+WHERE h.thread_id = ANY($1::uuid[]) AND t.agent_id IS NOT NULL AND r.state = 'input_required'
 `
 
 type ThreadsWithAWaitingRunRow struct {
