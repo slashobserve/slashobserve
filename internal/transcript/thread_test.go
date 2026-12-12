@@ -343,9 +343,14 @@ type resultReads struct {
 	rows   map[pgtype.UUID]dbsqlc.GetChatLayerResultRow
 	asked  []pgtype.UUID
 	inline *dbsqlc.GetLastInlineTurnRow
+
+	failResult, failInline error
 }
 
 func (r *resultReads) GetLastInlineTurn(ctx context.Context, arg dbsqlc.GetLastInlineTurnParams) (dbsqlc.GetLastInlineTurnRow, error) {
+	if r.failInline != nil && r.inline == nil {
+		return dbsqlc.GetLastInlineTurnRow{}, r.failInline
+	}
 	if r.inline == nil {
 		return r.ThreadReads.GetLastInlineTurn(ctx, arg)
 	}
@@ -354,6 +359,9 @@ func (r *resultReads) GetLastInlineTurn(ctx context.Context, arg dbsqlc.GetLastI
 
 func (r *resultReads) GetChatLayerResult(_ context.Context, arg dbsqlc.GetChatLayerResultParams) (dbsqlc.GetChatLayerResultRow, error) {
 	r.asked = append(r.asked, arg.RunID)
+	if r.failResult != nil {
+		return dbsqlc.GetChatLayerResultRow{}, r.failResult
+	}
 	row, ok := r.rows[arg.RunID]
 	if !ok {
 		return dbsqlc.GetChatLayerResultRow{}, pgx.ErrNoRows
@@ -489,4 +497,48 @@ func mustUUID(t *testing.T, s string) pgtype.UUID {
 		t.Fatal(err)
 	}
 	return id
+}
+
+func TestTheLastTurnOfAChatReadsAsItsAnswerItsSavedVersionOrNothing(t *testing.T) {
+	t.Parallel()
+	version := pgtype.Int4{Int32: 2, Valid: true}
+	for _, c := range []struct {
+		name string
+		row  dbsqlc.GetChatLayerResultRow
+		want string
+	}{
+		{"an answer", dbsqlc.GetChatLayerResultRow{Answer: pgtype.Text{String: "Slow.", Valid: true}, ResultVersion: version}, "Slow."},
+		{"an empty answer and a summary", dbsqlc.GetChatLayerResultRow{Answer: pgtype.Text{Valid: true}, ResultVersion: version, VersionSummary: "Added errors"}, "Saved version 2 of the dashboard: Added errors"},
+		{"a version with no summary", dbsqlc.GetChatLayerResultRow{ResultVersion: version}, "Saved version 2 of the dashboard."},
+		{"nothing", dbsqlc.GetChatLayerResultRow{}, ""},
+	} {
+		if got := lastTurnResult(c.row); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestAFailedReadOfTheLastTurnIsAnErrorAndABadRunIdIsNoTurn(t *testing.T) {
+	e := newCauseEnv(t)
+	run := "77777777-7777-4777-8777-777777777777"
+	e.post(t, chatMessage{kind: "message", body: "Why?", at: at(1), digest: turnDigest("Why?", run, "")})
+	e.post(t, chatMessage{kind: "message", body: "What?", at: at(2), digest: turnDigest("What?", "not-a-uuid", "")})
+	cause := e.post(t, chatMessage{kind: "message", body: "and?", at: at(4)})
+	place := PlaceRequest{ConversationID: e.conversationID(t), ThreadID: cause, CauseID: cause, Before: at(4)}
+	reads := &resultReads{ThreadReads: e.d.Queries(), failResult: errRead, failInline: errRead}
+	if chat, err := ReadChat(t.Context(), reads, place); err != nil || len(chat.Messages) != 0 || len(reads.asked) != 0 {
+		t.Errorf("a digest with a bad run id gave chat %+v, asked %v, %v", chat, reads.asked, err)
+	}
+	e.post(t, chatMessage{kind: "message", body: "Newest", at: at(3), digest: turnDigest("Newest", run, "")})
+	if _, err := ReadChat(t.Context(), reads, place); !errors.Is(err, errRead) {
+		t.Errorf("thread turn error = %v", err)
+	}
+	place.ThreadID = pgtype.UUID{}
+	if _, err := ReadChat(t.Context(), reads, place); !errors.Is(err, errRead) {
+		t.Errorf("inline turn error = %v", err)
+	}
+	reads.inline = &dbsqlc.GetLastInlineTurnRow{RunID: mustUUID(t, run), MessageID: cause, CreatedAt: timestamp(at(1))}
+	if _, err := ReadChat(t.Context(), reads, place); !errors.Is(err, errRead) {
+		t.Errorf("inline result error = %v", err)
+	}
 }

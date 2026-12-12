@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 )
 
 const (
@@ -17,15 +16,16 @@ func ThreadContext(in RunInput) string {
 	if chat := chatContext(in.Layers.Chat, in.LeftOut.Chat); chat != "" {
 		parts = append(parts, chat)
 	}
-	if thread := threadContext(in.Layers.Thread, in.Layers.Cause.Message.CreatedAt, in.LeftOut.Thread); thread != "" {
+	if thread := threadContext(in.Layers.Thread, in.Layers.Cause.Message, in.LeftOut.Thread); thread != "" {
 		parts = append(parts, thread)
 	}
 	return strings.Join(parts, "\n\n")
 }
 
-func threadContext(messages []Message, causeAt time.Time, leftOut int) string {
+func threadContext(thread []Message, cause Message, leftOut int) string {
+	messages := slices.DeleteFunc(slices.Clone(thread), func(m Message) bool { return m.ID == cause.ID })
 	earlier, later := messages, []Message(nil)
-	if at := slices.IndexFunc(messages, func(m Message) bool { return m.CreatedAt.After(causeAt) }); at >= 0 && !causeAt.IsZero() {
+	if at := slices.IndexFunc(messages, func(m Message) bool { return m.CreatedAt.After(cause.CreatedAt) }); at >= 0 && !cause.CreatedAt.IsZero() {
 		earlier, later = messages[:at], messages[at:]
 	}
 	var parts []string

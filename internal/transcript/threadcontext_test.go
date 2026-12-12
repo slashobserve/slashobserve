@@ -10,10 +10,11 @@ func TestAThreadRunsContextReadsItsChatAndThreadFromTheirLayers(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	in := RunInput{}
-	in.Layers.Cause.Message.CreatedAt = at
+	in.Layers.Cause.Message = Message{ID: "m3", CreatedAt: at}
 	in.Layers.Thread = []Message{
 		{ID: "m1", Author: "Ana", CreatedAt: at.Add(-2 * time.Minute), Body: "the checkout p99 spiked", Reactions: "+1 2"},
 		{ID: "m2", Author: "Bo", CreatedAt: at.Add(-time.Minute), Body: "since the deploy", Digested: true},
+		{ID: "m3", Author: "Ana", CreatedAt: at, Body: "@observer what changed?"},
 		{ID: "m4", Author: "Observer", CreatedAt: at.Add(time.Minute), Body: "a rollback"},
 	}
 	in.LeftOut.Thread = 3

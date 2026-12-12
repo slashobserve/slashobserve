@@ -107,12 +107,13 @@ function messageLine(m: Message): string {
 }
 
 export function threadText(
-  messages: readonly Message[],
-  causeAt: string,
+  thread: readonly Message[],
+  cause: Message,
   leftOut: number
 ): string {
-  const causeTime = Date.parse(causeAt)
-  const at = causeAt.startsWith("0001-")
+  const messages = thread.filter((m) => m.id !== cause.id)
+  const causeTime = Date.parse(cause.created_at)
+  const at = cause.created_at.startsWith("0001-")
     ? -1
     : messages.findIndex((m) => Date.parse(m.created_at) > causeTime)
   const earlier = at < 0 ? messages : messages.slice(0, at)
@@ -218,7 +219,7 @@ export function runInputContext(input: RunInput): string {
     changesText(layers.changes, left_out.changes),
     siblingsText(layers.siblings, left_out.siblings),
     chatText(layers.chat, left_out.chat),
-    threadText(layers.thread, layers.cause.message.created_at, left_out.thread),
+    threadText(layers.thread, layers.cause.message, left_out.thread),
   ]
     .filter((p) => p !== "")
     .join("\n\n")
