@@ -2453,7 +2453,7 @@ export interface paths {
         put?: never;
         /**
          * Draft a saved agent from a plain request, saving nothing.
-         * @description The server lists the datasources, folders and tools the caller can use and asks the model once for an agent: a name, instructions, those datasources, triggers as real rules and both budgets. Anything the caller cannot use is dropped and named in `left_out`, every draft has both budgets, and the rest is checked the way a create is, with one more model call to correct a draft that fails the check, so a draft spends at most two model calls. Send `previous`, the draft returned before, with the request as a change; the next draft has the next `number` and `changed` names what moved. Nothing is saved and no run starts; the person saves a draft by sending its fields to `POST /api/v1/saved-agents`. The draft is kept on a hidden `draft` run, named by the draft's `run_id`: it is left out of every run list, the Runs tab, the Observer's run counts and the Inbox, it makes no chat message, and it never expires. Its model usage counts toward the daily spend limits and the Observer's month spend, and it is deleted with the saved agent it changes. A draft carries `tell_user_ids`, `tell_team_ids`, `model` and `effort` for the person to set; the model does not pick them, and a revision keeps what `previous` holds. When a saved agent the caller can view already has the same event or rule trigger on the same datasources, `existing` lists it and `draft` is null, unless `build_new` is true, which skips that check. The draft then carries `build_new: true`, so a revision of it skips the check too, and sending the draft's fields to `POST /api/v1/saved-agents` with `build_new` records the choice once, on the create event. The check runs after the model has drafted, so it costs that call. Send `agent_id` to draft a change to a saved agent the caller may edit: the first draft starts from the agent, the duplicate check is skipped, and the draft's `change` names the fields that move, the triggers to add and the ids of the triggers to remove, against `base_version`. A revision of a change sends the earlier draft as `previous`, which carries the agent and the version, and with `base_version` older than the agent's current version it answers 409 `version_conflict`. A trigger whose filter or cooldown changes is removed and added again, a request that changes nothing answers 422 `cannot_draft`, and an A2A agent answers 422 `invalid_saved_agent`, because it is changed field by field. The limits of `draftQuery` apply: 3 drafts in flight for each caller, 10 for each server process, 60 drafts each clock hour counted with query drafts, and a 60 second deadline. Editors and above may call it, service-account keys included. Without a configured model it answers 503 `agent_unavailable`. With `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`.
+         * @description The server lists the datasources, folders and tools the caller can use and asks the model once for an agent: a name, instructions, those datasources, triggers as real rules and both budgets. Anything the caller cannot use is dropped and named in `left_out`, every draft has both budgets, and the rest is checked the way a create is, with one more model call to correct a draft that fails the check, so a draft spends at most two model calls. Send `previous`, the draft returned before, with the request as a change; the next draft has the next `number` and `changed` names what moved. Nothing is saved and no run starts; the person saves a draft by sending its fields to `POST /api/v1/saved-agents`. The draft is kept on a hidden `draft` run, named by the draft's `run_id`: it is left out of every run list, the Runs tab, the Observer's run counts and the Inbox, it makes no chat message, and it never expires. Its model usage counts toward the daily spend limits and the Observer's month spend, and it is deleted with the saved agent it changes. A draft carries `tell_user_ids`, `tell_team_ids`, `model` and `effort` for the person to set; the model does not pick them, and a revision keeps what `previous` holds. When a saved agent the caller can view already has the same event or rule trigger on the same datasources, `existing` lists it and `draft` is null, unless `build_new` is true, which skips that check. The draft then carries `build_new: true`, so a revision of it skips the check too, and sending the draft's fields to `POST /api/v1/saved-agents` with `build_new` records the choice once, on the create event. The check runs after the model has drafted, so it costs that call. Send `agent_id` to draft a change to a saved agent the caller may edit: the first draft starts from the agent, the duplicate check is skipped, and the draft's `change` names the fields that move, the triggers to add and the ids of the triggers to remove, against `base_version`. A revision of a change sends the earlier draft as `previous`, which carries the agent and the version, and with `base_version` older than the agent's current version it answers 409 `version_conflict`. A trigger whose filter or cooldown changes is removed and added again, a request that changes nothing answers 422 `cannot_draft`, and an A2A agent answers 422 `invalid_saved_agent`, because it is changed field by field. Every trigger of a new draft, and every trigger a change adds, is backtested as the caller over `window_seconds` (7 days unless given, from 1 hour to 30 days, and no further back than a rule's datasource keeps data) and answered in `backtests`; a trigger that cannot be replayed carries a `problem` instead, and the draft still stands. The `change` of a draft also carries `from_version`, `to_version` and `rows`, one for each field or trigger it adds, removes or changes with the value before and after, so a card can show version N to N+1; an edit by `PATCH /saved-agents/drafts/{run_id}` keeps `rows` in step with the edited draft. The limits of `draftQuery` apply: 3 drafts in flight for each caller, 10 for each server process, 60 drafts each clock hour counted with query drafts, and a 60 second deadline. Editors and above may call it, service-account keys included. Without a configured model it answers 503 `agent_unavailable`. With `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`.
          */
         post: operations["draftSavedAgent"];
         delete?: never;
@@ -11844,6 +11844,8 @@ export interface components {
             agent_id?: string;
             /** @description With `agent_id`, the agent's version the change starts from. */
             base_version?: number;
+            /** @description How far back to backtest the draft's triggers, from 3600 (1 hour) to 2592000 (30 days). Default 604800 (7 days). */
+            window_seconds?: number;
         };
         /** @description Send either `draft` or `run_id`, not both. */
         ApplySavedAgentDraftRequest: {
@@ -11871,11 +11873,37 @@ export interface components {
             cost_cap_usd?: number;
             monthly_cap_usd?: number;
         };
+        SavedAgentChangeRow: {
+            /** @enum {string} */
+            field: "name" | "instructions" | "reads" | "tools" | "tell" | "model" | "budget" | "trigger";
+            /**
+             * @description A field that had no value and now has one is added, one that had a value and now has none is removed, and any other move is changed; a trigger is added or removed, and a trigger whose filter or cooldown moves is a removed row and an added row.
+             * @enum {string}
+             */
+            state: "added" | "removed" | "changed";
+            /** @description The value on the agent now, null for an added row. `name` and `instructions` are strings, `reads` is `{datasource_uids, folder_ids}`, `tools` a list of tool names, `tell` is `{user_ids, team_ids}`, `model` is `{model, effort}` (each a string or null), `budget` is `{cost_cap_usd, monthly_cap_usd}` and `trigger` is a trigger request. */
+            before: unknown;
+            /** @description The value the change gives it, in the same shape as `before`; null for a removed row. */
+            after: unknown;
+            /**
+             * Format: uuid
+             * @description For a removed trigger row, the id of the agent's trigger.
+             */
+            trigger_id: string | null;
+            /** @description For an added trigger row, its position in the draft's `triggers`, which is where `backtests` names it. */
+            trigger_index: number | null;
+        };
         SavedAgentChange: {
             /** Format: uuid */
             agent_id: string;
             /** @description The agent's version the change was drafted from; applying it to a later version answers `version_conflict`. */
             base_version: number;
+            /** @description The same version as `base_version`. */
+            from_version: number;
+            /** @description The version applying the change makes, `from_version` plus one. */
+            to_version: number;
+            /** @description One row for each field the change adds, removes or changes and one for each trigger it adds or removes, with the value before and after; kept in step with the draft when it is edited. */
+            rows: components["schemas"]["SavedAgentChangeRow"][];
             /** @description What the change moves on the agent. */
             fields: ("name" | "instructions" | "datasources" | "folders" | "tools" | "tell" | "model" | "budget" | "triggers")[];
             add_triggers: components["schemas"]["CreateSavedAgentTriggerRequest"][];
@@ -11934,7 +11962,19 @@ export interface components {
             /** @enum {string} */
             trigger_kind: "event" | "rule";
         };
+        SavedAgentDraftBacktest: {
+            /** @description The trigger's position in the draft's `triggers`. */
+            trigger_index: number;
+            /** @description Null when the trigger could not be replayed. */
+            backtest: components["schemas"]["SavedAgentTriggerBacktest"] | null;
+            /** @description Why the trigger could not be replayed. */
+            problem: string | null;
+        };
         SavedAgentDraftResult: {
+            /** @description The window the triggers were backtested over. */
+            window_seconds: number;
+            /** @description The backtest of each trigger of a new draft and of each trigger a change adds, over `window_seconds`; empty when `draft` is null. A change over an existing agent also carries `estimated_spend_usd` from the agent's past runs. */
+            backtests: components["schemas"]["SavedAgentDraftBacktest"][];
             /** @description Null when `existing` is not empty. */
             draft: components["schemas"]["SavedAgentDraft"] | null;
             existing: components["schemas"]["ExistingSavedAgent"][];

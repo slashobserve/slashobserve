@@ -68,6 +68,7 @@ type DraftBacktestInput struct {
 	DatasourceUIDs []string
 	CostCapUSD     *float64
 	Window         time.Duration
+	AgentID        pgtype.UUID
 }
 
 func (s *Service) BacktestDraft(ctx context.Context, by auth.Principal, in DraftBacktestInput) (Backtest, error) {
@@ -91,6 +92,9 @@ func (s *Service) BacktestDraft(ctx context.Context, by auth.Principal, in Draft
 		return Backtest{}, err
 	}
 	out.UpperBoundUSD = costCap * float64(out.WouldWake)
+	if in.AgentID.Valid {
+		return s.estimated(ctx, in.AgentID, out)
+	}
 	return out, nil
 }
 

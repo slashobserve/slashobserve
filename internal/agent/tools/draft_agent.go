@@ -52,6 +52,7 @@ const (
 		"Send previous (the draft returned before) with the request as a change to get the next numbered draft. " +
 		"When a saved agent the caller can view already watches the same rule on the same datasources, it returns existing and no draft; send build_new true to draft a new one anyway; the draft then carries build_new, so its revisions skip the check too, and create_saved_agent records the choice when you pass build_new on to it. " +
 		"Send agent_id to draft a change to a saved agent you may edit: the request is the change, the draft starts from the agent, and its change names the fields that move, the triggers to add and the trigger ids to remove, against base_version. " +
+		"The result backtests every trigger of a new draft, and the triggers a change adds, over the last window_seconds (default 7 days, 1 hour to 30 days, and no further back than a rule's datasource keeps data): backtests holds one entry per trigger_index of the draft's triggers with how often it would have woken the agent and its spend, or a problem when that trigger could not be replayed. A change's rows list each field it adds, removes or changes with its before and after values, from from_version to to_version. " +
 		"It spends at most two of this server's model calls, one more than the check before it, and stops after 60 seconds; a key may have 3 drafts in flight and 60 questions an hour, counted with draft_query. " +
 		"Save a draft with create_saved_agent, passing its fields (build_new included) as they are, and check its rules with backtest_agent_trigger first. Needs an Editor."
 
@@ -62,7 +63,8 @@ const (
 		`"previous":{"type":"object","description":"The draft returned before, to change; its number goes up by one."},` +
 		`"build_new":{"type":"boolean","description":"Draft a new agent even when an existing one watches the same rule. The draft carries it into its revisions."},` +
 		`"agent_id":{"type":"string","format":"uuid","description":"A saved agent to change instead of a new one; the draft starts from it."},` +
-		`"base_version":{"type":"integer","minimum":1,"description":"With agent_id, the version the change starts from; a later version answers version_conflict."}},` +
+		`"base_version":{"type":"integer","minimum":1,"description":"With agent_id, the version the change starts from; a later version answers version_conflict."},` +
+		`"window_seconds":{"type":"integer","minimum":3600,"maximum":2592000,"description":"How far back to backtest the draft's new triggers, in seconds. Default 604800 (7 days)."}},` +
 		`"required":["request"],"additionalProperties":false}`
 
 	schemaSubmitAgent = `{"type":"object","properties":{` +
@@ -84,17 +86,21 @@ type CannotDraft struct{ Reason string }
 func (e *CannotDraft) Error() string { return e.Reason }
 
 type AgentDraftInput struct {
-	Request     string
-	Previous    *AgentDraft
-	BuildNew    bool
-	AgentID     string
-	BaseVersion *int
+	Request       string
+	Previous      *AgentDraft
+	BuildNew      bool
+	AgentID       string
+	BaseVersion   *int
+	WindowSeconds *int64
 }
 
 type AgentChange struct {
 	AgentID        string                  `json:"agent_id"`
 	BaseVersion    int                     `json:"base_version"`
+	FromVersion    int                     `json:"from_version"`
+	ToVersion      int                     `json:"to_version"`
 	Fields         []string                `json:"fields"`
+	Rows           []studio.ChangeRow      `json:"rows"`
 	AddTriggers    []studio.TriggerRequest `json:"add_triggers"`
 	RemoveTriggers []string                `json:"remove_triggers"`
 }
@@ -140,9 +146,17 @@ type ExistingAgent struct {
 	TriggerKind string `json:"trigger_kind"`
 }
 
+type DraftBacktest struct {
+	TriggerIndex int                  `json:"trigger_index"`
+	Backtest     *studio.BacktestJSON `json:"backtest"`
+	Problem      *string              `json:"problem"`
+}
+
 type AgentDraftResult struct {
-	Draft    *AgentDraft     `json:"draft"`
-	Existing []ExistingAgent `json:"existing"`
+	Draft         *AgentDraft     `json:"draft"`
+	Existing      []ExistingAgent `json:"existing"`
+	WindowSeconds int             `json:"window_seconds"`
+	Backtests     []DraftBacktest `json:"backtests"`
 }
 
 func init() { registerEntries((*Registry).draftAgentEntries) }
@@ -155,16 +169,17 @@ func (r *Registry) draftAgentEntries() []entry {
 
 func (r *Registry) draftAgentTool(ctx context.Context, input json.RawMessage) (Result, error) {
 	var in struct {
-		Request     string      `json:"request"`
-		Previous    *AgentDraft `json:"previous"`
-		BuildNew    bool        `json:"build_new"`
-		AgentID     string      `json:"agent_id"`
-		BaseVersion *int        `json:"base_version"`
+		Request       string      `json:"request"`
+		Previous      *AgentDraft `json:"previous"`
+		BuildNew      bool        `json:"build_new"`
+		AgentID       string      `json:"agent_id"`
+		BaseVersion   *int        `json:"base_version"`
+		WindowSeconds *int64      `json:"window_seconds"`
 	}
 	if res, ok := decodeInput(input, &in); !ok {
 		return res, nil
 	}
-	result, err := r.DraftAgent(ctx, AgentDraftInput{Request: in.Request, Previous: in.Previous, BuildNew: in.BuildNew, AgentID: in.AgentID, BaseVersion: in.BaseVersion})
+	result, err := r.DraftAgent(ctx, AgentDraftInput{Request: in.Request, Previous: in.Previous, BuildNew: in.BuildNew, AgentID: in.AgentID, BaseVersion: in.BaseVersion, WindowSeconds: in.WindowSeconds})
 	if err != nil {
 		if res, ok := agentDraftFailure(ctx, err); ok {
 			return res, nil
@@ -204,6 +219,10 @@ func (r *Registry) DraftAgent(ctx context.Context, in AgentDraftInput) (AgentDra
 	if err != nil {
 		return AgentDraftResult{}, err
 	}
+	window, err := draftWindow(in.WindowSeconds)
+	if err != nil {
+		return AgentDraftResult{}, err
+	}
 	base, previous, err := r.changeBase(ctx, principal, in, previous)
 	if err != nil {
 		return AgentDraftResult{}, err
@@ -231,6 +250,14 @@ func (r *Registry) DraftAgent(ctx context.Context, in AgentDraftInput) (AgentDra
 		err = r.recordAgentDraft(ctx, principal, result.Draft, stats)
 	}
 	r.logAgentDraft(ctx, stats, time.Since(started), err)
+	if err != nil {
+		return result, err
+	}
+	result.WindowSeconds = int(window / time.Second)
+	result.Backtests = []DraftBacktest{}
+	if result.Draft != nil {
+		result.Backtests, err = r.backtestDraft(ctx, principal, *result.Draft, window)
+	}
 	return result, err
 }
 

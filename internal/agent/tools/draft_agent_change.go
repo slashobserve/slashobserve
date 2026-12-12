@@ -89,6 +89,7 @@ func changeDraft(draft AgentDraft, previous *AgentDraft, base studio.Base) (Agen
 	draft.ActsAs = AgentActsAs{Kind: string(base.Agent.Owner.Kind), ID: base.Agent.Owner.ID, Name: base.Agent.Owner.Name}
 	change := AgentChange{
 		AgentID: base.Agent.ID, BaseVersion: proposal.Change.BaseVersion,
+		FromVersion: proposal.Change.BaseVersion, ToVersion: proposal.Change.BaseVersion + 1, Rows: proposal.Rows,
 		Fields: nonNilStrings(proposal.Fields), AddTriggers: []studio.TriggerRequest{}, RemoveTriggers: []string{},
 	}
 	for _, i := range proposal.Added {
