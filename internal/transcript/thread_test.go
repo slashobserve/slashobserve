@@ -446,11 +446,78 @@ func TestTheChatLayerOfAnInlineAnswerCarriesTheAnswerOfItsLastTurn(t *testing.T)
 	reads := &resultReads{
 		ThreadReads: e.d.Queries(),
 		rows:        map[pgtype.UUID]dbsqlc.GetChatLayerResultRow{mustUUID(t, run): {Answer: pgtype.Text{String: "The payment call is slow.", Valid: true}}},
-		inline:      &dbsqlc.GetLastInlineTurnRow{RunID: mustUUID(t, run), MessageID: prompt, CreatedAt: timestamp(at(1))},
+		inline:      &dbsqlc.GetLastInlineTurnRow{RunID: mustUUID(t, run), MessageID: prompt, FinishedAt: timestamp(at(2))},
 	}
 	chat, err := ReadChat(t.Context(), reads, PlaceRequest{ConversationID: e.conversationID(t), CauseID: cause, Before: at(3)})
 	if err != nil || len(chat.Messages) != 2 || chat.Messages[0].Body != "Why is checkout slow?" || chat.Messages[1].Body != "The payment call is slow." || chat.Messages[1].Kind != "run" {
-		t.Errorf("chat = %+v, %v, want the prompt and then its answer", chat, err)
+		t.Fatalf("chat = %+v, %v, want the prompt and then its answer", chat, err)
+	}
+	if chat.Messages[1].ID != run || !chat.Messages[1].CreatedAt.Equal(at(2)) {
+		t.Errorf("answer message = %+v, want the run's id and the time it finished, not the prompt's", chat.Messages[1])
+	}
+}
+
+func TestTheChatLayerOfAnInlineAnswerPutsTheAnswerInTheRunMessageItAlreadyHas(t *testing.T) {
+	e := newCauseEnv(t)
+	run := "88888888-8888-4888-8888-888888888888"
+	prompt := e.post(t, chatMessage{kind: "message", body: "Why is checkout slow?", at: at(1)})
+	reply := e.post(t, chatMessage{kind: "run", body: "Answered.", at: at(2)})
+	cause := e.post(t, chatMessage{kind: "message", body: "and the cart?", at: at(3)})
+	reads := &resultReads{
+		ThreadReads: e.d.Queries(),
+		rows:        map[pgtype.UUID]dbsqlc.GetChatLayerResultRow{mustUUID(t, run): {Answer: pgtype.Text{String: "The payment call is slow.", Valid: true}}},
+		inline:      &dbsqlc.GetLastInlineTurnRow{RunID: mustUUID(t, run), MessageID: prompt, FinishedAt: timestamp(at(2)), RunMessageID: reply},
+	}
+	chat, err := ReadChat(t.Context(), reads, PlaceRequest{ConversationID: e.conversationID(t), CauseID: cause, Before: at(3)})
+	if err != nil || len(chat.Messages) != 2 || chat.Messages[0].ID != prompt.String() || chat.Messages[1].ID != reply.String() || chat.Messages[1].Body != "The payment call is slow." {
+		t.Errorf("chat = %+v, %v, want the prompt and the run message holding the answer", chat, err)
+	}
+}
+
+func (e *causeEnv) turn(t *testing.T, minute int, state, markdown string, restricted bool) pgtype.UUID {
+	t.Helper()
+	root := e.post(t, chatMessage{kind: "message", body: fmt.Sprintf("question %d", minute), at: at(minute)})
+	var run string
+	mustScan(t, e.d, &run, `INSERT INTO runs (workspace_id, conversation_id, message_id, thread_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin, state, finished_at, read_restricted, failure_code)
+VALUES ($1, $2, $3, $3, 'investigate', 'investigate', '{}', 'user', gen_random_uuid(), 'Ada', 'agent', $4, now(), $5, nullif(CASE $4 WHEN 'failed' THEN 'internal' WHEN 'canceled' THEN 'canceled' ELSE '' END, '')) RETURNING id::text`, workspaceID, e.conversation, root.String(), state, restricted)
+	if markdown != "" {
+		if _, err := e.d.SQLDB(t).ExecContext(t.Context(), `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, body)
+VALUES ($1, $2, 1, 'answer', jsonb_build_object('finding_id', gen_random_uuid()::text, 'title', 'T', 'markdown', $3::text))`, workspaceID, run, markdown); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.d.SQLDB(t).ExecContext(t.Context(), `UPDATE messages SET digest = $2::jsonb WHERE id = $1`, root.String(), turnDigestOf(fmt.Sprintf("question %d", minute), run, state)); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func turnDigestOf(root, run, state string) string {
+	return fmt.Sprintf(`{"v":1,"root":%q,"run":{"id":%q,"state":%q,"result_kind":"none"}}`, root, run, state)
+}
+
+func TestTheChatLayerTakesTheNewestSucceededTurnWhateverCameAfterIt(t *testing.T) {
+	e := newCauseEnv(t)
+	first := e.turn(t, 1, "succeeded", "The payment call is slow.", false)
+	e.turn(t, 2, "failed", "", false)
+	e.turn(t, 3, "canceled", "", false)
+	cause := e.post(t, chatMessage{kind: "message", body: "and the cart?", at: at(5)})
+
+	chat, err := ReadChat(t.Context(), e.d.Queries(), PlaceRequest{ConversationID: e.conversationID(t), ThreadID: cause, CauseID: cause, Before: at(5)})
+	if err != nil || len(chat.Digests) != 3 || len(chat.Messages) != 1 || chat.Messages[0].ID != first.String() || chat.Messages[0].Body != "The payment call is slow." {
+		t.Errorf("chat = %+v, %v, want the first turn's answer after two ended without one", chat, err)
+	}
+}
+
+func TestTheChatLayerLeavesOutTheAnswerOfARestrictedRunAndStopsAtIt(t *testing.T) {
+	e := newCauseEnv(t)
+	e.turn(t, 1, "succeeded", "Public prose.", false)
+	e.turn(t, 2, "succeeded", "Payroll leak", true)
+	cause := e.post(t, chatMessage{kind: "message", body: "and?", at: at(5)})
+
+	chat, err := ReadChat(t.Context(), e.d.Queries(), PlaceRequest{ConversationID: e.conversationID(t), ThreadID: cause, CauseID: cause, Before: at(5)})
+	if err != nil || len(chat.Digests) != 2 || len(chat.Messages) != 0 {
+		t.Errorf("chat = %+v, %v, want both digests and no answer: the newest turn's stays with Admins and the one before is not its stand-in", chat, err)
 	}
 }
 
@@ -537,7 +604,7 @@ func TestAFailedReadOfTheLastTurnIsAnErrorAndABadRunIdIsNoTurn(t *testing.T) {
 	if _, err := ReadChat(t.Context(), reads, place); !errors.Is(err, errRead) {
 		t.Errorf("inline turn error = %v", err)
 	}
-	reads.inline = &dbsqlc.GetLastInlineTurnRow{RunID: mustUUID(t, run), MessageID: cause, CreatedAt: timestamp(at(1))}
+	reads.inline = &dbsqlc.GetLastInlineTurnRow{RunID: mustUUID(t, run), MessageID: cause, FinishedAt: timestamp(at(1))}
 	if _, err := ReadChat(t.Context(), reads, place); !errors.Is(err, errRead) {
 		t.Errorf("inline result error = %v", err)
 	}

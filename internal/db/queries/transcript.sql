@@ -59,7 +59,8 @@ LEFT JOIN LATERAL (SELECT d.summary FROM dashboard_versions d WHERE d.run_id = x
 WHERE x.id = @run_id::uuid AND x.conversation_id = @conversation_id::uuid AND x.state = 'succeeded';
 
 -- name: GetLastInlineTurn :one
-SELECT x.id AS run_id, m.id AS message_id, m.created_at
+SELECT x.id AS run_id, m.id AS message_id, coalesce(x.finished_at, m.created_at)::timestamptz AS finished_at,
+       (SELECT rm.id FROM messages rm WHERE rm.run_id = x.id AND rm.kind = 'run' AND rm.thread_id IS NULL LIMIT 1) AS run_message_id
 FROM runs x
 JOIN messages m ON m.id = x.message_id
 WHERE x.conversation_id = @conversation_id::uuid AND x.thread_id IS NULL AND x.state = 'succeeded'

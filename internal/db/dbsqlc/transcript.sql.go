@@ -183,7 +183,8 @@ func (q *Queries) GetDefinitionAgent(ctx context.Context, id pgtype.UUID) (GetDe
 }
 
 const getLastInlineTurn = `-- name: GetLastInlineTurn :one
-SELECT x.id AS run_id, m.id AS message_id, m.created_at
+SELECT x.id AS run_id, m.id AS message_id, coalesce(x.finished_at, m.created_at)::timestamptz AS finished_at,
+       (SELECT rm.id FROM messages rm WHERE rm.run_id = x.id AND rm.kind = 'run' AND rm.thread_id IS NULL LIMIT 1) AS run_message_id
 FROM runs x
 JOIN messages m ON m.id = x.message_id
 WHERE x.conversation_id = $1::uuid AND x.thread_id IS NULL AND x.state = 'succeeded'
@@ -199,15 +200,21 @@ type GetLastInlineTurnParams struct {
 }
 
 type GetLastInlineTurnRow struct {
-	RunID     pgtype.UUID
-	MessageID pgtype.UUID
-	CreatedAt pgtype.Timestamptz
+	RunID        pgtype.UUID
+	MessageID    pgtype.UUID
+	FinishedAt   pgtype.Timestamptz
+	RunMessageID pgtype.UUID
 }
 
 func (q *Queries) GetLastInlineTurn(ctx context.Context, arg GetLastInlineTurnParams) (GetLastInlineTurnRow, error) {
 	row := q.db.QueryRow(ctx, getLastInlineTurn, arg.ConversationID, arg.CauseID, arg.Before)
 	var i GetLastInlineTurnRow
-	err := row.Scan(&i.RunID, &i.MessageID, &i.CreatedAt)
+	err := row.Scan(
+		&i.RunID,
+		&i.MessageID,
+		&i.FinishedAt,
+		&i.RunMessageID,
+	)
 	return i, err
 }
 
