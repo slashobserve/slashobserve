@@ -551,7 +551,7 @@ export function DiscussionFeed({
   )
 }
 
-export function DiscussionParticipants({ target }: { target: string }) {
+function DiscussionParticipants({ target }: { target: string }) {
   const { threads } = useThreads(target)
   const participants = useMemo(
     () =>
