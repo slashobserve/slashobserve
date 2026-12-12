@@ -138,3 +138,27 @@ export function actorText(
   const phrase = actingPhrase(actor)
   return phrase === null ? actor.label : `${actor.label}, ${phrase}`
 }
+
+type NamedParty = {
+  kind: "user" | "service_account" | "agent" | "person"
+  id: string
+  name: string
+}
+
+const observerName = "Observer"
+
+function namedAgentMark(name: string): AuthorMarkModel {
+  return name === observerName ? observeAgentMark : savedAgentMark(name)
+}
+
+export function markOfParty(party: NamedParty): AuthorMarkModel {
+  switch (party.kind) {
+    case "agent":
+      return namedAgentMark(party.name)
+    case "service_account":
+      return keyAgentMark(party.name)
+    case "user":
+    case "person":
+      return markOfAuthor({ kind: "user", id: party.id, name: party.name })
+  }
+}

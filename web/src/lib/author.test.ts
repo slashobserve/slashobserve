@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 
-import { actingLine, actorText, isObserverActor, markOf } from "./author"
+import {
+  actingLine,
+  actorText,
+  isObserverActor,
+  markOf,
+  markOfParty,
+} from "./author"
 
 const priya = { kind: "user" as const, id: "u1", name: "Priya" }
 
@@ -132,5 +138,24 @@ describe("isObserverActor", () => {
   it("falls back to the run when no agent is sent", () => {
     expect(isObserverActor({ run_id: "r1" })).toBe(true)
     expect(isObserverActor({ run_id: null })).toBe(false)
+  })
+})
+
+describe("markOfParty", () => {
+  it("marks Observer, a named agent, a key and a person", () => {
+    expect(
+      markOfParty({ kind: "agent", id: "a1", name: "Observer" }).kind
+    ).toBe("observe-agent")
+    expect(
+      markOfParty({ kind: "agent", id: "a2", name: "Checkout watcher" }).kind
+    ).toBe("saved-agent")
+    expect(
+      markOfParty({ kind: "service_account", id: "k1", name: "Pager" }).kind
+    ).toBe("key-agent")
+    const person = markOfParty({ kind: "user", id: "u1", name: "Priya Rao" })
+    expect(person).toMatchObject({ kind: "person", text: "PR" })
+    expect(
+      markOfParty({ kind: "person", id: "u1", name: "Priya Rao" })
+    ).toEqual(person)
   })
 })
