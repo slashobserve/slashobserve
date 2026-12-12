@@ -1,5 +1,6 @@
 -- +goose Up
 ALTER TABLE conversations ADD COLUMN page_thread_id uuid, ADD COLUMN responder_ref jsonb;
+ALTER TABLE messages ADD COLUMN legacy_thread_id uuid;
 CREATE UNIQUE INDEX conversations_page_thread_key ON conversations USING btree (page_thread_id);
 
 UPDATE conversations v
@@ -20,14 +21,23 @@ FROM threads t
 JOIN thread_id_map mp ON mp.workspace_id = t.workspace_id AND mp.thread_id = t.id AND mp.message_id IS NOT NULL
 WHERE t.agent_kind = 'a2a' AND m.workspace_id = mp.workspace_id AND m.id = mp.message_id;
 
+UPDATE messages m
+SET legacy_thread_id = mp.thread_id
+FROM thread_id_map mp
+JOIN conversations v ON v.workspace_id = mp.workspace_id AND v.id = mp.conversation_id
+WHERE m.workspace_id = mp.workspace_id AND m.id = mp.message_id
+  AND (mp.thread_id <> mp.message_id OR v.visibility = 'private');
+
 CREATE VIEW thread_homes WITH (security_invoker = true) AS
-SELECT m.id AS thread_id, m.conversation_id, m.id AS message_id, m.workspace_id
+SELECT COALESCE(m.legacy_thread_id, m.id) AS thread_id, m.conversation_id, m.id AS message_id, m.workspace_id
 FROM messages m
 JOIN conversations v ON v.workspace_id = m.workspace_id AND v.id = m.conversation_id
-WHERE m.thread_id IS NULL AND m.kind = 'message'
-  AND v.visibility = 'shared' AND v.subject_kind <> 'agent'
-  AND NOT (v.subject_kind <> 'home' AND COALESCE(v.dashboard_id, v.observation_id, v.proposal_id) IS NULL)
-  AND (v.observation_id IS NULL OR COALESCE((m.refs -> 'anchor') - 'block_id', '{}'::jsonb) <> '{}'::jsonb)
+WHERE m.thread_id IS NULL AND m.kind = 'message' AND (
+  (v.visibility = 'shared' AND v.subject_kind <> 'agent'
+    AND NOT (v.subject_kind <> 'home' AND COALESCE(v.dashboard_id, v.observation_id, v.proposal_id) IS NULL)
+    AND (v.observation_id IS NULL OR COALESCE((m.refs -> 'anchor') - 'block_id', '{}'::jsonb) <> '{}'::jsonb))
+  OR (v.visibility = 'private' AND m.legacy_thread_id IS NOT NULL)
+)
 UNION ALL
 SELECT v.page_thread_id, v.id, NULL::uuid, v.workspace_id
 FROM conversations v
@@ -36,12 +46,7 @@ WHERE v.page_thread_id IS NOT NULL;
 CREATE VIEW card_threads WITH (security_invoker = true) AS
 SELECT h.message_id AS id, h.conversation_id, h.workspace_id
 FROM thread_homes h
-WHERE h.message_id IS NOT NULL
-UNION ALL
-SELECT m.id, m.conversation_id, m.workspace_id
-FROM messages m
-JOIN conversations v ON v.workspace_id = m.workspace_id AND v.id = m.conversation_id
-WHERE v.visibility = 'private' AND m.thread_id IS NULL AND m.kind = 'message';
+WHERE h.message_id IS NOT NULL;
 
 -- +goose StatementBegin
 DO $$
@@ -114,7 +119,7 @@ LEFT JOIN LATERAL (
 CREATE OR REPLACE FUNCTION message_thread_id(message uuid, conversation uuid, root uuid) RETURNS uuid
     LANGUAGE sql STABLE
     AS $$
-    SELECT CASE WHEN root IS NOT NULL THEN root ELSE COALESCE(
+    SELECT CASE WHEN root IS NOT NULL THEN COALESCE((SELECT x.legacy_thread_id FROM messages x WHERE x.id = root), root) ELSE COALESCE(
         (SELECT h.thread_id FROM thread_homes h WHERE h.message_id = message AND h.conversation_id = conversation),
         (SELECT v.page_thread_id FROM conversations v WHERE v.id = conversation)
     ) END
@@ -125,7 +130,7 @@ $$;
 CREATE OR REPLACE FUNCTION thread_message_ids(thread uuid) RETURNS SETOF uuid
     LANGUAGE sql STABLE
     AS $$
-    SELECT m.id FROM messages m WHERE m.thread_id = thread
+    SELECT m.id FROM messages m WHERE m.thread_id = COALESCE((SELECT x.id FROM messages x WHERE x.legacy_thread_id = thread), thread)
     UNION ALL
     SELECT h.message_id FROM thread_homes h WHERE h.thread_id = thread AND h.message_id IS NOT NULL
     UNION ALL
@@ -460,6 +465,7 @@ LEFT JOIN LATERAL (
 
 DROP VIEW card_threads;
 DROP VIEW thread_homes;
+ALTER TABLE messages DROP COLUMN legacy_thread_id;
 UPDATE messages SET refs = refs - 'agent' WHERE refs ? 'agent';
 DROP INDEX conversations_page_thread_key;
 ALTER TABLE conversations DROP COLUMN page_thread_id, DROP COLUMN responder_ref;

@@ -154,6 +154,7 @@ func TestAPrivateChatAndItsThreadAreCardsForItsOwnerAndReadOnlyForAdmins(t *test
 	}
 	chat := first.ChatID.String()
 	message := w.uuid(t, `SELECT message_id FROM runs WHERE id = $1`, first.ID)
+	w.exec(t, `UPDATE messages SET legacy_thread_id = gen_random_uuid() WHERE id = $1`, message)
 
 	card, err := w.card(t, ada, "chat", chat, 0)
 	if err != nil || !strings.HasPrefix(card.Text, "Chat, private, subject: home.") || card.Title != "Why is checkout slow?" || len(card.Links) != 1 || !hasLink(card, "thread", message.String()) {
@@ -170,6 +171,10 @@ func TestAPrivateChatAndItsThreadAreCardsForItsOwnerAndReadOnlyForAdmins(t *test
 	view, err := w.cards().State(ctxAs(t, admin), admin, objects.Ref{Kind: "thread", ID: message.String()})
 	if err != nil || len(view.Actions) != 0 {
 		t.Errorf("an Admin's thread state = %+v %v, want no actions", view, err)
+	}
+	view, err = w.cards().State(ctxAs(t, ada), ada, objects.Ref{Kind: "thread", ID: message.String()})
+	if err != nil || !slices.Contains(view.Actions, "resolve") {
+		t.Errorf("the owner's thread state = %+v %v, want resolve", view, err)
 	}
 	for kind, target := range map[string]string{"chat": chat, "thread": message.String()} {
 		if _, err := w.card(t, grace, kind, target, 0); !errors.Is(err, objects.ErrNotFound) {

@@ -21,6 +21,7 @@ Chats, queued turns, evidence pins and the chat stream are written by `revisions
 - New code reads `messages`: a thread's root is `COALESCE(thread_id, id)` of any message of the chat (`GetThreadRootInChat`).
   A thread's root state (`GetThread`, status, agent) and the thread a message is in (`GetThreadOfMessage`) come from the `thread_roots` view over `thread_homes`, the root message and its conversation, and no longer from `threads`; the resolver's origin is in the root's `refs.resolution`.
   `thread_homes` says where a thread lives: a top-level message of a shared dashboard, observation (with an anchor of its own in its refs, since a page message that mentions a block carries only `block_id`), proposal or Home conversation is its own thread root, and an observation's page discussion is the conversation whose `page_thread_id` names it.
+  A thread the id map named with an id other than its root message keeps that id in the root's `messages.legacy_thread_id`, and `thread_homes` gives `coalesce(legacy_thread_id, id)`; a root in a private chat (an answer thread of a run in a chat) is a root only through that marker, never by its shape.
   A page discussion has no root message, so its root state comes from its conversation.
   `TestNoQueryReadsTheOldTables` keeps every query off `thread_id_map`, `threads`, `thread_messages` and `thread_mentions` except the ones that keep them in step.
   Every row that exists in both agrees (`dbtest.RequireMirrorAgrees`, `conversation_mirror_problems()`).
@@ -74,7 +75,7 @@ Chats, queued turns, evidence pins and the chat stream are written by `revisions
 
 ## Cards
 
-- `chat` (a conversation id) and `thread` (a top-level, sent message of a shared thread or of a private chat, `GetThreadCard` over `card_threads`) are read straight from `conversations` and `messages`, never through `threads` or `chats`.
+- `chat` (a conversation id) and `thread` (a top-level, sent message that is a thread root, `GetThreadCard` over `card_threads`) are read straight from `conversations` and `messages`, never through `threads` or `chats`.
 - A private chat is read through the `ChatGate` (so an Admin reads another person's chat read only, and the read is audited as a chat view); a shared chat through its subject's `Access` (`subjectOf`), and a saved agent's through `ReadAgentChatsWith`, which `internal/app` wires to the saved agent's own read.
 - A thread is read as its chat, and its `State` actions come from `ThreadMachine` with the caller's abilities on the subject.
 - A card carries the subject's folder, so the restricted-titles rule in `internal/objects` applies to a chat or thread in an Admins-only folder.

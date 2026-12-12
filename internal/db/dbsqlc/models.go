@@ -908,6 +908,7 @@ type Message struct {
 	ClientID          pgtype.Text
 	CreatedAt         pgtype.Timestamptz
 	EditedAt          pgtype.Timestamptz
+	LegacyThreadID    pgtype.UUID
 }
 
 type MessageReaction struct {
