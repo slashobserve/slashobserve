@@ -3982,13 +3982,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        get?: never;
+        put?: never;
         /**
          * Read an A2A agent's card without adding the agent.
-         * @description Fetches the card at `card_url` as `POST /saved-agents` does for an A2A agent, under the same rules: the host must be on the outbound domain allowlist, the card and the agent must be at https URLs, and a private address is refused unless `allow_private` is true. Answers the card's name, description, binding, endpoint and skills, and saves nothing and sends the agent no credential. Only an Admin may ask, as only an Admin may add an A2A agent. A card the server cannot use answers 422 with the code of a failed connect: `a2a_card_unreachable`, `a2a_card_refused`, `a2a_card_invalid` or `a2a_no_supported_binding`.
+         * @description Takes the card's `card_url` in the body, not the query string, and fetches it as `POST /saved-agents` does for an A2A agent, under the same rules: the host must be on the outbound domain allowlist, the card and the agent must be at https URLs, and a private address is refused unless `allow_private` is true. Answers the card's name, description, binding, endpoint and skills, and saves nothing and sends the agent no credential. Only an Admin may ask, as only an Admin may add an A2A agent. A card the server cannot use answers 422 with the code of a failed connect: `a2a_card_unreachable`, `a2a_card_refused`, `a2a_card_invalid` or `a2a_no_supported_binding`.
          */
-        get: operations["previewA2ASavedAgentCard"];
-        put?: never;
-        post?: never;
+        post: operations["previewA2ASavedAgentCard"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10317,6 +10317,11 @@ export interface components {
              */
             protocol: "mcp" | "a2a";
             a2a: components["schemas"]["SavedAgentA2A"];
+        };
+        PreviewA2ACardRequest: {
+            card_url: string;
+            /** @default false */
+            allow_private: boolean;
         };
         A2ACardPreview: {
             name: string;
@@ -23361,15 +23366,16 @@ export interface operations {
     };
     previewA2ASavedAgentCard: {
         parameters: {
-            query: {
-                card_url: string;
-                allow_private?: boolean;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewA2ACardRequest"];
+            };
+        };
         responses: {
             /** @description The card. */
             200: {

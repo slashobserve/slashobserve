@@ -262,6 +262,7 @@ const schemaSavedAgentOwner = z.strictObject({ kind: z.enum(["user","service_acc
 const schemaSavedAgentRun = z.strictObject({ id: z.string(), state: z.enum(["queued","running","canceling","input_required","succeeded","failed","canceled"]), created_at: z.string(), finished_at: z.nullable(z.string()), failure_code: z.nullable(z.string()) })
 const schemaSavedAgentA2A = z.nullable(z.strictObject({ card_url: z.string(), binding: z.enum(["JSONRPC","HTTP+JSON"]), endpoint_url: z.string(), skills: z.array(z.strictObject({ id: z.string(), name: z.string(), description: z.string() })), auth_kind: z.union([z.literal("bearer"), z.literal("api_key"), z.literal("oauth2_client_credentials"), z.null()]), secret_set: z.boolean(), role: z.enum(["viewer","editor","admin"]), write_mode: z.enum(["direct","propose"]), allow_private: z.boolean(), card_fetched_at: z.string() }))
 const schemaSavedAgent = z.strictObject({ id: z.string(), name: z.string(), owner: schemaSavedAgentOwner, instructions: z.string(), datasource_uids: z.array(z.string()), folder_ids: z.array(z.string()), tools: z.array(z.string()), tell: z.strictObject({ users: z.array(schemaSavedAgentPerson), teams: z.array(schemaSavedAgentPerson) }), model: z.nullable(z.string()), effort: z.nullable(z.string()), activation: z.literal("manual"), cost_cap_usd: z.number(), monthly_cap_usd: z.number(), spent_this_month_usd: z.number(), state: z.enum(["active","paused","paused_budget","paused_admin","stopped_lost_access","unreachable"]), state_reason: z.nullable(z.literal("builtin_agent_off")), state_changed_at: z.string(), observation_id: z.nullable(z.string()), chat_id: z.nullable(z.string()), version: z.number(), allowed_actions: z.array(z.enum(["update","pause","resume","run","delete"])), runs: z.nullable(z.array(schemaSavedAgentRun)), created_at: z.string(), updated_at: z.string(), protocol: z.enum(["mcp","a2a"]), a2a: schemaSavedAgentA2A })
+const schemaPreviewA2ACardRequest = z.strictObject({ card_url: z.string(), allow_private: z.boolean() })
 const schemaA2ACardPreview = z.strictObject({ name: z.string(), description: z.string(), binding: z.enum(["JSONRPC","HTTP+JSON"]), endpoint_url: z.string(), streaming: z.boolean(), skills: z.array(z.strictObject({ id: z.string(), name: z.string(), description: z.string() })) })
 const schemaSavedAgentList = z.strictObject({ saved_agents: z.array(schemaSavedAgent), next_cursor: schemaNextCursor, total_count: schemaTotalCount })
 const schemaSavedAgentDefinition = z.strictObject({ name: z.string(), instructions: z.string(), datasource_uids: z.array(z.string()), folder_ids: z.array(z.string()), tools: z.array(z.string()), tell_user_ids: z.array(z.string()), tell_team_ids: z.array(z.string()), model: z.nullable(z.string()), effort: z.nullable(z.string()), cost_cap_usd: z.number(), monthly_cap_usd: z.number(), a2a: schemaSavedAgentA2A, triggers: z.array(z.strictObject({ id: z.string(), kind: z.enum(["event","rule","schedule"]), filter: z.record(z.string(), z.unknown()), cooldown_seconds: z.number() })) })
@@ -706,6 +707,7 @@ export const componentSchemas = {
   SavedAgentRun: schemaSavedAgentRun,
   SavedAgentA2A: schemaSavedAgentA2A,
   SavedAgent: schemaSavedAgent,
+  PreviewA2ACardRequest: schemaPreviewA2ACardRequest,
   A2ACardPreview: schemaA2ACardPreview,
   SavedAgentList: schemaSavedAgentList,
   SavedAgentDefinition: schemaSavedAgentDefinition,
@@ -1068,7 +1070,7 @@ export const responseSchemas = {
   "/observations/{id}/public-links/{link_id}": { delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/saved-agents": { get: { 200: schemaSavedAgentList, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError }, post: { 201: schemaSavedAgent, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 422: schemaError, 500: schemaError } },
   "/saved-agent-tools": { get: { 200: schemaSavedAgentTools, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
-  "/saved-agents/a2a-card": { get: { 200: schemaA2ACardPreview, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 422: schemaError, 500: schemaError } },
+  "/saved-agents/a2a-card": { post: { 200: schemaA2ACardPreview, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 422: schemaError, 500: schemaError } },
   "/saved-agents/backtest": { post: { 200: schemaSavedAgentTriggerBacktest, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 422: schemaError, 500: schemaError } },
   "/saved-agents/pause-all": { post: { 200: schemaSavedAgentsMoved, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/saved-agents/resume-all": { post: { 200: schemaSavedAgentsMoved, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },

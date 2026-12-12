@@ -8886,6 +8886,18 @@ components:
           description: How the agent connects. `mcp` is a saved agent the Observer runs; `a2a` is an outside agent reached over A2A, which takes no instructions, tools, model, effort or budget.
         a2a:
           $ref: "#/components/schemas/SavedAgentA2A"
+    PreviewA2ACardRequest:
+      type: object
+      additionalProperties: false
+      required: [card_url]
+      properties:
+        card_url:
+          type: string
+          minLength: 1
+          maxLength: 2048
+        allow_private:
+          type: boolean
+          default: false
     A2ACardPreview:
       type: object
       additionalProperties: false

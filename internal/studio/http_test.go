@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -241,18 +241,21 @@ func TestTheAPIRefusesADraftRunItCannotCreateAnAgentFrom(t *testing.T) {
 func TestTheCardRouteAnswersTheCardAndRefusesWhatConnectingRefuses(t *testing.T) {
 	e := newEnv(t)
 	fake := e.withA2A(a2atest.Script{Binding: a2a.BindingHTTPJSON})
-	target := "/saved-agents/a2a-card?card_url=" + url.QueryEscape(fake.CardURL())
+	const target = "/saved-agents/a2a-card"
+	body := func(allowPrivate string) string {
+		return `{"card_url":` + strconv.Quote(fake.CardURL()) + `,"allow_private":` + allowPrivate + `}`
+	}
 
-	got := decodeBody(t, e.do("Ada", http.MethodGet, target+"&allow_private=true", ""), http.StatusOK)
+	got := decodeBody(t, e.do("Ada", http.MethodPost, target, body("true")), http.StatusOK)
 	skills, _ := got["skills"].([]any)
 	if got["name"] != "Fake agent" || got["binding"] != string(a2a.BindingHTTPJSON) || len(skills) != 1 {
 		t.Errorf("card %v", got)
 	}
-	if refused := decodeBody(t, e.do("Ada", http.MethodGet, target, ""), http.StatusUnprocessableEntity); refused["code"] != CodeA2ACardRefused {
+	if refused := decodeBody(t, e.do("Ada", http.MethodPost, target, body("false")), http.StatusUnprocessableEntity); refused["code"] != CodeA2ACardRefused {
 		t.Errorf("a private address without allow_private: %v", refused)
 	}
-	decodeBody(t, e.do("Ada", http.MethodGet, "/saved-agents/a2a-card", ""), http.StatusBadRequest)
-	decodeBody(t, e.do("Ada", http.MethodGet, target+"&allow_private=maybe", ""), http.StatusBadRequest)
-	decodeBody(t, e.do("Ed", http.MethodGet, target+"&allow_private=true", ""), http.StatusForbidden)
-	decodeBody(t, e.do("Vic", http.MethodGet, target+"&allow_private=true", ""), http.StatusForbidden)
+	decodeBody(t, e.do("Ada", http.MethodPost, target, `{}`), http.StatusBadRequest)
+	decodeBody(t, e.do("Ada", http.MethodPost, target, `{"card_url":"x","allow_private":"maybe"}`), http.StatusBadRequest)
+	decodeBody(t, e.do("Ed", http.MethodPost, target, body("true")), http.StatusForbidden)
+	decodeBody(t, e.do("Vic", http.MethodPost, target, body("true")), http.StatusForbidden)
 }
