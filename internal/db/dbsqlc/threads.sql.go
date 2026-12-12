@@ -277,12 +277,12 @@ func (q *Queries) GetRunProposalTitle(ctx context.Context, runID pgtype.UUID) (s
 }
 
 const getThread = `-- name: GetThread :one
-SELECT id, dashboard_id, dashboard_version, panel_id, finding_id, annotation_id, status, resolved_at, resolved_by_kind, resolved_by_id, resolved_by_name, resolved_origin, resolved_origin_client, resolved_run_id, resolved_by_version, created_at, updated_at, observation_id, proposal_id, agent_kind, agent_id, agent_off, anchor, block_id, workspace_id FROM threads WHERE id = $1
+SELECT id, dashboard_id, dashboard_version, panel_id, finding_id, annotation_id, status, resolved_at, resolved_by_kind, resolved_by_id, resolved_by_name, resolved_origin, resolved_origin_client, resolved_run_id, resolved_by_version, created_at, updated_at, observation_id, proposal_id, agent_kind, agent_id, agent_off, anchor, block_id, workspace_id FROM thread_roots WHERE id = $1
 `
 
-func (q *Queries) GetThread(ctx context.Context, id pgtype.UUID) (Thread, error) {
+func (q *Queries) GetThread(ctx context.Context, id pgtype.UUID) (ThreadRoot, error) {
 	row := q.db.QueryRow(ctx, getThread, id)
-	var i Thread
+	var i ThreadRoot
 	err := row.Scan(
 		&i.ID,
 		&i.DashboardID,
@@ -314,15 +314,15 @@ func (q *Queries) GetThread(ctx context.Context, id pgtype.UUID) (Thread, error)
 }
 
 const getThreadOfMessage = `-- name: GetThreadOfMessage :one
-SELECT t.id, t.dashboard_id, t.dashboard_version, t.panel_id, t.finding_id, t.annotation_id, t.status, t.resolved_at, t.resolved_by_kind, t.resolved_by_id, t.resolved_by_name, t.resolved_origin, t.resolved_origin_client, t.resolved_run_id, t.resolved_by_version, t.created_at, t.updated_at, t.observation_id, t.proposal_id, t.agent_kind, t.agent_id, t.agent_off, t.anchor, t.block_id, t.workspace_id FROM threads t
-JOIN thread_messages m ON m.thread_id = t.id
-WHERE m.id = $1
+SELECT r.id, r.dashboard_id, r.dashboard_version, r.panel_id, r.finding_id, r.annotation_id, r.status, r.resolved_at, r.resolved_by_kind, r.resolved_by_id, r.resolved_by_name, r.resolved_origin, r.resolved_origin_client, r.resolved_run_id, r.resolved_by_version, r.created_at, r.updated_at, r.observation_id, r.proposal_id, r.agent_kind, r.agent_id, r.agent_off, r.anchor, r.block_id, r.workspace_id FROM messages m
+JOIN thread_roots r ON r.workspace_id = m.workspace_id AND r.id = message_thread_id(m.id, m.conversation_id, m.thread_id)
+WHERE m.id = $1 AND m.kind IN ('message', 'run') AND m.state = 'sent'
 `
 
 // The first message of a thread has the thread's id, so a thread id finds its thread as well.
-func (q *Queries) GetThreadOfMessage(ctx context.Context, id pgtype.UUID) (Thread, error) {
+func (q *Queries) GetThreadOfMessage(ctx context.Context, id pgtype.UUID) (ThreadRoot, error) {
 	row := q.db.QueryRow(ctx, getThreadOfMessage, id)
-	var i Thread
+	var i ThreadRoot
 	err := row.Scan(
 		&i.ID,
 		&i.DashboardID,
@@ -354,8 +354,8 @@ func (q *Queries) GetThreadOfMessage(ctx context.Context, id pgtype.UUID) (Threa
 }
 
 const insertMention = `-- name: InsertMention :exec
-INSERT INTO thread_mentions (message_id, user_id, agent, agent_grant_id, agent_service_account_id, name)
-VALUES ($1::uuid, $2::uuid, $3::text, $4::uuid, $5::uuid, $6::text)
+INSERT INTO thread_mentions (message_id, user_id, agent, agent_grant_id, agent_service_account_id, a2a_agent_id, name)
+VALUES ($1::uuid, $2::uuid, $3::text, $4::uuid, $5::uuid, $6::uuid, $7::text)
 `
 
 type InsertMentionParams struct {
@@ -364,6 +364,7 @@ type InsertMentionParams struct {
 	Agent                 pgtype.Text
 	AgentGrantID          pgtype.UUID
 	AgentServiceAccountID pgtype.UUID
+	A2aAgentID            pgtype.UUID
 	Name                  string
 }
 
@@ -374,6 +375,7 @@ func (q *Queries) InsertMention(ctx context.Context, arg InsertMentionParams) er
 		arg.Agent,
 		arg.AgentGrantID,
 		arg.AgentServiceAccountID,
+		arg.A2aAgentID,
 		arg.Name,
 	)
 	return err
@@ -552,41 +554,15 @@ func (q *Queries) LockProposalKeyShare(ctx context.Context, id pgtype.UUID) (pgt
 	return id_2, err
 }
 
-const lockThreadRoot = `-- name: LockThreadRoot :one
-SELECT id, dashboard_id, dashboard_version, panel_id, finding_id, annotation_id, status, resolved_at, resolved_by_kind, resolved_by_id, resolved_by_name, resolved_origin, resolved_origin_client, resolved_run_id, resolved_by_version, created_at, updated_at, observation_id, proposal_id, agent_kind, agent_id, agent_off, anchor, block_id, workspace_id FROM threads WHERE id = $1 FOR NO KEY UPDATE
+const lockThreadRootMessage = `-- name: LockThreadRootMessage :one
+SELECT id FROM messages WHERE id = $1 FOR NO KEY UPDATE
 `
 
-func (q *Queries) LockThreadRoot(ctx context.Context, id pgtype.UUID) (Thread, error) {
-	row := q.db.QueryRow(ctx, lockThreadRoot, id)
-	var i Thread
-	err := row.Scan(
-		&i.ID,
-		&i.DashboardID,
-		&i.DashboardVersion,
-		&i.PanelID,
-		&i.FindingID,
-		&i.AnnotationID,
-		&i.Status,
-		&i.ResolvedAt,
-		&i.ResolvedByKind,
-		&i.ResolvedByID,
-		&i.ResolvedByName,
-		&i.ResolvedOrigin,
-		&i.ResolvedOriginClient,
-		&i.ResolvedRunID,
-		&i.ResolvedByVersion,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.ObservationID,
-		&i.ProposalID,
-		&i.AgentKind,
-		&i.AgentID,
-		&i.AgentOff,
-		&i.Anchor,
-		&i.BlockID,
-		&i.WorkspaceID,
-	)
-	return i, err
+func (q *Queries) LockThreadRootMessage(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockThreadRootMessage, id)
+	var id_2 pgtype.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const mentionCandidates = `-- name: MentionCandidates :many
@@ -647,6 +623,32 @@ func (q *Queries) MentionCandidates(ctx context.Context, arg MentionCandidatesPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const mentionableAgentRow = `-- name: MentionableAgentRow :one
+SELECT a.name, (a.builtin AND a.owner_id IS NULL)::boolean AS observer, a.grant_id, a.service_account_id, (a.protocol = 'a2a')::boolean AS a2a
+FROM agents a WHERE a.id = $1
+`
+
+type MentionableAgentRowRow struct {
+	Name             string
+	Observer         bool
+	GrantID          pgtype.UUID
+	ServiceAccountID pgtype.UUID
+	A2a              bool
+}
+
+func (q *Queries) MentionableAgentRow(ctx context.Context, id pgtype.UUID) (MentionableAgentRowRow, error) {
+	row := q.db.QueryRow(ctx, mentionableAgentRow, id)
+	var i MentionableAgentRowRow
+	err := row.Scan(
+		&i.Name,
+		&i.Observer,
+		&i.GrantID,
+		&i.ServiceAccountID,
+		&i.A2a,
+	)
+	return i, err
 }
 
 const mentionableGrant = `-- name: MentionableGrant :one

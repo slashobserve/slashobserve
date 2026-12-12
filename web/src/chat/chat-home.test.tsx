@@ -104,6 +104,25 @@ describe("the full composer in place", () => {
     )
   })
 
+  it("lists only the private chats of a dashboard on its Chat tab", async () => {
+    const api = fakeApi({
+      "GET /agent": agentOn,
+      "GET /chats": { chats: [], next_cursor: null },
+    })
+    await renderSignedIn(
+      <DashboardChat
+        dashboardId="d1"
+        dashboardTitle="Checkout"
+        chatId="new"
+        onOpenChat={vi.fn()}
+      />
+    )
+    await waitFor(() => expect(api.sent("GET", "/chats")).toHaveLength(1))
+    expect(
+      Object.fromEntries(api.sent("GET", "/chats")[0]?.search ?? [])
+    ).toMatchObject({ dashboard_id: "d1", visibility: "private" })
+  })
+
   it("starts a new chat from a dashboard's Chat tab", async () => {
     const api = fakeApi({
       "GET /agent": agentOn,

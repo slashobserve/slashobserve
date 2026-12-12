@@ -11,12 +11,14 @@ export const describeProblems: ProblemTexts = {
   },
 }
 
-const changedText: Record<SavedAgentDraft["changed"][number], string> = {
+export const changedText: Record<SavedAgentDraft["changed"][number], string> = {
   name: "name",
   instructions: "brief",
   datasources: "datasources",
   folders: "folders",
   tools: "tools",
+  tell: "who to tell",
+  model: "model",
   triggers: "triggers",
   budget: "budget",
 }
@@ -35,3 +37,18 @@ export function requestProblem(request: string): string | null {
   }
   return null
 }
+
+export const redraftTruncatedText =
+  "Only your latest request was used; the earlier ones were too long to send together."
+
+export function redraftText(requests: readonly string[]): {
+  text: string
+  truncated: boolean
+} {
+  const all = requests.join("\n")
+  return requestProblem(all) === null
+    ? { text: all, truncated: false }
+    : { text: requests.at(-1) ?? "", truncated: requests.length > 1 }
+}
+
+export const versionConflictCode = "version_conflict"

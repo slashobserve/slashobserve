@@ -2,6 +2,8 @@ package tools_test
 
 import (
 	"testing"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
 )
 
 func TestTheModelToolsListTheCatalogueAndRunsTakeAModelAndEffortFromIt(t *testing.T) {
@@ -79,6 +81,25 @@ func TestRunToolsStartListAndControlARequestersRuns(t *testing.T) {
 	wantIn(t, scoped, `"prom"`)
 	wantCode(t, w.call(w.editor, "set_chat_scope", map[string]any{"id": chat, "datasource_uids": []string{""}}), "invalid_request")
 	wantCode(t, w.call(w.viewer, "get_chat", map[string]any{"id": chat}), "not_found")
+	opened := w.ok(w.editor, "open_chat", map[string]any{"subject": map[string]any{"kind": "dashboard", "id": id}})
+	wantIn(t, opened, `"visibility":"private"`, `"turns":0`, id)
+	wantIn(t, w.ok(w.editor, "list_chats", map[string]any{"subject": "dashboard:" + id, "visibility": "private", "mine": true}), opened.str("id"))
+	if listed := w.ok(w.editor, "list_chats", map[string]any{"visibility": "shared"}); len(listed.list("chats")) != 0 {
+		t.Errorf("shared chats = %s", listed.raw)
+	}
+	wantCode(t, w.call(w.editor, "open_chat", map[string]any{"subject": map[string]any{"kind": "dashboard", "id": unknownID}}), "not_found")
+	wantCode(t, w.call(w.editor, "open_chat", map[string]any{"subject": map[string]any{"kind": "home", "id": id}}), "invalid_request")
+	state := w.ok(w.editor, "set_chat_state", map[string]any{"id": opened.str("id"), "pinned": true, "read": true, "muted": true})
+	if state.body["pinned_at"] == nil || state.body["read_at"] == nil || state.body["muted"] != true || state.body["archived_at"] != nil {
+		t.Errorf("set_chat_state = %s", state.raw)
+	}
+	if listed := w.ok(w.editor, "list_chats", map[string]any{"pinned": true}); len(listed.list("chats")) == 0 {
+		t.Errorf("a pinned chat is not listed: %s", listed.raw)
+	}
+	wantIn(t, w.ok(w.editor, "set_chat_state", map[string]any{"id": opened.str("id"), "pinned": false, "archived": true}), `"pinned_at":null`)
+	wantIn(t, w.ok(w.editor, "set_chat_state", map[string]any{"id": opened.str("id"), "archived": false}), `"archived_at":null`)
+	wantCode(t, w.call(w.editor, "set_chat_state", map[string]any{"id": opened.str("id")}), "invalid_request")
+	wantCode(t, w.call(w.viewer, "set_chat_state", map[string]any{"id": opened.str("id"), "pinned": true}), "not_found")
 	if read := w.ok(w.editor, "read_chat", map[string]any{"id": chat}); len(read.list("messages")) == 0 || read.body["read_only"] != false {
 		t.Errorf("read_chat = %s", read.raw)
 	}
@@ -138,4 +159,24 @@ func TestRunToolsStartListAndControlARequestersRuns(t *testing.T) {
 	if archived.body["archived"] != true {
 		t.Errorf("archive_run = %s", archived.raw)
 	}
+}
+
+func TestReadChatReadsTheSharedChatOfADashboardForWhoeverCanViewIt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	id := w.dashboard(w.editor, w.general, "Shop")
+	w.ok(w.editor, "open_thread", map[string]any{"target": "dashboard:" + id, "body": "Why is this flat?"})
+	var chat string
+	if err := w.db.SQLDB(t).QueryRowContext(t.Context(), `SELECT id::text FROM conversations WHERE dashboard_id = $1 AND visibility = 'shared'`, id).Scan(&chat); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, reader := range map[string]auth.Principal{"the person who wrote": w.editor, "a viewer of the dashboard": w.viewer} {
+		read := w.ok(reader, "read_chat", map[string]any{"id": chat})
+		if len(read.list("messages")) != 1 || read.body["read_only"] != false {
+			t.Errorf("%s reads %s", name, read.raw)
+		}
+		wantIn(t, read, "Why is this flat?")
+	}
+	wantCode(t, w.call(w.editor, "read_chat", map[string]any{"id": unknownID}), "not_found")
 }

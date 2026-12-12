@@ -2,9 +2,11 @@ package studio
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
+	"reflect"
 	"slices"
 
 	"github.com/gin-gonic/gin"
@@ -69,6 +71,7 @@ type AgentJSON struct {
 	StateReason    *string    `json:"state_reason"`
 	StateChangedAt string     `json:"state_changed_at"`
 	ObservationID  *string    `json:"observation_id"`
+	ChatID         *string    `json:"chat_id"`
 	Version        int        `json:"version"`
 	AllowedActions []Action   `json:"allowed_actions"`
 	Runs           *[]runJSON `json:"runs"`
@@ -151,6 +154,7 @@ func JSONOf(a Agent) AgentJSON {
 		StateReason:    httpapi.OptionalString(a.StateReason),
 		StateChangedAt: httpapi.FormatTime(a.StateChangedAt),
 		ObservationID:  httpapi.OptionalString(a.ObservationID),
+		ChatID:         httpapi.OptionalString(a.ChatID),
 		Version:        a.Version,
 		AllowedActions: a.AllowedActions,
 		CreatedAt:      httpapi.FormatTime(a.CreatedAt),
@@ -193,7 +197,48 @@ type createRequest struct {
 	Triggers       []TriggerRequest `json:"triggers"`
 	BuildNew       bool             `json:"build_new"`
 	Protocol       string           `json:"protocol"`
+	DraftRunID     string           `json:"draft_run_id"`
 	a2aFields
+}
+
+func (h *Handler) fromDraft(c *gin.Context, req createRequest) (createRequest, bool) {
+	if req.DraftRunID == "" {
+		return req, true
+	}
+	if !reflect.DeepEqual(req, createRequest{DraftRunID: req.DraftRunID}) {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "draft_run_id is sent alone, the agent is created from the stored draft")
+		return req, false
+	}
+	runID, err := db.ParseUUID(req.DraftRunID)
+	if err != nil {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "draft_run_id must be a UUID")
+		return req, false
+	}
+	stored, err := h.service.ReadDraft(c.Request.Context(), httpapi.Caller(c), runID)
+	if err != nil {
+		h.failDraft(c, "read a draft to create an agent", err)
+		return req, false
+	}
+	if stored.AgentID != "" {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "this draft changes a saved agent, apply it with apply-draft")
+		return req, false
+	}
+	var body struct {
+		Agent createRequest `json:"agent"`
+	}
+	if err := json.Unmarshal(stored.Body, &body); err != nil {
+		h.fail(c, "decode a stored draft", err)
+		return req, false
+	}
+	return body.Agent, true
+}
+
+func (h *Handler) failDraft(c *gin.Context, action string, err error) {
+	if errors.Is(err, ErrDraftNotFound) {
+		httpapi.AbortError(c, http.StatusNotFound, "not_found", ErrDraftNotFound.Error())
+		return
+	}
+	h.fail(c, action, err)
 }
 
 type a2aFields struct {
@@ -355,8 +400,12 @@ func (h *Handler) catalogue(c *gin.Context) {
 }
 
 func (h *Handler) create(c *gin.Context) {
-	var req createRequest
-	if !httpapi.DecodeBody(c, &req, maxBodyBytes) {
+	var sent createRequest
+	if !httpapi.DecodeBody(c, &sent, maxBodyBytes) {
+		return
+	}
+	req, ok := h.fromDraft(c, sent)
+	if !ok {
 		return
 	}
 	folderIDs, ok := uuids(c, "folder_ids", req.FolderIDs)

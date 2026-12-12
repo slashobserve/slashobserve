@@ -123,6 +123,8 @@ func pointerOf(anchor json.RawMessage, in CauseRequest) Pointer {
 		}
 		delete(fields, "block_id")
 	}
+	delete(fields, "panel_id")
+	delete(fields, "annotation_id")
 	if len(fields) > 0 {
 		p.Anchor, _ = json.Marshal(fields)
 	}

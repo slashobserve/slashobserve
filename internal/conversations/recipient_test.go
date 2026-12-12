@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/db"
@@ -74,7 +75,11 @@ func TestTheRecipientRuleMatchesTheSharedCases(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := recipientOf(threadAgent{Agent: assigneeFrom(t, tc.Thread.Agent), Off: tc.Thread.Off}, tc.Body, to, tc.BuiltinAgent)
+			mentions, err := ParseMentions(tc.Body)
+			var got Recipient
+			if err == nil {
+				got, err = recipientOf(threadAgent{Agent: assigneeFrom(t, tc.Thread.Agent), Off: tc.Thread.Off}, mentions, to, tc.BuiltinAgent)
+			}
 			if tc.Want.Error != nil {
 				var invalid *InvalidInputError
 				if !errors.As(err, &invalid) || invalid.Code != *tc.Want.Error {
@@ -131,7 +136,7 @@ func TestAMentionIsCutFromThePromptOnlyWhereItIsAWholeHandle(t *testing.T) {
 		{"ask @observer, then @observe again", Mention{Agent: AgentObserve}, "ask , then  again"},
 		{"@observers and @observer-bot are not handles", Mention{Agent: AgentObserve}, "@observers and @observer-bot are not handles"},
 	} {
-		if got := withoutMention(tc.body, tc.target); got != tc.want {
+		if got := withoutMention(tc.body, tc.target, nil); got != tc.want {
 			t.Errorf("withoutMention(%q) = %q, want %q", tc.body, got, tc.want)
 		}
 	}
@@ -148,6 +153,29 @@ func TestAMentionIsCutFromThePromptOnlyWhereItIsAWholeHandle(t *testing.T) {
 	parsed, err := ParseMentions("@[A](user:66666666-6666-4666-8666-666666666666) @[A again](user:66666666-6666-4666-8666-666666666666) @[B](service_account:77777777-7777-4777-8777-777777777777) @observe @observe")
 	if err != nil || len(parsed) != 3 || len(parsed.Agents()) != 2 || parsed[0].Name != "A" {
 		t.Errorf("parsed = %+v %v", parsed, err)
+	}
+}
+
+func TestAnAgentTokenNamesAnAgentRowAndIsCutFromThePrompt(t *testing.T) {
+	t.Parallel()
+	const row = "99999999-9999-4999-8999-999999999999"
+	token := "@[Triage](agent:" + row + ")"
+	parsed, err := ParseMentions("ask " + token + " now " + token)
+	if err != nil || len(parsed) != 1 {
+		t.Fatalf("parsed = %+v %v", parsed, err)
+	}
+	mention := parsed[0]
+	if mention.Kind() != mentionAgentRow || mention.RefID() != row || mention.Name != "Triage" || !mention.isAgent() {
+		t.Errorf("mention = %+v", mention)
+	}
+	if got := withoutMention("ask "+token+" now", mention, nil); got != "ask  now" {
+		t.Errorf("withoutMention = %q", got)
+	}
+	if got := withoutMentionSyntax("ask " + token); got != "ask Triage" {
+		t.Errorf("withoutMentionSyntax = %q", got)
+	}
+	if got := (Mention{A2AAgentID: mustUUID(t, row)}); got.Kind() != mentionA2A || got.RefID() != row {
+		t.Errorf("a recorded A2A mention = %s %s", got.Kind(), got.RefID())
 	}
 }
 
@@ -273,5 +301,62 @@ func TestErrorsReadAsTheyAreShown(t *testing.T) {
 	}
 	if targetGone(nil) != nil || !errors.Is(threadGone(ErrTargetNotFound), ErrNotFound) || threadLookup(errors.New("x")).Error() != "get thread: x" {
 		t.Error("error mapping")
+	}
+}
+
+func TestAnAgentNamedByItsRowAndByItsOwnTokenIsOneAgent(t *testing.T) {
+	t.Parallel()
+	const (
+		row     = "99999999-9999-4999-8999-999999999999"
+		account = "77777777-7777-4777-8777-777777777777"
+	)
+	rows := agentRows{mustUUID(t, row): {ServiceAccountID: mustUUID(t, account), Name: "Pager"}}
+	body := "@[Pager](service_account:" + account + ") @[Pager](agent:" + row + ") check"
+	parsed, err := ParseMentions(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mentions := rows.resolve(parsed)
+	if len(mentions) != 1 || mentions[0].Kind() != mentionServiceAccount {
+		t.Fatalf("mentions = %+v", mentions)
+	}
+	got, err := recipientOf(threadAgent{}, mentions, ToAuto, true)
+	if err != nil || got.Agent == nil || got.Agent.Kind != revisions.AssignServiceAccount || got.Agent.ID != mustUUID(t, account) {
+		t.Errorf("recipient = %+v %v", got, err)
+	}
+	if cut := promptOf(body, mentions.Agents(), rows); cut != "check" {
+		t.Errorf("prompt = %q", cut)
+	}
+	if _, err := recipientOf(threadAgent{}, parsed, ToAuto, true); err == nil {
+		t.Error("two unresolved agent tokens were taken for one agent")
+	}
+}
+
+func TestAResolvedA2AMentionAsksThatAgentWithoutTheBuiltInAgent(t *testing.T) {
+	t.Parallel()
+	const row = "99999999-9999-4999-8999-999999999999"
+	mentions := Mentions{{A2AAgentID: mustUUID(t, row), Name: "Triage"}}
+	got, err := recipientOf(threadAgent{Agent: &revisions.Assignee{Kind: revisions.AssignBuiltin}}, mentions, ToAuto, false)
+	if err != nil || got.Agent == nil || got.Agent.Kind != revisions.AssignA2A || got.Agent.ID != mustUUID(t, row) || got.Sticky != stickyFollow || got.Unavailable {
+		t.Errorf("recipient = %+v %v", got, err)
+	}
+	other := Mentions{mentions[0], {GrantID: mustUUID(t, "66666666-6666-4666-8666-666666666666")}}
+	if _, err := recipientOf(threadAgent{}, other, ToAuto, true); err == nil {
+		t.Error("an A2A agent and a grant were taken for one agent")
+	}
+}
+
+func TestAnA2AAgentDeletedWhileItsMentionIsWrittenIsAnInvalidMention(t *testing.T) {
+	t.Parallel()
+	gone := &pgconn.PgError{Code: "23503", ConstraintName: a2aMentionForeignKey}
+	if err := mentionWriteError(gone); !errors.Is(err, errInvalidMention) {
+		t.Errorf("a mention of a deleted A2A agent = %v", err)
+	}
+	other := &pgconn.PgError{Code: "23503", ConstraintName: "thread_mentions_message_id_fkey"}
+	if err := mentionWriteError(other); errors.Is(err, errInvalidMention) {
+		t.Errorf("a mention of a deleted message = %v", err)
+	}
+	if err := mentionWriteError(nil); err != nil {
+		t.Errorf("no error = %v", err)
 	}
 }

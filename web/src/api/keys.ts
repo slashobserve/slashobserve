@@ -119,6 +119,8 @@ export const observeKeys = {
 export type ChatsFilters = {
   q?: string
   dashboardId?: string
+  subject?: string
+  visibility?: "private" | "shared"
   scope?: "all"
 }
 
@@ -601,6 +603,7 @@ export const agentKeys = {
   ) => ["agents", "list", "page", filters, page, pageSize] as const,
   connectedEvery: () => ["agents", "connected", "every"] as const,
   serviceAccountsEvery: () => ["agents", "service-accounts", "every"] as const,
+  a2aEvery: () => ["agents", "a2a", "every"] as const,
 }
 
 export const savedAgentKeys = {
@@ -613,6 +616,7 @@ export const savedAgentKeys = {
   versions: (id: string) => ["saved-agents", "versions", id] as const,
   threads: (id: string, show: string) =>
     ["saved-agents", "threads", id, show] as const,
+  chat: (chatId: string) => ["saved-agents", "chat", chatId] as const,
   draftBacktests: ["saved-agents", "draft-backtest"] as const,
   draftBacktest: (body: object, windowSeconds: number) =>
     ["saved-agents", "draft-backtest", body, windowSeconds] as const,

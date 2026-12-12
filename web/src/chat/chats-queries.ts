@@ -38,6 +38,12 @@ function chatsQuery(filters: ChatsFilters, page: number, pageSize: number) {
               ...(filters.dashboardId === undefined
                 ? {}
                 : { dashboard_id: filters.dashboardId }),
+              ...(filters.subject === undefined
+                ? {}
+                : { subject: filters.subject }),
+              ...(filters.visibility === undefined
+                ? {}
+                : { visibility: filters.visibility }),
               ...(filters.scope === undefined ? {} : { scope: filters.scope }),
               limit: pageSize,
               offset: (page - 1) * pageSize,

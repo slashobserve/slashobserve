@@ -29,13 +29,9 @@ type Recipient struct {
 	Unavailable bool
 }
 
-var errTooManyAgents = &InvalidInputError{Code: CodeTooManyAgents, Message: "start a run for one agent at a time: mention only one of @observer, a connected agent or a service account"}
+var errTooManyAgents = &InvalidInputError{Code: CodeTooManyAgents, Message: "start a run for one agent at a time: mention only one of @observer, a connected agent, a service account or an A2A agent"}
 
-func recipientOf(thread threadAgent, body string, to To, builtinAgent bool) (Recipient, error) {
-	mentions, err := ParseMentions(body)
-	if err != nil {
-		return Recipient{}, err
-	}
+func recipientOf(thread threadAgent, mentions Mentions, to To, builtinAgent bool) (Recipient, error) {
 	agents := mentions.Agents()
 	switch {
 	case len(agents) > 1:
@@ -72,6 +68,8 @@ func assigneeOf(agent Mention) revisions.Assignee {
 		return revisions.Assignee{Kind: revisions.AssignGrant, ID: agent.GrantID}
 	case mentionServiceAccount:
 		return revisions.Assignee{Kind: revisions.AssignServiceAccount, ID: agent.ServiceAccountID}
+	case mentionA2A:
+		return revisions.Assignee{Kind: revisions.AssignA2A, ID: agent.A2AAgentID}
 	}
 	return revisions.Assignee{Kind: revisions.AssignBuiltin}
 }

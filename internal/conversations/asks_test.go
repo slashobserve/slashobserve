@@ -378,3 +378,26 @@ func TestAnObservationsPageDiscussionAnswersThroughItsResponderAndIsNeverResolve
 	}
 	dbtest.RequireMirrorAgrees(t, w.db)
 }
+
+func TestAThreadWhoseServiceAccountIsDeletedAnswersThatItIsGone(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+	pager := w.runner(t, "pager")
+	resolved := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"@[Pager](service_account:`+pager.String()+`) look"}`)
+	toEveryone := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"@[Pager](service_account:`+pager.String()+`) and here"}`)
+	w.exec(t, `DELETE FROM service_accounts WHERE id = $1`, pager)
+
+	wantStatus(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+resolved.Thread.ID+"/resolve", `{}`), http.StatusOK)
+	wantStatus(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+resolved.Thread.ID+"/reopen", `{}`), http.StatusOK)
+	if gone := w.reply(t, "ed", resolved.Thread.ID, `{"body":"again"}`); gone.Message.RunRefusal == nil || gone.Message.RunRefusal.Code != "agent_unavailable" || gone.Thread.Agent != nil {
+		t.Errorf("a reply after a resolve and reopen = %+v %+v", gone.Thread, gone.Message)
+	}
+	if fyi := w.reply(t, "ed", toEveryone.Thread.ID, `{"to":"everyone","body":"fyi"}`); fyi.Thread.Agent != nil || fyi.Thread.AgentOff || fyi.Message.RunRefusal != nil {
+		t.Errorf("a reply to everyone = %+v %+v", fyi.Thread, fyi.Message)
+	}
+	if got := w.count(t, `SELECT count(*) FROM conversation_mirror_problems() AS p(what) WHERE what LIKE '%thread_roots%'`); got != 0 {
+		t.Errorf("threads that read differently from thread_roots = %d", got)
+	}
+}
