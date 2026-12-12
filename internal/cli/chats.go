@@ -348,12 +348,9 @@ func (a *app) chatsPinCommand(pin bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if _, err := c.get(cmd.Context(), "chats/"+id, nil); err != nil {
-				return notAChat(err, id)
-			}
-			data, err := c.do(cmd.Context(), http.MethodPatch, "observe/"+id, nil, body)
+			data, err := c.do(cmd.Context(), http.MethodPut, "chats/"+id+"/state", nil, body)
 			if err != nil {
-				return err
+				return notAChat(err, id)
 			}
 			out := a.output()
 			if a.json {
