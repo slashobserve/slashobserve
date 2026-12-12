@@ -119,6 +119,8 @@ export const observeKeys = {
 export type ChatsFilters = {
   q?: string
   dashboardId?: string
+  subject?: string
+  visibility?: "private" | "shared"
   scope?: "all"
 }
 

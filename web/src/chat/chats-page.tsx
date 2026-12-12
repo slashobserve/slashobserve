@@ -1,6 +1,17 @@
 import { useMemo, useRef, useState, type ReactElement } from "react"
 import { Link, useRouteContext } from "@tanstack/react-router"
-import { MessageSquareIcon, PinIcon } from "lucide-react"
+import {
+  BotIcon,
+  FileTextIcon,
+  GitPullRequestArrowIcon,
+  HouseIcon,
+  LockIcon,
+  MessageSquareIcon,
+  PanelsTopLeftIcon,
+  PinIcon,
+  UsersIcon,
+  type LucideIcon,
+} from "lucide-react"
 
 import { loadProblemText } from "@/api/errors"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
@@ -21,6 +32,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { isOneOf } from "@/lib/parse"
 import {
   offsetPageState,
   pagingOf,
@@ -31,9 +44,20 @@ import { roleAtLeast } from "@/lib/roles"
 import { cn } from "@/lib/utils"
 
 import { ChatRenameForm, ChatRowMenu, chatRowId } from "./chat-row-menu"
-import { dashboardChoices, noSubjectLabel, subjectLabel } from "./chat-rows"
+import {
+  aboutKindLabels,
+  aboutLabel,
+  dashboardChoices,
+  readersLabel,
+} from "./chat-rows"
 import { useChats, type Chat } from "./chats-queries"
-import type { ChatsSearch } from "./chats-search"
+import {
+  chatAbouts,
+  chatVisibilities,
+  type ChatAbout,
+  type ChatsSearch,
+  type ChatVisibility,
+} from "./chats-search"
 
 type Props = {
   search: ChatsSearch
@@ -41,7 +65,18 @@ type Props = {
 }
 
 const skeletonRows = 3
-const anyDashboard = "any"
+const anything = "any"
+const kindPrefix = "kind:"
+const dashboardPrefix = "dashboard:"
+const allVisibilities = "all"
+
+const aboutIcons: Record<ChatAbout, LucideIcon> = {
+  home: HouseIcon,
+  dashboard: PanelsTopLeftIcon,
+  observation: FileTextIcon,
+  proposal: GitPullRequestArrowIcon,
+  agent: BotIcon,
+}
 
 const scopeButtonClass =
   "h-6 rounded-[4px] border border-transparent px-2.5 text-13 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-border aria-pressed:bg-card aria-pressed:font-medium aria-pressed:text-foreground narrow:h-11"
@@ -51,13 +86,21 @@ export function ChatsPage({ search, onSearch }: Props) {
   const admin = roleAtLeast(principal.role, "admin")
   const everyone = admin && search.scope === "all"
   const { page, pageSize: size } = pagingOf(search)
-  const filtered = search.q !== undefined || search.dashboard !== undefined
+  const filtered =
+    search.q !== undefined ||
+    search.dashboard !== undefined ||
+    search.about !== undefined ||
+    search.visibility !== undefined
   const { chats, query } = useChats(
     {
       ...(search.q === undefined ? {} : { q: search.q }),
       ...(search.dashboard === undefined
         ? {}
         : { dashboardId: search.dashboard }),
+      ...(search.about === undefined ? {} : { subject: search.about }),
+      ...(search.visibility === undefined
+        ? {}
+        : { visibility: search.visibility }),
       ...(everyone ? { scope: "all" } : {}),
     },
     size,
@@ -115,10 +158,15 @@ export function ChatsPage({ search, onSearch }: Props) {
             </button>
           </div>
         ) : null}
-        <DashboardFilter
+        <VisibilityTabs
+          value={search.visibility}
+          onChange={(visibility) => changeFilter({ ...search, visibility })}
+        />
+        <AboutFilter
           chats={chats}
-          value={search.dashboard}
-          onChange={(dashboard) => changeFilter({ ...search, dashboard })}
+          dashboard={search.dashboard}
+          about={search.about}
+          onChange={(next) => changeFilter({ ...search, ...next })}
         />
       </FilterToolbar>
       {query.isError && query.data === undefined ? (
@@ -192,6 +240,10 @@ function ChatsPager({
           ...(search.dashboard === undefined
             ? {}
             : { dashboard: search.dashboard }),
+          ...(search.about === undefined ? {} : { about: search.about }),
+          ...(search.visibility === undefined
+            ? {}
+            : { visibility: search.visibility }),
           ...(search.scope === undefined ? {} : { scope: search.scope }),
           ...pagingSearch(nextPage, nextSize),
         }),
@@ -200,32 +252,90 @@ function ChatsPager({
   )
 }
 
-function DashboardFilter({
-  chats,
+const visibilityLabels: Record<ChatVisibility, string> = {
+  private: "Private",
+  shared: "Shared",
+}
+
+function VisibilityTabs({
   value,
   onChange,
 }: {
+  value: ChatVisibility | undefined
+  onChange: (visibility: ChatVisibility | undefined) => void
+}) {
+  return (
+    <Tabs
+      value={value ?? allVisibilities}
+      onValueChange={(next) => {
+        if (next === allVisibilities) onChange(undefined)
+        else if (isOneOf(chatVisibilities, next)) onChange(next)
+      }}
+    >
+      <TabsList aria-label="Who reads">
+        <TabsTrigger value={allVisibilities}>All</TabsTrigger>
+        {chatVisibilities.map((visibility) => (
+          <TabsTrigger key={visibility} value={visibility}>
+            {visibilityLabels[visibility]}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  )
+}
+
+function AboutFilter({
+  chats,
+  dashboard,
+  about,
+  onChange,
+}: {
   chats: readonly Chat[]
-  value: string | undefined
-  onChange: (dashboard: string | undefined) => void
+  dashboard: string | undefined
+  about: ChatAbout | undefined
+  onChange: (next: {
+    dashboard: string | undefined
+    about: ChatAbout | undefined
+  }) => void
 }) {
   const items = [
-    { value: anyDashboard, label: "Dashboard: any" },
-    ...dashboardChoices(chats, value).map((choice) => ({
-      value: choice.id,
+    { value: anything, label: "About: anything" },
+    ...chatAbouts.map((kind) => ({
+      value: `${kindPrefix}${kind}`,
+      label: `About: ${aboutKindLabels[kind].toLowerCase()}`,
+    })),
+    ...dashboardChoices(chats, dashboard).map((choice) => ({
+      value: `${dashboardPrefix}${choice.id}`,
       label: `Dashboard: ${choice.label}`,
     })),
   ]
+  const value =
+    dashboard !== undefined
+      ? `${dashboardPrefix}${dashboard}`
+      : about !== undefined
+        ? `${kindPrefix}${about}`
+        : anything
   return (
     <Select
       items={items}
-      value={value ?? anyDashboard}
+      value={value}
       onValueChange={(next) => {
         if (next === null) return
-        onChange(next === anyDashboard ? undefined : next)
+        if (next.startsWith(dashboardPrefix)) {
+          onChange({
+            dashboard: next.slice(dashboardPrefix.length),
+            about: undefined,
+          })
+          return
+        }
+        const kind = next.slice(kindPrefix.length)
+        onChange({
+          dashboard: undefined,
+          about: isOneOf(chatAbouts, kind) ? kind : undefined,
+        })
       }}
     >
-      <SelectTrigger aria-label="Dashboard" className="w-56">
+      <SelectTrigger aria-label="About" className="w-56">
         <SelectValue />
       </SelectTrigger>
       <SelectContent alignItemWithTrigger={false} align="start">
@@ -236,6 +346,26 @@ function DashboardFilter({
         ))}
       </SelectContent>
     </Select>
+  )
+}
+
+function AboutChip({ chat }: { chat: Chat }) {
+  const Icon = aboutIcons[chat.subject.kind]
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+      <Icon aria-hidden="true" className="size-3.5 flex-none" />
+      <TruncatedText>{aboutLabel(chat)}</TruncatedText>
+    </span>
+  )
+}
+
+function ReadersLabel({ chat }: { chat: Chat }) {
+  const Icon = chat.visibility === "shared" ? UsersIcon : LockIcon
+  return (
+    <span className="flex items-center gap-1 whitespace-nowrap text-muted-foreground">
+      <Icon aria-hidden="true" className="size-3 flex-none" />
+      {readersLabel(chat)}
+    </span>
   )
 }
 
@@ -270,7 +400,7 @@ function ChatTitle({
         ) : null}
         <TruncatedText>{chat.title}</TruncatedText>
       </Link>
-      {everyone ? (
+      {everyone && chat.owner.name !== "" ? (
         <TruncatedText className="text-xs text-muted-foreground">
           {chat.owner.name}
         </TruncatedText>
@@ -310,15 +440,17 @@ function ChatTable({
         ),
       },
       {
-        id: "dashboard",
-        header: "Dashboard",
+        id: "about",
+        header: "About",
         minWidth: 160,
         flex: 2,
-        cell: (chat) => (
-          <TruncatedText className="block max-w-[240px] text-muted-foreground">
-            {subjectLabel(chat) ?? noSubjectLabel}
-          </TruncatedText>
-        ),
+        cell: (chat) => <AboutChip chat={chat} />,
+      },
+      {
+        id: "readers",
+        header: "Who reads",
+        width: 140,
+        cell: (chat) => <ReadersLabel chat={chat} />,
       },
       {
         id: "turns",
@@ -347,7 +479,9 @@ function ChatTable({
         width: 56,
         action: true,
         cell: (chat) =>
-          chat.read_only || renamingId === chat.id ? null : (
+          chat.read_only ||
+          chat.visibility === "shared" ||
+          renamingId === chat.id ? null : (
             <ChatRowMenu
               request={chat}
               wholeChat
