@@ -54,11 +54,11 @@ func TestTheOldConversationTablesAreGone(t *testing.T) {
 	}
 }
 
-func TestTheDropDeletesTheMessagesOfAnswersThatAreGoneAndKeepsTheOthers(t *testing.T) {
+func TestTheMessagesOfAnswersThatAreGoneAreDeletedAndTheOthersKept(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.NewUnmigrated(t)
 	d := open(t, db.Config{URL: raw.URL()})
-	if err := db.MigrateTo(t.Context(), d, mustVersion(t, "drop_the_old_conversation_tables")-1); err != nil {
+	if err := db.MigrateTo(t.Context(), d, mustVersion(t, "delete_the_messages_of_answers_that_are_gone")-1); err != nil {
 		t.Fatal(err)
 	}
 	s := &oldShapes{t: t, ws: workspace.DefaultID, by: uuid.New()}
@@ -72,8 +72,11 @@ func TestTheDropDeletesTheMessagesOfAnswersThatAreGoneAndKeepsTheOthers(t *testi
 	gone, kept, notUUID := answer(uuid.NewString()), answer(live.String()), answer("not-a-uuid")
 	plain := s.message(oldMessage{conversation: talk, refs: `{"anchor":{"panel_id":"p1"}}`})
 	s.seed(raw)
+	raw.Exec(t, `INSERT INTO messages (workspace_id, conversation_id, kind, state, author_kind, author_id, author_name, body, refs)
+		SELECT $1, $2, 'message', 'sent', 'user', $3, 'Ada', 'hi', jsonb_build_object('anchor', jsonb_build_object('kind', 'answer', 'finding_id', gen_random_uuid()::text))
+		FROM generate_series(1, 2500)`, s.ws, talk, s.by)
 
-	if _, err := d.Migrate(t.Context()); err != nil {
+	if err := db.MigrateTo(t.Context(), d, mustVersion(t, "delete_the_messages_of_answers_that_are_gone")); err != nil {
 		t.Fatal(err)
 	}
 	for name, c := range map[string]struct {
@@ -83,6 +86,12 @@ func TestTheDropDeletesTheMessagesOfAnswersThatAreGoneAndKeepsTheOthers(t *testi
 		if got := rawScalar[bool](t, raw, `SELECT EXISTS (SELECT 1 FROM messages WHERE id = $1)`, c.id); got != c.want {
 			t.Errorf("%s: the message exists = %v, want %v", name, got, c.want)
 		}
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM messages WHERE refs #>> '{anchor,kind}' = 'answer'`); n != 2 {
+		t.Errorf("%d answer messages after the delete, want the live one and the one with no uuid", n)
+	}
+	if _, err := d.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM schema_notes()`); n != 0 {
 		t.Errorf("%d notes on a database that skipped nothing", n)
