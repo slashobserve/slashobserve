@@ -169,6 +169,7 @@ func TestTheThreadViewsReadFromMessagesAsTheIdMapReadThem(t *testing.T) {
 	legacyThread := uuid.New()
 	legacyRoot := s.root(oldMessage{conversation: dashTalk, refs: `{"anchor":{"panel_id":"p3"}}`, dashboard: dash, legacy: legacyThread})
 	s.mirrored(legacyThread, dash, legacyRoot)
+	s.root(oldMessage{conversation: dashTalk, kind: "run", run: s.run(`{}`), refs: `{"anchor":{"panel_id":"p4"}}`, dashboard: dash})
 	s.run(fmt.Sprintf(`{"comment_id":"%s","thread_message_id":"%s"}`, legacyThread, legacyRoot))
 	asked := s.run(fmt.Sprintf(`{"comment_id":"%s","thread_message_id":"%s"}`, panel, panel))
 	s.mirrored(panel, dash, panel)

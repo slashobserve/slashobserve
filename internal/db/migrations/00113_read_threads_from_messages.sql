@@ -26,13 +26,13 @@ SET legacy_thread_id = mp.thread_id
 FROM thread_id_map mp
 JOIN conversations v ON v.workspace_id = mp.workspace_id AND v.id = mp.conversation_id
 WHERE m.workspace_id = mp.workspace_id AND m.id = mp.message_id
-  AND (mp.thread_id <> mp.message_id OR v.visibility = 'private');
+  AND (mp.thread_id <> mp.message_id OR v.visibility = 'private' OR m.kind <> 'message');
 
 CREATE VIEW thread_homes WITH (security_invoker = true) AS
 SELECT COALESCE(m.legacy_thread_id, m.id) AS thread_id, m.conversation_id, m.id AS message_id, m.workspace_id
 FROM messages m
 JOIN conversations v ON v.workspace_id = m.workspace_id AND v.id = m.conversation_id
-WHERE m.thread_id IS NULL AND m.kind = 'message' AND (
+WHERE m.thread_id IS NULL AND (m.kind = 'message' OR m.legacy_thread_id IS NOT NULL) AND (
   (v.visibility = 'shared' AND v.subject_kind <> 'agent'
     AND NOT (v.subject_kind <> 'home' AND COALESCE(v.dashboard_id, v.observation_id, v.proposal_id) IS NULL)
     AND (v.observation_id IS NULL OR COALESCE((m.refs -> 'anchor') - 'block_id', '{}'::jsonb) <> '{}'::jsonb))
