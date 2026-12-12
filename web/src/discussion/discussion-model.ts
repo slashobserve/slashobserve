@@ -128,7 +128,3 @@ export function discussionEntries(
   ]
   return entries.sort(byTime)
 }
-
-export function messageCount(threads: readonly ThreadWithMessages[]): number {
-  return threads.reduce((total, entry) => total + entry.messages.length, 0)
-}
