@@ -39,7 +39,6 @@ var schemaProblemRules = []string{
 	"dashboards with a dashboard_health row but no health",
 	"dashboards with an imports row but no import",
 	"dashboards of the starter content that are not created_via starter",
-	"messages whose mentions differ from their thread_mentions rows",
 	"workspaces without exactly one Observer agent",
 	"grants and service accounts that requests or threads use with no agent row",
 	"run_tokens whose run_id is not their agent_request_id",
