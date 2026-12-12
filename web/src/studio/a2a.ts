@@ -185,7 +185,7 @@ export function a2aSummary(a2a: A2AConnection): string {
   return `${endpointHost(a2a.endpoint_url)} · ${changes}`
 }
 
-const bindingText: Record<A2ACardPreview["binding"], string> = {
+export const bindingText: Record<A2ACardPreview["binding"], string> = {
   JSONRPC: "JSON-RPC",
   "HTTP+JSON": "HTTP+JSON",
 }
