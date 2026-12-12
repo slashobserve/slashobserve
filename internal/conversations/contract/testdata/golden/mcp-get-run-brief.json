@@ -99,7 +99,15 @@
           "2 findings changed (Checkout latency is normal: 1 change, Checkout latency is normal: 1 change)"
         ],
         "chat": {
-          "digests": [],
+          "digests": [
+            {
+              "result_kind": "observation",
+              "state": "succeeded",
+              "text": "@observe what changed in checkout today?",
+              "thread_id": "11d1b6b9-e0ea-468e-8eb3-4f7b41f750aa",
+              "title": "Nothing changed today"
+            }
+          ],
           "messages": [],
           "root": null
         },
