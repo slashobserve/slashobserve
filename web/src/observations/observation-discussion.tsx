@@ -1,5 +1,4 @@
-import { useContext, useId, useMemo, useState, type RefObject } from "react"
-import { createPortal } from "react-dom"
+import { useId, useMemo, useState } from "react"
 import { useQueries, useQuery } from "@tanstack/react-query"
 
 import { RequestCommentAccess } from "@/access/request-comment-access"
@@ -8,8 +7,6 @@ import { ShowFilter } from "@/activity/show-filter"
 import { api } from "@/api/client"
 import { unwrap } from "@/api/errors"
 import { observationKeys } from "@/api/keys"
-import { DockHeader } from "@/components/dock/dock-header"
-import { DockPanel } from "@/components/dock/dock-panel"
 import { useDatasources } from "@/datasources/queries"
 import {
   BlockSelect,
@@ -18,7 +15,6 @@ import {
 } from "@/discussion/discussion"
 import { noFilter, type DiscussionFilter } from "@/discussion/discussion-filter"
 import type { DiscussionShow } from "@/discussion/discussion-model"
-import { PanelHostContext } from "@/shell/side-panel"
 
 import { snapshotIdOf, snapshotQuery } from "./blocks/block-data"
 import {
@@ -44,10 +40,7 @@ type Props = {
   folderTitle: string
   canAdd: boolean
   canEdit: boolean
-  hidden: boolean
-  headingRef: RefObject<HTMLHeadingElement | null>
   focusedThreadId?: string | undefined
-  onClose: () => void
   onShowBlock: (blockId: string) => void
   onAdded: (blockId: string) => void
 }
@@ -110,20 +103,15 @@ function useChangeEvents(observation: Observation) {
   })
 }
 
-export function DiscussionPane({
+export function ObservationDiscussion({
   observation,
   folderTitle,
   canAdd,
   canEdit,
-  hidden,
-  headingRef,
   focusedThreadId,
-  onClose,
   onShowBlock,
   onAdded,
 }: Props) {
-  const host = useContext(PanelHostContext)
-  const headingId = useId()
   const datasources = useDatasources()
   const events = useChangeEvents(observation)
   const snapshotTitles = useSnapshotTitles(observation.blocks ?? [])
@@ -174,27 +162,12 @@ export function DiscussionPane({
     if (focusedThreadId !== undefined) clearFilter()
   }
 
-  if (!host) return null
-  return createPortal(
-    <DockPanel
-      panelKey="discussion"
-      labelledBy={headingId}
-      size={{ kind: "discussion", name: "the discussion" }}
-      stacked="container"
-      hidden={hidden}
+  return (
+    <section
+      aria-label="Discussion"
+      className="mx-auto flex w-full max-w-[820px] flex-col"
     >
-      <DockHeader
-        headingId={headingId}
-        headingRef={headingRef}
-        title="Discussion"
-        description="Messages, agent answers and changes to the page."
-        controls={
-          <DiscussionParticipants target={`observation:${observation.id}`} />
-        }
-        onClose={onClose}
-        closeLabel="Close panel"
-      />
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-4 py-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 py-2">
         <ShowFilter options={showOptions} value={show} onChange={setShow} />
         <label
           htmlFor={blockFilterId}
@@ -211,8 +184,12 @@ export function DiscussionPane({
           onChange={chooseFilterBlock}
           className="max-w-44 min-w-0"
         />
+        <span className="ml-auto">
+          <DiscussionParticipants target={`observation:${observation.id}`} />
+        </span>
       </div>
       <DiscussionFeed
+        page
         target={`observation:${observation.id}`}
         hint="Everyone on this observation sees it"
         emptyText="No messages yet. Ask a question or leave a note."
@@ -224,9 +201,7 @@ export function DiscussionPane({
           onShow: onShowBlock,
         }}
         view={{ filter, onClear: clearFilter }}
-        {...(hidden || focusedThreadId === undefined
-          ? {}
-          : { focusedThreadId })}
+        {...(focusedThreadId === undefined ? {} : { focusedThreadId })}
         readOnlyAction={
           <RequestCommentAccess
             object={{ kind: "observation", id: observation.id }}
@@ -256,7 +231,6 @@ export function DiscussionPane({
           )
         }
       />
-    </DockPanel>,
-    host
+    </section>
   )
 }

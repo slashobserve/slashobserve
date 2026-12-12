@@ -100,7 +100,6 @@ function page() {
       <ObservationPage
         observationId="o1"
         rca={{ open: false, onOpenChange: vi.fn() }}
-        onClearThread={vi.fn()}
       />
     </ActionsHost>
   )
@@ -151,6 +150,63 @@ describe("ObservationPage", () => {
     expect(
       api.requests.some((request) => request.path.startsWith("/chats"))
     ).toBe(false)
+  })
+
+  it("puts the discussion in the page and the observation in a panel that can be hidden", async () => {
+    fakeApi(
+      routes({
+        "GET /threads": {
+          threads: [
+            fixture(componentSchemas.Thread, {
+              id: "m1",
+              status: "open",
+              block_id: null,
+              anchor: null,
+              created_at: "2026-12-01T10:00:00Z",
+            }),
+          ],
+          messages: [
+            fixture(componentSchemas.Message, {
+              id: "m1",
+              thread_id: "m1",
+              body: "Rolled payment back at 13:58",
+              created_at: "2026-12-01T10:00:00Z",
+              block_id: null,
+              reply_to: null,
+              edited_at: null,
+              reactions: [],
+            }),
+          ],
+          next_cursor: null,
+          can_comment: true,
+        },
+        "GET /mentionables": { people: [], agents: [] },
+      })
+    )
+    const { user } = await renderSignedIn(page(), { url: "/o/o1" })
+    const feed = await screen.findByRole("list", { name: "Discussion" })
+    expect(within(feed).getByText("Rolled payment back at 13:58")).toBeVisible()
+    expect(screen.getByRole("textbox", { name: "Message" })).toBeVisible()
+    const panel = screen.getByRole("complementary", { name: "Observation" })
+    expect(
+      within(panel).getByRole("button", { name: "Checkout slowed down" })
+    ).toBeVisible()
+    expect(within(panel).getByText("doubled")).toBeVisible()
+    expect(within(feed).queryByText("doubled")).toBeNull()
+
+    await user.click(
+      screen.getByRole("button", { name: "Hide the observation" })
+    )
+    expect(
+      screen.queryByRole("complementary", { name: "Observation" })
+    ).toBeNull()
+    expect(screen.getByRole("textbox", { name: "Message" })).toBeVisible()
+    const toggle = screen.getByRole("button", { name: "Observation" })
+    expect(toggle).toHaveAttribute("aria-pressed", "false")
+    await user.click(toggle)
+    expect(
+      await screen.findByRole("complementary", { name: "Observation" })
+    ).toBeVisible()
   })
 
   it.each([
@@ -589,7 +645,6 @@ describe("ObservationPage", () => {
         <ObservationPage
           observationId="o1"
           rca={{ open: false, onOpenChange }}
-          onClearThread={vi.fn()}
         />
       </ActionsHost>,
       { url: "/o/o1" }

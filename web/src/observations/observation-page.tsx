@@ -7,8 +7,6 @@ import { opensByDefault } from "@/components/dock/card-width"
 import { LoadProblem } from "@/components/load-problem"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useThreads } from "@/comments/thread-queries"
-import { messageCount } from "@/discussion/discussion-model"
 import { useDocumentTitle } from "@/lib/document-title"
 import { observationsLink } from "@/lib/links"
 import { cn } from "@/lib/utils"
@@ -29,10 +27,11 @@ import {
   useBlockInspectState,
 } from "./blocks/block-inspect"
 import { PageRangeContext } from "./blocks/block-data"
-import { DiscussionPane } from "./discussion-pane"
 import { observationIsMissing } from "./errors"
 import { MovePanel } from "./move-panel"
-import { ObservationHeader } from "./observation-header"
+import { ObservationActions, ObservationTitle } from "./observation-header"
+import { ObservationDiscussion } from "./observation-discussion"
+import { ObservationPanel } from "./observation-panel"
 import {
   useObservation,
   useObservationLive,
@@ -78,12 +77,10 @@ function LoadedObservation({
   envelope,
   rca,
   focusedThreadId,
-  onClearThread,
 }: {
   envelope: ObservationEnvelope
   rca: RcaControl
   focusedThreadId?: string | undefined
-  onClearThread: () => void
 }) {
   const { observation, permissions } = envelope
   const blocks = observation.blocks ?? []
@@ -95,14 +92,9 @@ function LoadedObservation({
   const revisions = useQuery(rcasQuery(observation.id))
   const hasRevisions = (revisions.data?.length ?? 0) > 0
   const rcaButton = useRef<HTMLButtonElement>(null)
-  const [discussionShown, setDiscussionShown] = useState(
-    () => focusedThreadId !== undefined || opensByDefault(window.innerWidth)
+  const [panelShown, setPanelShown] = useState(() =>
+    opensByDefault(window.innerWidth)
   )
-  const [openedFor, setOpenedFor] = useState(focusedThreadId)
-  if (openedFor !== focusedThreadId) {
-    setOpenedFor(focusedThreadId)
-    if (focusedThreadId !== undefined) setDiscussionShown(true)
-  }
   const [moving, setMoving] = useState(false)
   const [picking, setPicking] = useState(false)
   const [editing, setEditing] = useState<BlockEditRequest | null>(null)
@@ -114,8 +106,6 @@ function LoadedObservation({
   const headingRef = useRef<HTMLHeadingElement>(null)
   const moreButton = useRef<HTMLButtonElement>(null)
   const focusAfterToggle = useRef<"toggle" | "heading" | null>(null)
-  const { threads } = useThreads(`observation:${observation.id}`)
-  const count = messageCount(threads)
   useObservationLive(observation)
   const inspect = useBlockInspectState(blocks)
   const pageRange = useMemo(
@@ -158,117 +148,108 @@ function LoadedObservation({
     focusAfterToggle.current = null
     if (target === "toggle") toggleRef.current?.focus()
     if (target === "heading") headingRef.current?.focus()
-  }, [discussionShown])
+  }, [panelShown])
 
   const revealed = useCallback(() => setReveal(null), [])
   const added = useCallback(
     (blockId: string) => setReveal({ id: blockId, focus: true }),
     []
   )
-  const onShowBlock = useCallback(
-    (blockId: string) => setReveal({ id: blockId, focus: true }),
-    []
-  )
-  const addedFromDiscussion = useCallback(
-    (blockId: string) => setReveal({ id: blockId, focus: false }),
-    []
-  )
+  const onShowBlock = useCallback((blockId: string) => {
+    setPanelShown(true)
+    setReveal({ id: blockId, focus: true })
+  }, [])
+  const addedFromDiscussion = useCallback((blockId: string) => {
+    setPanelShown(true)
+    setReveal({ id: blockId, focus: false })
+  }, [])
 
   function onToggle() {
-    if (discussionShown) {
-      setDiscussionShown(false)
-      if (focusedThreadId !== undefined) onClearThread()
-      return
-    }
-    focusAfterToggle.current = "heading"
-    setDiscussionShown(true)
+    if (!panelShown) focusAfterToggle.current = "heading"
+    setPanelShown(!panelShown)
   }
 
-  function onClosePane() {
+  function onClosePanel() {
     focusAfterToggle.current = "toggle"
-    setDiscussionShown(false)
-    if (focusedThreadId !== undefined) onClearThread()
+    setPanelShown(false)
   }
 
   return (
     <>
-      <div className={columnClass}>
-        <ObservationHeader
-          envelope={envelope}
-          discussion={{
-            shown: discussionShown,
-            count,
-            onToggle,
-            toggleRef,
-          }}
-          onMove={() => setMoving(true)}
-          moreButtonRef={moreButton}
-          extraActions={
-            canPublish || mustMoveToPublish || hasRevisions ? (
-              <Button
-                ref={rcaButton}
-                variant="outline"
-                size="sm"
-                onClick={() => rca.onOpenChange(true)}
-              >
-                {canPublish || mustMoveToPublish
-                  ? "Publish as RCA"
-                  : "RCA revisions"}
-              </Button>
-            ) : null
-          }
-        />
-        <BlockEditorContext value={canAdd ? blockEditor : null}>
-          <PageRangeContext value={pageRange}>
-            <BlockInspectContext value={inspect.context}>
-              <BlockList
-                observation={observation}
-                blocks={blocks}
-                canAdd={canAdd}
-                canComment={permissions.comment}
-                reveal={reveal}
-                onRevealed={revealed}
-                onAdded={added}
-                footerSlot={footerSlot}
-              />
-            </BlockInspectContext>
-          </PageRangeContext>
-          {canAdd ? (
-            <AddBlockRow
-              observation={observation}
-              blocks={blocks}
-              canEdit={permissions.edit}
-              picking={picking}
-              onPickingChange={(next) => {
-                if (!next) setPicking(false)
-                else {
-                  replaceEditor(() => {
-                    setEditing(null)
-                    setPicking(true)
-                  })
-                }
-              }}
-              onAdded={added}
-            />
-          ) : null}
-        </BlockEditorContext>
-        <div ref={setFooterSlot} className="contents" />
-      </div>
-      {discussionShown ? (
-        <DiscussionPane
-          observation={observation}
-          folderTitle={envelope.folder.title}
-          canAdd={canAdd}
-          canEdit={permissions.edit}
+      <ObservationActions
+        envelope={envelope}
+        panel={{ shown: panelShown, onToggle, toggleRef }}
+        onMove={() => setMoving(true)}
+        moreButtonRef={moreButton}
+        extraActions={
+          canPublish || mustMoveToPublish || hasRevisions ? (
+            <Button
+              ref={rcaButton}
+              variant="outline"
+              size="sm"
+              onClick={() => rca.onOpenChange(true)}
+            >
+              {canPublish || mustMoveToPublish
+                ? "Publish as RCA"
+                : "RCA revisions"}
+            </Button>
+          ) : null
+        }
+      />
+      <ObservationDiscussion
+        observation={observation}
+        folderTitle={envelope.folder.title}
+        canAdd={canAdd}
+        canEdit={permissions.edit}
+        focusedThreadId={focusedThreadId}
+        onShowBlock={onShowBlock}
+        onAdded={addedFromDiscussion}
+      />
+      {panelShown ? (
+        <ObservationPanel
           hidden={
             rca.open || moving || picking || inspecting || editing !== null
           }
           headingRef={headingRef}
-          focusedThreadId={focusedThreadId}
-          onClose={onClosePane}
-          onShowBlock={onShowBlock}
-          onAdded={addedFromDiscussion}
-        />
+          onClose={onClosePanel}
+        >
+          <ObservationTitle envelope={envelope} />
+          <BlockEditorContext value={canAdd ? blockEditor : null}>
+            <PageRangeContext value={pageRange}>
+              <BlockInspectContext value={inspect.context}>
+                <BlockList
+                  observation={observation}
+                  blocks={blocks}
+                  canAdd={canAdd}
+                  canComment={permissions.comment}
+                  reveal={reveal}
+                  onRevealed={revealed}
+                  onAdded={added}
+                  footerSlot={footerSlot}
+                />
+              </BlockInspectContext>
+            </PageRangeContext>
+            {canAdd ? (
+              <AddBlockRow
+                observation={observation}
+                blocks={blocks}
+                canEdit={permissions.edit}
+                picking={picking}
+                onPickingChange={(next) => {
+                  if (!next) setPicking(false)
+                  else {
+                    replaceEditor(() => {
+                      setEditing(null)
+                      setPicking(true)
+                    })
+                  }
+                }}
+                onAdded={added}
+              />
+            ) : null}
+          </BlockEditorContext>
+          <div ref={setFooterSlot} className="contents" />
+        </ObservationPanel>
       ) : null}
       {editing !== null ? (
         <PageRangeContext value={pageRange}>
@@ -329,12 +310,10 @@ export function ObservationPage({
   observationId,
   rca,
   focusedThreadId,
-  onClearThread,
 }: {
   observationId: string
   rca: RcaControl
   focusedThreadId?: string | undefined
-  onClearThread: () => void
 }) {
   const query = useObservation(observationId)
   const title =
@@ -352,7 +331,6 @@ export function ObservationPage({
         envelope={query.data}
         rca={rca}
         focusedThreadId={focusedThreadId}
-        onClearThread={onClearThread}
       />
     )
   if (observationIsMissing(query.error)) {

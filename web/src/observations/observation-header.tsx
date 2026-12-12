@@ -7,7 +7,12 @@ import {
   type RefObject,
 } from "react"
 import { useNavigate } from "@tanstack/react-router"
-import { LinkIcon, MoreHorizontalIcon, Trash2Icon } from "lucide-react"
+import {
+  FileTextIcon,
+  LinkIcon,
+  MoreHorizontalIcon,
+  Trash2Icon,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { problemText } from "@/api/errors"
@@ -29,7 +34,6 @@ import { TopRowActions } from "@/shell/top-row-actions"
 
 import { DeleteObservationsDialog } from "./delete-dialog"
 import { blockWriteProblem } from "./errors"
-import { discussionToggleLabel } from "./discussion-changes"
 import {
   useMakeDashboard,
   usePinObservation,
@@ -46,9 +50,8 @@ const titleType = "text-[28px] leading-9 font-semibold tracking-[-0.01em]"
 
 type Props = {
   envelope: ObservationEnvelope
-  discussion: {
+  panel: {
     shown: boolean
-    count: number
     onToggle: () => void
     toggleRef: RefObject<HTMLButtonElement | null>
   }
@@ -174,14 +177,28 @@ async function copyLink(id: string) {
   }
 }
 
-export function ObservationHeader({
+export function ObservationTitle({
   envelope,
-  discussion: { shown, count, onToggle, toggleRef },
+}: {
+  envelope: ObservationEnvelope
+}) {
+  const { observation, folder } = envelope
+  return (
+    <div className="flex flex-col gap-3">
+      <EditableTitle observation={observation} />
+      <StateControl observation={observation} folder={folder} />
+    </div>
+  )
+}
+
+export function ObservationActions({
+  envelope,
+  panel: { shown, onToggle, toggleRef },
   onMove,
   moreButtonRef,
   extraActions,
 }: Props) {
-  const { observation, folder } = envelope
+  const { observation } = envelope
   const canMove = observation.allowed_actions.includes("move")
   const canDelete = observation.allowed_actions.includes("delete")
   const canPin = observation.can_pin
@@ -210,8 +227,9 @@ export function ObservationHeader({
         </Button>
         <DockToggle
           ref={toggleRef}
-          label={discussionToggleLabel(count)}
-          count={count}
+          icon={FileTextIcon}
+          label="Observation"
+          count={0}
           pressed={shown}
           onToggle={onToggle}
         />
@@ -285,10 +303,6 @@ export function ObservationHeader({
         onOpenChange={setDeleting}
         onDeleted={() => void navigate({ to: "/observations" })}
       />
-      <div className="flex flex-col gap-3">
-        <EditableTitle observation={observation} />
-        <StateControl observation={observation} folder={folder} />
-      </div>
     </>
   )
 }

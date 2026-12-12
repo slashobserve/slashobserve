@@ -13,6 +13,7 @@ import { sentence } from "@/api/errors"
 import { threadKeys } from "@/api/keys"
 import { AuthorStack } from "@/components/author-mark"
 import { LoadProblem } from "@/components/load-problem"
+import { ComposerDock } from "@/components/composer-dock"
 import { ScrollPane } from "@/components/scroll-pane"
 import { Button } from "@/components/ui/button"
 import {
@@ -85,6 +86,7 @@ type DiscussionFeedProps = {
   ) => ReactNode
   readOnlyAction?: ReactNode
   focusedThreadId?: string | undefined
+  page?: boolean
 }
 
 type DiscussionProps = Omit<
@@ -171,6 +173,7 @@ export function DiscussionFeed({
   messageActions,
   readOnlyAction,
   focusedThreadId,
+  page = false,
 }: DiscussionFeedProps) {
   const { principal } = useRouteContext({ from: "/_authed" })
   const {
@@ -453,65 +456,82 @@ export function DiscussionFeed({
     )
   }
 
+  const composer = (
+    <>
+      {isPending ||
+      isError ||
+      canWrite ||
+      readOnlyAction === undefined ? null : (
+        <div className="flex flex-col pb-2">{readOnlyAction}</div>
+      )}
+      <Composer
+        model={model}
+        size="line"
+        label="Message"
+        placeholder={placeholder ?? "Comment, or type @ to ask an agent"}
+        hint={hint}
+        contextChips={
+          replying === null
+            ? []
+            : [
+                {
+                  id: "replying",
+                  label: `Replying to ${actorText(replying.actor)}`,
+                  removeLabel: "Stop replying",
+                  onRemove: () => {
+                    setReplyingTo(null)
+                    model.field.current?.focus()
+                  },
+                },
+              ]
+        }
+        chips={
+          blocks === undefined ? undefined : (
+            <BlockSelect
+              label="Write on"
+              noneLabel="On the whole page"
+              optionPrefix="On "
+              blocks={blocks.items}
+              value={anchor}
+              onChange={blocks.onAnchorChange}
+              className={cn("max-w-full min-w-0", composerChipSelectClass)}
+            />
+          )
+        }
+        disabledReason={disabledReason}
+        runShown={(runId) =>
+          entries.some(
+            (entry) =>
+              entry.kind === "message" &&
+              unansweredRun(entry.message, messages)?.id === runId
+          )
+        }
+      />
+    </>
+  )
+  const status = (
+    <p role="status" className="sr-only">
+      {liveRegionText(announcement.text, announcement.count)}
+    </p>
+  )
+
+  if (page) {
+    return (
+      <div className="flex w-full flex-col">
+        {body}
+        <ComposerDock>{composer}</ComposerDock>
+        {status}
+      </div>
+    )
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ScrollPane ref={stickRef} className="flex-1">
         {body}
       </ScrollPane>
-      <div className="border-t px-4 pt-3 pb-4">
-        {isPending ||
-        isError ||
-        canWrite ||
-        readOnlyAction === undefined ? null : (
-          <div className="flex flex-col pb-2">{readOnlyAction}</div>
-        )}
-        <Composer
-          model={model}
-          size="line"
-          label="Message"
-          placeholder={placeholder ?? "Comment, or type @ to ask an agent"}
-          hint={hint}
-          contextChips={
-            replying === null
-              ? []
-              : [
-                  {
-                    id: "replying",
-                    label: `Replying to ${actorText(replying.actor)}`,
-                    removeLabel: "Stop replying",
-                    onRemove: () => {
-                      setReplyingTo(null)
-                      model.field.current?.focus()
-                    },
-                  },
-                ]
-          }
-          chips={
-            blocks === undefined ? undefined : (
-              <BlockSelect
-                label="Write on"
-                noneLabel="On the whole page"
-                optionPrefix="On "
-                blocks={blocks.items}
-                value={anchor}
-                onChange={blocks.onAnchorChange}
-                className={cn("max-w-full min-w-0", composerChipSelectClass)}
-              />
-            )
-          }
-          disabledReason={disabledReason}
-          runShown={(runId) =>
-            entries.some(
-              (entry) =>
-                entry.kind === "message" &&
-                unansweredRun(entry.message, messages)?.id === runId
-            )
-          }
-        />
-      </div>
-      <p role="status" className="sr-only">
-        {liveRegionText(announcement.text, announcement.count)}
-      </p>
+      <div className="border-t px-4 pt-3 pb-4">{composer}</div>
+      {status}
     </div>
   )
 }
