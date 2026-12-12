@@ -158,7 +158,7 @@ func TestAProposalListsOneRowForEachFieldAndTriggerThatMoves(t *testing.T) {
 			Tell: Tell{Teams: []Person{{ID: "team-1", Name: "Checkout team"}}}, Model: ptr("sonnet"), CostCapUSD: 1, MonthlyCapUSD: 10, Version: 3,
 		},
 		Triggers: []Trigger{
-			{ID: "11111111-1111-1111-1111-111111111111", Kind: KindEvent, Event: kept.Event, CooldownSeconds: seconds(DefaultCooldown)},
+			{ID: "11111111-1111-1111-1111-111111111111", Kind: KindEvent, Event: kept.Event},
 			{ID: "22222222-2222-2222-2222-222222222222", Kind: KindSchedule, Schedule: dropped.Schedule},
 		},
 	}

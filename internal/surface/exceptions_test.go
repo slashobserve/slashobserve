@@ -20,7 +20,6 @@ const (
 	pinsKeys             = "`List` returns only pins whose target the reader can view, and keys get 403 (`RequireUser`)."
 	viewsPeopleOnly      = "`dashboard_views` is written by `POST /dashboards/{id}/views` for people only."
 	cliSignInPeople      = "Only a person signs the observe CLI in, in their own signed-in browser; no agent, MCP tool or key starts, allows or cancels a CLI sign-in or lists a person's CLI sessions."
-	a2aAdminOnly         = "Only an Admin adds, changes or removes an A2A agent, signed in or with an Admin service-account key; no agent or MCP tool adds, changes or removes one."
 	installAdminsOnly    = "Only an install Admin, signed in in the browser or with `observe login --browser`, creates, renames, suspends, resumes or deletes a workspace, adds, changes or removes its members, grants install Admin, or reads the install's own audit trail; no agent, MCP tool or key does."
 )
 
