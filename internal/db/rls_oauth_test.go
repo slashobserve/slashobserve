@@ -113,7 +113,7 @@ func TestOAuthOfTwoWorkspacesStaysApart(t *testing.T) {
 		t.Fatal(err)
 	}
 	mention := func(ctx context.Context, grant pgtype.UUID) error {
-		return q.InsertMention(ctx, dbsqlc.InsertMentionParams{MessageID: messageB.ID, AgentGrantID: grant, Name: "agent"})
+		return mentionIn(ctx, w.d, messageB.ID, "agent", pgtype.UUID{}, grant, pgtype.UUID{})
 	}
 	refused("a mention of workspace B naming workspace A's grant", mention(w.b, grantA.ID))
 	if err := mention(w.b, grantB.ID); err != nil {

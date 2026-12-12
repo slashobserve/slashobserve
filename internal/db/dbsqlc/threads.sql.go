@@ -197,15 +197,6 @@ func (q *Queries) CreateThread(ctx context.Context, arg CreateThreadParams) (Thr
 	return i, err
 }
 
-const deleteMentions = `-- name: DeleteMentions :exec
-DELETE FROM thread_mentions WHERE message_id = $1
-`
-
-func (q *Queries) DeleteMentions(ctx context.Context, messageID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, deleteMentions, messageID)
-	return err
-}
-
 const deleteMessage = `-- name: DeleteMessage :exec
 DELETE FROM thread_messages WHERE id = $1
 `
@@ -353,34 +344,6 @@ func (q *Queries) GetThreadOfMessage(ctx context.Context, id pgtype.UUID) (Threa
 	return i, err
 }
 
-const insertMention = `-- name: InsertMention :exec
-INSERT INTO thread_mentions (message_id, user_id, agent, agent_grant_id, agent_service_account_id, a2a_agent_id, name)
-VALUES ($1::uuid, $2::uuid, $3::text, $4::uuid, $5::uuid, $6::uuid, $7::text)
-`
-
-type InsertMentionParams struct {
-	MessageID             pgtype.UUID
-	UserID                pgtype.UUID
-	Agent                 pgtype.Text
-	AgentGrantID          pgtype.UUID
-	AgentServiceAccountID pgtype.UUID
-	A2aAgentID            pgtype.UUID
-	Name                  string
-}
-
-func (q *Queries) InsertMention(ctx context.Context, arg InsertMentionParams) error {
-	_, err := q.db.Exec(ctx, insertMention,
-		arg.MessageID,
-		arg.UserID,
-		arg.Agent,
-		arg.AgentGrantID,
-		arg.AgentServiceAccountID,
-		arg.A2aAgentID,
-		arg.Name,
-	)
-	return err
-}
-
 const insertRunReply = `-- name: InsertRunReply :one
 INSERT INTO thread_messages (id, created_at, updated_at, thread_id, body, author_kind, author_id, author_name, origin, origin_client, run_id, run_assigned_kind, run_failed)
 SELECT $1::uuid, $2::timestamptz, $2::timestamptz, $3::uuid, $4::text, $5::text, $6::uuid, $7::text,
@@ -503,6 +466,23 @@ func (q *Queries) LockDashboardKeyShareSkipLocked(ctx context.Context, id pgtype
 	var folder_id pgtype.UUID
 	err := row.Scan(&folder_id)
 	return folder_id, err
+}
+
+const lockMentionableAgentRow = `-- name: LockMentionableAgentRow :one
+SELECT a.name, (a.protocol = 'a2a')::boolean AS a2a
+FROM agents a WHERE a.id = $1 FOR KEY SHARE
+`
+
+type LockMentionableAgentRowRow struct {
+	Name string
+	A2a  bool
+}
+
+func (q *Queries) LockMentionableAgentRow(ctx context.Context, id pgtype.UUID) (LockMentionableAgentRowRow, error) {
+	row := q.db.QueryRow(ctx, lockMentionableAgentRow, id)
+	var i LockMentionableAgentRowRow
+	err := row.Scan(&i.Name, &i.A2a)
+	return i, err
 }
 
 const lockObservationBlock = `-- name: LockObservationBlock :one
