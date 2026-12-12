@@ -17,6 +17,10 @@ const (
 	KeyAgentRunMaxModelCalls = "agent_run_max_model_calls"
 	KeyBuiltinAgent          = "builtin_agent"
 
+	KeyPrivateChatConnectedAgents = "private_chat_connected_agents"
+	KeyPrivateChatServiceAccounts = "private_chat_service_accounts"
+	KeyPrivateChatA2AAgents       = "private_chat_a2a_agents"
+
 	KeyLimitDatasources     = "limit.datasources"
 	KeyLimitAgentRunsPerDay = "limit.agent_runs_per_day"
 	KeyLimitDailySpendUSD   = "limit.daily_spend_usd"
@@ -33,6 +37,12 @@ type WorkspaceLimits struct {
 	DailySpendUSD   float64
 }
 
+type PrivateChatResponders struct {
+	ConnectedAgents bool
+	ServiceAccounts bool
+	A2AAgents       bool
+}
+
 type WorkspaceSettings struct {
 	ActivityRetention     time.Duration
 	AgentRunTimeout       time.Duration
@@ -40,6 +50,7 @@ type WorkspaceSettings struct {
 	AgentDailyMaxCostUSD  float64
 	AgentRunMaxModelCalls int
 	BuiltinAgent          bool
+	PrivateChatResponders PrivateChatResponders
 	Limits                WorkspaceLimits
 }
 
@@ -101,18 +112,30 @@ var workspaceSettingTable = []workspaceSetting{
 		into.AgentRunMaxModelCalls = n
 		return nil
 	}},
-	{KeyBuiltinAgent, envBuiltinAgent, "on", func(name, raw string, into *WorkspaceSettings) error {
+	switchSetting(KeyBuiltinAgent, envBuiltinAgent, func(w *WorkspaceSettings) *bool { return &w.BuiltinAgent }),
+	switchSetting(KeyPrivateChatConnectedAgents, envPrivateChatConnectedAgents, func(w *WorkspaceSettings) *bool { return &w.PrivateChatResponders.ConnectedAgents }),
+	switchSetting(KeyPrivateChatServiceAccounts, envPrivateChatServiceAccounts, func(w *WorkspaceSettings) *bool { return &w.PrivateChatResponders.ServiceAccounts }),
+	switchSetting(KeyPrivateChatA2AAgents, envPrivateChatA2AAgents, func(w *WorkspaceSettings) *bool { return &w.PrivateChatResponders.A2AAgents }),
+}
+
+func switchSetting(key, env string, field func(*WorkspaceSettings) *bool) workspaceSetting {
+	return workspaceSetting{key: key, env: env, def: "on", apply: func(name, raw string, into *WorkspaceSettings) error {
 		switch raw {
 		case "on", "off":
-			into.BuiltinAgent = raw == "on"
+			*field(into) = raw == "on"
 			return nil
 		}
 		return fmt.Errorf("%s: must be on or off, got %q", name, raw)
-	}},
+	}}
 }
 
 func DefaultWorkspaceSettings() WorkspaceSettings {
-	return WorkspaceSettings{ActivityRetention: defaultActivityRetention, AgentRunTimeout: defaultAgentRunTimeout, BuiltinAgent: true}
+	return WorkspaceSettings{
+		ActivityRetention:     defaultActivityRetention,
+		AgentRunTimeout:       defaultAgentRunTimeout,
+		BuiltinAgent:          true,
+		PrivateChatResponders: PrivateChatResponders{ConnectedAgents: true, ServiceAccounts: true, A2AAgents: true},
+	}
 }
 
 var limitKeys = []string{KeyLimitDatasources, KeyLimitAgentRunsPerDay, KeyLimitDailySpendUSD}
