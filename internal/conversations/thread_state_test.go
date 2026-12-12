@@ -18,10 +18,10 @@ func TestResolvingAndReopeningAThreadWritesItsRootMessageOnly(t *testing.T) {
 	state := `SELECT concat_ws('|', resolved_at IS NOT NULL, resolved_by_kind, resolved_by_name, refs ? 'resolution') FROM messages WHERE id = $1`
 
 	wantStatus(t, w.api.do(t, "co", "POST", "/api/v1/threads/"+th.Thread.ID+"/resolve", ""), http.StatusOK)
-	if got := w.text(t, state, th.Message.ID); got != "true|user|co|false" {
+	if got := w.text(t, state, th.Message.ID); got != "t|user|co|f" {
 		t.Errorf("the root after resolving = %q", got)
 	}
-	if got := w.text(t, state, reply.Message.ID); got != "false|||false" {
+	if got := w.text(t, state, reply.Message.ID); got != "f|f" {
 		t.Errorf("a reply after resolving = %q, want it untouched", got)
 	}
 	if got := w.text(t, `SELECT status FROM thread_roots WHERE id = $1`, th.Thread.ID); got != "resolved" {
@@ -29,7 +29,7 @@ func TestResolvingAndReopeningAThreadWritesItsRootMessageOnly(t *testing.T) {
 	}
 
 	wantStatus(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/reopen", ""), http.StatusOK)
-	if got := w.text(t, state, th.Message.ID); got != "false|||false" {
+	if got := w.text(t, state, th.Message.ID); got != "f|f" {
 		t.Errorf("the root after reopening = %q", got)
 	}
 	wantStatus(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/reopen", ""), http.StatusOK)
@@ -46,15 +46,15 @@ func TestAThreadsAgentIsKeptOnItsRootMessage(t *testing.T) {
 	first := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"@observe why is it slow?"}`)
 	agent := `SELECT concat_ws('|', agent_id IS NOT NULL, agent_off) FROM messages WHERE id = $1`
 
-	if got := w.text(t, agent, first.Message.ID); got != "true|false" {
+	if got := w.text(t, agent, first.Message.ID); got != "t|f" {
 		t.Errorf("the root after the mention = %q", got)
 	}
 	w.reply(t, "ed", first.Thread.ID, `{"to":"everyone","body":"I am on it"}`)
-	if got := w.text(t, agent, first.Message.ID); got != "true|true" {
+	if got := w.text(t, agent, first.Message.ID); got != "t|t" {
 		t.Errorf("the root after a message to everyone = %q", got)
 	}
 	w.reply(t, "ed", first.Thread.ID, `{"to":"agent","body":"one more"}`)
-	if got := w.text(t, agent, first.Message.ID); got != "true|false" {
+	if got := w.text(t, agent, first.Message.ID); got != "t|f" {
 		t.Errorf("the root after a message to the agent = %q", got)
 	}
 }
