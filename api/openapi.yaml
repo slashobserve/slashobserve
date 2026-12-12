@@ -12092,10 +12092,12 @@ components:
       properties:
         window_seconds:
           type: integer
-          description: Only on the answer to `PATCH /saved-agents/drafts/{run_id}`: the window `backtests` was made over. It is never stored, and a draft sent back as `previous` may carry it.
+          description: >-
+            Only on the answer to `PATCH /saved-agents/drafts/{run_id}`, the window `backtests` was made over. It is never stored, and a draft sent back as `previous` may carry it.
         backtests:
           type: array
-          description: Only on the answer to `PATCH /saved-agents/drafts/{run_id}`, and only when the edit sent `triggers`: the backtest of each trigger of a new draft, or of each trigger a change adds, by its position in the edited `triggers`, so they replace the ones read before. Never stored.
+          description: >-
+            Only on the answer to `PATCH /saved-agents/drafts/{run_id}`, and only when the edit sent `triggers`, the backtest of each trigger of a new draft, or of each trigger a change adds, by its position in the edited `triggers`, so they replace the ones read before. Never stored.
           items:
             $ref: "#/components/schemas/SavedAgentDraftBacktest"
         run_id:
