@@ -33,7 +33,7 @@ export function agentSummary(
       return [{ trigger: null, text: "Answers chats, comments and mentions" }]
     case "saved": {
       if (row.trigger_count === 0) {
-        return [{ trigger: null, text: "Runs when someone presses Run now" }]
+        return [{ trigger: null, text: "No triggers" }]
       }
       const parts: SummaryPart[] = row.triggers.map((trigger) => ({
         trigger: trigger.kind,
@@ -128,6 +128,21 @@ export function monthSpend(row: AgentListItem): MonthSpend {
       : { kind: "spent", spent: 0, cap: row.monthly_cap_usd }
   }
   return { kind: "spent", spent: row.month_cost_usd, cap: row.monthly_cap_usd }
+}
+
+const capFormat = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+})
+
+export function capText(cap: number): string {
+  return capFormat.format(cap)
+}
+
+export function budgetSpent(spent: number, cap: number): boolean {
+  return cap <= 0 || spent >= cap
 }
 
 export function spentShare(spent: number, cap: number): number {
