@@ -3,6 +3,7 @@ import { toast } from "sonner"
 
 import { EntryAction } from "@/activity/entry-frame"
 import type { Message } from "@/comments/thread-queries"
+import { isObserverActor } from "@/lib/author"
 
 import { addProblemText } from "./block-rows"
 import { useAddBlock, type AddBlockInput } from "./queries"
@@ -10,7 +11,7 @@ import { useAddBlock, type AddBlockInput } from "./queries"
 export function blocksOfMessage(message: Message): AddBlockInput[] | null {
   const answer = message.answer ?? null
   if (answer === null) {
-    if (message.actor.run_id !== null) return null
+    if (isObserverActor(message.actor)) return null
     return [{ kind: "text", body: { markdown: message.body } }]
   }
   const { title, markdown, evidence, from, to } = answer.finding

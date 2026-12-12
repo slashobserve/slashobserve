@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
@@ -485,11 +486,15 @@ func askedIn(ctx context.Context, q *dbsqlc.Queries, answers map[pgtype.UUID]Ans
 	if err != nil {
 		return askContext{}, fmt.Errorf("read the thread transcript: %w", err)
 	}
+	agents, err := actor.LoadAgents(ctx, q, runIDsOf(earlier)...)
+	if err != nil {
+		return askContext{}, err
+	}
 	point, err := pointOfMessage(thread, message)
 	if err != nil {
 		return askContext{}, err
 	}
-	return askContext{thread: threadID, message: messageID, transcript: transcriptOf(earlier, answers), point: point}, nil
+	return askContext{thread: threadID, message: messageID, transcript: transcriptOf(earlier, agents, answers), point: point}, nil
 }
 
 func pointOfMessage(thread Thread, message Message) (revisions.Point, error) {
@@ -515,14 +520,23 @@ func pointOfMessage(thread Thread, message Message) (revisions.Point, error) {
 	return point, nil
 }
 
-func transcriptOf(newestFirst []threadMessage, answers map[pgtype.UUID]Answer) string {
+func runIDsOf(rows []threadMessage) []pgtype.UUID {
+	ids := make([]pgtype.UUID, len(rows))
+	for i, row := range rows {
+		ids[i] = row.RunID
+	}
+	return ids
+}
+
+func transcriptOf(newestFirst []threadMessage, agents actor.Agents, answers map[pgtype.UUID]Answer) string {
 	if len(newestFirst) == 0 {
 		return ""
 	}
 	lines := make([]string, 0, len(newestFirst))
 	for _, row := range slices.Backward(newestFirst) {
 		message := messageOf(row, nil, auth.Principal{}, false)
-		lines = append(lines, message.Author.LongLabel()+": "+transcriptBody(message.Body, answerOf(answers, row)))
+		message.Author.Agent = agents[row.RunID]
+		lines = append(lines, message.Author.Redacted(actor.Reader{}).LongLabel()+": "+transcriptBody(message.Body, answerOf(answers, row)))
 	}
 	text := strings.Join(lines, "\n\n")
 	if n := utf8.RuneCountInString(text); n > transcriptRunes {

@@ -21,15 +21,20 @@ SELECT count(*) FROM runs
 WHERE dashboard_id = @dashboard_id AND intent = 'apply' AND state IN ('queued', 'running', 'canceling');
 
 -- name: InsertRun :one
+WITH chosen AS (
+  SELECT coalesce(sqlc.narg('agent_id')::uuid, (SELECT a.id FROM agents a WHERE a.builtin AND a.owner_id IS NULL)) AS id
+)
 INSERT INTO runs (
-  id, conversation_id, message_id, thread_id, kind, intent, agent_id, requested_by_kind, requested_by_id, requested_by_name, origin,
+  id, conversation_id, message_id, thread_id, kind, intent, agent_id, agent_kind, agent_name, requested_by_kind, requested_by_id, requested_by_name, origin,
   dashboard_id, applies_run_id, continues_id, rerun_of, model, effort, input, conclude_requested_at
-) VALUES (
+)
+SELECT
   coalesce(sqlc.narg('id')::uuid, gen_random_uuid()), sqlc.narg('conversation_id')::uuid, sqlc.narg('message_id')::uuid, sqlc.narg('thread_id')::uuid, @kind::text, @intent::text,
-  coalesce(sqlc.narg('agent_id')::uuid, (SELECT a.id FROM agents a WHERE a.builtin AND a.owner_id IS NULL)), @requested_by_kind::text, @requested_by_id::uuid, @requested_by_name::text, @origin::text,
+  chosen.id, i.kind, i.name, @requested_by_kind::text, @requested_by_id::uuid, @requested_by_name::text, @origin::text,
   sqlc.narg('dashboard_id')::uuid, sqlc.narg('applies_run_id')::uuid, sqlc.narg('continues_id')::uuid, sqlc.narg('rerun_of')::uuid,
   sqlc.narg('model')::text, sqlc.narg('effort')::text, @input::jsonb, CASE WHEN @conclude::boolean THEN clock_timestamp() END
-)
+FROM chosen
+LEFT JOIN agent_identities i ON i.agent_id = chosen.id
 RETURNING id;
 
 -- name: AgentOfAssignee :one

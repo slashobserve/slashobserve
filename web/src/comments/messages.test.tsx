@@ -178,6 +178,26 @@ describe("MessageText", () => {
     expect(screen.queryByRole("button", { name: "Comment actions" })).toBeNull()
   })
 
+  it.each([
+    [{ kind: "builtin" as const, name: "Observer", client: null }, true],
+    [{ kind: "saved" as const, name: "Checkout watcher", client: null }, false],
+    [{ kind: "a2a" as const, name: "Incident bot", client: null }, false],
+    [{ kind: "service_account" as const, name: "pager", client: null }, false],
+    [{ kind: "mcp" as const, name: "Cursor", client: "Cursor" }, false],
+  ])("links a chat answer only for the %j agent: %s", async (agent, linked) => {
+    renderMessage({
+      message: message({
+        body: `Here is what I found [Open the chat](/c/${run})`,
+        actor: { ...person, run_id: run, agent },
+        can_edit: false,
+        can_delete: false,
+      }),
+    })
+    expect(await screen.findByText(/Here is what I found/)).toBeInTheDocument()
+    const link = screen.queryByRole("link", { name: "Open the chat" })
+    expect(link === null).toBe(!linked)
+  })
+
   it("shows nothing for a hidden body without actions and a clamped line when folded", async () => {
     const { container, unmount } = renderMessage({
       message: message({ can_edit: false, can_delete: false }),

@@ -70,7 +70,8 @@ func (s *Store) List(ctx context.Context, a folders.Audience, f Filter, cursor s
 		rows = rows[:limit]
 		next = encodeCursor(positionOf(rows[limit-1]))
 	}
-	return eventsOf(rows), next, nil
+	events, err := s.eventsOf(ctx, a, rows)
+	return events, next, err
 }
 
 func (s *Store) Start(ctx context.Context, lastEventID string) (from Position, reset bool, err error) {
@@ -155,7 +156,8 @@ func (s *Store) Next(ctx context.Context, a folders.Audience, f Filter, from Pos
 	if len(rows) < limit {
 		to = later(to, head)
 	}
-	return eventsOf(rows), to, held && len(rows) < limit, nil
+	events, err := s.eventsOf(ctx, a, rows)
+	return events, to, held && len(rows) < limit, err
 }
 
 func visibleFolders(a folders.Audience) []pgtype.UUID {
@@ -184,7 +186,7 @@ func positionOf(r dbsqlc.Activity) Position {
 	return Position{xid: r.Xid.Uint64, seq: r.Seq}
 }
 
-func eventsOf(rows []dbsqlc.Activity) []Event {
+func (s *Store) eventsOf(ctx context.Context, a folders.Audience, rows []dbsqlc.Activity) ([]Event, error) {
 	out := make([]Event, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, Event{
@@ -207,5 +209,9 @@ func eventsOf(rows []dbsqlc.Activity) []Event {
 			Position:  positionOf(r),
 		})
 	}
-	return out
+	authors := make([]*actor.Actor, len(out))
+	for i := range out {
+		authors[i] = &out[i].Actor
+	}
+	return out, actor.Resolve(ctx, s.db.Queries(), a.Sight(), authors...)
 }
