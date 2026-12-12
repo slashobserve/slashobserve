@@ -2933,11 +2933,15 @@ export interface paths {
         };
         /**
          * List your chats, pinned ones first and then the one most recently asked in, or everyone's for an Admin.
-         * @description A chat is the run of requests one person sent about one thing, started by `POST /observe`; its owner and Admins read it, and nobody else sees it. With `scope=mine`, the default, only the caller's chats are listed; `scope=all` lists every person's chats and needs the Admin role, anyone else gets 403. `owner` names who started each chat, and `read_only` is true on a chat the caller reads only as an Admin. Your own chats come pinned first, each group ordered by its last turn, newest first, and `next_cursor` keeps that order across pages; everyone's chats are ordered by their last turn only. Every list is recorded in the audit trail as one `chat.list` with `scope` (`mine` or `all`) in its data, never one event per chat, once per caller and scope in 10 minutes. `dashboard_id` and `observation_id` keep the chats about that dashboard or observation, `pinned` keeps only pinned or only unpinned chats, and `q` matches the title and every prompt case-insensitively. Archived chats are left out. `limit` is 20 by default; `total_count` counts every chat the filters match, regardless of the page. `title` is the one you gave the first request, else the first line of its prompt cut at a word to 60 characters.
+         * @description A chat is the run of requests one person sent about one thing, started by `POST /observe` or `POST /chats`; its owner and Admins read it, and nobody else sees it. With `scope=mine`, the default, the caller's private chats are listed with the shared chats the caller took part in, by writing a message in one, being mentioned in one or starting a run in one, while its subject is still readable to the caller; `scope=all` adds every person's private chats and needs the Admin role, anyone else gets 403. A shared chat is the one a dashboard, observation, proposal or saved agent has for everyone who can read it; `visibility` says which each chat is, and `subject` what it is about, with a null `id` for a home chat. `owner` names who started each chat, with the kind `workspace` and no name on a shared chat, and `read_only` is true on a chat the caller reads only as an Admin. Your own chats come pinned first, each group ordered by its last turn, newest first, and `next_cursor` keeps that order across pages; everyone's chats are ordered by their last turn only. Every list is recorded in the audit trail as one `chat.list` with `scope` (`mine` or `all`) in its data, never one event per chat, once per caller and scope in 10 minutes. `dashboard_id` and `observation_id` keep the chats about that dashboard or observation, `pinned` keeps only pinned or only unpinned chats, and `q` matches the title and every prompt case-insensitively. `subject` is `home` or `kind:id` with `kind` one of `dashboard`, `observation`, `proposal` and `agent`, and without the id keeps every chat of that kind; `visibility` keeps only private or only shared chats; `mine=true` keeps the chats the caller owns or took part in and `mine=false` only everyone else's, which is empty without `scope=all`. `saved_agent` keeps the chats about that saved agent and those it answers. Archived chats are left out. `limit` is 20 by default; `total_count` counts every chat the filters match, regardless of the page. `title` is the one you gave the first request, else the first line of its prompt cut at a word to 60 characters.
          */
         get: operations["listChats"];
         put?: never;
-        post?: never;
+        /**
+         * Open an empty private chat about home, a dashboard, an observation, a proposal or a saved agent.
+         * @description The chat belongs to the caller, as the one `POST /observe` opens, and has no turns until a message is posted in it with `POST /chats/{id}/messages`. `subject.kind` is `home`, which takes no id, or `dashboard`, `observation`, `proposal` or `agent`, which need the id of an object the caller can read; any other id answers 404. `visibility` is `private`, the default and the only value: the shared chat of a dashboard, observation or proposal exists once it has a thread. The chat is recorded in the audit trail as `chat.create`.
+         */
+        post: operations["openChat"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3059,6 +3063,28 @@ export interface paths {
          * @description The body replaces the chat's whole scope; a field left out is unset, and an empty object clears the scope. Each later request in the chat takes, for every part of the scope it does not send itself, the chat's value: the window (`from` and `to`), `time_zone`, `as_of`, `datasource_uids` and `services`. A `revise` takes only `time_zone`, `datasource_uids` and `services`, because a revision has no window and no replay time. Runs already queued or finished keep the scope they started with; each run records it as its own `scope`. A request that starts a new chat gives that chat its own scope, so the first question of a chat sets it until it is changed here. `as_of` needs the Admin role (403 `forbidden_role`), and a later turn by an owner who is no longer an Admin is refused the same way until the scope is changed. Only the chat's owner may change it; an Admin who can read the chat gets 403 `chat_read_only`, anyone else, an archived chat and an unknown id 404. A service name or datasource uid that breaks a text rule answers 400 `invalid_request` with a `reason`, as `docs/reference/text-rules.md` describes. Each change is recorded in the audit trail as `chat.scope`.
          */
         put: operations["setChatScope"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chats/{id}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pin, archive, mark read or mute a chat for yourself.
+         * @description Send the fields to change; a field left out stays as it is, and at least one is needed. Setting a field to the value it already has changes nothing. `pinned` keeps the chat at the top of your chat list, and `archived` takes it out of your lists; a private chat's pin and archive are its owner's, a shared chat's are yours alone, and archiving a private chat archives every request in it, so bringing it back with `archived` false restores them too. `read` marks the chat read now or unread, and `muted` dims it in the web app; neither changes the inbox. The answer is the state the chat has for you after the change. You may change a private chat you own, and a shared chat of a subject you can read when you wrote in it, were mentioned in it or started a run in it; an Admin who can read someone else's private chat gets 403 `chat_read_only`, anyone else and an unknown id 404. A service-account key may only pin or archive a private chat it owns; `read`, `muted` and a shared chat answer 403 `user_session_required`. Archiving a private chat is recorded in the audit trail as `chat.archive`.
+         */
+        put: operations["setChatState"];
         post?: never;
         delete?: never;
         options?: never;
@@ -9368,6 +9394,21 @@ export interface components {
             id: string;
             title: string;
             /**
+             * @description `private` for a chat one person owns, `shared` for the chat a dashboard, observation, proposal or saved agent has for everyone who can read it.
+             * @enum {string}
+             */
+            visibility: "private" | "shared";
+            /** @description What the chat is about. */
+            subject: {
+                /** @enum {string} */
+                kind: "home" | "dashboard" | "observation" | "proposal" | "agent";
+                /**
+                 * Format: uuid
+                 * @description The dashboard, observation, proposal or saved agent; null for a home chat.
+                 */
+                id: string | null;
+            };
+            /**
              * Format: uuid
              * @description The dashboard the chat is about; a chat about nothing gains the dashboard its first saved build made.
              */
@@ -9387,10 +9428,10 @@ export interface components {
             last_turn_at: string;
             turns: number;
             last_turn: components["schemas"]["ChatTurnSummary"] | null;
-            /** @description Who started the chat, by the name on its first request. */
+            /** @description Who started the chat, by the name on its first request; a shared chat has the kind `workspace` and no name. */
             owner: {
                 /** @enum {string} */
-                kind: "user" | "service_account";
+                kind: "user" | "service_account" | "workspace";
                 name: string;
             };
             /** @description True when the caller reads the chat only as an Admin, so it sends no turn and takes no action on it. */
@@ -9446,6 +9487,27 @@ export interface components {
             effort?: string;
             /** @description The references the turn carries, as `context` on `POST /observe`; they are checked when queued and again when the turn starts, and a reference you can no longer read fails the turn. */
             context?: components["schemas"]["ContextRefInput"][];
+        };
+        ChatStateInput: {
+            /** @description true keeps the chat at the top of the caller's chat list, false returns it to its place by date. */
+            pinned?: boolean;
+            /** @description true removes the chat from the caller's lists, and for a private chat every request in it; false brings it back. */
+            archived?: boolean;
+            /** @description true marks the chat read now, false marks it unread. */
+            read?: boolean;
+            /** @description true mutes the chat for the caller, false unmutes it. A muted chat is dimmed in the web app; the inbox is unchanged. */
+            muted?: boolean;
+        };
+        ChatState: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            pinned_at: string | null;
+            /** Format: date-time */
+            archived_at: string | null;
+            /** Format: date-time */
+            read_at: string | null;
+            muted: boolean;
         };
         ChatList: {
             chats: components["schemas"]["Chat"][];
@@ -20567,6 +20629,10 @@ export interface operations {
                 pinned?: boolean;
                 dashboard_id?: string;
                 observation_id?: string;
+                subject?: string;
+                visibility?: "private" | "shared";
+                mine?: boolean;
+                saved_agent?: string;
                 /** @description The page size, 1 to 250. The route says its default. */
                 limit?: components["parameters"]["PageLimit"];
                 /** @description The `next_cursor` of the previous page. Cannot be combined with `offset` (400). */
@@ -20593,6 +20659,43 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["WorkspaceNotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    openChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    subject: {
+                        /** @enum {string} */
+                        kind: "home" | "dashboard" | "observation" | "proposal" | "agent";
+                        /** Format: uuid */
+                        id?: string;
+                    };
+                    /** @enum {string} */
+                    visibility?: "private";
+                };
+            };
+        };
+        responses: {
+            /** @description The new chat, as `GET /chats` returns it. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["Internal"];
         };
     };
@@ -20906,6 +21009,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Chat"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["TooLarge"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    setChatState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatStateInput"];
+            };
+        };
+        responses: {
+            /** @description The chat's state for the caller. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatState"];
                 };
             };
             400: components["responses"]["BadRequest"];
