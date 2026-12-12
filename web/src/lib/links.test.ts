@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  agentRunLink,
   askLink,
+  chatLink,
   chatPath,
   dashboardLink,
   dashboardPath,
@@ -18,7 +20,11 @@ import {
   proposalLink,
   proposalPath,
   proposalPreviewLink,
+  runLink,
+  runPath,
   slugOf,
+  chatThreadLink,
+  threadPath,
   traceLink,
   tracesLink,
   tracesPath,
@@ -53,7 +59,9 @@ describe("dashboard links", () => {
 
   it.each([
     [folderPath("f1"), "/f/f1"],
-    [chatPath("r1"), "/c/r1"],
+    [runPath("r1"), "/c/r1"],
+    [chatPath("c 1"), "/chats/c%201"],
+    [threadPath("c1", "t1"), "/chats/c1/t/t1"],
     [findingPath("x/y"), "/findings/x%2Fy"],
     [observationPath("o1"), "/o/o1"],
     [proposalPath("p1"), "/proposals/p1"],
@@ -72,6 +80,22 @@ describe("dashboard links", () => {
       kind: "revise",
     })
     expect(observationLink("o1").params).toEqual({ observationId: "o1" })
+    expect(runLink("r1")).toEqual({
+      to: "/c/$requestId",
+      params: { requestId: "r1" },
+    })
+    expect(chatLink("c1")).toEqual({
+      to: "/chats/$chatId",
+      params: { chatId: "c1" },
+    })
+    expect(chatThreadLink("c1", "t1").params).toEqual({
+      chatId: "c1",
+      threadId: "t1",
+    })
+    expect(agentRunLink("a1", "t1")).toEqual({
+      to: "/agents/saved/$savedAgentId/runs/$threadId",
+      params: { savedAgentId: "a1", threadId: "t1" },
+    })
     expect(observationsLink()).toEqual({ to: "/observations", search: {} })
     expect(observationsLink({ new: "1" }).search).toEqual({ new: "1" })
     expect(proposalLink("p1").to).toBe("/proposals/$proposalId")

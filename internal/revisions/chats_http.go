@@ -106,6 +106,7 @@ type chatStateRequest struct {
 }
 
 type queuedTurnJSON struct {
+	ThreadID  *string         `json:"thread_id"`
 	Prompt    string          `json:"prompt"`
 	Kind      string          `json:"kind"`
 	State     QueuedTurnState `json:"state"`
@@ -115,7 +116,11 @@ type queuedTurnJSON struct {
 }
 
 func newQueuedTurnJSON(q *QueuedTurn) *queuedTurnJSON {
-	return &queuedTurnJSON{Prompt: q.Prompt, Kind: q.Kind, State: q.State, Context: newContextJSON(q.Context), CreatedAt: httpapi.FormatTime(q.CreatedAt), UpdatedAt: httpapi.FormatTime(q.UpdatedAt)}
+	return &queuedTurnJSON{ThreadID: optionalUUID(q.ThreadID), Prompt: q.Prompt, Kind: q.Kind, State: q.State, Context: newContextJSON(q.Context), CreatedAt: httpapi.FormatTime(q.CreatedAt), UpdatedAt: httpapi.FormatTime(q.UpdatedAt)}
+}
+
+func (q *QueuedTurn) JSON() any {
+	return newQueuedTurnJSON(q)
 }
 
 type chatOwnerJSON struct {

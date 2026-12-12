@@ -1,8 +1,10 @@
+import { useNavigate } from "@tanstack/react-router"
 import { PlayIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { problemText } from "@/api/errors"
 import { Button } from "@/components/ui/button"
+import { agentRunLink } from "@/lib/links"
 
 import {
   savedAgentProblems,
@@ -17,16 +19,18 @@ type Props = {
 
 export function RunNowButton({ agent, iconOnly = false }: Props) {
   const run = useRunSavedAgent()
+  const navigate = useNavigate()
   return (
     <Button
-      variant={iconOnly ? "ghost" : "outline"}
+      variant={iconOnly ? "ghost" : "default"}
       size={iconOnly ? "icon-sm" : "default"}
       title={iconOnly ? "Run now" : undefined}
       disabled={run.isPending}
       aria-label={`Run ${agent.name} now`}
       onClick={() =>
         run.mutate(agent.id, {
-          onSuccess: () => toast.success(`Started a run of ${agent.name}`),
+          onSuccess: (started) =>
+            void navigate(agentRunLink(agent.id, started.thread_id)),
           onError: (error) =>
             toast.error(problemText(error, savedAgentProblems)),
         })

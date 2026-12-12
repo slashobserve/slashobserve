@@ -25,7 +25,7 @@ import {
   type SavedAgentDraft,
 } from "./queries"
 import { carriedOf, carriedSession } from "./modify-carry"
-import { mayDo, savedAgentLink } from "./state"
+import { mayDo, savedAgentLink, savedAgentSetupLink } from "./state"
 import { useDescribe, type DescribeSession, type Outcome } from "./use-describe"
 
 function versionText(base: number): string {
@@ -226,12 +226,7 @@ function ModifyPage({ agent }: { agent: SavedAgent }) {
       agent={agent}
       session={session}
       variant="page"
-      onApplied={() =>
-        void navigate({
-          ...savedAgentLink(agent.id),
-          search: { tab: "setup" },
-        })
-      }
+      onApplied={() => void navigate(savedAgentSetupLink(agent.id))}
     />
   )
 }

@@ -10,12 +10,12 @@ import { api } from "@/api/client"
 import { unwrap } from "@/api/errors"
 import type { components } from "@/api/schema.gen"
 
-import type { ThreadPage } from "./thread-queries"
-
 export type Reaction = components["schemas"]["Reaction"]
 
+type ReactedPage = { messages: { id: string; reactions: Reaction[] }[] }
+
 function withReactions(
-  data: InfiniteData<ThreadPage, string | undefined> | undefined,
+  data: InfiniteData<ReactedPage, string | undefined> | undefined,
   messageId: string,
   reactions: Reaction[]
 ) {
@@ -48,7 +48,7 @@ export function useReactToMessage(queryKey: QueryKey) {
     },
     onSuccess: async (body) => {
       await queryClient.cancelQueries({ queryKey })
-      queryClient.setQueryData<InfiniteData<ThreadPage, string | undefined>>(
+      queryClient.setQueryData<InfiniteData<ReactedPage, string | undefined>>(
         queryKey,
         (data) => withReactions(data, body.message_id, body.reactions)
       )

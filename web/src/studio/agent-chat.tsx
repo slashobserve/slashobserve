@@ -1,16 +1,19 @@
 import { useId, useRef, useState, type KeyboardEvent } from "react"
-import { useInfiniteQuery } from "@tanstack/react-query"
 import { useQueryClient } from "@tanstack/react-query"
 import { useRouteContext } from "@tanstack/react-router"
 
 import { withDayBreaks } from "@/activity/day-label"
-import { DayBreakRow, useToday } from "@/activity/timeline-list"
+import { useToday } from "@/activity/timeline-list"
 import { loadProblemText, problemText } from "@/api/errors"
-import { AuthorMark } from "@/components/author-mark"
+import { ChatMessageRow } from "@/chat/chat-message-row"
+import { useChatMessages } from "@/chat/chat-messages"
+import { DayRow } from "@/chat/chat-page"
+import { useChatScroll } from "@/chat/chat-scroll"
+import { NoAgentNote } from "@/chat/no-agent-note"
 import { ComposerDock } from "@/components/composer-dock"
 import { LoadProblem } from "@/components/load-problem"
-import { RelativeTime } from "@/components/relative-time"
-import { NoAgentNote } from "@/chat/no-agent-note"
+import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { holdingText } from "@/conversation/composer"
 import {
   ComposerSendButton,
@@ -25,78 +28,63 @@ import {
   ungated,
   type Delivery,
 } from "@/conversation/delivery"
+import { ResponderPicker } from "@/conversation/responder-menu"
+import type { ResponderState } from "@/conversation/use-responder"
 import { agentFailedText } from "@/conversation/use-composer"
 import { useCoarsePointer } from "@/lib/coarse-pointer"
+import { keysOf } from "@/lib/parse"
 import { roleAtLeast } from "@/lib/roles"
 import { sendsOnEnter } from "@/lib/shortcuts"
-import { agentInfoQuery, useAgentInfo } from "@/observe/queries"
-import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
-import { MessageBody } from "@/comments/message-body"
-import { writtenByPerson } from "@/comments/message-text"
 import { cn } from "@/lib/utils"
-import { markOf } from "@/lib/author"
-import { uniqueById } from "@/lib/unique-by-id"
+import { agentInfoQuery, useAgentInfo } from "@/observe/queries"
 
-import {
-  agentChatQuery,
-  useAskInAgentChat,
-  type AgentChatMessage,
-} from "./queries"
-import { Muted } from "./section"
+import { useAskInAgentChat, type SavedAgent } from "./queries"
+import { kindText } from "./trigger-text"
+import { useRunThreads } from "./use-run-threads"
 
-const shownKinds: readonly string[] = ["message", "run"]
-const workingStates: readonly string[] = ["queued", "running", "canceling"]
-const noMentions: never[] = []
+function triggerLabel(kind: string | null | undefined): string | null {
+  const known = keysOf(kindText).find((each) => each === kind)
+  return known === undefined ? null : `${kindText[known]} trigger`
+}
+
 const toObserver: Delivery = { to: "agent", visibleTo: "everyone" }
 
-function byCreation(a: AgentChatMessage, b: AgentChatMessage): number {
+function lockedResponder(agent: SavedAgent): ResponderState {
+  return {
+    active: true,
+    groups: [],
+    current: { kind: "saved", id: agent.id, name: agent.name, ownerId: null },
+    choose: () => undefined,
+    pick: null,
+    resolving: false,
+    locked: true,
+    reset: () => undefined,
+  }
+}
+
+function MessagesSkeleton() {
   return (
-    Date.parse(a.created_at) - Date.parse(b.created_at) ||
-    a.id.localeCompare(b.id)
+    <div aria-busy="true" className="flex flex-col gap-4 pt-4">
+      <Skeleton className="h-11 w-2/3" />
+      <Skeleton className="h-32 w-full rounded-card" />
+    </div>
   )
 }
 
-function ChatEntry({ message }: { message: AgentChatMessage }) {
-  const person = writtenByPerson(message.actor)
-  const working =
-    message.run !== null && workingStates.includes(message.run.state)
-  return (
-    <li className="flex gap-2.5 py-2">
-      <AuthorMark mark={markOf(message.actor)} />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <p className="flex flex-wrap items-baseline gap-x-2 text-13">
-          <span className="font-semibold">{message.actor.label}</span>
-          <span className="text-xs text-muted-foreground">
-            <RelativeTime iso={message.created_at} />
-          </span>
-        </p>
-        <div
-          className={cn(
-            "text-13 wrap-anywhere",
-            !person && "whitespace-pre-wrap"
-          )}
-        >
-          <MessageBody
-            body={message.body}
-            mentions={noMentions}
-            markdown={person}
-            codeSpans={!person}
-          />
-        </div>
-        {working ? (
-          <span className="text-xs text-muted-foreground">
-            Observer is working on it
-          </span>
-        ) : null}
-      </div>
-    </li>
-  )
-}
-
-function ChatMessages({ chatId }: { chatId: string }) {
+function AgentMessages({
+  agent,
+  chatId,
+}: {
+  agent: SavedAgent
+  chatId: string
+}) {
+  const { query, messages } = useChatMessages(chatId)
+  const { threads } = useRunThreads(agent.id)
+  const list = useRef<HTMLDivElement>(null)
   const today = useToday()
-  const query = useInfiniteQuery(agentChatQuery(chatId))
+  const [target, setTarget] = useState<string | null>(null)
+  if (query.data !== undefined && target === null) setTarget("")
+  useChatScroll(list, target)
   if (query.isError && query.data === undefined) {
     return (
       <LoadProblem
@@ -107,78 +95,87 @@ function ChatMessages({ chatId }: { chatId: string }) {
       />
     )
   }
-  if (query.data === undefined) {
-    return (
-      <div aria-busy="true" className="flex flex-col gap-3">
-        <Skeleton className="h-10 rounded-card" />
-        <Skeleton className="h-10 rounded-card" />
-      </div>
+  const triggers = new Map(
+    threads.flatMap((thread) =>
+      thread.thread_id === null || thread.trigger_kind === null
+        ? []
+        : [[thread.thread_id, thread.trigger_kind] as const]
     )
-  }
-  const messages = uniqueById(query.data.pages, (page) => page.messages)
-    .filter((message) => shownKinds.includes(message.kind))
-    .sort(byCreation)
+  )
+  const rows = withDayBreaks(
+    messages.map((message) => ({
+      key: message.id,
+      at: message.created_at,
+      message,
+    })),
+    today
+  )
   return (
-    <div className="flex flex-col gap-2">
+    <div
+      ref={list}
+      role="region"
+      aria-label="Conversation"
+      tabIndex={-1}
+      className="flex w-full flex-1 flex-col pt-2 pb-6 outline-none"
+    >
       {query.hasNextPage ? (
         <Button
-          variant="outline"
+          type="button"
+          variant="ghost"
           size="sm"
-          className="self-start"
+          className="self-center"
           disabled={query.isFetchingNextPage}
-          focusableWhenDisabled
           onClick={() => void query.fetchNextPage()}
         >
-          {query.isFetchingNextPage ? "Loading…" : "Show earlier messages"}
+          Earlier messages
         </Button>
       ) : null}
-      {query.isFetchNextPageError ? (
-        <LoadProblem
-          title="Could not load earlier messages"
-          detail={loadProblemText(query.error)}
-          retrying={query.isFetchingNextPage}
-          onRetry={() => void query.fetchNextPage()}
-        />
-      ) : null}
-      {messages.length === 0 ? (
-        <Muted>No questions yet.</Muted>
+      {target === null ? (
+        <MessagesSkeleton />
+      ) : messages.length === 0 ? (
+        <p className="py-6 text-center text-13 text-muted-foreground">
+          It has not run yet.
+        </p>
       ) : (
-        <ol aria-label="Chat" className="flex flex-col">
-          {withDayBreaks(
-            messages.map((message) => ({
-              key: message.id,
-              at: message.created_at,
-              message,
-            })),
-            today
-          ).map((row) =>
-            row.kind === "day" ? (
-              <DayBreakRow key={row.key} label={row.label} />
-            ) : (
-              <ChatEntry key={row.entry.key} message={row.entry.message} />
-            )
-          )}
-        </ol>
+        rows.map((row) => {
+          if (row.kind === "day") {
+            return <DayRow key={row.key} label={row.label} />
+          }
+          const message = row.entry.message
+          const kind = triggers.get(message.id)
+          return (
+            <ChatMessageRow
+              key={row.entry.key}
+              chatId={chatId}
+              message={message}
+              highlighted={false}
+              agent={{
+                savedAgentId: agent.id,
+                trigger: triggerLabel(kind),
+              }}
+            />
+          )
+        })
       )}
     </div>
   )
 }
 
-function AskBox({ chatId, agentName }: { chatId: string; agentName: string }) {
+function AskBox({ agent, chatId }: { agent: SavedAgent; chatId: string }) {
   const errorId = useId()
   const field = useRef<HTMLTextAreaElement | null>(null)
   const clientId = useRef(crypto.randomUUID())
   const coarse = useCoarsePointer()
   const queryClient = useQueryClient()
-  const agent = useAgentInfo()
+  const info = useAgentInfo()
   const [text, setText] = useState("")
   const [unreachable, setUnreachable] = useState(false)
   const ask = useAskInAgentChat(chatId)
   const gate = deliveryGate(
     {
       ...ungated,
-      agentAvailable: agent.data?.available,
-      agentLoad: agentLoadOf(agent),
+      agentAvailable: info.data?.available,
+      agentLoad: agentLoadOf(info),
     },
     toObserver
   )
@@ -192,6 +189,7 @@ function AskBox({ chatId, agentName }: { chatId: string; agentName: string }) {
           notFound: "This chat is no longer available.",
         })
       : refusal
+  const label = `Ask ${agent.name}, or write to everyone here`
 
   if (gate.kind === "no-model") return <NoAgentNote />
 
@@ -230,7 +228,7 @@ function AskBox({ chatId, agentName }: { chatId: string; agentName: string }) {
   return (
     <div className="flex w-full flex-col gap-1.5">
       <form
-        aria-label={`Ask about ${agentName}'s runs`}
+        aria-label={label}
         onSubmit={(event) => {
           event.preventDefault()
           send()
@@ -239,12 +237,12 @@ function AskBox({ chatId, agentName }: { chatId: string; agentName: string }) {
       >
         <textarea
           ref={field}
-          aria-label={`Ask about ${agentName}'s runs`}
+          aria-label={label}
           aria-describedby={problem === null ? undefined : errorId}
           aria-invalid={problem !== null || undefined}
           value={text}
           rows={1}
-          placeholder={`Ask about ${agentName}'s runs`}
+          placeholder={label}
           enterKeyHint={coarse ? "enter" : "send"}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={onKeyDown}
@@ -255,7 +253,14 @@ function AskBox({ chatId, agentName }: { chatId: string; agentName: string }) {
           )}
         />
         <div className="flex items-center justify-between gap-2 pt-1 pr-2 pb-2 pl-3">
-          <RecipientLine recipient="Observer" onlyYou={false} runHint={null} />
+          <RecipientLine
+            recipient={agent.name}
+            picker={
+              <ResponderPicker state={lockedResponder(agent)} variant="line" />
+            }
+            onlyYou={false}
+            runHint={null}
+          />
           <ComposerSendButton
             label="Send"
             empty={body === ""}
@@ -280,31 +285,25 @@ function AskBox({ chatId, agentName }: { chatId: string; agentName: string }) {
   )
 }
 
-export function AgentChat({ chatId }: { chatId: string | null }) {
-  if (chatId === null) return null
+export function AgentChat({ agent }: { agent: SavedAgent }) {
+  if (agent.chat_id === null) return null
   return (
-    <section aria-label="Chat" className="mt-6 flex flex-col gap-2">
-      <h3 className="text-13 font-semibold">Chat</h3>
-      <ChatMessages chatId={chatId} />
-    </section>
+    <div className="mx-auto flex min-h-full w-full max-w-[820px] flex-col">
+      <AgentMessages agent={agent} chatId={agent.chat_id} />
+      <AgentAskDock agent={agent} />
+    </div>
   )
 }
 
-export function AgentAskDock({
-  chatId,
-  agentName,
-  answersQuestions,
-}: {
-  chatId: string | null
-  agentName: string
-  answersQuestions: boolean
-}) {
+export function AgentAskDock({ agent }: { agent: SavedAgent }) {
   const { principal } = useRouteContext({ from: "/_authed" })
-  if (chatId === null) return null
-  if (!answersQuestions || !roleAtLeast(principal.role, "editor")) return null
+  if (agent.chat_id === null) return null
+  if (agent.protocol === "a2a" || !roleAtLeast(principal.role, "editor")) {
+    return null
+  }
   return (
     <ComposerDock>
-      <AskBox chatId={chatId} agentName={agentName} />
+      <AskBox agent={agent} chatId={agent.chat_id} />
     </ComposerDock>
   )
 }

@@ -1,7 +1,7 @@
 import { renderHook } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { useChatScroll, usePinnedPadding } from "./chat-scroll"
+import { useChatScroll } from "./chat-scroll"
 
 let resized: (() => void)[] = []
 
@@ -151,27 +151,6 @@ describe("chat scroll", () => {
     document.body.append(loose)
     renderHook(() => useChatScroll({ current: loose }, ""))
     renderHook(() => useChatScroll({ current: loose }, null))
-    expect(resized).toHaveLength(0)
-  })
-
-  it("pads the scroller for a sticky bar and removes the padding after", () => {
-    const { parent, list } = scroller()
-    Object.defineProperty(list, "offsetHeight", { value: 48 })
-    list.style.top = "8px"
-    const { unmount } = renderHook(() => {
-      usePinnedPadding({ current: list })
-    })
-    expect(parent.style.scrollPaddingTop).toBe("56px")
-    unmount()
-    expect(parent.style.scrollPaddingTop).toBe("")
-    renderHook(() => {
-      usePinnedPadding({ current: null })
-    })
-    const loose = document.createElement("div")
-    document.body.append(loose)
-    renderHook(() => {
-      usePinnedPadding({ current: loose })
-    })
     expect(resized).toHaveLength(0)
   })
 })

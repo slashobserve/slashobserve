@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
+import { chatMessage, chatMessages } from "@/test/chat-messages"
 import { must } from "@/test/must"
 import { asRole, problem, renderApp, type Routes } from "@/test/web-app"
 
@@ -77,312 +78,280 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("Saved agent runs", () => {
-  const threadsPath = `/saved-agents/${agentId}/threads`
+const chatId = "0a1b2c3d-0000-4000-8000-0000000000c9"
+const messagesPath = `/chats/${chatId}/messages`
+const wakeId = "0a1b2c3d-0000-4000-8000-0000000000a1"
+const runNowId = "0a1b2c3d-0000-4000-8000-0000000000a2"
+const wakeRunId = "0a1b2c3d-0000-4000-8000-0000000000d1"
+const runNowRunId = "0a1b2c3d-0000-4000-8000-0000000000d2"
+const wakeTitle = "payment timed out after its 13:40 deploy"
 
-  it("lists each run as a thread and each refused wake, and pages", async () => {
-    const runNow = runThread({
-      thread_id: "0a1b2c3d-0000-4000-8000-0000000000a2",
-      root_kind: "system",
-      text: "Run now by Priya",
-      by: "Priya",
-      trigger_id: null,
-      trigger_kind: null,
-      at: "2026-12-03T09:00:00Z",
-      run: { id: "0a1b2c3d-0000-4000-8000-0000000000d2", state: "running" },
-      finding: null,
-      replies: 0,
-    })
-    const refused = runThread({
-      kind: "not_woken",
-      thread_id: null,
-      firing_id: "0a1b2c3d-0000-4000-8000-0000000000f1",
-      at: "2026-12-02T08:00:00Z",
-      text: "scheduled every 10 minutes",
-      by: null,
-      reason: "paused_budget",
-      reason_text: "The agent has used its monthly budget.",
-      run: null,
-      finding: null,
-      replies: 0,
-    })
-    const { user, calls } = app(`/agents/saved/${agentId}`, {
-      [`GET /saved-agents/${agentId}`]: savedAgent({ runs: [] }),
-      [`GET ${threadsPath}`]: (call: { search: URLSearchParams }) =>
-        call.search.get("cursor") === "c2"
-          ? { threads: [refused], next_cursor: null }
-          : { threads: [runThread(), runNow], next_cursor: "c2" },
-    })
-    const list = await screen.findByRole("list", { name: "Runs" })
-    const runs = within(list)
-    expect(await runs.findByText("Woke")).toBeInTheDocument()
-    expect(
-      runs.getByText("error_rate of checkout was 6.1, above 5")
-    ).toBeInTheDocument()
-    const finding = runs.getByRole("link", { name: /Checkout errors are up/ })
-    expect(finding).toHaveTextContent("Answer")
-    expect(finding).toHaveTextContent("2 replies")
-    expect(runs.getByText("Run now by Priya")).toBeInTheDocument()
-    expect(runs.getByRole("link", { name: /Working on it/ })).toHaveAttribute(
-      "href",
-      "/c/0a1b2c3d-0000-4000-8000-0000000000d2"
-    )
-    expect(list.querySelectorAll("[data-day]")).toHaveLength(2)
-    await user.click(screen.getByRole("button", { name: "Show more" }))
-    expect(
-      await runs.findByText("Not woken: scheduled every 10 minutes")
-    ).toBeInTheDocument()
-    expect(
-      runs.getByText("The agent has used its monthly budget.")
-    ).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull()
-    expect(
-      calls("GET", threadsPath).map((call) => [
-        call.search.get("show"),
-        call.search.get("cursor"),
-      ])
-    ).toEqual([
-      ["all", null],
-      ["all", "c2"],
-    ])
-  })
+function agentChat(messages: ReturnType<typeof chatMessage>[]) {
+  return chatMessages(messages, { chat_id: chatId })
+}
 
-  it("shows the runs to a viewer, who gets no runs on the agent", async () => {
-    app(
-      `/agents/saved/${agentId}`,
-      {
-        [`GET /saved-agents/${agentId}`]: savedAgent({
-          runs: null,
-          allowed_actions: [],
-        }),
-        [`GET ${threadsPath}`]: {
-          threads: [
-            runThread({
-              finding: { title: "Checkout is fine", no_incident: true },
-            }),
-          ],
-          next_cursor: null,
-        },
+const mei = {
+  kind: "user" as const,
+  id: "u1",
+  name: "Mei",
+  label: "Mei",
+  origin: null,
+  client: null,
+  run_id: null,
+  acting_for: null,
+  agent: null,
+}
+
+const watcher = {
+  ...mei,
+  name: "Checkout watcher",
+  label: "Checkout watcher",
+  agent: { kind: "saved" as const, name: "Checkout watcher", client: null },
+}
+
+function digestOf(root: string, runId: string, title: string) {
+  return {
+    replies: 2,
+    last_reply_at: null,
+    resolved_at: null,
+    queued_turn: null,
+    digest: {
+      v: 1,
+      root,
+      run: { id: runId, state: "succeeded", result_kind: "answer" },
+      answer: {
+        title,
+        leading_cause: "payment client timeouts began at 13:42",
       },
-      asRole("viewer")
-    )
-    const link = await screen.findByRole("link", { name: /Checkout is fine/ })
-    expect(link).toHaveTextContent("Nothing to report")
-  })
-
-  it("filters the runs and says when a filter has none", async () => {
-    const { user, calls } = app(`/agents/saved/${agentId}`, {
-      [`GET /saved-agents/${agentId}`]: savedAgent({ runs: [] }),
-      [`GET ${threadsPath}`]: (call: { search: URLSearchParams }) =>
-        call.search.get("show") === "all"
-          ? { threads: [runThread()], next_cursor: null }
-          : { threads: [], next_cursor: null },
-    })
-    await screen.findByRole("link", { name: /Checkout errors are up/ })
-    const filter = screen.getByRole("tablist", { name: "Show" })
-    await user.click(within(filter).getByRole("tab", { name: "Answers" }))
-    expect(
-      await screen.findByText("No run has reported an answer yet.")
-    ).toBeInTheDocument()
-    await user.click(
-      within(filter).getByRole("tab", { name: "Nothing to report" })
-    )
-    expect(
-      await screen.findByText("No run has ended with nothing to report yet.")
-    ).toBeInTheDocument()
-    await user.click(within(filter).getByRole("tab", { name: "Not woken" }))
-    expect(
-      await screen.findByText("No wake has been refused.")
-    ).toBeInTheDocument()
-    expect(
-      calls("GET", threadsPath).map((call) => call.search.get("show"))
-    ).toEqual(["all", "findings", "quiet", "not_woken"])
-  })
-
-  it("says it has not run yet and lets the reader retry a failed load", async () => {
-    let fail = true
-    const { user } = app(`/agents/saved/${agentId}`, {
-      [`GET /saved-agents/${agentId}`]: savedAgent({ runs: [] }),
-      [`GET ${threadsPath}`]: () => {
-        if (fail) {
-          fail = false
-          return problem(500, "internal")
-        }
-        return { threads: [], next_cursor: null }
-      },
-    })
-    expect(
-      await screen.findByText("Could not load the runs")
-    ).toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Retry" }))
-    expect(await screen.findByText("It has not run yet.")).toBeInTheDocument()
-  })
-})
-
-describe("Saved agent chat", () => {
-  const chatId = "0a1b2c3d-0000-4000-8000-0000000000c9"
-  const messagesPath = `/chats/${chatId}/messages`
-  const person = {
-    kind: "user" as const,
-    id: "u1",
-    name: "Mei",
-    label: "Mei",
-    origin: null,
-    client: null,
-    run_id: null,
-    acting_for: null,
-    agent: null,
+    },
   }
+}
 
-  function chatMessage(patch: Record<string, unknown>) {
-    return fixture(componentSchemas.ChatMessage, {
-      actor: person,
-      kind: "message",
-      edited_at: null,
-      context: [],
-      run: null,
-      thread: null,
-      created_at: "2026-12-04T10:00:00Z",
-      ...patch,
-    })
-  }
-
-  function chatPage(
-    messages: ReturnType<typeof chatMessage>[],
-    next: string | null = null
-  ) {
-    return fixture(componentSchemas.ChatMessages, {
-      chat_id: chatId,
-      read_only: false,
-      messages,
-      next_cursor: next,
-      total_count: messages.length,
-    })
-  }
-
-  const routes = (extra: Routes = {}): Routes => ({
+function pageRoutes(extra: Routes = {}): Routes {
+  return {
     [`GET /saved-agents/${agentId}`]: savedAgent({
       runs: [],
       chat_id: chatId,
     }),
     [`GET /saved-agents/${agentId}/threads`]: {
-      threads: [],
+      threads: [
+        runThread({
+          thread_id: wakeId,
+          trigger_kind: "event",
+          finding: { title: wakeTitle, no_incident: false },
+        }),
+        runThread({
+          thread_id: runNowId,
+          root_kind: "system",
+          at: "2026-12-04T09:02:00Z",
+          text: "Run now by Mei",
+          by: "Mei",
+          trigger_id: null,
+          trigger_kind: null,
+          run: { id: runNowRunId, state: "succeeded" },
+          finding: { title: "Error rate unchanged", no_incident: true },
+          replies: 0,
+        }),
+      ],
       next_cursor: null,
     },
+    [`GET ${messagesPath}`]: agentChat([
+      chatMessage({
+        id: wakeId,
+        kind: "wake",
+        actor: watcher,
+        body: "Deploy 2026.12.09-3 on payment",
+        created_at: "2026-12-04T10:00:00Z",
+        thread: digestOf(
+          "Deploy 2026.12.09-3 on payment",
+          wakeRunId,
+          wakeTitle
+        ),
+      }),
+      chatMessage({
+        id: runNowId,
+        kind: "system",
+        body: "Run now by Mei",
+        created_at: "2026-12-04T09:02:00Z",
+        thread: digestOf("Run now by Mei", runNowRunId, "Error rate unchanged"),
+      }),
+    ]),
     "GET /agent": fixture(componentSchemas.AgentInfo, { available: true }),
+    [`GET /observations/${observationId}`]: fixture(
+      componentSchemas.ObservationEnvelope,
+      {
+        observation: {
+          id: observationId,
+          summary: "checkout 5xx has followed 3 payment deploys",
+        },
+      }
+    ),
     ...extra,
+  }
+}
+
+describe("Saved agent page", () => {
+  it("draws the runs as the agent's chat with no tabs", async () => {
+    app(`/agents/saved/${agentId}`, pageRoutes())
+    const chat = await screen.findByRole("region", { name: "Conversation" })
+    const rows = await within(chat).findAllByRole("article")
+    expect(rows).toHaveLength(2)
+    expect(screen.queryByRole("tab")).toBeNull()
+    expect(rows[0]).toHaveTextContent("Mei")
+    expect(rows[0]).toHaveTextContent("Run now")
+    expect(rows[0]).not.toHaveTextContent("Run now by")
+    expect(rows[1]).toHaveTextContent("Checkout watcher")
+    expect(rows[1]).toHaveTextContent("Woke on")
+    expect(rows[1]).toHaveTextContent("Deploy 2026.12.09-3 on payment")
+    await waitFor(() => expect(rows[1]).toHaveTextContent("Event trigger"))
   })
 
-  it("lists the questions and answers oldest first and leaves out wakes", async () => {
-    app(
-      `/agents/saved/${agentId}`,
-      routes({
-        [`GET ${messagesPath}`]: chatPage([
-          chatMessage({
-            id: "0a1b2c3d-0000-4000-8000-000000000003",
-            kind: "run",
-            body: "Partly the same pattern.",
-            created_at: "2026-12-04T10:02:00Z",
-          }),
-          chatMessage({
-            id: "0a1b2c3d-0000-4000-8000-000000000002",
-            kind: "wake",
-            body: "Deploy woke it",
-            created_at: "2026-12-04T10:01:00Z",
-          }),
-          chatMessage({
-            id: "0a1b2c3d-0000-4000-8000-000000000001",
-            kind: "message",
-            body: "Is this the same as Tuesday?",
-          }),
-        ]),
-      })
+  it("hangs each run below its message as a digest that opens the run with the panel", async () => {
+    const { user, router } = app(`/agents/saved/${agentId}`, pageRoutes())
+    const card = await screen.findByRole("link", {
+      name: `Open thread: ${wakeTitle}`,
+    })
+    expect(card).toHaveAttribute(
+      "href",
+      `/agents/saved/${agentId}/runs/${wakeId}`
     )
-    const list = await screen.findByRole("list", { name: "Chat" })
-    const items = within(list)
-      .getAllByRole("listitem")
-      .filter((item) => !item.hasAttribute("data-day"))
-    expect(items).toHaveLength(2)
-    expect(items[0]).toHaveTextContent("Is this the same as Tuesday?")
-    expect(items[1]).toHaveTextContent("Partly the same pattern.")
-    expect(within(list).queryByText("Deploy woke it")).toBeNull()
-  })
-
-  it("pages back to earlier messages", async () => {
-    const { user, calls } = app(
-      `/agents/saved/${agentId}`,
-      routes({
-        [`GET ${messagesPath}`]: (call: { search: URLSearchParams }) =>
-          call.search.get("cursor") === "older"
-            ? chatPage([
-                chatMessage({
-                  id: "0a1b2c3d-0000-4000-8000-000000000001",
-                  body: "First question",
-                }),
-              ])
-            : chatPage(
-                [
-                  chatMessage({
-                    id: "0a1b2c3d-0000-4000-8000-000000000002",
-                    body: "Latest question",
-                    created_at: "2026-12-04T11:00:00Z",
-                  }),
-                ],
-                "older"
-              ),
-      })
-    )
-    await user.click(
-      await screen.findByRole("button", { name: "Show earlier messages" })
-    )
-    expect(await screen.findByText("First question")).toBeInTheDocument()
-    expect(screen.getByText("Latest question")).toBeInTheDocument()
+    await user.click(card)
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        `/agents/saved/${agentId}/runs/${wakeId}`
+      )
+    })
     expect(
-      screen.queryByRole("button", { name: "Show earlier messages" })
+      await screen.findByRole("button", { name: "Observation panel, shown" })
+    ).toBeInTheDocument()
+    const panel = await screen.findByRole("complementary", {
+      name: "Checkout watcher",
+    })
+    const current = await waitFor(() => {
+      const found = panel.querySelector('[aria-current="true"]')
+      expect(found).not.toBeNull()
+      return found
+    })
+    expect(current).toHaveTextContent(wakeTitle)
+  })
+
+  it("shows the observation in the panel: the pattern, then a section per run, newest first", async () => {
+    app(`/agents/saved/${agentId}`, pageRoutes())
+    const panel = await screen.findByRole("complementary", {
+      name: "Checkout watcher",
+    })
+    expect(await within(panel).findByText("Pattern")).toBeVisible()
+    expect(
+      within(panel).getByText("checkout 5xx has followed 3 payment deploys")
+    ).toBeVisible()
+    const titles = within(panel)
+      .getAllByRole("heading", { level: 3 })
+      .map((heading) => heading.textContent)
+    expect(titles).toEqual([wakeTitle, "Error rate unchanged"])
+    const open = within(panel).getAllByRole("link", { name: "Open run" })
+    expect(open.map((link) => link.getAttribute("href"))).toEqual([
+      `/agents/saved/${agentId}/runs/${wakeId}`,
+      `/agents/saved/${agentId}/runs/${runNowId}`,
+    ])
+    expect(panel.querySelector('[aria-current="true"]')).toBeNull()
+    expect(within(panel).getByText(/10:00 · Finding/)).toBeVisible()
+    expect(within(panel).getByText(/09:02 · Nothing to report/)).toBeVisible()
+  })
+
+  it("shows and hides the panel from the top bar", async () => {
+    const { user } = app(`/agents/saved/${agentId}`, pageRoutes())
+    await screen.findByRole("complementary", { name: "Checkout watcher" })
+    await user.click(
+      screen.getByRole("button", { name: "Observation panel, shown" })
+    )
+    expect(
+      screen.queryByRole("complementary", { name: "Checkout watcher" })
     ).toBeNull()
     expect(
-      calls("GET", messagesPath).map((call) => call.search.get("cursor"))
-    ).toEqual([null, "older"])
+      screen.getByRole("button", { name: "Observation panel, hidden" })
+    ).toBeInTheDocument()
   })
 
-  it("asks a question at the top level with Enter and empties the box", async () => {
-    const { user, calls } = app(
-      `/agents/saved/${agentId}`,
-      routes({
-        [`GET ${messagesPath}`]: chatPage([]),
-        [`POST ${messagesPath}`]: fixture(componentSchemas.ChatPosted, {
-          chat_id: chatId,
-          thread_id: null,
-          to: "agent",
-          run: null,
-          run_refusal: null,
-        }),
-      })
-    )
-    const box = await screen.findByRole("textbox", {
-      name: "Ask about Checkout watcher's runs",
+  it("puts the state after the name, then Setup, Pause and Run now in the top bar", async () => {
+    const { user, calls } = app(`/agents/saved/${agentId}`, {
+      ...pageRoutes(),
+      [`POST /saved-agents/${agentId}/pause`]: savedAgent({ state: "paused" }),
     })
-    const send = screen.getByRole("button", { name: "Send" })
-    expect(send).toHaveAttribute("aria-disabled", "true")
-    await user.type(box, "Why did it wake?{Shift>}{Enter}{/Shift}Twice")
-    expect(box).toHaveValue("Why did it wake?\nTwice")
-    await user.keyboard("{Enter}")
+    await screen.findByRole("region", { name: "Conversation" })
+    expect(
+      document.querySelector(
+        '[data-slot="top-row-title"] [aria-label="Active"]'
+      )
+    ).not.toBeNull()
+    expect(screen.getByRole("link", { name: "Setup" })).toHaveAttribute(
+      "href",
+      `/agents/saved/${agentId}/setup`
+    )
+    expect(
+      screen.getByRole("button", { name: "Run Checkout watcher now" })
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Pause" }))
+    await waitFor(() => {
+      expect(calls("POST", `/saved-agents/${agentId}/pause`)).toHaveLength(1)
+    })
+  })
+
+  it("opens the new thread when Run now is pressed", async () => {
+    const { user, router } = app(`/agents/saved/${agentId}`, {
+      ...pageRoutes(),
+      [`POST /saved-agents/${agentId}/run`]: {
+        run_id: runNowRunId,
+        state: "queued",
+        chat_id: chatId,
+        thread_id: runNowId,
+      },
+    })
+    await user.click(
+      await screen.findByRole("button", { name: "Run Checkout watcher now" })
+    )
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        `/agents/saved/${agentId}/runs/${runNowId}`
+      )
+    })
+  })
+
+  it("reads Everyone here with the agent as responder and asks at the top level", async () => {
+    const { user, calls } = app(`/agents/saved/${agentId}`, {
+      ...pageRoutes(),
+      [`POST ${messagesPath}`]: fixture(componentSchemas.ChatPosted, {
+        chat_id: chatId,
+        message_id: "m9",
+        thread_id: null,
+        to: "agent",
+        run: null,
+        run_refusal: null,
+        replayed: false,
+        delivery: "run",
+        agent: null,
+      }),
+    })
+    const box = await screen.findByRole("textbox", {
+      name: "Ask Checkout watcher, or write to everyone here",
+    })
+    const form = must(box.closest("form"))
+    expect(form).toHaveTextContent("Checkout watcher")
+    expect(form).toHaveTextContent("Everyone here")
+    await user.type(box, "Is this the same pattern?{Enter}")
     await waitFor(() => expect(box).toHaveValue(""))
     const [sent] = calls("POST", messagesPath)
-    expect(sent?.body).toMatchObject({ body: "Why did it wake?\nTwice" })
+    expect(sent?.body).toMatchObject({ body: "Is this the same pattern?" })
     expect(sent?.body).not.toHaveProperty("thread_id")
+    expect(sent?.body).not.toHaveProperty("kind")
   })
 
   it("says why a question was refused and keeps the text", async () => {
-    const { user } = app(
-      `/agents/saved/${agentId}`,
-      routes({
-        [`GET ${messagesPath}`]: chatPage([]),
-        [`POST ${messagesPath}`]: () => problem(403, "forbidden"),
-      })
-    )
+    const { user } = app(`/agents/saved/${agentId}`, {
+      ...pageRoutes(),
+      [`POST ${messagesPath}`]: () => problem(403, "forbidden"),
+    })
     const box = await screen.findByRole("textbox", {
-      name: "Ask about Checkout watcher's runs",
+      name: "Ask Checkout watcher, or write to everyone here",
     })
     await user.type(box, "Hello")
     await user.click(screen.getByRole("button", { name: "Send" }))
@@ -390,283 +359,48 @@ describe("Saved agent chat", () => {
     expect(box).toHaveValue("Hello")
   })
 
-  it("renders a person's message as Markdown and an agent's as plain text with code spans", async () => {
-    app(
-      `/agents/saved/${agentId}`,
-      routes({
-        [`GET ${messagesPath}`]: chatPage([
-          chatMessage({
-            id: "0a1b2c3d-0000-4000-8000-000000000002",
-            kind: "run",
-            body: "It was **the deploy** in `payment`",
-            actor: { ...person, id: "u9", name: "Observer", run_id: runId },
-            created_at: "2026-12-04T10:02:00Z",
-          }),
-          chatMessage({
-            id: "0a1b2c3d-0000-4000-8000-000000000001",
-            body: "Is it **the deploy**?",
-          }),
-        ]),
-      })
-    )
-    const list = await screen.findByRole("list", { name: "Chat" })
-    expect(within(list).getByText("the deploy").tagName).toBe("STRONG")
-    expect(within(list).getByText("payment").tagName).toBe("CODE")
+  it("offers no box to a viewer", async () => {
+    app(`/agents/saved/${agentId}`, pageRoutes(), asRole("viewer"))
+    await screen.findByRole("region", { name: "Conversation" })
     expect(
-      within(list).getByText(/It was \*\*the deploy\*\* in/)
-    ).toBeInTheDocument()
-  })
-
-  it("explains why a question started no run and keeps one client id until it is sent", async () => {
-    let posts = 0
-    const { user, calls } = app(
-      `/agents/saved/${agentId}`,
-      routes({
-        [`GET ${messagesPath}`]: chatPage([]),
-        [`POST ${messagesPath}`]: () => {
-          posts += 1
-          if (posts === 1) return problem(500, "internal")
-          return fixture(componentSchemas.ChatPosted, {
-            chat_id: chatId,
-            thread_id: null,
-            to: "agent",
-            run: null,
-            run_refusal: {
-              code: "agent_paused",
-              message: "Checkout watcher is paused, so nothing will answer.",
-            },
-          })
-        },
-      })
-    )
-    const box = await screen.findByRole("textbox", {
-      name: "Ask about Checkout watcher's runs",
-    })
-    await user.type(box, "Why?")
-    await user.click(screen.getByRole("button", { name: "Send" }))
-    await screen.findByRole("alert")
-    expect(box).toHaveValue("Why?")
-    await user.click(screen.getByRole("button", { name: "Send" }))
-    expect(
-      await screen.findByText(
-        "Checkout watcher is paused, so nothing will answer."
-      )
-    ).toBeInTheDocument()
-    expect(box).toHaveValue("")
-    const sent = calls("POST", messagesPath).map(
-      (call) => (call.body as { client_id: string }).client_id
-    )
-    expect(sent).toHaveLength(2)
-    expect(sent[0]).toBe(sent[1])
-    await user.type(box, "Again")
-    await user.click(screen.getByRole("button", { name: "Send" }))
-    await waitFor(() => expect(calls("POST", messagesPath)).toHaveLength(3))
-    const third = calls("POST", messagesPath)[2]?.body as { client_id: string }
-    expect(third.client_id).not.toBe(sent[0])
-  })
-
-  it("keeps what was typed after the question was sent", async () => {
-    let release = () => {}
-    const { user, calls } = app(
-      `/agents/saved/${agentId}`,
-      routes({
-        [`GET ${messagesPath}`]: chatPage([]),
-        [`POST ${messagesPath}`]: async () => {
-          await new Promise<void>((resolve) => {
-            release = resolve
-          })
-          return fixture(componentSchemas.ChatPosted, {
-            chat_id: chatId,
-            thread_id: null,
-            to: "agent",
-            run: null,
-            run_refusal: null,
-          })
-        },
-      })
-    )
-    const box = await screen.findByRole("textbox", {
-      name: "Ask about Checkout watcher's runs",
-    })
-    await user.type(box, "First")
-    await user.click(screen.getByRole("button", { name: "Send" }))
-    await waitFor(() => expect(calls("POST", messagesPath)).toHaveLength(1))
-    await user.type(box, " and more")
-    release()
-    await waitFor(() => expect(box).toHaveValue("First and more"))
-  })
-
-  it("offers no box to a viewer or on an agent that answers through its own runs", async () => {
-    app(
-      `/agents/saved/${agentId}`,
-      routes({ [`GET ${messagesPath}`]: chatPage([]) }),
-      asRole("viewer")
-    )
-    await screen.findByText("No questions yet.")
-    expect(screen.queryByRole("textbox", { name: /Ask about/ })).toBeNull()
-  })
-
-  it("offers no box on an A2A agent", async () => {
-    app(
-      `/agents/saved/${agentId}`,
-      routes({
-        [`GET /saved-agents/${agentId}`]: savedAgent({
-          runs: [],
-          chat_id: chatId,
-          protocol: "a2a",
-        }),
-        [`GET ${messagesPath}`]: chatPage([]),
-      })
-    )
-    await screen.findByText("No questions yet.")
-    expect(screen.queryByRole("textbox", { name: /Ask about/ })).toBeNull()
-  })
-
-  it("shows no chat for an agent that has none", async () => {
-    app(
-      `/agents/saved/${agentId}`,
-      routes({
-        [`GET /saved-agents/${agentId}`]: savedAgent({ runs: [] }),
-      })
-    )
-    await screen.findByRole("tab", { name: /Runs/ })
-    await screen.findByText("It has not run yet.")
-    expect(screen.queryByRole("region", { name: "Chat" })).toBeNull()
-  })
-})
-
-describe("An A2A agent's question", () => {
-  const chatId = "0a1b2c3d-0000-4000-8000-0000000000c9"
-  const threadId = "0a1b2c3d-0000-4000-8000-0000000000a7"
-  const messagesPath = `/chats/${chatId}/messages`
-
-  function asking(actions: string[]) {
-    const emptyChat = fixture(componentSchemas.ChatMessages, {
-      chat_id: chatId,
-      read_only: false,
-      messages: [],
-      next_cursor: null,
-      total_count: 0,
-    })
-    return {
-      [`GET /saved-agents/${agentId}`]: savedAgent({
-        runs: [],
-        chat_id: chatId,
-        protocol: "a2a",
-        allowed_actions: actions,
-      }),
-      [`GET /saved-agents/${agentId}/threads`]: {
-        threads: [
-          runThread({
-            thread_id: threadId,
-            root_kind: "system",
-            text: "Run now by Priya",
-            by: "Priya",
-            trigger_id: null,
-            trigger_kind: null,
-            run: { id: runId, state: "input_required" },
-            finding: null,
-            replies: 1,
-            question: "Which region should I look at?",
-          }),
-        ],
-        next_cursor: null,
-      },
-      [`GET ${messagesPath}`]: emptyChat,
-    }
-  }
-
-  it("shows the question and takes the answer in its thread from someone who may run the agent", async () => {
-    const { user, calls } = app(`/agents/saved/${agentId}`, {
-      ...asking(["update", "pause", "run", "delete"]),
-      [`POST ${messagesPath}`]: fixture(componentSchemas.ChatPosted, {
-        chat_id: chatId,
-        thread_id: threadId,
-        to: "agent",
-        run: null,
-        run_refusal: null,
-      }),
-    })
-    expect(
-      await screen.findByText("Which region should I look at?")
-    ).toBeInTheDocument()
-    const link = screen.getByRole("link", { name: /Waiting for/ })
-    expect(link).toHaveTextContent("Waiting for input")
-    const box = await screen.findByRole("textbox", {
-      name: "Answer Checkout watcher's question",
-    })
-    const send = screen.getByRole("button", { name: "Send answer" })
-    expect(send).toHaveAttribute("aria-disabled", "true")
-    await user.type(box, "eu-west")
-    await user.click(send)
-    await waitFor(() => expect(calls("POST", messagesPath)).toHaveLength(1))
-    const [sent] = calls("POST", messagesPath)
-    expect(sent?.body).toMatchObject({ body: "eu-west", thread_id: threadId })
-    await waitFor(() => expect(box).toHaveValue(""))
-  })
-
-  it("shows the question without a box to someone who may not run the agent", async () => {
-    app(`/agents/saved/${agentId}`, asking(["update"]))
-    expect(
-      await screen.findByText("Which region should I look at?")
-    ).toBeInTheDocument()
-    expect(
-      screen.queryByRole("textbox", { name: /Answer .* question/ })
+      screen.queryByRole("textbox", { name: /Ask Checkout watcher/ })
     ).toBeNull()
-    expect(screen.queryByRole("button", { name: "Send answer" })).toBeNull()
   })
 
-  it("shows no question once the run is no longer waiting", async () => {
+  it("says it has not run yet when the chat is empty", async () => {
     app(`/agents/saved/${agentId}`, {
-      ...asking(["update", "run"]),
+      ...pageRoutes(),
+      [`GET ${messagesPath}`]: agentChat([]),
       [`GET /saved-agents/${agentId}/threads`]: {
-        threads: [runThread({ question: null })],
+        threads: [],
         next_cursor: null,
       },
     })
-    await screen.findByRole("list", { name: "Runs" })
-    expect(screen.queryByText(/asked$/)).toBeNull()
+    expect(await screen.findByText("It has not run yet.")).toBeVisible()
+  })
+
+  it("puts no explanatory text around the composer", async () => {
+    app(`/agents/saved/${agentId}`, pageRoutes())
+    await screen.findByRole("textbox", {
+      name: "Ask Checkout watcher, or write to everyone here",
+    })
+    const dock = must(document.querySelector('[data-slot="composer-dock"]'))
+    expect(dock.querySelectorAll("p")).toHaveLength(0)
+  })
+
+  it("says when the agent is not found", async () => {
+    app(`/agents/saved/${agentId}`, {
+      [`GET /saved-agents/${agentId}`]: problem(404, "not_found", "Not found"),
+    })
     expect(
-      screen.queryByRole("textbox", { name: /Answer .* question/ })
-    ).toBeNull()
+      await screen.findByRole("heading", { name: "Saved agent not found" })
+    ).toBeInTheDocument()
   })
 })
 
-describe("Saved agent page", () => {
-  it("shows the agent's facts, its runs and its actions", async () => {
-    const { user, calls, router } = app(`/agents/saved/${agentId}`, {
-      [`GET /saved-agents/${agentId}`]: savedAgent({ version: 3, runs: [] }),
-      [`GET /saved-agents/${agentId}/threads`]: {
-        threads: [runThread()],
-        next_cursor: null,
-      },
-      [`POST /saved-agents/${agentId}/pause`]: savedAgent({ state: "paused" }),
-    })
-    expect(
-      await screen.findByRole("heading", { name: "Checkout watcher" })
-    ).toBeInTheDocument()
-    expect(screen.getByText("Acts as Ada Lovelace")).toBeInTheDocument()
-    expect(screen.getByText("Version 3")).toBeInTheDocument()
-    expect(screen.getByRole("tab", { name: "Runs" })).toHaveAttribute(
-      "aria-selected",
-      "true"
-    )
-    expect(
-      await screen.findByRole("link", { name: /Checkout errors are up/ })
-    ).toHaveAttribute("href", `/c/${runId}`)
-    expect(screen.queryByRole("button", { name: "Resume" })).toBeNull()
-    await user.click(screen.getByRole("button", { name: "Pause" }))
-    await waitFor(() => {
-      expect(calls("POST", `/saved-agents/${agentId}/pause`)).toHaveLength(1)
-    })
-    await user.click(screen.getByRole("tab", { name: "Setup" }))
-    await waitFor(() => {
-      expect(router.state.location.search).toEqual({ tab: "setup" })
-    })
-  })
-
+describe("Saved agent setup", () => {
   it("shows the agent's setup as cards", async () => {
-    app(`/agents/saved/${agentId}?tab=setup`, {
+    app(`/agents/saved/${agentId}/setup`, {
       [`GET /saved-agents/${agentId}`]: savedAgent(),
       [`GET /saved-agents/${agentId}/triggers`]: { triggers: [] },
     })
@@ -686,20 +420,6 @@ describe("Saved agent page", () => {
     expect(await screen.findByText(/Nothing wakes it yet/)).toBeInTheDocument()
   })
 
-  it("opens Runs for an unknown tab", async () => {
-    const { router } = app(`/agents/saved/${agentId}?tab=bogus`, {
-      [`GET /saved-agents/${agentId}`]: savedAgent(),
-    })
-    await screen.findByRole("heading", { name: "Checkout watcher" })
-    await waitFor(() => {
-      expect(screen.getByRole("tab", { name: "Runs" })).toHaveAttribute(
-        "aria-selected",
-        "true"
-      )
-    })
-    expect(router.state.location.search).not.toHaveProperty("tab", "bogus")
-  })
-
   it("pages through History and shows version 1 only at its end", async () => {
     const older = fixture(componentSchemas.SavedAgentVersion, {
       id: "0a1b2c3d-0000-4000-8000-0000000000f4",
@@ -710,7 +430,7 @@ describe("Saved agent page", () => {
       before: null,
       after: null,
     })
-    const { user, calls } = app(`/agents/saved/${agentId}?tab=history`, {
+    const { user, calls } = app(`/agents/saved/${agentId}/setup`, {
       [`GET /saved-agents/${agentId}`]: savedAgent({ version: 3 }),
       [`GET /saved-agents/${agentId}/versions`]: (call: {
         search: URLSearchParams
@@ -748,7 +468,7 @@ describe("Saved agent page", () => {
   })
 
   it("lists the changes to the agent in History", async () => {
-    const { calls } = app(`/agents/saved/${agentId}?tab=history`, {
+    const { calls } = app(`/agents/saved/${agentId}/setup`, {
       [`GET /saved-agents/${agentId}`]: savedAgent({
         version: 3,
         created_at: "2026-12-01T10:00:00Z",
@@ -800,13 +520,11 @@ describe("Saved agent page", () => {
     await screen.findByRole("heading", { name: "Checkout watcher" })
     expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /Run .* now/ })).toBeNull()
-    expect(
-      screen.getAllByText("Stopped: owner lost access").length
-    ).toBeGreaterThan(0)
+    expect(screen.getByLabelText("Stopped: owner lost access")).toBeVisible()
   })
 
   it("deletes the agent after a confirmation", async () => {
-    const { user, calls, router } = app(`/agents/saved/${agentId}?tab=setup`, {
+    const { user, calls, router } = app(`/agents/saved/${agentId}/setup`, {
       [`GET /saved-agents/${agentId}`]: savedAgent(),
       [`GET /saved-agents/${agentId}/triggers`]: { triggers: [] },
       [`DELETE /saved-agents/${agentId}`]: null,
@@ -827,15 +545,6 @@ describe("Saved agent page", () => {
       expect(calls("DELETE", `/saved-agents/${agentId}`)).toHaveLength(1)
       expect(router.state.location.pathname).toBe("/agents")
     })
-  })
-
-  it("says when the agent is not found", async () => {
-    app(`/agents/saved/${agentId}`, {
-      [`GET /saved-agents/${agentId}`]: problem(404, "not_found", "Not found"),
-    })
-    expect(
-      await screen.findByRole("heading", { name: "Saved agent not found" })
-    ).toBeInTheDocument()
   })
 })
 

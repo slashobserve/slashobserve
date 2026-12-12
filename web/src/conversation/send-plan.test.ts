@@ -287,6 +287,25 @@ describe("what a send does", () => {
     ).toMatchObject({ input: { kind: "ask" } })
   })
 
+  it("sends a turn and a queued follow-up into the thread it is placed in", () => {
+    const inThread: Place = { kind: "chat", chatId: "c1", threadId: "m1" }
+    expect(planSend(inThread, null, toAgent, draft())).toMatchObject({
+      via: "chat.turn",
+      input: { kind: "ask", chatId: "c1", threadId: "m1" },
+    })
+    expect(
+      planSend(inThread, null, toAgent, draft({ queues: true }))
+    ).toMatchObject({
+      via: "chat.queue",
+      chatId: "c1",
+      threadId: "m1",
+      prompt: "why",
+    })
+    expect(
+      planSend(chat, null, toAgent, draft({ queues: true }))
+    ).not.toHaveProperty("threadId")
+  })
+
   it("queues a follow-up in a chat with a run going", () => {
     expect(
       planSend(

@@ -44,8 +44,38 @@ export function folderPath(folderId: string): string {
   return path("f", folderId)
 }
 
-export function chatPath(requestId: string): string {
+export function runPath(requestId: string): string {
   return path("c", requestId)
+}
+
+export function chatPath(chatId: string): string {
+  return path("chats", chatId)
+}
+
+export function threadPath(chatId: string, threadId: string): string {
+  return path("chats", chatId, "t", threadId)
+}
+
+export function runLink(requestId: string) {
+  return { to: "/c/$requestId", params: { requestId } } as const
+}
+
+export function chatLink(chatId: string) {
+  return { to: "/chats/$chatId", params: { chatId } } as const
+}
+
+export function chatThreadLink(chatId: string, threadId: string) {
+  return {
+    to: "/chats/$chatId/t/$threadId",
+    params: { chatId, threadId },
+  } as const
+}
+
+export function agentRunLink(savedAgentId: string, threadId: string) {
+  return {
+    to: "/agents/saved/$savedAgentId/runs/$threadId",
+    params: { savedAgentId, threadId },
+  } as const
 }
 
 export function findingPath(findingId: string): string {

@@ -9318,6 +9318,16 @@ export interface components {
             subject_observation_id: string | null;
             /**
              * Format: uuid
+             * @description The message of the chat this run answers or was started from, the one a chat page shows the run under. Null when `chat_id` is null and for a run no message started.
+             */
+            message_id: string | null;
+            /**
+             * Format: uuid
+             * @description The thread the run works in, named by its first message as `GET /chats/{id}/messages` names it, so a client can open `/chats/{chat_id}/t/{thread_id}`. Null when `chat_id` is null and for a run answered inline in the chat's own messages.
+             */
+            thread_id: string | null;
+            /**
+             * Format: uuid
              * @description The comment thread this private question's answer was shared in, by a share made before sharing was removed. Shown only to the requester, and null for everyone else and for a run that was never shared.
              */
             shared_thread_id: string | null;
@@ -9530,8 +9540,13 @@ export interface components {
             /** @description The MCP client's display name last seen on its messages; null when there is none. */
             client: string | null;
         };
-        /** @description A question held on the server for a chat with a queued or running turn, at most one per chat. When the chat's last queued or running turn ends, whether it succeeded, failed or was canceled, the server starts it as the chat's next turn, as the owner, with the checks `POST /observe` makes, and the chat then shows it as a turn instead. */
+        /** @description A question held on the server for a chat with a queued or running turn, at most one per chat and one per thread. When the chat's last queued or running turn ends, whether it succeeded, failed or was canceled, the server starts it as the chat's next turn, as the owner, with the checks `POST /observe` makes, and the chat then shows it as a turn instead. */
         QueuedTurn: {
+            /**
+             * Format: uuid
+             * @description The thread the question waits in, null for the chat's own question.
+             */
+            thread_id: string | null;
             /** @description The trimmed question, 1 to 4000 characters. */
             prompt: string;
             /**
@@ -9717,6 +9732,8 @@ export interface components {
             /** Format: date-time */
             resolved_at: string | null;
             digest: components["schemas"]["ThreadDigest"] | null;
+            /** @description The question the owner holds for this thread while a turn of it runs, as `PUT /chats/{id}/queued-turn` with `thread_id` set it; null when none, and always null in a chat that is not the caller's private one. */
+            queued_turn: components["schemas"]["QueuedTurn"] | null;
         };
         /** @description A short summary of a thread for its chat, kept as the thread changes. */
         ThreadDigest: {

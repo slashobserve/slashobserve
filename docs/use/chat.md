@@ -79,7 +79,7 @@ To ask for a dashboard, follow these steps:
 2. In the box at the bottom of the page, which names the scope, enter a request and press Enter.
    For example: `checkout p99 latency, last 6h`.
    Shift+Enter adds a line.
-3. The chat opens at `/c/<request id>`.
+3. The chat opens at `/chats/<chat id>`.
    The status line reads "Working on your request", and the steps list what the agent is doing, such as "Listed 14 metrics on prom".
 4. When the agent saves the first panel of a new dashboard, the page moves to the build page at `/b/<request id>`.
    Each accepted panel appears as soon as it is saved, and the status line reads "Building, 12 of 40 panels".
@@ -320,7 +320,7 @@ Through the API, a chat's threads hold a queued follow-up of their own.
 
 A large dashboard is not written in one model call.
 The agent builds it panel by panel.
-Every message opens its chat page at `/c/<request id>` first, because the agent decides only while it works whether the message is a question or a dashboard.
+Every message opens its chat page at `/chats/<chat id>` first, because the agent decides only while it works whether the message is a question or a dashboard.
 The moment it saves the first panel of a new dashboard, the page moves to the build page at `/b/<request id>`.
 A question never shows the build page.
 A chat page you open yourself while the build runs, from **Open the chat page** or your chats, stays where it is.
@@ -344,7 +344,7 @@ The build page shows the chat beside the build.
 On a screen wider than 1200 px the chat is a pane on the right, which you can widen or narrow by dragging its edge or with the arrow keys on the handle.
 On a smaller screen the chat sits below the build.
 The pane holds the conversation with the status line, **Cancel run**, and, when the agent stops, **Save what was built** and **Continue**.
-Its **Open the chat page** link opens the full chat page at `/c/<request id>`.
+Its **Open the chat page** link opens the full chat page at `/chats/<chat id>`.
 
 The dashboard is saved once, as one version.
 The build page then opens it with the chat in the Chat tab of its side panel, and keeps the build on screen until the dashboard opens.
@@ -1306,6 +1306,17 @@ A chat page's top bar reads "Chats / `<chat title>`", and the Ask page's reads "
 Home's reads "Home", with **New observation** beside **History** while the built-in agent is on and no "Only you" chip; see [Home](home.md).
 On the right, beside **History** and **Evidence**, a chip says who reads the chat, "Only you" for your own (Admins can read it too), .
 On a phone the top bar is a back arrow to Chats and the title with "Only you" under it; **History** is reached from the Chats page there.
+
+### The messages of a chat
+
+A chat page at `/chats/<chat id>` lists the chat's messages from the oldest, with **Earlier messages** above them when there are more.
+Each message shows one name, the time and its text, and the references it carries.
+An Ask the built-in agent answers in place shows its answer under the question, with its claims, evidence and coverage line, **Continue in a thread**, and **Save as observation** for the person who asked.
+A message that started an investigation, a revision or a build, and every top-level message of a shared chat, carries a thread card: the kind of run, its outcome, how long it took, the number of replies and when the last came, and the people and agents in it.
+A running one reads "step N of about M" while the agent works, and a proposal's card has **Apply**.
+The card, and **Reply in thread** on a message, open the thread at `/chats/<chat id>/t/<thread id>`.
+Any message takes a reaction from the picker, which includes the check mark; a person who has reacted sees the names in the chip's tooltip.
+`/c/<request id>` opens the thread or chat the request answered in.
 
 ### The evidence rail
 

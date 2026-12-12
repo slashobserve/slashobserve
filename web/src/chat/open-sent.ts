@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
 
+import { chatLink } from "@/lib/links"
 import type { Opens } from "@/conversation/send-plan"
 import type { SentResult } from "@/conversation/use-composer"
 import {
@@ -17,10 +18,7 @@ export function useOpenSent(append?: (request: ObserveRequest) => void) {
       append(request)
       return
     }
-    await navigate({
-      to: "/c/$requestId",
-      params: { requestId: request.id },
-    })
+    await navigate(chatLink(request.chat_id ?? request.id))
   }
 }
 

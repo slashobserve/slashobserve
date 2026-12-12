@@ -45,6 +45,7 @@ type chatMessageThreadJSON struct {
 	LastReplyAt *string        `json:"last_reply_at"`
 	ResolvedAt  *string        `json:"resolved_at"`
 	Digest      *digest.Digest `json:"digest"`
+	QueuedTurn  any            `json:"queued_turn"`
 }
 
 func (th *Threads) chatMessages(c *gin.Context) {
@@ -85,6 +86,9 @@ func NewChatMessagesJSON(p ChatMessagesPage) any {
 		if m.Thread != nil {
 			j.Thread = &chatMessageThreadJSON{
 				Replies: m.Thread.Replies, LastReplyAt: formatOptional(m.Thread.LastReplyAt), ResolvedAt: formatOptional(m.Thread.ResolvedAt), Digest: m.Thread.Digest,
+			}
+			if m.Thread.QueuedTurn != nil {
+				j.Thread.QueuedTurn = m.Thread.QueuedTurn.JSON()
 			}
 		}
 		out.Messages = append(out.Messages, j)

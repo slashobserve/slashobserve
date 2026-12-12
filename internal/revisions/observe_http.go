@@ -143,6 +143,8 @@ type agentRequestJSON struct {
 	ObservationID *string         `json:"observation_id"`
 	SubjectID     *string         `json:"subject_observation_id"`
 	ChatID        *string         `json:"chat_id"`
+	MessageID     *string         `json:"message_id"`
+	ThreadID      *string         `json:"thread_id"`
 	SharedThread  *string         `json:"shared_thread_id"`
 	Anchor        *anchor.Anchor  `json:"anchor"`
 	BlockID       *string         `json:"block_id"`

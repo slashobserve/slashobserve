@@ -46,13 +46,19 @@ While Observer is the only agent listed, an Editor or an Admin sees an empty Stu
 It asks what your first agent should watch, offers three requests under **Try one** that fill the composer, and shows Observer under **Agents**.
 Sending the request from its composer opens **New agent** with the draft on its way.
 
-A saved agent's page shows its state, whose access it acts with, its model and effort, and its version above three tabs:
+A saved agent's page is its chat, with no tabs.
+Each wake is a message by the agent that reads "Woke on" and the trigger, each **Run now** is a message by the person who pressed it, and each run hangs below its message as a thread digest that opens the run in the centre.
+An Editor or an Admin who can read the agent's observation can ask the agent in the composer, which reads "Everyone here" with the agent as the responder.
+The top bar shows the state after the name, then **Setup**, **Pause** or **Resume**, **Run now**, and the **Observation** toggle.
+The panel on the right is the agent's observation: its pattern summary once the observation has one, and one dated section for each run, newest first, each with **Open run** and, when the same trigger woke the agent before this week, a note such as "3rd time this week, like Tue 10:12".
+The section of the open run is highlighted.
 
-- **Runs** lists each wake and **Run now** as a thread, newest first under a line for each day, with the run's answer and its replies; a filter shows only answers, runs with nothing to report, or wakes the server refused.
-- **Setup** shows what wakes it, its instructions, and its access and limits: datasources, folders, tools, who it tells, model, budgets, and the observation where its answers land.
-- **History** lists each version of the agent, who made it, and what changed.
+**Setup** opens the setup page, which shows the agent's state, whose access it acts with, its model and effort, its version, and:
 
-In **Setup**, **Add trigger** adds a trigger, **Backtest** replays it before you save it, each trigger's switch turns it on or off, and its menu edits or deletes it.
+- what wakes it, its instructions, and its access and limits: datasources, folders, tools, who it tells, model, budgets, and the observation where its answers land;
+- **History**, which lists each version of the agent, who made it, and what changed.
+
+On the setup page, **Add trigger** adds a trigger, **Backtest** replays it before you save it, each trigger's switch turns it on or off, and its menu edits or deletes it.
 **Edit**, **Pause**, **Resume**, **Run now**, and **Delete agent** appear only where the server allows them for you.
 
 ## When the built-in agent is off
@@ -137,7 +143,7 @@ A request that can't become an agent answers `cannot_draft` with the reason.
 A draft can also change an agent you own, or any agent if you're an Admin.
 The request starts from the agent as it is, such as "also watch new dashboards" or "spend less", and the draft shows what would move: the fields, the triggers it adds and the triggers it takes away.
 Drafting a change saves nothing on the agent, and the agent keeps its version until you apply it.
-The draft is kept on a hidden run that no run list, the Runs tab or the Inbox shows, so you can edit it and apply it later; it never expires, and it is deleted with the agent.
+The draft is kept on a hidden run that no run list, the agent's chat or the Inbox shows, so you can edit it and apply it later; it never expires, and it is deleted with the agent.
 A draft also has rows for who the agent tells and which model it uses, which you set by hand.
 A trigger whose filter or cooldown changes is taken away and added again, so it starts over, with no rule state or wake history.
 A request that would change nothing answers `cannot_draft`.
@@ -206,7 +212,7 @@ The default is 30 minutes, and none for a schedule.
 ### What a wake does
 
 A wake starts an ordinary run as the owner, the same as **Run now**.
-The run answers in a thread of the agent's shared chat, under a wake message that carries the wake's summary, and the **Runs** tab shows that thread.
+The run answers in a thread of the agent's shared chat, under a wake message that carries the wake's summary, and the agent's page shows that thread as a digest.
 A refused wake posts nothing in the chat.
 The run's `trigger` reads the kind of the trigger that woke it (`schedule`, `event` or `rule`), where **Run now** reads `person`, and the trigger's wake history (`GET /api/v1/saved-agents/{id}/wakes`) names the run.
 The server checks the following, in order:
@@ -371,7 +377,7 @@ When the task completes, the run ends as `finish_run` ends it: it succeeds only 
 A task that fails, is rejected or is canceled by the agent fails the run with `agent_failed` and the agent's message, and a task that asks for credentials fails it with `a2a_auth_required`.
 
 A task that asks for input parks the run in `input_required`, which reads as running, releases its lease and slot, and posts the agent's question in the run's thread of the agent's chat.
-Someone who may run the agent answers in that thread, on the Runs tab or with `POST /api/v1/chats/{id}/messages` and the thread's `thread_id`.
+Someone who may run the agent answers in that thread, in the run's page or with `POST /api/v1/chats/{id}/messages` and the thread's `thread_id`.
 The answer queues the same run again and goes to the agent as a reply to the same task, then the run is followed as before.
 Cancelling a parked run, or deleting the agent, cancels the agent's task.
 A run started by a mention in a comment thread on a dashboard or an observation block asks in that thread the same way: the agent's question is a message in the thread, and a reply from someone who may run the agent answers it instead of starting a run.
@@ -404,7 +410,7 @@ The list pages by offset and reports `total_count`.
 Versions are listed by their number, newest first.
 Two edits at once to different fields both apply, and each is its own version; the same edit twice at once is one version.
 
-An agent's page lists them in its **History** tab, with version 1 when the agent was created.
+An agent's setup page lists them under **History**, with version 1 when the agent was created.
 The server reads the list from the `saved_agent.update` events of the [audit trail](../reference/audit-queries.md), so a change goes when the audit retention removes its event.
 A change made before versions were kept still shows, with its changed fields but without a version number, a before, or an after.
 
@@ -514,7 +520,7 @@ The owner and Admins can change, pause, resume, run, and delete the agent, and a
 Admins can run another person's agent, and the run still starts as its owner.
 Only Admins can add, change, pause, resume and delete an A2A agent.
 Only Admins can retry, re-run, continue or apply an A2A agent's run, and anyone else gets `assignee_unavailable`.
-Anyone who can view the agent's observation can read the agent and its **Runs** tab, which lists only the runs they can read.
+Anyone who can view the agent's observation can read the agent and its chat, which shows only the runs they can read.
 Only the owner and Admins get the agent's last runs in its `runs` field.
 
 ## See also

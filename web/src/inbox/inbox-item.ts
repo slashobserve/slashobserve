@@ -2,6 +2,8 @@ import type { components } from "@/api/schema.gen"
 import { versionChangesSearch } from "@/history/search"
 import {
   chatPath,
+  runPath,
+  threadPath,
   dashboardPath,
   findingPath,
   folderPath,
@@ -303,6 +305,15 @@ function page(to: string): ItemLink {
   return { to }
 }
 
+function runLink(item: InboxItem): ItemLink {
+  if (item.chat_id === null) return page(runPath(item.target.id))
+  return page(
+    item.thread_id === null
+      ? chatPath(item.chat_id)
+      : threadPath(item.chat_id, item.thread_id)
+  )
+}
+
 function threadLink(item: InboxItem): ItemLink | null {
   const ref = objectRef(item)
   if (ref === null) return null
@@ -365,7 +376,7 @@ export function itemLink(item: InboxItem): ItemLink | null {
     case "observation":
       return page(observationPath(id))
     case "run":
-      return page(chatPath(id))
+      return runLink(item)
     case "finding":
       return page(findingPath(id))
     case "dashboard":
