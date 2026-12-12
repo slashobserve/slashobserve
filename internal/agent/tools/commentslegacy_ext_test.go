@@ -32,10 +32,12 @@ func TestTheCommentsOfAThreadWithALegacyIdTellTheRootFromTheReplies(t *testing.T
 
 	listed := w.ok(w.viewer, "list_threads", map[string]any{"target": target})
 	rows, _ := listed.body["comments"].([]any)
-	if len(rows) != 1 {
+	if len(rows) != 2 {
 		t.Fatalf("list_threads = %s", listed.raw)
 	}
-	if row, _ := rows[0].(map[string]any); row["unread"] != true {
-		t.Errorf("the root of the unread thread = %v, want unread", row)
+	head, _ := rows[0].(map[string]any)
+	answer, _ := rows[1].(map[string]any)
+	if head["unread"] != true || answer["unread"] != false || answer["parent_id"] != legacy {
+		t.Errorf("list_threads = %s, want the root unread and the reply under %s", listed.raw, legacy)
 	}
 }
