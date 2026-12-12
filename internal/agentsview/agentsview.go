@@ -3,6 +3,7 @@ package agentsview
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -22,6 +23,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/presence"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/workspacesettings"
 )
 
 const (
@@ -47,6 +49,8 @@ type Handler struct {
 	observe Observe
 	logger  *slog.Logger
 	reads   *audit.Repeats
+
+	settings *workspacesettings.Store
 }
 
 type statsJSON struct {
@@ -88,7 +92,8 @@ type serviceAccountJSON struct {
 }
 
 type overviewJSON struct {
-	ObserveAgent *observeJSON `json:"observe_agent"`
+	ObserveAgent   *observeJSON `json:"observe_agent"`
+	DefaultAgentID *string      `json:"default_agent_id"`
 	Listing
 }
 
@@ -103,7 +108,7 @@ type serviceAccountListJSON struct {
 }
 
 func NewHandler(database *db.DB, observe Observe, logger *slog.Logger) *Handler {
-	return &Handler{db: database, observe: observe, logger: logger, reads: audit.NewRepeats()}
+	return &Handler{db: database, observe: observe, logger: logger, reads: audit.NewRepeats(), settings: workspacesettings.New(database, logger, nil)}
 }
 
 func (h *Handler) Register(api auth.Routes) {
@@ -129,6 +134,9 @@ func (h *Handler) list(c *gin.Context) {
 	}
 	caller := httpapi.Caller(c)
 	ctx := c.Request.Context()
+	if !h.chooseFor(c, caller, &filter) {
+		return
+	}
 	body, err := h.overview(ctx, caller, filter, window)
 	if err != nil {
 		if clientgone.Handle(c, h.logger, "list agents", err) {
@@ -139,6 +147,46 @@ func (h *Handler) list(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, body)
+}
+
+func (h *Handler) chooseFor(c *gin.Context, caller auth.Principal, f *Filter) bool {
+	rawSubject, hasSubject := c.GetQuery("subject")
+	rawPurpose, hasPurpose := c.GetQuery("purpose")
+	if !hasPurpose {
+		if hasSubject {
+			httpapi.AbortText(c, http.StatusBadRequest, "invalid_request", ErrSubjectAlone)
+			return false
+		}
+		return true
+	}
+	var subject *Subject
+	if hasSubject {
+		parsed, err := ParseSubject(rawSubject)
+		if err != nil {
+			httpapi.AbortText(c, http.StatusBadRequest, "invalid_request", err)
+			return false
+		}
+		subject = &parsed
+	}
+	ctx := c.Request.Context()
+	choice, err := h.Choice(ctx, caller, subject, Purpose(rawPurpose))
+	switch {
+	case errors.Is(err, ErrBadPurpose):
+		httpapi.AbortText(c, http.StatusBadRequest, "invalid_request", err)
+		return false
+	case errors.Is(err, ErrNoSubject):
+		httpapi.AbortError(c, http.StatusNotFound, "not_found", "subject not found")
+		return false
+	case err != nil:
+		if clientgone.Handle(c, h.logger, "choose agents", err) {
+			return false
+		}
+		h.logger.ErrorContext(ctx, "choose agents", logattrs.Failure("internal", err, slog.String("actor_id", caller.ID))...)
+		httpapi.AbortError(c, http.StatusInternalServerError, "internal", "internal error")
+		return false
+	}
+	f.Choice = &choice
+	return true
 }
 
 func parseListQuery(c *gin.Context) (Filter, httpapi.OffsetPage, bool) {
@@ -176,6 +224,9 @@ func (h *Handler) overview(ctx context.Context, caller auth.Principal, filter Fi
 		}
 	}
 	if out.Listing, err = h.List(ctx, caller, filter, window); err != nil {
+		return overviewJSON{}, err
+	}
+	if out.DefaultAgentID, err = h.defaultAgent(ctx, filter.Choice); err != nil {
 		return overviewJSON{}, err
 	}
 	return out, nil

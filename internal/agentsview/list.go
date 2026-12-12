@@ -40,6 +40,8 @@ type Filter struct {
 	State string
 	Owner pgtype.UUID
 	Query string
+
+	Choice *Choice
 }
 
 func (f Filter) valid() bool {
@@ -99,34 +101,19 @@ func (h *Handler) List(ctx context.Context, caller auth.Principal, f Filter, win
 	if !f.valid() {
 		return Listing{}, ErrInvalidFilter
 	}
-	callerID, err := db.ParseUUID(caller.ID)
+	count, err := h.countParams(ctx, caller, f)
 	if err != nil {
-		return Listing{}, fmt.Errorf("caller id: %w", err)
-	}
-	levels, err := folders.NewAccess(h.db).Levels(ctx, caller)
-	if err != nil && !errors.Is(err, folders.ErrForbidden) {
-		return Listing{}, fmt.Errorf("folder access: %w", err)
+		return Listing{}, err
 	}
 	limit, offset := window.SQL()
 	q := h.db.Queries()
-	count := dbsqlc.CountAgentsParams{
-		CallerID:   callerID,
-		CallerKind: string(caller.Kind),
-		SeesAll:    caller.Role.AtLeast(auth.RoleAdmin),
-		Folders:    levels.Visible(),
-		Kind:       optionalFilter(f.Kind),
-		State:      optionalFilter(f.State),
-		Owner:      f.Owner,
-		Q:          optionalFilter(f.Query),
-		ModuleOff:  h.observe.ModuleOn != nil && !h.observe.ModuleOn(ctx),
-	}
 	total, err := q.CountAgents(ctx, count)
 	if err != nil {
 		return Listing{}, fmt.Errorf("count agents: %w", err)
 	}
 	rows, err := q.ListAgents(ctx, dbsqlc.ListAgentsParams{
 		CallerID: count.CallerID, CallerKind: count.CallerKind, SeesAll: count.SeesAll, Folders: count.Folders,
-		Kind: count.Kind, State: count.State, Owner: count.Owner, Q: count.Q, ModuleOff: count.ModuleOff,
+		Kind: count.Kind, State: count.State, Owner: count.Owner, Q: count.Q, ModuleOff: count.ModuleOff, Kinds: count.Kinds, AgentID: count.AgentID,
 		MonthStart: pgtype.Timestamptz{Time: monthStart(time.Now()), Valid: true},
 		RowLimit:   limit.Int32,
 		RowOffset:  offset,
@@ -143,6 +130,32 @@ func (h *Handler) List(ctx context.Context, caller auth.Principal, f Filter, win
 		out.Agents = append(out.Agents, agent)
 	}
 	return out, nil
+}
+
+func (h *Handler) countParams(ctx context.Context, caller auth.Principal, f Filter) (dbsqlc.CountAgentsParams, error) {
+	callerID, err := db.ParseUUID(caller.ID)
+	if err != nil {
+		return dbsqlc.CountAgentsParams{}, fmt.Errorf("caller id: %w", err)
+	}
+	levels, err := folders.NewAccess(h.db).Levels(ctx, caller)
+	if err != nil && !errors.Is(err, folders.ErrForbidden) {
+		return dbsqlc.CountAgentsParams{}, fmt.Errorf("folder access: %w", err)
+	}
+	params := dbsqlc.CountAgentsParams{
+		CallerID:   callerID,
+		CallerKind: string(caller.Kind),
+		SeesAll:    caller.Role.AtLeast(auth.RoleAdmin),
+		Folders:    levels.Visible(),
+		Kind:       optionalFilter(f.Kind),
+		State:      optionalFilter(f.State),
+		Owner:      f.Owner,
+		Q:          optionalFilter(f.Query),
+		ModuleOff:  h.observe.ModuleOn != nil && !h.observe.ModuleOn(ctx),
+	}
+	if f.Choice != nil {
+		params.Kinds, params.AgentID = f.Choice.Kinds, f.Choice.Agent
+	}
+	return params, nil
 }
 
 func describeKind(out *AgentJSON, row dbsqlc.ListAgentsRow, seesAll bool) error {

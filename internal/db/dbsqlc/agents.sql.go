@@ -147,6 +147,8 @@ FROM (SELECT x.id, x.workspace_id, x.name, x.owner_kind, x.owner_id, x.instructi
     AND ($6::text IS NULL OR (CASE WHEN $7::boolean AND a.kind = 'saved' AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = $6::text)
     AND ($8::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = $8::uuid)
     AND ($9::text IS NULL OR strpos(lower(a.name), lower($9::text)) > 0)
+    AND ($10::text[] IS NULL OR a.kind = ANY($10::text[]))
+    AND ($11::uuid IS NULL OR a.id = $11::uuid)
 `
 
 type CountAgentsParams struct {
@@ -159,6 +161,8 @@ type CountAgentsParams struct {
 	ModuleOff  bool
 	Owner      pgtype.UUID
 	Q          pgtype.Text
+	Kinds      []string
+	AgentID    pgtype.UUID
 }
 
 func (q *Queries) CountAgents(ctx context.Context, arg CountAgentsParams) (int32, error) {
@@ -172,6 +176,8 @@ func (q *Queries) CountAgents(ctx context.Context, arg CountAgentsParams) (int32
 		arg.ModuleOff,
 		arg.Owner,
 		arg.Q,
+		arg.Kinds,
+		arg.AgentID,
 	)
 	var column_1 int32
 	err := row.Scan(&column_1)
@@ -361,8 +367,10 @@ WITH listed AS (
     AND ($8::text IS NULL OR (CASE WHEN $5::boolean AND a.kind = 'saved' AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = $8::text)
     AND ($9::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = $9::uuid)
     AND ($10::text IS NULL OR strpos(lower(a.name), lower($10::text)) > 0)
+    AND ($11::text[] IS NULL OR a.kind = ANY($11::text[]))
+    AND ($12::uuid IS NULL OR a.id = $12::uuid)
   ORDER BY (a.kind = 'builtin') DESC, a.updated_at DESC, a.id DESC
-  LIMIT $12 OFFSET $11
+  LIMIT $14 OFFSET $13
 )
 SELECT l.id, l.name, l.kind, l.state, l.updated_at, l.owner_id, coalesce(l.owner_kind, '')::text AS owner_kind,
        coalesce(nullif(ou.name, ''), ou.email, osa.name, '')::text AS owner_name,
@@ -432,6 +440,8 @@ type ListAgentsParams struct {
 	State      pgtype.Text
 	Owner      pgtype.UUID
 	Q          pgtype.Text
+	Kinds      []string
+	AgentID    pgtype.UUID
 	RowOffset  int32
 	RowLimit   int32
 }
@@ -483,6 +493,8 @@ func (q *Queries) ListAgents(ctx context.Context, arg ListAgentsParams) ([]ListA
 		arg.State,
 		arg.Owner,
 		arg.Q,
+		arg.Kinds,
+		arg.AgentID,
 		arg.RowOffset,
 		arg.RowLimit,
 	)
