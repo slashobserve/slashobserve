@@ -33,6 +33,8 @@ END
 $$;
 -- +goose StatementEnd
 
+ALTER TABLE dashboard_versions DROP CONSTRAINT dashboard_versions_agent_request_id_fkey;
+
 -- +goose StatementBegin
 DO $$
 DECLARE
