@@ -24,7 +24,6 @@ Chats, queued turns, evidence pins and the chat stream are written by `revisions
   A thread the id map named with an id other than its root message keeps that id in the root's `messages.legacy_thread_id`, and `thread_homes` gives `coalesce(legacy_thread_id, id)`; a root in a private chat (an answer thread of a run in a chat) is a root only through that marker, never by its shape.
   A page discussion has no root message, so its root state comes from its conversation.
   `TestNoQueryReadsTheOldTables` keeps every query off `thread_id_map`, `threads`, `thread_messages` and `thread_mentions` except the ones that keep them in step.
-  Every row that exists in both agrees (`dbtest.RequireMirrorAgrees`, `conversation_mirror_problems()`).
 - A thread's `updated_at` is the latest of when it started, was last replied to and was resolved.
 
 ## Who reads and writes
@@ -52,11 +51,10 @@ Chats, queued turns, evidence pins and the chat stream are written by `revisions
 ## Writes
 
 - Message bodies never enter an event's `data`.
-- Every thread write goes through `writeMessage` and its siblings in `messages.go`, which write `messages` and the shared `conversations` row first, then `mirror.go` writes the old `threads` and `thread_messages` rows with the same ids, while mentions are written only to `refs.mentions` (`SetMessageMentions`); `TestOnlyTheMirrorWritesTheOldTables` keeps `mirror.go` the only writer of those rows and `conversation_mirror_problems()` (run by `dbtest.RequireMirrorAgrees` after every contract test) names any disagreement.
+- Every thread write goes through `writeMessage` and its siblings in `messages.go`, which write `messages` and the shared `conversations` row first, then `mirror.go` writes the old `threads` and `thread_messages` rows with the same ids, while mentions are written only to `refs.mentions` (`SetMessageMentions`); `TestOnlyTheMirrorWritesTheOldTables` keeps `mirror.go` the only writer of those rows.
 - Message reads (`ReadThreadMessages`, mentions, quotes, transcripts, locks) come from `messages`, `refs` and `message_thread_id()`, which names the old thread id of a root, a reply or a page-thread message; a read of one thread's messages lists them through `thread_message_ids()`, which returns the same set through the thread, message and conversation indexes and expects at most one page thread per conversation; `run_refusal` is in `refs.run_refusal`.
-- Thread-root reads (`GetThread`, status, agent, the thread a message is in) come from the `thread_roots` view over `thread_homes`, the root message and its conversation; the resolver's origin is in the root's `refs.resolution`, and `conversation_mirror_problems()` names any thread whose `threads` row reads differently.
+- Thread-root reads (`GetThread`, status, agent, the thread a message is in) come from the `thread_roots` view over `thread_homes`, the root message and its conversation; the resolver's origin is in the root's `refs.resolution`.
   An A2A agent's thread keeps `{"kind":"a2a","id":...}` in the root's `refs.agent`, or in `conversations.responder_ref` for a page discussion, so a thread whose agent row was deleted still answers `agent_unavailable` (`SyncThreadRoot`, `writeResponder`).
-  Migration `00106` defines `conversation_mirror_problems()` with the A2A thread rows and the `thread_roots` comparison together, so a later redefinition copies both (`TestTheMirrorCheckNamesAThreadThatReadsDifferentlyFromItsThreadRootsRow`, `TestTheWayBackFromA2AAgentsInThreadsRestoresTheMirrorCheckOfTheStepBefore`).
 - An old thread on an answer (`finding_id`) has no dashboard, observation or proposal in `thread_roots`, as in `threads`, so no list shows it and no one reads or writes it; an annotation thread keeps the annotation's access.
   A root's `block_id` reads as null once its block is removed, and an agent whose grant or service account is gone reads as a grant with no id, which answers `agent_unavailable`.
 - A mention of a service account or connected agent gives it an agent row (`revisions.AgentOf`) inside the message's transaction, after the conversation locks, so `refs.mentions` carries its id; a mention whose agent has lost its grant or service account reads as no mention.
@@ -120,7 +118,7 @@ Chats, queued turns, evidence pins and the chat stream are written by `revisions
 - `Asks` is the one place a message asks an agent, and `recipientOf` (`recipient.go`, checked against `spec/examples/threads/recipient-cases.json`) decides who is asked.
 - An ask runs `revisions.CheckRun` before the transaction and re-decides on the locked thread inside it.
 - The thread's agent moves only through `AgentMachine` (`agent_machine.go`).
-- An observation's page thread is its conversation's top level (`isTopLevel`): its agent is also the conversation's `responder_id` (`writeResponder`), it is never off (a send to everyone clears it), and it is never resolved (`ErrTopLevel`, 409); `conversation_mirror_problems()` checks both.
+- An observation's page thread is its conversation's top level (`isTopLevel`): its agent is also the conversation's `responder_id` (`writeResponder`), it is never off (a send to everyone clears it), and it is never resolved (`ErrTopLevel`, 409).
 - The run is enqueued in the message's transaction; only `too_many_runs` leaves the message committed, and any other enqueue error rolls it back.
 - A refused ask stores its `run_refusal` on the message row, so a resend answers it again.
 - A thread agent no longer mentionable is cleared and answers `agent_unavailable`; someone else's live grant answers `agent_not_yours`.

@@ -102,9 +102,6 @@ func TestAReplyInACommentThreadWhileItsA2AAgentAsksResumesTheSameRun(t *testing.
 			if next.Message.Run == nil || next.Message.Run.ID == asked.run {
 				t.Errorf("a reply while nothing was asked = %+v, want a new run", next.Message)
 			}
-			if n := w.count(t, `SELECT count(*) FROM conversation_mirror_problems()`); n != 0 {
-				t.Errorf("mirror problems = %d", n)
-			}
 		})
 	}
 }

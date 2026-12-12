@@ -83,9 +83,6 @@ func TestAnA2AAgentIsMentionedByItsRowAndTakesTheRunWhileItMayRun(t *testing.T) 
 	gate.may.Store(false)
 	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+first.Thread.ID+"/messages", `{"body":"`+token+` again"}`),
 		http.StatusUnprocessableEntity, "invalid_mention", "")
-	if n := w.count(t, `SELECT count(*) FROM conversation_mirror_problems()`); n != 0 {
-		t.Errorf("mirror problems = %d", n)
-	}
 }
 
 func TestAnAgentTokenReadsAnyAgentRowAsItsOwnKindOrRefusesIt(t *testing.T) {

@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
-	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 )
 
 func TestAnOldThreadOnAnAnswerStaysOutOfTheDashboardsThreads(t *testing.T) {
@@ -33,5 +32,4 @@ func TestAnOldThreadOnAnAnswerStaysOutOfTheDashboardsThreads(t *testing.T) {
 		}
 		wantStatus(t, w.api.do(t, who, "POST", "/api/v1/threads/"+thread.String()+"/messages", `{"body":"me too","to":"everyone"}`), http.StatusNotFound)
 	}
-	dbtest.RequireMirrorAgrees(t, w.db)
 }

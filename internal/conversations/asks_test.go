@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
-	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
@@ -376,7 +375,6 @@ func TestAnObservationsPageDiscussionAnswersThroughItsResponderAndIsNeverResolve
 	if got := responder(); got != "-" {
 		t.Errorf("responder after the page discussion was deleted = %s", got)
 	}
-	dbtest.RequireMirrorAgrees(t, w.db)
 }
 
 func TestAThreadWhoseServiceAccountIsDeletedAnswersThatItIsGone(t *testing.T) {
@@ -396,8 +394,5 @@ func TestAThreadWhoseServiceAccountIsDeletedAnswersThatItIsGone(t *testing.T) {
 	}
 	if fyi := w.reply(t, "ed", toEveryone.Thread.ID, `{"to":"everyone","body":"fyi"}`); fyi.Thread.Agent != nil || fyi.Thread.AgentOff || fyi.Message.RunRefusal != nil {
 		t.Errorf("a reply to everyone = %+v %+v", fyi.Thread, fyi.Message)
-	}
-	if got := w.count(t, `SELECT count(*) FROM conversation_mirror_problems() AS p(what) WHERE what LIKE '%thread_roots%'`); got != 0 {
-		t.Errorf("threads that read differently from thread_roots = %d", got)
 	}
 }

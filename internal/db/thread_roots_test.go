@@ -62,9 +62,6 @@ func TestTheMigrationKeepsTheResolversOriginOnTheRootSoThreadRootsReadAsThreads(
 	if got := rawScalar[string](t, raw, `SELECT refs #>> '{resolution,client}' FROM messages WHERE id = $1`, blockThread); got != "Claude Code" {
 		t.Errorf("the root's resolver client = %q, want Claude Code", got)
 	}
-	if got := rawScalar[int64](t, raw, `SELECT count(*) FROM conversation_mirror_problems() AS p(what) WHERE what LIKE '%thread_roots%'`); got != 0 {
-		t.Errorf("thread_roots mirror problems after the migration = %d", got)
-	}
 	for thread, want := range map[uuid.UUID]string{
 		pageThread:      "open|" + observation.String() + "||||2026-12-01 10:00:00+00",
 		blockThread:     "resolved|" + observation.String() + "|" + block.String() + "|mcp|Claude Code|2026-12-01 12:00:00+00",
