@@ -56,7 +56,7 @@ func TestTheMigrationKeepsTheResolversOriginOnTheRootSoThreadRootsReadAsThreads(
 		 VALUES ($1, $2, $3, $4, 'message', 'sent', 'user', $5, 'Ada', 'later', '{}', '2026-12-01T11:30:00Z')`: {reply, ws, conv, blockThread, ada},
 	})
 
-	if err := migrateBeforeTheDrop(t, raw, d); err != nil {
+	if err := migrateBeforeTheDrop(t, d); err != nil {
 		t.Fatal(err)
 	}
 	if got := rawScalar[string](t, raw, `SELECT refs #>> '{resolution,client}' FROM messages WHERE id = $1`, blockThread); got != "Claude Code" {

@@ -27,7 +27,7 @@ func TestInstallAdminsComeFromEveryAdminOfTheFirstWorkspace(t *testing.T) {
 		raw.Exec(t, `INSERT INTO users (oidc_issuer, oidc_subject, email, name) VALUES ('test', $1, $1 || '@example.com', $1)`, p.subject)
 		raw.Exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role, role_source) SELECT '00000000-0000-0000-0000-000000000001', id, $2, $3 FROM users WHERE oidc_subject = $1`, p.subject, p.role, p.source)
 	}
-	if err := migrateBeforeTheDrop(t, raw, d); err != nil {
+	if err := migrateBeforeTheDrop(t, d); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range people {

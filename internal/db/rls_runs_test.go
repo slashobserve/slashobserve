@@ -461,7 +461,7 @@ func TestRunsOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {
 	files := `SELECT string_agg(relname || ':' || relfilenode, ',' ORDER BY relname) FROM pg_class WHERE relname IN (` + quoted + `)`
 	before := rawScalar[string](t, raw, files)
 
-	if err := migrateBeforeTheDrop(t, raw, d); err != nil {
+	if err := migrateBeforeTheDrop(t, d); err != nil {
 		t.Fatal(err)
 	}
 	if after := rawScalar[string](t, raw, files); after != before {

@@ -103,12 +103,12 @@ func beforeTheDrop(t *testing.T) int64 {
 	return mustVersion(t, "drop_the_old_conversation_tables") - 1
 }
 
-func migrateBeforeTheDrop(t *testing.T, raw *dbtest.Database, d *db.DB) error {
+func migrateBeforeTheDrop(t *testing.T, d *db.DB) error {
 	t.Helper()
 	if err := db.MigrateTo(t.Context(), d, beforeTheDrop(t)); err != nil {
 		return err
 	}
-	return raw.EnsureAppRole(t.Context())
+	return d.EnsureAppRole(t.Context())
 }
 
 func newBeforeTheDrop(t *testing.T) *dbtest.Database {

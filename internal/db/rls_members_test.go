@@ -103,7 +103,7 @@ func TestTheMembershipMigrationKeepsEveryPersonsRole(t *testing.T) {
 	raw.Exec(t, `INSERT INTO user_invites (email, role, created_by_kind, created_by_id, created_by_name)
 		SELECT 'later@example.com', 'viewer', 'user', id, 'Ada' FROM users WHERE oidc_subject = 'ada'`)
 
-	if err := migrateBeforeTheDrop(t, raw, d); err != nil {
+	if err := migrateBeforeTheDrop(t, d); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range people {

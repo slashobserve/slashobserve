@@ -24,7 +24,7 @@ func TestAFindingCreatedOnARunTurnsBackIntoAFindingOnTheWayDown(t *testing.T) {
 	}
 	raw := dbtest.NewUnmigrated(t)
 	d := open(t, db.Config{URL: raw.URL()})
-	if err := migrateBeforeTheDrop(t, raw, d); err != nil {
+	if err := migrateBeforeTheDrop(t, d); err != nil {
 		t.Fatal(err)
 	}
 	insert := `INSERT INTO activity (workspace_id, type, target_kind, target_id, actor_kind, actor_id, actor_name, data) VALUES ($1, 'finding.created', $2, gen_random_uuid(), 'user', gen_random_uuid(), 'Ada', '{}') RETURNING target_id::text`

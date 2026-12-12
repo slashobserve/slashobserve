@@ -18,7 +18,7 @@ type difference struct {
 func TestTheRunCutoverReadsEveryRequestBackAsItWas(t *testing.T) {
 	t.Parallel()
 	raw := backfilledFixture(t, beforeConversationBackfill, conversationBackfillCases, threadBackfillCases, answerBackfillCases)
-	if err := migrateBeforeTheDrop(t, raw, open(t, db.Config{URL: raw.URL()})); err != nil {
+	if err := migrateBeforeTheDrop(t, open(t, db.Config{URL: raw.URL()})); err != nil {
 		t.Fatal(err)
 	}
 	if got := schemaProblems(t, raw); got != "" {
@@ -134,7 +134,7 @@ func TestASecondRetryOfOneRunStaysARunAndLosesOnlyItsRetryMark(t *testing.T) {
 	raw := backfilledFixture(t, beforeConversationBackfill, `DROP INDEX agent_requests_successor_key`, conversationBackfillCases, `
 INSERT INTO agent_requests SELECT (jsonb_populate_record(r, jsonb_build_object('id', '`+secondRetry+`', 'created_at', '2025-03-11T10:00:00Z'))).*
 FROM agent_requests r WHERE r.id = '`+canceledRun+`'`)
-	if err := migrateBeforeTheDrop(t, raw, open(t, db.Config{URL: raw.URL()})); err != nil {
+	if err := migrateBeforeTheDrop(t, open(t, db.Config{URL: raw.URL()})); err != nil {
 		t.Fatalf("the cutover over two retries of one run: %v", err)
 	}
 	checkBackfill(t, raw, []backfillCheck{
