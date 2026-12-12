@@ -12,6 +12,11 @@ import (
 
 type deliveredBody struct {
 	postedBody
+	Run *struct {
+		ID           string `json:"id"`
+		Status       string `json:"status"`
+		AssignedKind string `json:"assigned_kind"`
+	} `json:"run"`
 	Delivery *string `json:"delivery"`
 	Agent    *struct {
 		Kind string `json:"kind"`
@@ -98,18 +103,44 @@ func TestAnAgentPickWinsOverTheChatsResponderAndAnObserverResponderWithTheAgentO
 		t.Errorf("an Observer responder with the agent off = %+v", byResponder)
 	}
 
-	bare := w.api.do(t, "ed", http.MethodPost, "/api/v1/chats/"+chat+"/messages", `{"body":"Run the release checklist","agent":{"kind":"mcp","id":"`+connected.String()+`"}}`)
-	wantError(t, bare, http.StatusUnprocessableEntity, "agent_not_supported", "")
 	wantCode(t, w, "ed", "/api/v1/chats/"+chat+"/messages", `{"body":"hi","agent":{"kind":"saved","id":"`+saved.String()+`"}}`, http.StatusUnprocessableEntity, "agent_not_supported")
 	wantCode(t, w, "ed", "/api/v1/chats/"+chat+"/messages", `{"body":"hi","agent":{"kind":"mcp","id":"0190a5c0-0000-7000-8000-0000000000e3"}}`, http.StatusUnprocessableEntity, "invalid_responder")
 	wantCode(t, w, "ed", "/api/v1/chats/"+chat+"/messages", `{"body":"hi","agent":{"kind":"mcp","id":"nope"}}`, http.StatusUnprocessableEntity, "invalid_responder")
 
 	w.exec(t, `UPDATE conversations SET responder_id = $1 WHERE id = $2`, connected, id(t, chat))
-	wantCode(t, w, "ed", "/api/v1/chats/"+chat+"/messages", `{"body":"What changed?"}`, http.StatusUnprocessableEntity, "agent_not_supported")
 	picked := w.postTo(t, "ed", chat, `{"body":"What changed?","agent":{"kind":"builtin","id":"`+observer.String()+`"}}`, http.StatusCreated)
 	if picked.delivery() != "no_run" || picked.Agent == nil || picked.Agent.ID != observer.String() {
 		t.Errorf("a pick of Observer over a connected agent = %+v", picked)
 	}
+}
+
+func TestAnOutsideAgentAsResponderOrPickGetsAClaimableRunInAPrivateChat(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	w.user(t, "bo", auth.RoleEditor)
+	connected := w.agentOfKind(t, ed, bylineCase{kind: "mcp", agent: "claude-code"})
+	notMine := w.agentOfKind(t, w.user(t, "bo2", auth.RoleEditor), bylineCase{kind: "mcp", agent: "cursor"})
+	deploy := w.agentOfKind(t, ed, bylineCase{kind: "service_account", agent: "deploy-bot"})
+	chat, _ := w.privateChat(t, ed)
+	chatID := id(t, chat)
+
+	w.exec(t, `UPDATE conversations SET responder_id = $1 WHERE id = $2`, connected, chatID)
+	byResponder := w.postTo(t, "ed", chat, `{"body":"Review the release checklist"}`, http.StatusCreated)
+	if byResponder.delivery() != "waits_for_agent" || byResponder.Run == nil || byResponder.Run.AssignedKind != "grant" || byResponder.Run.Status != "queued" ||
+		byResponder.Agent == nil || byResponder.Agent.Kind != "mcp" || byResponder.Agent.ID != connected.String() {
+		t.Fatalf("by the chat's responder = %+v", byResponder)
+	}
+	if got := w.text(t, `SELECT conversation_id::text FROM runs WHERE id = $1`, id(t, byResponder.Run.ID)); got != chat {
+		t.Errorf("the run sits in chat %s, want %s", got, chat)
+	}
+
+	picked := w.postTo(t, "ed", chat, `{"body":"And rotate the keys","agent":{"kind":"service_account","id":"`+deploy.String()+`"}}`, http.StatusCreated)
+	if picked.delivery() != "waits_for_agent" || picked.Run == nil || picked.Run.AssignedKind != "service_account" || picked.Agent == nil || picked.Agent.Name != "deploy-bot" {
+		t.Errorf("by a pick over the responder = %+v", picked)
+	}
+	wantCode(t, w, "ed", "/api/v1/chats/"+chat+"/messages", `{"body":"hi","agent":{"kind":"mcp","id":"`+notMine.String()+`"}}`, http.StatusUnprocessableEntity, "invalid_responder")
+	wantCode(t, w, "ed", "/api/v1/chats/"+chat+"/messages", `{"body":"hi","kind":"revise"}`, http.StatusBadRequest, "invalid_request")
 }
 
 func TestWithTheAgentOnAMessageStartsARunForObserverWhetherItIsTheDefaultOrThePick(t *testing.T) {

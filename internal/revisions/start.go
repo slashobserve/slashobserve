@@ -46,6 +46,8 @@ type StartRequest struct {
 
 	Model  *string `json:"model"`
 	Effort *string `json:"effort"`
+
+	Assignee Assignee `json:"-"`
 }
 
 type Started struct {
@@ -216,6 +218,12 @@ func (s *Service) startKind(ctx context.Context, by auth.Principal, req StartReq
 	kind := KindAsk
 	if req.Kind != nil {
 		kind = *req.Kind
+	}
+	if !req.Assignee.builtin() {
+		if kind != KindAsk {
+			return Run{}, refused("an agent other than Observer takes only an ask")
+		}
+		return s.startInvestigation(ctx, by, req, prompt, turn, investigateParams{private: req.ObservationID == nil})
 	}
 	creates := kind == KindAsk && req.DashboardID == nil && req.ObservationID == nil
 	buildNew := req.BuildNew != nil && *req.BuildNew
@@ -390,7 +398,7 @@ func (s *Service) startInvestigation(ctx context.Context, by auth.Principal, req
 	if msg := askFieldConflict(req, how.private && !how.investigate); msg != "" {
 		return Run{}, refused("%s", msg)
 	}
-	params := InvestigateParams{Prompt: prompt, By: by, Point: turn.point, Private: how.private, Investigate: how.investigate, clientID: turn.clientID}
+	params := InvestigateParams{Prompt: prompt, By: by, Point: turn.point, Private: how.private, Investigate: how.investigate, clientID: turn.clientID, Assignee: req.Assignee}
 	var err error
 	if params.chat, err = investigationChat(req); err != nil {
 		return Run{}, err
@@ -418,8 +426,8 @@ func (s *Service) startInvestigation(ctx context.Context, by auth.Principal, req
 	if params.From, params.To, err = investigateWindow(from, to, clockOf(ctx), pinned); err != nil {
 		return Run{}, refused("%s", err.Error())
 	}
-	if !s.BuiltIn(ctx) {
-		return Run{}, ErrUnavailable
+	if err := s.checkAssignee(ctx, s.db.Queries(), params.Assignee, by); err != nil {
+		return Run{}, err
 	}
 	return s.SubmitInvestigate(ctx, params)
 }

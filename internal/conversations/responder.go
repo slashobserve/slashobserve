@@ -160,3 +160,29 @@ func (s *Service) responderAgent(ctx context.Context, by auth.Principal, id pgty
 		Folders:    levels.Visible(),
 	})
 }
+
+func (s *Service) assigneeOf(ctx context.Context, agent *dbsqlc.GetResponderAgentRow) (revisions.Assignee, error) {
+	if agent == nil {
+		return revisions.Assignee{}, nil
+	}
+	switch agent.Kind {
+	case AgentKindA2A:
+		return revisions.Assignee{Kind: revisions.AssignA2A, ID: agent.ID}, nil
+	case AgentKindMCP, AgentKindServiceAccount:
+		row, err := s.db.Queries().MentionableAgentRow(ctx, agent.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return revisions.Assignee{}, errInvalidResponder
+		}
+		if err != nil {
+			return revisions.Assignee{}, fmt.Errorf("read the chosen agent: %w", err)
+		}
+		switch {
+		case row.GrantID.Valid:
+			return revisions.Assignee{Kind: revisions.AssignGrant, ID: row.GrantID}, nil
+		case row.ServiceAccountID.Valid:
+			return revisions.Assignee{Kind: revisions.AssignServiceAccount, ID: row.ServiceAccountID}, nil
+		}
+		return revisions.Assignee{}, errInvalidResponder
+	}
+	return revisions.Assignee{}, nil
+}

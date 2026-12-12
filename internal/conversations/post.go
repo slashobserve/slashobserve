@@ -131,7 +131,11 @@ func (a *Asks) postPrivate(ctx context.Context, by auth.Principal, chat dbsqlc.G
 	if err != nil {
 		return Posted{}, err
 	}
-	if !a.queue.BuiltIn(ctx) {
+	assignee, err := a.service.assigneeOf(ctx, agent)
+	if err != nil {
+		return Posted{}, err
+	}
+	if assignee.Kind == "" && !a.queue.BuiltIn(ctx) {
 		posted, err := a.postWithoutRun(ctx, by, chat.ID, in)
 		if err != nil {
 			return Posted{}, err
@@ -139,10 +143,18 @@ func (a *Asks) postPrivate(ctx context.Context, by auth.Principal, chat dbsqlc.G
 		return posted.delivered(agent), nil
 	}
 	id := chat.ID.String()
-	req := revisions.StartRequest{Prompt: &in.Body, ChatID: &id, Kind: in.Kind, TimeZone: in.TimeZone, Context: in.Context, Model: in.Model, Effort: in.Effort}
+	req := revisions.StartRequest{Prompt: &in.Body, ChatID: &id, Kind: in.Kind, TimeZone: in.TimeZone, Context: in.Context, Model: in.Model, Effort: in.Effort, Assignee: assignee}
 	if in.ThreadID.Valid {
 		thread := in.ThreadID.String()
 		req.ThreadID = &thread
+	}
+	if assignee.Kind == revisions.AssignA2A {
+		if ctx, err = a.service.withA2AScope(ctx, by, assignee.ID); err != nil {
+			if errors.Is(err, errA2AUnavailable) {
+				err = revisions.ErrAssigneeUnavailable
+			}
+			return Posted{}, &StartFailure{Err: err}
+		}
 	}
 	if in.ClientID.Valid {
 		client := in.ClientID.String()
@@ -251,7 +263,7 @@ func (a *Asks) privateResponder(ctx context.Context, by auth.Principal, chat dbs
 			return nil, err
 		}
 	}
-	if agent != nil && agent.Kind != AgentKindBuiltin {
+	if agent != nil && agent.Kind == AgentKindSaved {
 		return nil, errAgentNotSupported
 	}
 	return agent, nil
