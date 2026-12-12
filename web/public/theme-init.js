@@ -6,8 +6,9 @@
     p = null
   }
   var dark =
-    p === "dark" ||
-    (p !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches)
+    p === "system"
+      ? window.matchMedia("(prefers-color-scheme: dark)").matches
+      : p !== "light"
   document.documentElement.classList.toggle("dark", dark)
   document.documentElement.style.colorScheme = dark ? "dark" : "light"
 })()
