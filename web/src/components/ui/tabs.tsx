@@ -5,18 +5,18 @@ import { cn } from "@/lib/utils"
 
 import { segmentedItem, segmentedTrack } from "./segmented"
 
-const withCount = "gap-1.5 [&>[data-slot=count]]:ml-0"
+const withCount = "[&>[data-slot=count]]:ml-0"
 
 const variants = {
   segmented: {
-    list: cn(segmentedTrack, "rounded-full"),
-    tab: cn(segmentedItem, withCount, "rounded-full"),
+    list: segmentedTrack,
+    tab: cn(segmentedItem, withCount),
   },
   line: {
     list: "flex w-full items-end gap-[18px] border-b",
     tab: cn(
       withCount,
-      "relative -mb-px inline-flex h-8.5 items-end justify-center border-b-2 border-transparent px-0 pb-2 text-13 font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-disabled:pointer-events-none data-disabled:opacity-50 data-active:border-foreground data-active:text-foreground"
+      "relative -mb-px inline-flex gap-1.5 h-8.5 items-end justify-center border-b-2 border-transparent px-0 pb-2 text-13 font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-disabled:pointer-events-none data-disabled:opacity-50 data-active:border-foreground data-active:text-foreground"
     ),
   },
 }
