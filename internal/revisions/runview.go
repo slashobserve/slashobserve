@@ -402,6 +402,10 @@ func (r *RunDesk) view(ctx context.Context, row Run, caller auth.Principal, stat
 		SubjectID:     optionalUUID(row.Input.SubjectObservationID),
 		ChatID:        chatShownTo(row, caller),
 	}
+	if out.ChatID != nil {
+		out.MessageID = optionalUUID(row.MessageID)
+		out.ThreadID = optionalUUID(row.ThreadID)
+	}
 	out.Anchor, out.BlockID = pointShownTo(row.RequestedByKind, row.RequestedByID, row.Input.Anchor, row.Input.BlockID, caller)
 	if row.CanceledByKind.Valid {
 		out.CanceledBy = &authorJSON{Kind: row.CanceledByKind.String, ID: row.CanceledByID.String(), Name: row.CanceledByName.String}

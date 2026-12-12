@@ -137,6 +137,7 @@
       "investigation": false,
       "kind": "investigate",
       "live_text": null,
+      "message_id": "eef1842d-12ca-41d9-b087-4c1d55c2b7e9",
       "model": "replay",
       "observation_id": null,
       "origin": "web",
@@ -186,6 +187,7 @@
         }
       ],
       "subject_observation_id": null,
+      "thread_id": null,
       "title": "Why is checkout slow?",
       "to": null,
       "trigger": "person",
@@ -321,6 +323,7 @@
       "investigation": false,
       "kind": "investigate",
       "live_text": null,
+      "message_id": "f0982172-2629-4738-97e6-43f58bb65cb7",
       "model": "replay",
       "observation_id": null,
       "origin": "web",
@@ -370,6 +373,7 @@
         }
       ],
       "subject_observation_id": null,
+      "thread_id": null,
       "title": "Is it every region?",
       "to": null,
       "trigger": "person",

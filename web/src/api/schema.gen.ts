@@ -9298,6 +9298,16 @@ export interface components {
             subject_observation_id: string | null;
             /**
              * Format: uuid
+             * @description The message of the chat this run answers or was started from, the one a chat page shows the run under. Null when `chat_id` is null and for a run no message started.
+             */
+            message_id: string | null;
+            /**
+             * Format: uuid
+             * @description The thread the run works in, named by its first message as `GET /chats/{id}/messages` names it, so a client can open `/chats/{chat_id}/t/{thread_id}`. Null when `chat_id` is null and for a run answered inline in the chat's own messages.
+             */
+            thread_id: string | null;
+            /**
+             * Format: uuid
              * @description The comment thread this private question's answer was shared in, by a share made before sharing was removed. Shown only to the requester, and null for everyone else and for a run that was never shared.
              */
             shared_thread_id: string | null;
@@ -20645,7 +20655,6 @@ export interface operations {
                      * @description A UUID the client picks once per message; resending it returns the request it started instead of queueing another.
                      */
                     client_id?: string;
-                    /** @description The agent that answers, one `GET /agents?purpose=private_responder` lists. It must be one the caller may choose (422 `invalid_responder`); a saved agent answers 422 `agent_not_supported`. */
                     agent?: components["schemas"]["AgentRef"];
                     anchor?: components["schemas"]["Anchor"];
                     /**
