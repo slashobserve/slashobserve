@@ -11,7 +11,7 @@ export const describeProblems: ProblemTexts = {
   },
 }
 
-const changedText: Record<SavedAgentDraft["changed"][number], string> = {
+export const changedText: Record<SavedAgentDraft["changed"][number], string> = {
   name: "name",
   instructions: "brief",
   datasources: "datasources",

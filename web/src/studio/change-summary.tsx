@@ -2,23 +2,12 @@ import { useQuery } from "@tanstack/react-query"
 
 import { foldersQuery } from "@/folders/queries"
 
+import { changedText } from "./describe-state"
 import type { SavedAgentDraft } from "./queries"
 import { triggerSentence } from "./trigger-text"
 import { savedAgentTriggersQuery } from "./triggers"
 
 type Change = NonNullable<SavedAgentDraft["change"]>
-
-const fieldText: Record<
-  Exclude<Change["fields"][number], "triggers">,
-  string
-> = {
-  name: "name",
-  instructions: "brief",
-  datasources: "datasources",
-  folders: "folders",
-  tools: "tools",
-  budget: "budget",
-}
 
 function Item({ mark, children }: { mark: string; children: string }) {
   return (
@@ -40,7 +29,7 @@ export function ChangeSummary({ change }: { change: Change }) {
   const folderTitle = (id: string) =>
     folders?.find((f) => f.id === id)?.title ?? id
   const fields = change.fields.flatMap((field) =>
-    field === "triggers" ? [] : [fieldText[field]]
+    field === "triggers" ? [] : [changedText[field]]
   )
   const removed = change.remove_triggers.map((id) => {
     const trigger = triggers?.find((t) => t.id === id)
