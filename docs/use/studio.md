@@ -368,6 +368,9 @@ A task that asks for input parks the run in `input_required`, which reads as run
 Someone who may run the agent answers in that thread, on the Runs tab or with `POST /api/v1/chats/{id}/messages` and the thread's `thread_id`.
 The answer queues the same run again and goes to the agent as a reply to the same task, then the run is followed as before.
 Cancelling a parked run, or deleting the agent, cancels the agent's task.
+A run started by a mention in a comment thread on a dashboard or an observation block asks in that thread the same way: the agent's question is a message in the thread, and a reply from someone who may run the agent answers it instead of starting a run.
+The thread's `agent` carries `asking: true` while a run waits in it, and the web composer then reads "Your reply answers the agent's question" and sends with "Send answer".
+A reply from someone who may not run the agent is saved without an answer and carries the `agent_not_yours` refusal.
 A parked run does not expire, and a run with no thread of its own to ask in still fails with `agent_failed` when its task asks for input.
 
 When the agent does not answer the handoff within a few seconds, the run fails with `agent_failed` rather than being sent again, since the agent may have taken it.

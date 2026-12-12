@@ -627,7 +627,7 @@ func (s *Service) presentPage(ctx context.Context, by auth.Principal, sc scope, 
 		if !seen[r.Thread.ID] {
 			seen[r.Thread.ID] = true
 			thread := threadOf(r.Thread, latestPanels, sc.rights(pd.started[r.Thread.ID]))
-			thread.Unread = pd.unread[r.Thread.ID]
+			thread.Unread, thread.Asking = pd.unread[r.Thread.ID], pd.asking[r.Thread.ID]
 			page.Threads = append(page.Threads, thread)
 		}
 		message := messageOf(r.ThreadMessage, pd.mentions[r.ThreadMessage.ID], by, sc.abilities.Comment)
@@ -681,6 +681,7 @@ type pageData struct {
 	runs      map[pgtype.UUID]*StartedRun
 	started   map[pgtype.UUID]bool
 	unread    map[pgtype.UUID]bool
+	asking    map[pgtype.UUID]bool
 	answers   map[pgtype.UUID]Answer
 	reactions map[pgtype.UUID][]Reaction
 }
@@ -710,6 +711,9 @@ func (s *Service) pageDataOf(ctx context.Context, by auth.Principal, sc scope, r
 		return pageData{}, err
 	}
 	if pd.unread, err = s.unreadAmong(ctx, s.db.Queries(), by, threadIDsOf(rows)); err != nil {
+		return pageData{}, err
+	}
+	if pd.asking, err = s.askingAmong(ctx, s.db.Queries(), by, threadIDsOf(rows)); err != nil {
 		return pageData{}, err
 	}
 	if pd.reactions, err = s.reactionsFor(ctx, by, ids); err != nil {
@@ -927,6 +931,25 @@ func (s *Service) unreadAmong(ctx context.Context, q *dbsqlc.Queries, by auth.Pr
 	return unread, nil
 }
 
+func (s *Service) askingAmong(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, threadIDs []pgtype.UUID) (map[pgtype.UUID]bool, error) {
+	if len(threadIDs) == 0 || s.a2a == nil {
+		return nil, nil
+	}
+	found, err := q.ThreadsWithAWaitingRun(ctx, threadIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list the threads whose agent waits for an answer: %w", err)
+	}
+	asking := make(map[pgtype.UUID]bool, len(found))
+	for _, f := range found {
+		may, err := s.a2a.MayRunA2A(ctx, by, f.AgentID)
+		if err != nil {
+			return nil, fmt.Errorf("check who may answer the waiting agent: %w", err)
+		}
+		asking[f.ThreadID] = may
+	}
+	return asking, nil
+}
+
 func markRead(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, threadID pgtype.UUID) error {
 	if by.Kind != auth.KindUser {
 		return nil
@@ -993,8 +1016,12 @@ func (s *Service) present(ctx context.Context, row dbsqlc.Thread, by auth.Princi
 	if err != nil {
 		return Thread{}, err
 	}
+	asking, err := s.askingAmong(ctx, s.db.Queries(), by, []pgtype.UUID{row.ID})
+	if err != nil {
+		return Thread{}, err
+	}
 	thread, err := s.presentWithPanels(ctx, row, sc.rights(started))
-	thread.Unread = unread[row.ID]
+	thread.Unread, thread.Asking = unread[row.ID], asking[row.ID]
 	err = cmp.Or(err, s.withAgents(ctx, s.db.Queries(), by, resolversOf(&thread)...))
 	return thread, err
 }

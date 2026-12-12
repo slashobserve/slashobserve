@@ -168,6 +168,7 @@ export type ComposerModel = {
   delivery: Delivery
   flips: { to: boolean; visibleTo: boolean }
   recipient: string
+  answering: boolean
   turnTo: () => void
   turnVisibleTo: () => void
   gate: AgentGate
@@ -916,6 +917,11 @@ export function useComposer(input: ComposerInput): ComposerModel {
       delivery.to === "agent"
         ? recipientName(place, wire, agents)
         : everyoneHere,
+    answering:
+      place.kind === "thread" &&
+      place.agent?.asking === true &&
+      delivery.to === "agent" &&
+      agentMentionsIn(wire) === 0,
     turnTo,
     turnVisibleTo,
     gate,

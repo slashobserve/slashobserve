@@ -275,6 +275,7 @@
     },
     {
       "agent": {
+        "asking": false,
         "id": null,
         "kind": "builtin",
         "state": "following"
@@ -306,6 +307,7 @@
     },
     {
       "agent": {
+        "asking": false,
         "id": "ed309087-38c1-4554-81c6-3dda66ee0a37",
         "kind": "grant",
         "state": "following"

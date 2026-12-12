@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
@@ -14,9 +15,12 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
+const lockNotAvailable = "55P03"
+
 var (
 	ErrNoThreadToAsk = errors.New("the run has no thread to ask in")
 	ErrNothingAsked  = errors.New("no run in this thread waits for an answer")
+	ErrAskedBusy     = errors.New("the run waiting in this thread is being changed")
 )
 
 type HeldTasks interface {
@@ -40,8 +44,19 @@ func (s *Service) AwaitInput(ctx context.Context, claimed Run, question string) 
 	defer cancel()
 	parked := false
 	err := s.db.InTx(parkCtx, func(q *dbsqlc.Queries) error {
-		if _, err := subject.Lock(parkCtx, q, subject.Place{Conversation: claimed.ConversationID}, subject.Shared); err != nil {
+		place, err := askedPlace(parkCtx, q, claimed)
+		if err != nil {
+			return err
+		}
+		if _, err := subject.Lock(parkCtx, q, place, subject.Shared); err != nil {
 			return fmt.Errorf("lock the conversation of the question: %w", err)
+		}
+		page, err := q.RunThreadIsPageDiscussion(parkCtx, dbsqlc.RunThreadIsPageDiscussionParams{ConversationID: claimed.ConversationID, ThreadID: claimed.ThreadID})
+		if err != nil {
+			return fmt.Errorf("read whether the run asks in a page discussion: %w", err)
+		}
+		if page {
+			return ErrNoThreadToAsk
 		}
 		id, err := q.ParkRun(parkCtx, dbsqlc.ParkRunParams{ID: claimed.ID, ClaimEpoch: claimed.ClaimEpoch, FromStates: RunMachine.From(ActionAwaitInput)})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -66,13 +81,41 @@ func (s *Service) AwaitInput(ctx context.Context, claimed Run, question string) 
 	return parked, nil
 }
 
+func askedPlace(ctx context.Context, q *dbsqlc.Queries, claimed Run) (subject.Place, error) {
+	owner, err := q.GetConversationSubject(ctx, claimed.ConversationID)
+	if err != nil {
+		return subject.Place{}, fmt.Errorf("read what the conversation of the question is about: %w", err)
+	}
+	place := subject.Place{Conversation: claimed.ConversationID}
+	switch {
+	case owner.DashboardID.Valid:
+		place.Kind, place.ID = subject.Dashboard, owner.DashboardID
+	case owner.ObservationID.Valid:
+		place.Kind, place.ID = subject.Observation, owner.ObservationID
+	}
+	return place, nil
+}
+
 func (s *Service) LockAsked(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, agent, chat, thread pgtype.UUID) (Run, error) {
 	id, err := q.LockParkedRunInThread(ctx, dbsqlc.LockParkedRunInThreadParams{AgentID: agent, ConversationID: chat, ThreadID: thread})
-	if errors.Is(err, pgx.ErrNoRows) {
+	return s.askedRun(ctx, q, by, agent, id, err)
+}
+
+func (s *Service) LockAskedNow(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, agent, chat, thread pgtype.UUID) (Run, error) {
+	id, err := q.LockParkedRunInThreadNow(ctx, dbsqlc.LockParkedRunInThreadNowParams{AgentID: agent, ConversationID: chat, ThreadID: thread})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == lockNotAvailable {
+		return Run{}, ErrAskedBusy
+	}
+	return s.askedRun(ctx, q, by, agent, id, err)
+}
+
+func (s *Service) askedRun(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, agent, id pgtype.UUID, lockErr error) (Run, error) {
+	if errors.Is(lockErr, pgx.ErrNoRows) {
 		return Run{}, ErrNothingAsked
 	}
-	if err != nil {
-		return Run{}, fmt.Errorf("lock the run waiting in the thread: %w", err)
+	if lockErr != nil {
+		return Run{}, fmt.Errorf("lock the run waiting in the thread: %w", lockErr)
 	}
 	if err := s.mayRunA2A(ctx, by, agent); err != nil {
 		return Run{}, err

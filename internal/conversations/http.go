@@ -66,9 +66,10 @@ type threadJSON struct {
 }
 
 type threadAgentJSON struct {
-	Kind  string  `json:"kind"`
-	ID    *string `json:"id"`
-	State string  `json:"state"`
+	Kind   string  `json:"kind"`
+	ID     *string `json:"id"`
+	State  string  `json:"state"`
+	Asking bool    `json:"asking"`
 }
 
 type messageJSON struct {
@@ -697,7 +698,7 @@ func newThreadJSON(t Thread) threadJSON {
 	}
 	out.Anchor, out.BlockID, out.AgentOff = t.Anchor, httpapi.OptionalString(t.BlockID), t.AgentOff
 	if t.Agent != nil {
-		out.Agent = &threadAgentJSON{Kind: string(t.Agent.Kind), State: string(t.AgentState)}
+		out.Agent = &threadAgentJSON{Kind: string(t.Agent.Kind), State: string(t.AgentState), Asking: t.Asking}
 		if t.Agent.ID.Valid {
 			id := t.Agent.ID.String()
 			out.Agent.ID = &id
