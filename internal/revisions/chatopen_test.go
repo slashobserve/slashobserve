@@ -2,6 +2,7 @@ package revisions
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -229,7 +230,7 @@ func TestTheChatListIncludesTheSharedChatsItsReaderTookPartIn(t *testing.T) {
 	w.want(ada, http.MethodGet, "/chats/"+spoken, nil, http.StatusNotFound)
 }
 
-func TestASavedAgentsChatIsOpenedAndListedOnlyByWhoeverMayViewTheAgent(t *testing.T) {
+func TestASavedAgentsSharedChatIsNeverListedAndItsPrivateChatsAre(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ada, vic, root := w.user("Ada", auth.RoleEditor), w.user("Vic", auth.RoleViewer), w.user("Root", auth.RoleAdmin)
@@ -239,26 +240,24 @@ func TestASavedAgentsChatIsOpenedAndListedOnlyByWhoeverMayViewTheAgent(t *testin
 	if got := w.want(vic, http.MethodPost, "/chats", subject, http.StatusNotFound); got["code"] != "not_found" {
 		t.Errorf("a Viewer opening a chat on an agent they cannot view = %v", got)
 	}
-	w.want(ada, http.MethodPost, "/chats", subject, http.StatusCreated)
+	private := w.want(ada, http.MethodPost, "/chats", subject, http.StatusCreated)["id"].(string)
 	w.want(root, http.MethodPost, "/chats", subject, http.StatusCreated)
 
 	shared := w.sharedAgentChat(agent, ada)
-	if err := w.exec(`INSERT INTO messages (workspace_id, conversation_id, kind, author_kind, author_id, author_name, body) VALUES ($1, $2, 'message', 'user', $3, 'Vic', 'Me too')`, testWorkspace, shared, vic.ID); err != nil {
-		t.Fatal(err)
-	}
 	if err := w.exec(`INSERT INTO messages (workspace_id, conversation_id, kind, author_kind, author_id, author_name, body) VALUES ($1, $2, 'message', 'user', $3, 'Root', 'Noted')`, testWorkspace, shared, root.ID); err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range []struct {
-		name string
-		by   auth.Principal
-		want bool
-	}{{"the owner", ada, true}, {"an Admin", root, true}, {"a past participant who cannot view the agent", vic, false}} {
-		listed := w.want(c.by, http.MethodGet, "/chats?visibility=shared", nil, http.StatusOK)
-		found := len(chatIDs(listed)) == 1
-		if found != c.want || int(listed["total_count"].(float64)) != len(chatIDs(listed)) {
-			t.Errorf("%s lists shared chats %v with total %v, want listed %v", c.name, chatIDs(listed), listed["total_count"], c.want)
+	for name, by := range map[string]auth.Principal{"the owner": ada, "an Admin": root, "a past participant": vic} {
+		listed := w.want(by, http.MethodGet, "/chats?visibility=shared", nil, http.StatusOK)
+		if len(chatIDs(listed)) != 0 || int(listed["total_count"].(float64)) != 0 {
+			t.Errorf("%s lists shared chats %v with total %v, want none", name, chatIDs(listed), listed["total_count"])
 		}
+		if all := chatIDs(w.want(by, http.MethodGet, "/chats?subject=agent", nil, http.StatusOK)); slices.Contains(all, shared) {
+			t.Errorf("%s lists the agent's shared chat among %v", name, all)
+		}
+	}
+	if got := chatIDs(w.want(ada, http.MethodGet, "/chats?subject=agent:"+agent, nil, http.StatusOK)); len(got) != 1 || got[0] != private {
+		t.Errorf("Ada lists %v, want her private chat %s", got, private)
 	}
 }
 
