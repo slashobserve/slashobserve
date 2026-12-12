@@ -193,8 +193,8 @@ describe("thread link cards", () => {
     const card = await screen.findByRole("link", {
       name: /Latency doubled at 14:10/,
     })
-    expect(card).toHaveTextContent("Checkout")
     expect(card).toHaveTextContent("Resolved")
+    await waitFor(() => expect(card).toHaveTextContent("Checkout"))
     expect(card).toHaveAttribute("href", `/dashboards/d1?thread=${threadId}`)
     expect(
       sent.filter((call) => call.path === "/objects/thread/card")[0]?.search

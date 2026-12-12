@@ -46,7 +46,7 @@ function ThreadLinkCard({ link }: { link: ThreadLink }) {
       className="mt-1.5 flex min-w-0 flex-col gap-0.5 rounded-md border border-border px-2.5 py-1.5 text-13 no-underline hover:bg-accent"
     >
       <span className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span className="truncate">{chat.data?.title ?? "Discussion"}</span>
+        <span className="truncate">{chat.data?.title}</span>
         <StatusLabel tone={resolved ? "ok" : "none"}>
           {resolved ? "Resolved" : "Open"}
         </StatusLabel>
