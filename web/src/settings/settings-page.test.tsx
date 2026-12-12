@@ -792,31 +792,36 @@ describe("Settings with the built-in agent off", () => {
     })
   })
 
+  type SwitchKey =
+    | "builtin_agent"
+    | "private_chat_connected_agents"
+    | "private_chat_service_accounts"
+    | "private_chat_a2a_agents"
   const switchEntries = (
-    entries: Record<
-      string,
-      ["on" | "off", "environment" | "workspace" | "default", string | null]
-    >
+    entries: [
+      SwitchKey,
+      "on" | "off",
+      "environment" | "workspace" | "default",
+      string | null,
+    ][]
   ) =>
     fixture(componentSchemas.WorkspaceSettings, {
-      settings: Object.entries(entries).map(
-        ([key, [value, source, environment]]) => ({
-          key,
-          value,
-          default: "on",
-          source,
-          environment,
-        })
-      ),
+      settings: entries.map(([key, value, source, environment]) => ({
+        key,
+        value,
+        default: "on",
+        source,
+        environment,
+      })),
     })
 
   it("names the environment that allows the built-in agent and keeps the switch open", async () => {
     settings("/settings#agents-and-models", {
       "GET /model-providers": modelProviders,
       "GET /grants": { grants: [], next_cursor: null, total_count: 0 },
-      "GET /workspace/settings": switchEntries({
-        builtin_agent: ["on", "default", "SLASHOBSERVE_BUILTIN_AGENT"],
-      }),
+      "GET /workspace/settings": switchEntries([
+        ["builtin_agent", "on", "default", "SLASHOBSERVE_BUILTIN_AGENT"],
+      ]),
     })
     const card = await screen.findByRole("region", { name: "Built-in agent" })
     expect(
@@ -837,6 +842,7 @@ describe("Settings with the built-in agent off", () => {
         "SLASHOBSERVE_BUILTIN_AGENT"
       ),
     })
+    await screen.findByRole("heading", { name: "Agents", level: 2 })
     const card = await screen.findByRole("region", { name: "Built-in agent" })
     await within(card).findByText("SLASHOBSERVE_BUILTIN_AGENT=off")
     expect(card).toHaveTextContent("Turned off by")
@@ -852,24 +858,27 @@ describe("Settings with the built-in agent off", () => {
       a2a: "on" | "off",
       source: "environment" | "workspace" | "default"
     ) =>
-      switchEntries({
-        builtin_agent: ["on", "default", "SLASHOBSERVE_BUILTIN_AGENT"],
-        private_chat_connected_agents: [
+      switchEntries([
+        ["builtin_agent", "on", "default", "SLASHOBSERVE_BUILTIN_AGENT"],
+        [
+          "private_chat_connected_agents",
           "on",
           "default",
           "SLASHOBSERVE_PRIVATE_CHAT_CONNECTED_AGENTS",
         ],
-        private_chat_service_accounts: [
+        [
+          "private_chat_service_accounts",
           "on",
           "default",
           "SLASHOBSERVE_PRIVATE_CHAT_SERVICE_ACCOUNTS",
         ],
-        private_chat_a2a_agents: [
+        [
+          "private_chat_a2a_agents",
           a2a,
           source,
           "SLASHOBSERVE_PRIVATE_CHAT_A2A_AGENTS",
         ],
-      })
+      ])
 
     it("shows the three switches, on by default", async () => {
       settings("/settings#agents-and-models", {
@@ -937,6 +946,7 @@ describe("Settings with the built-in agent off", () => {
         ...off,
         "GET /workspace/settings": all("on", "default"),
       })
+      await screen.findByRole("heading", { name: "Agents", level: 2 })
       const card = await screen.findByRole("region", {
         name: "Who may answer a private chat",
       })

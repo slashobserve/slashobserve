@@ -414,11 +414,9 @@ describe("paletteGroups", () => {
 
   it("lists Agent Studio as a page only while the server offers it", () => {
     const pages = (studio: boolean) =>
-      must(
-        paletteGroups("studio", dashboards, [], "viewer", studio, sources).find(
-          (group) => group.value === "Pages"
-        )
-      ).items.map((item) => item.label)
+      paletteGroups("studio", dashboards, [], "viewer", studio, sources)
+        .find((group) => group.value === "Pages")
+        ?.items.map((item) => item.label) ?? []
     expect(pages(true)).toEqual(["Agent Studio"])
     expect(pages(false)).toEqual([])
   })

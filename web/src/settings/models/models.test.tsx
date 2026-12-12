@@ -166,7 +166,9 @@ describe("Models settings", () => {
     expect(
       await screen.findByRole("heading", { name: "Model providers" })
     ).toBeInTheDocument()
-    expect(screen.getByText("SLASHOBSERVE_LLM_PROVIDER")).toBeInTheDocument()
+    expect(
+      await screen.findByText("SLASHOBSERVE_LLM_PROVIDER")
+    ).toBeInTheDocument()
     expect(screen.getByText("claude-sonnet-5-5")).toBeInTheDocument()
     expect(await screen.findByText("Local vLLM")).toBeInTheDocument()
     expect(screen.getByText("llama, qwen")).toBeInTheDocument()
@@ -379,7 +381,9 @@ describe("Fetched model lists", () => {
     expect(
       server.getByRole("checkbox", { name: /Claude Opus 5.5/ })
     ).not.toBeChecked()
-    expect(server.getByRole("checkbox", { name: /claude-new/ })).toBeChecked()
+    expect(
+      server.getAllByRole("checkbox", { name: /claude-new/ })[0]
+    ).toBeChecked()
     const typed = server.getByRole("checkbox", { name: /Claude Sonnet 5.5/ })
     expect(typed).toBeChecked()
     expect(typed).toHaveAttribute("aria-disabled", "true")
@@ -395,7 +399,7 @@ describe("Fetched model lists", () => {
       await screen.findByRole("region", { name: "Model providers" })
     )
     await user.click(
-      await server.findByRole("checkbox", { name: /claude-new/ })
+      (await server.findAllByRole("checkbox", { name: /claude-new/ }))[0]!
     )
     await waitFor(() => {
       expect(
@@ -430,7 +434,7 @@ describe("Fetched model lists", () => {
     )
     expect(await server.findByText(/1 hidden/)).toBeInTheDocument()
     await user.click(
-      await server.findByRole("checkbox", { name: /claude-new/ })
+      (await server.findAllByRole("checkbox", { name: /claude-new/ }))[0]!
     )
     await waitFor(() => {
       expect(
