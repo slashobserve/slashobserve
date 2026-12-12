@@ -117,8 +117,8 @@ func TestTheSettingsLeaveASharedChatAndACommentAgentAlone(t *testing.T) {
 	r := newRoster(t)
 	r.turnOff("private_chat_connected_agents", "private_chat_service_accounts", "private_chat_a2a_agents")
 	for purpose, want := range map[string][]string{
-		"shared_responder": {"Claude", "Nightly", "Observer", "Remote", "ci"},
-		"comment_agent":    {"Claude", "Nightly", "Observer", "Remote"},
+		"shared_responder": {"Claude", "Observer", "Remote", "ci"},
+		"comment_agent":    {"Claude", "Observer", "Remote"},
 	} {
 		if got := names(r.choose(r.ada, Observe{}, "?purpose="+purpose)); !slices.Equal(got, want) {
 			t.Errorf("%s offers %v, want %v", purpose, got, want)
@@ -325,5 +325,40 @@ func TestAnA2AAgentIsOfferedOnlyToWhoCouldStartItsRun(t *testing.T) {
 	}
 	if got := names(r.choose(root, Observe{}, "")); len(got) != 7 {
 		t.Errorf("the plain list holds %v: it must keep every A2A agent", got)
+	}
+}
+
+func TestASavedAgentIsOfferedAndAcceptedOnlyForAPrivateChatAndOnlyWhileItIsActive(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ed := f.user("ed", auth.RoleEditor)
+	open := foldertest.Open(t, f.d, "Checkout")
+	ids := map[string]string{}
+	for _, state := range []string{"active", "paused", "paused_budget", "paused_admin", "stopped_lost_access", "unreachable"} {
+		ids[state] = f.savedAgentWatching(ed, "Agent "+state, open.String())
+		f.d.Exec(t, `UPDATE agents SET state = $2 WHERE id = $1`, ids[state], state)
+	}
+	r := roster{f: f}
+	h := newHandler(f.d, Observe{})
+	for _, c := range []struct {
+		purpose Purpose
+		want    []string
+	}{
+		{PurposePrivateResponder, []string{"Agent active", "Observer"}},
+		{PurposeSharedResponder, []string{"Observer"}},
+		{PurposeCommentAgent, []string{"Observer"}},
+	} {
+		if got := names(r.choose(ed, Observe{}, "?purpose="+string(c.purpose))); !slices.Equal(got, c.want) {
+			t.Errorf("%s offers %v, want %v", c.purpose, got, c.want)
+		}
+		for state, id := range ids {
+			may, err := h.MayChoose(t.Context(), ed, nil, c.purpose, mustUUID(t, id))
+			if want := c.purpose == PurposePrivateResponder && state == "active"; err != nil || may != want {
+				t.Errorf("%s: choosing the %s saved agent = %v, %v, want %v", c.purpose, state, may, err, want)
+			}
+		}
+	}
+	if got := names(r.choose(ed, Observe{}, "")); len(got) != 7 {
+		t.Errorf("the plain list holds %v: it must keep every saved agent, paused ones included", got)
 	}
 }

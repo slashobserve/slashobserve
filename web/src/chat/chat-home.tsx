@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useRouteContext } from "@tanstack/react-router"
 
+import { useServerOffers } from "@/api/me"
 import { BenchSetup } from "@/bench/bench-setup"
 import { ScopeBar } from "@/bench/scope-bar"
 import { draftOf, turnScopeOf, type ScopeDraft } from "@/bench/scope"
@@ -22,6 +23,7 @@ import { SavedPrompts } from "@/prompts/saved-prompts"
 import { dashboardTitlesQuery } from "@/shell/palette-queries"
 
 import type { AskKind } from "./ask-search"
+import { AgentOffNote } from "./no-agent-note"
 import { useOpenSentTurn } from "./open-sent"
 import { RecentChats } from "./recent-chats"
 import { useExamples } from "./use-examples"
@@ -105,6 +107,7 @@ export function ChatHome({
   const { principal } = useRouteContext({ from: "/_authed" })
   const [scope, setScope] = useState(() => draftOf(null, agentZone(undefined)))
   const { examples, agentReady, agentOff } = useExamples()
+  const builtinOff = !useServerOffers().builtin_agent
   const noDatasource = useNoDatasource()
   const dashboards = useQuery(dashboardTitlesQuery())
   const queryClient = useQueryClient()
@@ -155,6 +158,7 @@ export function ChatHome({
           </h1>
         </div>
         {notice}
+        {builtinOff ? <AgentOffNote /> : null}
         {agentOff ? <DashboardsSection /> : null}
         {noDatasource ? <BenchSetup /> : null}
         {agentReady && !noDatasource ? (

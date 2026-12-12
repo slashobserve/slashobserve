@@ -11,7 +11,8 @@ import type { components } from "@/api/schema.gen"
 
 type Chat = components["schemas"]["Chat"]
 export type QueuedTurn = components["schemas"]["QueuedTurn"]
-export type QueueTurnInput = components["schemas"]["QueueTurnInput"]
+type QueueTurnBody = components["schemas"]["QueueTurnInput"]
+export type QueueTurnInput = Omit<QueueTurnBody, "thread_id">
 
 export const queueEndedText =
   "The run already ended, so nothing was queued. Send again to ask now."
@@ -38,11 +39,18 @@ function keepChat(queryClient: QueryClient, chat: Chat) {
 export function useQueueTurn() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ chatId, ...body }: QueueTurnInput & { chatId: string }) =>
+    mutationFn: ({
+      chatId,
+      threadId,
+      ...body
+    }: QueueTurnInput & { chatId: string; threadId?: string }) =>
       api
         .PUT("/chats/{id}/queued-turn", {
           params: { path: { id: chatId } },
-          body,
+          body: {
+            ...body,
+            ...(threadId === undefined ? {} : { thread_id: threadId }),
+          },
         })
         .then(unwrap),
     onSuccess: (chat) => keepChat(queryClient, chat),

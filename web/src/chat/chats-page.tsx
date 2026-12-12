@@ -12,9 +12,9 @@ import {
   GitPullRequestArrowIcon,
   HouseIcon,
   LockIcon,
-  MessageSquareIcon,
   PanelsTopLeftIcon,
   PinIcon,
+  PlusIcon,
   UsersIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -50,7 +50,6 @@ import {
 import { isOneOf } from "@/lib/parse"
 import { roleAtLeast } from "@/lib/roles"
 import { cn } from "@/lib/utils"
-import { savedAgentLink } from "@/studio/state"
 
 import { ChatRenameForm, ChatRowMenu, chatRowId } from "./chat-row-menu"
 import {
@@ -58,6 +57,7 @@ import {
   aboutLabel,
   dashboardChoices,
   readersLabel,
+  threadsText,
 } from "./chat-rows"
 import { chatTarget } from "./chat-target"
 import { useChats, type Chat } from "./chats-queries"
@@ -68,6 +68,7 @@ import {
   type ChatsSearch,
   type ChatVisibility,
 } from "./chats-search"
+import { ParticipantMarks } from "./participant-marks"
 
 type Props = {
   search: ChatsSearch
@@ -79,17 +80,16 @@ const anything = "any"
 const kindPrefix = "kind:"
 const dashboardPrefix = "dashboard:"
 const allVisibilities = "all"
+const scopeMine = "mine"
+const scopeAll = "all"
 
-const aboutIcons: Record<ChatAbout, LucideIcon> = {
+const aboutIcons: Record<Chat["subject"]["kind"], LucideIcon> = {
   home: HouseIcon,
   dashboard: PanelsTopLeftIcon,
   observation: FileTextIcon,
   proposal: GitPullRequestArrowIcon,
   agent: BotIcon,
 }
-
-const scopeButtonClass =
-  "h-6 rounded-[4px] border border-transparent px-2.5 text-13 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-border aria-pressed:bg-card aria-pressed:font-medium aria-pressed:text-foreground narrow:h-11"
 
 export function ChatsPage({ search, onSearch }: Props) {
   const { principal } = useRouteContext({ from: "/_authed" })
@@ -119,7 +119,7 @@ export function ChatsPage({ search, onSearch }: Props) {
 
   const newChat = (
     <Link to="/" className={cn(buttonVariants())}>
-      <MessageSquareIcon aria-hidden="true" />
+      <PlusIcon aria-hidden="true" />
       New chat
     </Link>
   )
@@ -145,28 +145,20 @@ export function ChatsPage({ search, onSearch }: Props) {
           onCommit={(q) => changeFilter({ ...search, q })}
         />
         {admin ? (
-          <div
-            role="group"
-            aria-label="Whose chats"
-            className="inline-flex gap-0.5 rounded-control bg-muted p-0.5"
+          <Tabs
+            value={everyone ? scopeAll : scopeMine}
+            onValueChange={(next) =>
+              changeFilter({
+                ...search,
+                scope: next === scopeAll ? "all" : undefined,
+              })
+            }
           >
-            <button
-              type="button"
-              aria-pressed={!everyone}
-              className={scopeButtonClass}
-              onClick={() => changeFilter({ ...search, scope: undefined })}
-            >
-              Mine
-            </button>
-            <button
-              type="button"
-              aria-pressed={everyone}
-              className={scopeButtonClass}
-              onClick={() => changeFilter({ ...search, scope: "all" })}
-            >
-              Everyone
-            </button>
-          </div>
+            <TabsList aria-label="Whose chats">
+              <TabsTrigger value={scopeMine}>Mine</TabsTrigger>
+              <TabsTrigger value={scopeAll}>Everyone</TabsTrigger>
+            </TabsList>
+          </Tabs>
         ) : null}
         <VisibilityTabs
           value={search.visibility}
@@ -200,9 +192,7 @@ export function ChatsPage({ search, onSearch }: Props) {
               }
             />
           ) : (
-            <EmptyState title="No chats yet" action={newChat}>
-              Ask for a dashboard to start one.
-            </EmptyState>
+            <EmptyState title="No chats yet" action={newChat} />
           )}
         </div>
       ) : (
@@ -345,7 +335,7 @@ function AboutFilter({
         })
       }}
     >
-      <SelectTrigger aria-label="About" className="w-56">
+      <SelectTrigger aria-label="About" className="w-47.5">
         <SelectValue />
       </SelectTrigger>
       <SelectContent alignItemWithTrigger={false} align="start">
@@ -444,12 +434,6 @@ function ChatLink({ chat, children }: { chat: Chat; children: ReactNode }) {
           {children}
         </Link>
       )
-    case "agent":
-      return (
-        <Link id={id} {...savedAgentLink(target.id)} className={chatLinkClass}>
-          {children}
-        </Link>
-      )
     case "proposal":
       return (
         <Link id={id} {...proposalLink(target.id)} className={chatLinkClass}>
@@ -503,21 +487,23 @@ function ChatTable({
         cell: (chat) => <ReadersLabel chat={chat} />,
       },
       {
-        id: "turns",
-        header: "Turns",
-        width: 80,
+        id: "threads",
+        header: "Threads",
+        width: 120,
         cell: (chat) => (
-          <span className="text-muted-foreground">
-            {chat.turns.toLocaleString()}
+          <span className="whitespace-nowrap text-muted-foreground tabular-nums">
+            {threadsText(chat.threads)}
           </span>
         ),
       },
       {
         id: "lastMessage",
         header: "Last message",
-        width: 140,
+        width: 170,
+        align: "right",
         cell: (chat) => (
-          <span className="whitespace-nowrap text-muted-foreground">
+          <span className="flex items-center gap-2 whitespace-nowrap text-muted-foreground">
+            <ParticipantMarks participants={chat.participants} />
             <RelativeTime iso={chat.last_turn_at} />
           </span>
         ),

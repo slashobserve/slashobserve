@@ -9,7 +9,7 @@ export function NoAgentNote() {
   return useServerOffers().builtin_agent ? <NoModelNote /> : <AgentOffNote />
 }
 
-function AgentOffNote() {
+export function AgentOffNote() {
   return (
     <div className="flex w-full items-center gap-2.5 rounded-card bg-muted px-3.5 py-2.5 text-13">
       <PowerOffIcon

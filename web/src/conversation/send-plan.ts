@@ -5,6 +5,8 @@ import type { Anchor } from "./anchor"
 import type { RunKind } from "./composer-kind"
 import { withContext, type ContextRef } from "./context-refs"
 import { storeOf, type Delivery, type Place } from "./delivery"
+import type { ChatTarget } from "./post-chat-message"
+import type { AgentRef } from "./responder"
 
 const subjectKinds = [
   "dashboard",
@@ -31,6 +33,9 @@ export type Draft = {
   scope?: TurnScope | undefined
   context?: readonly ContextRef[] | undefined
   toChosen?: boolean
+  outside?: boolean
+  unrun?: boolean
+  pick?: AgentRef | null
 }
 
 export type TurnScope = Pick<
@@ -67,8 +72,18 @@ export type Send =
   | {
       via: "chat.queue"
       chatId: string
+      threadId?: string
       prompt: string
       kind: RunKind
+      context?: ContextRef[]
+    }
+  | {
+      via: "chat.post"
+      target: ChatTarget
+      threadId?: string
+      prompt: string
+      kind: "ask" | "investigate"
+      clientId: string
       context?: ContextRef[]
     }
 
@@ -123,9 +138,17 @@ function chatOf(place: Place): string | null {
   return null
 }
 
+function threadOf(place: Place): string | undefined {
+  return place.kind === "chat" ? place.threadId : undefined
+}
+
 function turnInput(place: Place, subject: Subject | null, draft: Draft): Send {
   const chatId = chatOf(place)
-  const chat = chatId === null ? {} : { chatId }
+  const threadId = threadOf(place)
+  const chat = {
+    ...(chatId === null ? {} : { chatId }),
+    ...(threadId === undefined ? {} : { threadId }),
+  }
   const opens: Opens = chatId === null && subject === null ? "chat" : "same"
   const base = { prompt: draft.body, clientId: draft.clientId }
   const scope = chatId === null ? (draft.scope ?? {}) : {}
@@ -176,6 +199,7 @@ function asRevise(send: Send): Send {
     prompt: input.prompt,
     dashboardId: input.dashboardId,
     ...(input.chatId === undefined ? {} : { chatId: input.chatId }),
+    ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
     ...(input.clientId === undefined ? {} : { clientId: input.clientId }),
     ...(input.timeZone === undefined ? {} : { timeZone: input.timeZone }),
     ...(input.datasourceUids === undefined
@@ -187,23 +211,70 @@ function asRevise(send: Send): Send {
   return { via: "chat.turn", input: revise, opens: send.opens }
 }
 
+function threadFields(threadId: string | undefined): { threadId?: string } {
+  return threadId === undefined ? {} : { threadId }
+}
+
+function postedKind(send: Send): "ask" | "investigate" | null {
+  if (send.via !== "chat.turn") return null
+  const { kind } = send.input
+  return kind === "ask" || kind === "investigate" ? kind : null
+}
+
+function withPick(send: Send, pick: AgentRef | null): Send {
+  if (pick === null || send.via !== "chat.turn") return send
+  if (send.input.kind === "revise") return send
+  return { ...send, input: { ...send.input, agent: pick } }
+}
+
+function postTarget(
+  chatId: string | null,
+  subject: Subject | null,
+  draft: Draft
+): ChatTarget | null {
+  if (chatId !== null) {
+    return draft.outside === true || draft.unrun === true ? { chatId } : null
+  }
+  if (draft.unrun !== true) return null
+  if (subject === null) return { subject: { kind: "home" } }
+  return subject.kind === "annotation"
+    ? null
+    : { subject: { kind: subject.kind, id: subject.id } }
+}
+
 function chatTurn(place: Place, subject: Subject | null, draft: Draft): Send {
   const command = draft.command ?? null
   const turn = turnInput(place, subject, draft)
   const send =
     draft.kind === "revise" && command === null ? asRevise(turn) : turn
   const chatId = chatOf(place)
+  const kind = postedKind(send)
+  const target = postTarget(chatId, subject, draft)
+  if (target !== null && command !== "import" && kind !== null) {
+    return {
+      via: "chat.post",
+      target,
+      ...threadFields(threadOf(place)),
+      prompt: draft.body,
+      kind,
+      clientId: draft.clientId,
+      ...withContext(draft.context),
+    }
+  }
   if (
     draft.queues !== true ||
     chatId === null ||
     command === "import" ||
     send.via !== "chat.turn"
   ) {
-    return send
+    return chatId === null && command !== "import"
+      ? withPick(send, draft.pick ?? null)
+      : send
   }
   return {
     via: "chat.queue",
     chatId,
+    ...threadFields(threadOf(place)),
     prompt: draft.body,
     kind: send.input.kind,
     ...withContext(draft.context),
@@ -292,6 +363,7 @@ export function planRevise(
     }
   }
   const chatId = chatOf(place)
+  const threadId = threadOf(place)
   return {
     via: "chat.turn",
     input: {
@@ -300,6 +372,7 @@ export function planRevise(
       dashboardId: subject.id,
       clientId,
       ...(chatId === null ? {} : { chatId }),
+      ...(threadId === undefined ? {} : { threadId }),
     },
     opens: "same",
   }
