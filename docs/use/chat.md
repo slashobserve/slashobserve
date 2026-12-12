@@ -255,7 +255,7 @@ When the agent finds exactly one dashboard you meant, its answer is followed by 
 The agent answers there without changing the dashboard, and the change is made only when you choose **Revise the dashboard**, which shows when you can comment on the dashboard.
 Without Comment on that dashboard you get only **Open dashboard**, with the line "This request is about the dashboard `<title>`, where you cannot ask the agent."
 With Comment the line reads "This request is about the dashboard `<title>`. Ask there and the agent answers about it; a change it suggests is made only when you choose Revise the dashboard."
-When the agent finds none or several, the answer lists the candidates, and you open the one you mean and ask in its activity pane.
+When the agent finds none or several, the answer lists the candidates, and you open the one you mean and ask in its Discussion tab.
 
 ## Answer actions
 
@@ -1115,23 +1115,23 @@ They show when you can ask the agent and are not shown on the chat page.
 
 ### From the dashboard's activity pane
 
-You can also send a follow-up from the dashboard's activity pane.
+You can also send a follow-up from the dashboard's Discussion tab.
 
-To send a follow-up from the activity pane, follow these steps:
+To send a follow-up from the Discussion tab, follow these steps:
 
-1. Write the change in "Comment or request".
+1. Write the change in "Message".
 2. Either mention `@observer`, or choose the "To: everyone here" chip at the top of the box so it reads "To: Observer".
 3. Send.
 
 To ask inside a comment thread, choose **Reply** on it.
-The same box shows "Replying in" and the panel or dashboard, and the send goes to that thread.
+The same box shows "Replying to" and the author, and the send goes to that thread.
 The up arrow recalls your earlier prompts there too, and the model shows under the box.
-These requests carry on in the activity pane; see [Comments, agent requests and versions](review.md).
+These requests carry on in the Discussion and Activity tabs; see [Comments, agent requests and versions](review.md).
 In the conversation, a turn sent from the dashboard shows "Sent from the dashboard".
 
 While a request runs, its entry in the activity pane shows the latest three phases of its timeline, with **Show all steps** for the rest, how long it has been running, and **Cancel run** for the person who asked.
 While your own request runs, the same stop button sits next to the send button.
-A revise ends in a proposal: in the Chat tab the turn shows the proposal card with **Apply as version N**, and in the activity pane the reply reads "Opened a proposal" and the proposal is listed until it is merged.
+A revise ends in a proposal: in the Chat tab the turn shows the proposal card with **Apply as version N**, and in the Discussion tab the reply reads "Opened a proposal" and the proposal is listed until it is merged.
 When a version is saved, its entry reads "Saved as version N" with a link to the change between that version and the one before, and says how long the run took.
 The dashboard reloads the new version, and panels the version added fade in once.
 
