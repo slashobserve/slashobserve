@@ -50,3 +50,20 @@ WHERE sqlc.narg('cursor_created_at')::timestamptz IS NULL
   OR (m.created_at, m.id) > (sqlc.narg('cursor_created_at')::timestamptz, sqlc.narg('cursor_id')::uuid)
 ORDER BY m.created_at, m.id
 LIMIT @row_limit::int;
+
+-- name: ListThreadParticipants :many
+SELECT p.root_id::uuid AS root_id, p.author_kind, p.author_id, p.author_name, p.origin, p.origin_client, p.run_id, p.written_by_run
+FROM (
+  SELECT f.root_id, f.author_kind, f.author_id, f.author_name, f.origin, f.origin_client, f.run_id, f.written_by_run,
+    row_number() OVER (PARTITION BY f.root_id ORDER BY f.created_at, f.id) AS position
+  FROM (
+    SELECT DISTINCT ON (COALESCE(m.thread_id, m.id), m.author_kind, m.author_id)
+      COALESCE(m.thread_id, m.id) AS root_id, m.id, m.created_at, m.author_kind, m.author_id, m.author_name, m.origin, m.origin_client,
+      m.run_id, (m.run_id IS NOT NULL)::boolean AS written_by_run
+    FROM messages m
+    WHERE COALESCE(m.thread_id, m.id) = ANY(@root_ids::uuid[]) AND m.state = 'sent' AND m.kind <> 'system'
+    ORDER BY COALESCE(m.thread_id, m.id), m.author_kind, m.author_id, m.created_at, m.id
+  ) f
+) p
+WHERE p.position <= @row_limit::int
+ORDER BY p.root_id, p.position;

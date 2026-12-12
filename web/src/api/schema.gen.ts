@@ -9585,6 +9585,8 @@ export interface components {
             run: components["schemas"]["ChatMessageRun"] | null;
             /** @description The thread under the message, when it has replies, a digest or was resolved. */
             thread: components["schemas"]["ChatMessageThread"] | null;
+            /** @description The message's reactions, one per emoji, in the order each emoji was first used; empty when nobody reacted. */
+            reactions: components["schemas"]["Reaction"][];
         };
         ChatMessageRun: {
             /** Format: uuid */
@@ -9619,6 +9621,8 @@ export interface components {
             refs?: components["schemas"]["ThreadDigestRef"][];
             links?: components["schemas"]["ThreadDigestRef"][];
             resolved?: boolean;
+            /** @description Up to five distinct authors of the thread's root message and replies, people and agents, in the order each first wrote; set on a chat's messages and left out elsewhere. */
+            participants?: components["schemas"]["Actor"][];
         };
         ThreadDigestRef: {
             kind: string;

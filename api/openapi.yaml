@@ -7474,7 +7474,7 @@ components:
     ChatMessage:
       type: object
       additionalProperties: false
-      required: [id, kind, body, actor, created_at, edited_at, context, run, thread]
+      required: [id, kind, body, actor, created_at, edited_at, context, run, thread, reactions]
       properties:
         id:
           type: string
@@ -7508,6 +7508,11 @@ components:
             - $ref: "#/components/schemas/ChatMessageThread"
           nullable: true
           description: The thread under the message, when it has replies, a digest or was resolved.
+        reactions:
+          type: array
+          description: The message's reactions, one per emoji, in the order each emoji was first used; empty when nobody reacted.
+          items:
+            $ref: "#/components/schemas/Reaction"
     ChatMessageRun:
       type: object
       additionalProperties: false
@@ -7585,6 +7590,12 @@ components:
             $ref: "#/components/schemas/ThreadDigestRef"
         resolved:
           type: boolean
+        participants:
+          type: array
+          maxItems: 5
+          description: Up to five distinct authors of the thread's root message and replies, people and agents, in the order each first wrote; set on a chat's messages and left out elsewhere.
+          items:
+            $ref: "#/components/schemas/Actor"
     ThreadDigestRef:
       type: object
       additionalProperties: false

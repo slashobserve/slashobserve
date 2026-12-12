@@ -3,13 +3,15 @@ package digest
 import (
 	"strings"
 
+	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/objects"
 )
 
 const (
-	Version = 1
-	MaxText = 200
-	MaxRefs = 20
+	Version         = 1
+	MaxText         = 200
+	MaxRefs         = 20
+	MaxParticipants = 5
 )
 
 type Ref struct {
@@ -42,6 +44,8 @@ type Digest struct {
 	Refs     []Ref     `json:"refs,omitempty"`
 	Links    []Ref     `json:"links,omitempty"`
 	Resolved bool      `json:"resolved,omitempty"`
+
+	Participants []actor.JSON `json:"participants,omitempty"`
 }
 
 type AnswerFacts struct {

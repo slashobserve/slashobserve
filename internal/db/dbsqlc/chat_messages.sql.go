@@ -236,6 +236,69 @@ func (q *Queries) ListOneThreadMessageIDs(ctx context.Context, arg ListOneThread
 	return items, nil
 }
 
+const listThreadParticipants = `-- name: ListThreadParticipants :many
+SELECT p.root_id::uuid AS root_id, p.author_kind, p.author_id, p.author_name, p.origin, p.origin_client, p.run_id, p.written_by_run
+FROM (
+  SELECT f.root_id, f.author_kind, f.author_id, f.author_name, f.origin, f.origin_client, f.run_id, f.written_by_run,
+    row_number() OVER (PARTITION BY f.root_id ORDER BY f.created_at, f.id) AS position
+  FROM (
+    SELECT DISTINCT ON (COALESCE(m.thread_id, m.id), m.author_kind, m.author_id)
+      COALESCE(m.thread_id, m.id) AS root_id, m.id, m.created_at, m.author_kind, m.author_id, m.author_name, m.origin, m.origin_client,
+      m.run_id, (m.run_id IS NOT NULL)::boolean AS written_by_run
+    FROM messages m
+    WHERE COALESCE(m.thread_id, m.id) = ANY($1::uuid[]) AND m.state = 'sent' AND m.kind <> 'system'
+    ORDER BY COALESCE(m.thread_id, m.id), m.author_kind, m.author_id, m.created_at, m.id
+  ) f
+) p
+WHERE p.position <= $2::int
+ORDER BY p.root_id, p.position
+`
+
+type ListThreadParticipantsParams struct {
+	RootIds  []pgtype.UUID
+	RowLimit int32
+}
+
+type ListThreadParticipantsRow struct {
+	RootID       pgtype.UUID
+	AuthorKind   string
+	AuthorID     pgtype.UUID
+	AuthorName   string
+	Origin       pgtype.Text
+	OriginClient pgtype.Text
+	RunID        pgtype.UUID
+	WrittenByRun bool
+}
+
+func (q *Queries) ListThreadParticipants(ctx context.Context, arg ListThreadParticipantsParams) ([]ListThreadParticipantsRow, error) {
+	rows, err := q.db.Query(ctx, listThreadParticipants, arg.RootIds, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListThreadParticipantsRow
+	for rows.Next() {
+		var i ListThreadParticipantsRow
+		if err := rows.Scan(
+			&i.RootID,
+			&i.AuthorKind,
+			&i.AuthorID,
+			&i.AuthorName,
+			&i.Origin,
+			&i.OriginClient,
+			&i.RunID,
+			&i.WrittenByRun,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listThreadRootMessages = `-- name: ListThreadRootMessages :many
 SELECT thread_id, message_id::uuid AS message_id FROM thread_homes WHERE thread_id = ANY($1::uuid[]) AND message_id IS NOT NULL
 `
