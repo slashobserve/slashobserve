@@ -318,7 +318,7 @@ func (h *Handler) forDashboard(c *gin.Context) {
 	if !ok {
 		return
 	}
-	record, err := h.svc.ForDashboard(c.Request.Context(), id)
+	record, err := h.svc.ReadForDashboard(c.Request.Context(), httpapi.Caller(c), id)
 	if err != nil {
 		h.fail(c, "get dashboard import", err)
 		return

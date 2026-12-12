@@ -682,7 +682,8 @@ func (s *Service) KeepBlock(ctx context.Context, by auth.Principal, blockID pgty
 }
 
 func (s *Service) resolved(ctx context.Context, sight *actor.Sight, block Block) (Block, error) {
-	return block, actor.Resolve(ctx, s.store.db.Queries(), sight, &block.Actor)
+	err := actor.Resolve(ctx, s.store.db.Queries(), sight, &block.Actor)
+	return block, err
 }
 
 func (s *Service) RemoveBlock(ctx context.Context, by auth.Principal, blockID pgtype.UUID, version int, runID pgtype.UUID) error {
