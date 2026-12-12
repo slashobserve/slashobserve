@@ -43,6 +43,13 @@ func (s *Service) AwaitInput(ctx context.Context, claimed Run, question string) 
 		if _, err := subject.Lock(parkCtx, q, subject.Place{Conversation: claimed.ConversationID}, subject.Shared); err != nil {
 			return fmt.Errorf("lock the conversation of the question: %w", err)
 		}
+		page, err := q.RunThreadIsPageDiscussion(parkCtx, dbsqlc.RunThreadIsPageDiscussionParams{ConversationID: claimed.ConversationID, ThreadID: claimed.ThreadID})
+		if err != nil {
+			return fmt.Errorf("read whether the run asks in a page discussion: %w", err)
+		}
+		if page {
+			return ErrNoThreadToAsk
+		}
 		id, err := q.ParkRun(parkCtx, dbsqlc.ParkRunParams{ID: claimed.ID, ClaimEpoch: claimed.ClaimEpoch, FromStates: RunMachine.From(ActionAwaitInput)})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil

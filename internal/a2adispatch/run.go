@@ -25,7 +25,7 @@ const (
 	messageUnknownTask   = "the A2A agent no longer knows the run's task"
 	messageAuthRefused   = "the A2A agent refused this server's credentials"
 	messageAuthRequired  = "the A2A agent asked for credentials this server cannot give it"
-	messageInputRequired = "the A2A agent asked for input, and the run has no thread to ask it in"
+	messageInputRequired = "the A2A agent asked for input; questions are answered only in a block thread or the agent's chat"
 	messageAskedNothing  = "The agent asked for more input."
 	messageAgentFailed   = "the A2A agent ended its task as failed"
 	messageAgentRejected = "the A2A agent rejected the task"

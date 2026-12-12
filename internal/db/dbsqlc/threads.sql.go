@@ -661,6 +661,23 @@ func (q *Queries) MentionableServiceAccount(ctx context.Context, id pgtype.UUID)
 	return name, err
 }
 
+const runThreadIsPageDiscussion = `-- name: RunThreadIsPageDiscussion :one
+SELECT (EXISTS (SELECT 1 FROM thread_id_map p WHERE p.conversation_id = $1::uuid AND p.message_id IS NULL)
+  AND NOT EXISTS (SELECT 1 FROM thread_id_map r WHERE r.conversation_id = $1::uuid AND r.message_id = $2::uuid))::boolean
+`
+
+type RunThreadIsPageDiscussionParams struct {
+	ConversationID pgtype.UUID
+	ThreadID       pgtype.UUID
+}
+
+func (q *Queries) RunThreadIsPageDiscussion(ctx context.Context, arg RunThreadIsPageDiscussionParams) (bool, error) {
+	row := q.db.QueryRow(ctx, runThreadIsPageDiscussion, arg.ConversationID, arg.ThreadID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const runsOfMessages = `-- name: RunsOfMessages :many
 SELECT DISTINCT ON (r.input ->> 'thread_message_id') (r.input ->> 'thread_message_id')::uuid AS thread_message_id, r.id,
   (CASE r.state WHEN 'canceling' THEN 'running' WHEN 'canceled' THEN 'failed' ELSE r.state END)::text AS status,

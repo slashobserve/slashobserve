@@ -161,3 +161,7 @@ FROM thread_id_map m
 JOIN runs r ON r.conversation_id = m.conversation_id AND r.thread_id = m.message_id
 WHERE m.thread_id = ANY(@thread_ids::uuid[]) AND r.state = 'input_required'
 GROUP BY m.thread_id;
+
+-- name: RunThreadIsPageDiscussion :one
+SELECT (EXISTS (SELECT 1 FROM thread_id_map p WHERE p.conversation_id = @conversation_id::uuid AND p.message_id IS NULL)
+  AND NOT EXISTS (SELECT 1 FROM thread_id_map r WHERE r.conversation_id = @conversation_id::uuid AND r.message_id = @thread_id::uuid))::boolean;
