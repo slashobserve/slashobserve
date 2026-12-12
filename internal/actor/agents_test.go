@@ -2,6 +2,7 @@ package actor_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 
@@ -232,5 +233,16 @@ func TestReadingNoRunsAsksNothingAndAFailedReadIsReported(t *testing.T) {
 	}
 	if err := actor.Resolve(gone, w.d.Queries(), admin(), &actor.Actor{RunID: run.String()}); err == nil {
 		t.Error("Resolve on a cancelled context succeeded")
+	}
+}
+
+func TestResolveReportsAReaderThatCannotBeRead(t *testing.T) {
+	t.Parallel()
+	w := newAgentWorld(t)
+	saved := w.uuid(t, `INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd) VALUES (`+workspace+`, 'Checkout watcher', 'user', $1, 'x', 1) RETURNING id`, w.owner)
+	a := actor.Actor{RunID: w.runOf(t, saved).String()}
+	broken := actor.NewSight(func(context.Context) (actor.Reader, error) { return actor.Reader{}, context.Canceled })
+	if err := actor.Resolve(t.Context(), w.d.Queries(), broken, &a); !errors.Is(err, context.Canceled) {
+		t.Errorf("Resolve = %v", err)
 	}
 }

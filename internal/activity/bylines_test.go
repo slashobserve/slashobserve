@@ -44,15 +44,16 @@ func (e *env) agentOfKind(t *testing.T, owner auth.Principal, c agentCase) any {
 func TestActivityNamesTheAgentOfTheRunBehindAnEventToWhoMaySeeIt(t *testing.T) {
 	e := newEnv(t)
 	ed := e.person(t, "Ed", auth.RoleEditor)
+	ada := e.person(t, "Ada", auth.RoleAdmin)
 	vi := e.person(t, "Vi", auth.RoleViewer)
 	for _, c := range agentCases {
 		run := scalar[string](t, e.d, `INSERT INTO runs (workspace_id, kind, intent, input, agent_id, requested_by_kind, requested_by_id, requested_by_name, origin)
-			VALUES (`+workspaceLiteral+`, 'ask', 'ask', '{"prompt": "why"}', COALESCE($1::uuid, (SELECT id FROM agents WHERE builtin AND owner_id IS NULL)), 'user', $2, 'Ed', 'person') RETURNING id::text`, e.agentOfKind(t, ed, c), ed.ID)
-		e.add(t, Entry{Type: TypeRunQueued, TargetID: uid(t, run), Actor: actor.Actor{Kind: auth.KindUser, ID: ed.ID, Name: "Ed", Origin: origin.Origin{Kind: origin.Web}, RunID: run}})
+			VALUES (`+workspaceLiteral+`, 'ask', 'ask', '{"prompt": "why"}', COALESCE($1::uuid, (SELECT id FROM agents WHERE builtin AND owner_id IS NULL)), 'user', $2, 'Vi', 'person') RETURNING id::text`, e.agentOfKind(t, ed, c), vi.ID)
+		e.add(t, Entry{Type: TypeRunQueued, TargetID: uid(t, run), Actor: actor.Actor{Kind: auth.KindUser, ID: vi.ID, Name: "Vi", Origin: origin.Origin{Kind: origin.Web}, RunID: run}})
 		for _, reader := range []struct {
 			who  auth.Principal
 			want string
-		}{{ed, c.shown}, {vi, c.outsider}} {
+		}{{ada, c.shown}, {vi, c.outsider}} {
 			audience, err := e.store.Audience(t.Context(), reader.who)
 			if err != nil {
 				t.Fatal(err)

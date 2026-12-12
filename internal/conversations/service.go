@@ -224,9 +224,6 @@ func (s *Service) open(ctx context.Context, by auth.Principal, sc scope, in Open
 		thread = threadOf(threadRow, at.latestPanels, sc.rights(true))
 		message = messageOf(messageRow, recorded, by, sc.abilities.Comment)
 		message.CanDelete = mayDelete(messageRow, by, sc, false)
-		if err := s.withAgents(ctx, q, by, &message); err != nil {
-			return err
-		}
 		if err := (emitter{scope: sc, thread: threadRow, actor: author}).opened(ctx, q, messageRow, recorded); err != nil {
 			return err
 		}
@@ -250,7 +247,8 @@ func (s *Service) open(ctx context.Context, by auth.Principal, sc scope, in Open
 		}
 		thread = threadOf(row, at.latestPanels, sc.rights(true))
 	}
-	return written{thread: thread, message: message}, nil
+	err = s.withAgents(ctx, s.db.Queries(), by, &message)
+	return written{thread: thread, message: message}, err
 }
 
 type firstMessage struct {
@@ -390,9 +388,6 @@ func (s *Service) reply(ctx context.Context, by auth.Principal, row dbsqlc.Threa
 		message = messageOf(messageRow, recorded, by, sc.abilities.Comment)
 		message.CanDelete = mayDelete(messageRow, by, sc, false)
 		message.ReplyTo = quotes[messageRow.ID]
-		if err := s.withAgents(ctx, q, by, &message); err != nil {
-			return err
-		}
 		if err := (emitter{scope: sc, thread: current, actor: author}).replied(ctx, q, messageRow, recorded); err != nil {
 			return err
 		}
@@ -411,7 +406,8 @@ func (s *Service) reply(ctx context.Context, by auth.Principal, row dbsqlc.Threa
 		return written{}, threadLookup(err)
 	}
 	thread, err := s.present(ctx, current, by, sc)
-	return written{thread: thread, message: message}, err
+	resolved := s.withAgents(ctx, s.db.Queries(), by, &message)
+	return written{thread: thread, message: message}, cmp.Or(err, resolved)
 }
 
 func (s *Service) Edit(ctx context.Context, by auth.Principal, messageID pgtype.UUID, body string) (Thread, Message, bool, error) {
