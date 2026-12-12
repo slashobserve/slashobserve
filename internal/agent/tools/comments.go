@@ -166,7 +166,7 @@ func commentItem(ref commentRef) commentOut {
 		Version:        t.Version,
 		Status:         t.Status,
 		AllowedActions: t.AllowedActions,
-		Unread:         t.Unread && m.ID == t.ID,
+		Unread:         t.Unread && m.IsRoot,
 		Author:         authorLabel(m),
 		Actor:          m.Author.JSON(),
 		RunID:          m.Author.RunID,
@@ -179,7 +179,7 @@ func commentItem(ref commentRef) commentOut {
 		edited := formatCommentTime(*m.EditedAt)
 		out.EditedAt = &edited
 	}
-	if m.ID != t.ID {
+	if !m.IsRoot {
 		out.ParentID = &t.ID
 	} else {
 		out.ResolvedByVersion = t.ResolvedByVersion
