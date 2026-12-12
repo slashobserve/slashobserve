@@ -1,6 +1,7 @@
 import type { DashboardSearch } from "./search"
 
-export type SidePanelCard = "chat" | "activity" | "edit" | "share"
+export type SidePanelCard =
+  "chat" | "discussion" | "activity" | "edit" | "share"
 
 export type DockView = SidePanelCard | "inspect" | "spec" | null
 
@@ -25,6 +26,7 @@ export function dockOf(search: DashboardSearch, state: DockState): DockView {
   ) {
     return "chat"
   }
+  if (search.tab === "discussion") return "discussion"
   if (state.open || search.tab === "activity" || search.thread !== undefined) {
     return "activity"
   }
@@ -34,16 +36,19 @@ export function dockOf(search: DashboardSearch, state: DockState): DockView {
 export function isSidePanelCard(view: DockView): view is SidePanelCard {
   return (
     view === "chat" ||
+    view === "discussion" ||
     view === "activity" ||
     view === "edit" ||
     view === "share"
   )
 }
 
-export type SidePane = "activity" | "chat"
+export type SidePane = "activity" | "chat" | "discussion"
 
 function sidePaneOf(view: DockView): SidePane | null {
-  return view === "activity" || view === "chat" ? view : null
+  return view === "activity" || view === "chat" || view === "discussion"
+    ? view
+    : null
 }
 
 export function heldPaneOf(
