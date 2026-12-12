@@ -80,7 +80,7 @@ func (a *Asks) Apply(ctx context.Context, by auth.Principal, threadID, findingID
 	return Sent{Thread: w.thread, Message: w.message, Run: ap.run, To: ToAgent}, nil
 }
 
-func (a *Asks) suggestionIn(ctx context.Context, thread dbsqlc.Thread, findingID pgtype.UUID) (suggestion, error) {
+func (a *Asks) suggestionIn(ctx context.Context, thread dbsqlc.ThreadRoot, findingID pgtype.UUID) (suggestion, error) {
 	q := a.service.db.Queries()
 	found, err := q.GetFinding(ctx, findingID)
 	switch {

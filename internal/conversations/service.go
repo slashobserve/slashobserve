@@ -350,7 +350,7 @@ func (s *Service) Reply(ctx context.Context, by auth.Principal, id pgtype.UUID, 
 	return w.thread, w.message, err
 }
 
-func (s *Service) reply(ctx context.Context, by auth.Principal, row dbsqlc.Thread, sc scope, in ReplyInput, opts writeOptions) (written, error) {
+func (s *Service) reply(ctx context.Context, by auth.Principal, row dbsqlc.ThreadRoot, sc scope, in ReplyInput, opts writeOptions) (written, error) {
 	cleaned, mentions, err := checkBody(in.Body)
 	if err != nil {
 		return written{}, err
@@ -361,7 +361,7 @@ func (s *Service) reply(ctx context.Context, by auth.Principal, row dbsqlc.Threa
 	}
 	author := actorOf(ctx, by)
 	var message Message
-	var current dbsqlc.Thread
+	var current dbsqlc.ThreadRoot
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		var err error
 		if current, err = lockTargetAndThread(ctx, q, sc, row.ID, opts.lockForRun); err != nil {
@@ -472,7 +472,7 @@ func writtenBy(message threadMessage, by auth.Principal) bool {
 	return !message.RunID.Valid && message.AuthorKind == string(by.Kind) && message.AuthorID.String() == by.ID
 }
 
-func (s *Service) resolveParams(ctx context.Context, by auth.Principal, row dbsqlc.Thread, sc scope) (dbsqlc.SetThreadStatusParams, error) {
+func (s *Service) resolveParams(ctx context.Context, by auth.Principal, row dbsqlc.ThreadRoot, sc scope) (dbsqlc.SetThreadStatusParams, error) {
 	params := dbsqlc.SetThreadStatusParams{ID: row.ID, Status: StatusResolved}
 	if isTopLevel(row) {
 		return params, ErrTopLevel
@@ -515,7 +515,7 @@ func (s *Service) SetStatus(ctx context.Context, by auth.Principal, id pgtype.UU
 		}
 		params.ResolvedByVersion = pgtype.Int4{Int32: httpapi.Int32(*resolvedByVersion), Valid: true}
 	}
-	var updated dbsqlc.Thread
+	var updated dbsqlc.ThreadRoot
 	changed := false
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		if _, err := lockTargetAndThread(ctx, q, sc, row.ID, false); err != nil {
@@ -784,25 +784,25 @@ func runsOf(ctx context.Context, q *dbsqlc.Queries, messageIDs []pgtype.UUID) (m
 	return runs, nil
 }
 
-func (s *Service) writableThread(ctx context.Context, by auth.Principal, id pgtype.UUID) (dbsqlc.Thread, scope, error) {
+func (s *Service) writableThread(ctx context.Context, by auth.Principal, id pgtype.UUID) (dbsqlc.ThreadRoot, scope, error) {
 	row, err := getThreadOfMessage(ctx, s.db.Queries(), id)
 	if err != nil {
-		return dbsqlc.Thread{}, scope{}, threadLookup(err)
+		return dbsqlc.ThreadRoot{}, scope{}, threadLookup(err)
 	}
 	sc, err := s.scopeOfThread(ctx, by, row)
 	if err != nil {
-		return dbsqlc.Thread{}, scope{}, err
+		return dbsqlc.ThreadRoot{}, scope{}, err
 	}
 	if !sc.abilities.Comment {
-		return dbsqlc.Thread{}, scope{}, folders.ErrForbidden
+		return dbsqlc.ThreadRoot{}, scope{}, folders.ErrForbidden
 	}
 	return row, sc, nil
 }
 
-func (s *Service) threadAndScope(ctx context.Context, by auth.Principal, id pgtype.UUID) (dbsqlc.Thread, scope, error) {
+func (s *Service) threadAndScope(ctx context.Context, by auth.Principal, id pgtype.UUID) (dbsqlc.ThreadRoot, scope, error) {
 	row, err := getThread(ctx, s.db.Queries(), id)
 	if err != nil {
-		return dbsqlc.Thread{}, scope{}, threadLookup(err)
+		return dbsqlc.ThreadRoot{}, scope{}, threadLookup(err)
 	}
 	sc, err := s.scopeOfThread(ctx, by, row)
 	return row, sc, err
@@ -1045,7 +1045,7 @@ func (s *Service) startedAmong(ctx context.Context, q *dbsqlc.Queries, by auth.P
 	return started, nil
 }
 
-func (s *Service) present(ctx context.Context, row dbsqlc.Thread, by auth.Principal, sc scope) (Thread, error) {
+func (s *Service) present(ctx context.Context, row dbsqlc.ThreadRoot, by auth.Principal, sc scope) (Thread, error) {
 	started, err := s.startedBy(ctx, s.db.Queries(), by, row.ID)
 	if err != nil {
 		return Thread{}, err
@@ -1064,7 +1064,7 @@ func (s *Service) present(ctx context.Context, row dbsqlc.Thread, by auth.Princi
 	return thread, err
 }
 
-func (s *Service) presentWithPanels(ctx context.Context, row dbsqlc.Thread, r rights) (Thread, error) {
+func (s *Service) presentWithPanels(ctx context.Context, row dbsqlc.ThreadRoot, r rights) (Thread, error) {
 	if !row.PanelID.Valid {
 		return threadOf(row, nil, r), nil
 	}
@@ -1113,7 +1113,7 @@ func panelSet(d *spec.Dashboard) map[string]struct{} {
 	return set
 }
 
-func (s *Service) checkResolvedByVersion(ctx context.Context, row dbsqlc.Thread, version int) error {
+func (s *Service) checkResolvedByVersion(ctx context.Context, row dbsqlc.ThreadRoot, version int) error {
 	if !row.DashboardID.Valid {
 		return &InvalidInputError{Code: CodeInvalidVersion, Message: "resolved_by_version applies only to a dashboard thread"}
 	}

@@ -66,7 +66,7 @@ func isHidden(err error) bool {
 		errors.Is(err, annotations.ErrNotFound) || errors.Is(err, observations.ErrNotFound) || errors.Is(err, proposals.ErrNotFound)
 }
 
-func (s *Service) scopeOfThread(ctx context.Context, by auth.Principal, row dbsqlc.Thread) (scope, error) {
+func (s *Service) scopeOfThread(ctx context.Context, by auth.Principal, row dbsqlc.ThreadRoot) (scope, error) {
 	sc, err := s.scopeOf(ctx, by, targetOf(row))
 	if errors.Is(err, ErrTargetNotFound) {
 		return scope{}, ErrNotFound
@@ -74,7 +74,7 @@ func (s *Service) scopeOfThread(ctx context.Context, by auth.Principal, row dbsq
 	return sc, err
 }
 
-func targetOf(row dbsqlc.Thread) Target {
+func targetOf(row dbsqlc.ThreadRoot) Target {
 	switch {
 	case row.DashboardID.Valid:
 		return Target{Kind: KindDashboard, ID: row.DashboardID}
@@ -91,7 +91,7 @@ func lockTarget(ctx context.Context, q *dbsqlc.Queries, sc scope, forRun bool) e
 	return err
 }
 
-func lockTargetAndThread(ctx context.Context, q *dbsqlc.Queries, sc scope, thread pgtype.UUID, forRun bool) (dbsqlc.Thread, error) {
+func lockTargetAndThread(ctx context.Context, q *dbsqlc.Queries, sc scope, thread pgtype.UUID, forRun bool) (dbsqlc.ThreadRoot, error) {
 	mode := subject.Shared
 	if forRun {
 		mode = subject.Run
@@ -99,9 +99,9 @@ func lockTargetAndThread(ctx context.Context, q *dbsqlc.Queries, sc scope, threa
 	locked, err := subject.Lock(ctx, q, subject.Place{Kind: subject.Kind(sc.target.Kind), ID: sc.target.ID, Dashboard: sc.dashboard, Thread: thread}, mode)
 	switch {
 	case errors.Is(err, subject.ErrNotFound):
-		return dbsqlc.Thread{}, ErrTargetNotFound
+		return dbsqlc.ThreadRoot{}, ErrTargetNotFound
 	case errors.Is(err, pgx.ErrNoRows):
-		return dbsqlc.Thread{}, ErrNotFound
+		return dbsqlc.ThreadRoot{}, ErrNotFound
 	}
 	return locked.Thread, err
 }

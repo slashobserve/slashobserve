@@ -9,12 +9,12 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
-func mirrorCreateThread(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.CreateThreadParams) (dbsqlc.Thread, error) {
+func mirrorCreateThread(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.CreateThreadParams) (dbsqlc.ThreadRoot, error) {
 	row, err := q.CreateThread(ctx, params)
 	if err != nil {
-		return dbsqlc.Thread{}, fmt.Errorf("create thread: %w", err)
+		return dbsqlc.ThreadRoot{}, fmt.Errorf("create thread: %w", err)
 	}
-	return row, nil
+	return dbsqlc.ThreadRoot(row), nil
 }
 
 func mirrorCreateMessage(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.CreateMessageParams) error {
@@ -32,12 +32,14 @@ func mirrorEditMessage(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.Edi
 	return err
 }
 
-func mirrorSetStatus(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.SetThreadStatusParams) (dbsqlc.Thread, error) {
-	return q.SetThreadStatus(ctx, params)
+func mirrorSetStatus(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.SetThreadStatusParams) (dbsqlc.ThreadRoot, error) {
+	row, err := q.SetThreadStatus(ctx, params)
+	return dbsqlc.ThreadRoot(row), err
 }
 
-func mirrorSetAgent(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.SetThreadAgentParams) (dbsqlc.Thread, error) {
-	return q.SetThreadAgent(ctx, params)
+func mirrorSetAgent(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.SetThreadAgentParams) (dbsqlc.ThreadRoot, error) {
+	row, err := q.SetThreadAgent(ctx, params)
+	return dbsqlc.ThreadRoot(row), err
 }
 
 func mirrorRefusal(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.SetMessageRunRefusalParams) error {

@@ -43,7 +43,7 @@ type Place struct {
 
 type Locked struct {
 	Folder pgtype.UUID
-	Thread dbsqlc.Thread
+	Thread dbsqlc.ThreadRoot
 }
 
 func Lock(ctx context.Context, q *dbsqlc.Queries, p Place, m Mode) (Locked, error) {
@@ -65,10 +65,10 @@ func Lock(ctx context.Context, q *dbsqlc.Queries, p Place, m Mode) (Locked, erro
 	return out, nil
 }
 
-func lockThread(ctx context.Context, q *dbsqlc.Queries, p Place) (dbsqlc.Thread, error) {
+func lockThread(ctx context.Context, q *dbsqlc.Queries, p Place) (dbsqlc.ThreadRoot, error) {
 	home, err := q.GetThreadHome(ctx, p.Thread)
 	if err != nil {
-		return dbsqlc.Thread{}, err
+		return dbsqlc.ThreadRoot{}, err
 	}
 	switch {
 	case home.MessageID.Valid:
@@ -77,10 +77,9 @@ func lockThread(ctx context.Context, q *dbsqlc.Queries, p Place) (dbsqlc.Thread,
 		_, err = q.LockConversation(ctx, home.ConversationID)
 	}
 	if err != nil {
-		return dbsqlc.Thread{}, err
+		return dbsqlc.ThreadRoot{}, err
 	}
-	row, err := q.GetThread(ctx, p.Thread)
-	return dbsqlc.Thread(row), err
+	return q.GetThread(ctx, p.Thread)
 }
 
 func lockSubject(ctx context.Context, q *dbsqlc.Queries, p Place, m Mode) (pgtype.UUID, error) {
