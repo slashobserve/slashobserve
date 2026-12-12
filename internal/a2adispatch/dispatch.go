@@ -478,7 +478,7 @@ func timedOut(ctx context.Context, err error) bool {
 	return errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil
 }
 
-func (d *Dispatcher) CancelParkedTask(ctx context.Context, run revisions.Run) {
+func (d *Dispatcher) CancelHeldTask(ctx context.Context, run revisions.Run) {
 	ctx = cleanup(ctx)
 	row, found, err := d.agentOf(ctx, run)
 	if err != nil || !found {

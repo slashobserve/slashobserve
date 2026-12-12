@@ -748,7 +748,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	})
 	defer dispatcher.Close()
 	savedAgentsService.A2ATasks = dispatcher
-	revisionsService.ParkedTasksWith(dispatcher)
+	revisionsService.HeldTasksWith(dispatcher)
 	module.registerA2ADispatch(jobs, served, dispatcher)
 	module.registerTriggerJob(jobs, served, savedAgentsService.EvaluateTriggers)
 	a2aTasks := a2aRuns{runs: revisionsService, findings: findingsService, base: linkBase, broker: broker, key: keyring, logger: logger}

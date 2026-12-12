@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/conversations/subject"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
@@ -16,6 +17,9 @@ import (
 func (a *Asks) answerAgent(ctx context.Context, by auth.Principal, chat dbsqlc.GetPostConversationRow, agent dbsqlc.Agent, in PostInput) (Posted, error) {
 	var posted Posted
 	err := a.service.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+		if _, err := subject.Lock(ctx, q, subject.Place{Conversation: chat.ID}, subject.Shared); err != nil {
+			return fmt.Errorf("lock the agent's chat: %w", err)
+		}
 		run, err := a.queue.LockAsked(ctx, q, by, agent.ID, chat.ID, in.ThreadID)
 		if err != nil {
 			return err

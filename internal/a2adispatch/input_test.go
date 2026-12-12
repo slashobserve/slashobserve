@@ -3,6 +3,7 @@ package a2adispatch
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -137,7 +138,11 @@ func TestAnA2AAgentThatAsksForInputParksItsRunAndAnAnswerContinuesTheSameTask(t 
 		t.Errorf("run %s after a refused reply, want it still parked", got.State)
 	}
 
-	w.onCall = func() { w.saveFinding(run) }
+	var atSend record
+	w.onCall = func() {
+		w.saveFinding(run)
+		atSend = w.record(run)
+	}
 	if err := w.reply(w.owner, run, chat, "eu-west"); err != nil {
 		t.Fatal(err)
 	}
@@ -151,6 +156,12 @@ func TestAnA2AAgentThatAsksForInputParksItsRunAndAnAnswerContinuesTheSameTask(t 
 	done := w.settled(run.ID)
 	if done.State != string(revisions.StateSucceeded) {
 		t.Fatalf("run %s (%s), want succeeded", done.State, done.Error.String)
+	}
+	if atSend.Answered != "" {
+		t.Errorf("the answer was marked sent (%q) before it went out", atSend.Answered)
+	}
+	if w.record(run).Answered == "" {
+		t.Error("the answer was not marked sent after it went out")
 	}
 	received := w.fake.Received()
 	if len(received) != 2 {
@@ -190,7 +201,7 @@ func TestCancelingAParkedRunEndsItAndNothingIsSentAgain(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking, a2a.StateInputRequired}, Question: question})
 	w.runs.A2ARunnersWith(mayRun(func(auth.Principal) bool { return true }))
-	w.runs.ParkedTasksWith(w.dispatcher())
+	w.runs.HeldTasksWith(w.dispatcher())
 	run, chat := w.askInThread(w.owner, "Why is checkout slow?")
 	w.until(run.ID, revisions.StateInputRequired)
 	task := w.taskOf(run)
@@ -204,6 +215,10 @@ func TestCancelingAParkedRunEndsItAndNothingIsSentAgain(t *testing.T) {
 	}
 	if got, err := w.dialFake().Get(t.Context(), task); err != nil || got.State != a2a.StateCanceled {
 		t.Errorf("task %s, %v; want it canceled with its run", got.State, err)
+	}
+	_, _ = w.runs.Cancel(t.Context(), run.ID, w.owner)
+	if got := w.fake.Canceled(); len(got) != 1 || got[0] != task {
+		t.Errorf("the agent was told to cancel %v, want its task once", got)
 	}
 	for range 3 {
 		w.later()
@@ -268,5 +283,91 @@ func TestARunWithNoThreadFailsWhenItsAgentAsksForInput(t *testing.T) {
 	}
 	if task, err := w.dialFake().Get(t.Context(), w.taskOf(run)); err != nil || task.State != a2a.StateCanceled {
 		t.Errorf("task %s, %v; want canceled", task.State, err)
+	}
+}
+
+func both(first, second func() error) [2]error {
+	var out [2]error
+	var done sync.WaitGroup
+	done.Add(2)
+	go func() { defer done.Done(); out[0] = first() }()
+	go func() { defer done.Done(); out[1] = second() }()
+	done.Wait()
+	return out
+}
+
+func TestTwoRepliesToOneQuestionSendOneAnswer(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking, a2a.StateInputRequired, a2a.StateWorking}, Question: question})
+	w.runs.A2ARunnersWith(mayRun(func(auth.Principal) bool { return true }))
+	run, chat := w.askInThread(w.owner, "Why is checkout slow?")
+	w.until(run.ID, revisions.StateInputRequired)
+
+	ended := both(
+		func() error { return w.reply(w.owner, run, chat, "eu-west") },
+		func() error { return w.reply(w.owner, run, chat, "us-east") },
+	)
+	if (ended[0] == nil) == (ended[1] == nil) {
+		t.Fatalf("replies ended %v, want exactly one to be taken", ended)
+	}
+	for _, err := range ended {
+		if err != nil && !errors.Is(err, revisions.ErrNothingAsked) {
+			t.Errorf("the reply that lost: %v", err)
+		}
+	}
+	for range 3 {
+		w.later()
+		w.pass()
+	}
+	received := w.fake.Received()
+	if len(received) != 2 || received[1].Text != "eu-west" && received[1].Text != "us-east" {
+		t.Errorf("the agent received %+v, want the hand-off and one answer", received)
+	}
+}
+
+func TestAReplyAndACancelEndInOneCancelAndOneCancelOfTheTask(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking, a2a.StateInputRequired, a2a.StateWorking}, Question: question})
+	w.runs.A2ARunnersWith(mayRun(func(auth.Principal) bool { return true }))
+	w.runs.HeldTasksWith(w.dispatcher())
+	run, chat := w.askInThread(w.owner, "Why is checkout slow?")
+	w.until(run.ID, revisions.StateInputRequired)
+	task := w.taskOf(run)
+
+	ended := both(
+		func() error { return w.reply(w.owner, run, chat, "eu-west") },
+		func() error { _, err := w.runs.Cancel(t.Context(), run.ID, w.owner); return err },
+	)
+	if ended[0] != nil && !errors.Is(ended[0], revisions.ErrNothingAsked) || ended[1] != nil {
+		t.Fatalf("reply %v, cancel %v", ended[0], ended[1])
+	}
+	for range 3 {
+		w.later()
+		w.pass()
+	}
+	if got := w.state(run.ID); got.State != string(revisions.StateCanceled) {
+		t.Errorf("run %s, want canceled", got.State)
+	}
+	if got := w.fake.Canceled(); len(got) != 1 || got[0] != task {
+		t.Errorf("the agent was told to cancel %v, want its task once", got)
+	}
+	if n := len(w.fake.Received()); n != 1 {
+		t.Errorf("the agent received %d messages, want only the hand-off", n)
+	}
+}
+
+func TestTwoCancelsOfAParkedRunTellTheAgentOnce(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking, a2a.StateInputRequired}, Question: question})
+	w.runs.HeldTasksWith(w.dispatcher())
+	run, _ := w.askInThread(w.owner, "Why is checkout slow?")
+	w.until(run.ID, revisions.StateInputRequired)
+	cancel := func() error { _, err := w.runs.Cancel(t.Context(), run.ID, w.owner); return err }
+
+	if ended := both(cancel, cancel); ended[0] != nil && ended[1] != nil {
+		t.Fatalf("both cancels failed: %v", ended)
+	}
+	if got := w.fake.Canceled(); len(got) != 1 {
+		t.Errorf("the agent was told to cancel %v, want one call", got)
 	}
 }

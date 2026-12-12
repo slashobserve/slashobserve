@@ -266,7 +266,7 @@ func (s *Service) Cancel(ctx context.Context, id pgtype.UUID, by auth.Principal)
 		return Run{}, fmt.Errorf("requester id: %w", err)
 	}
 	var out Run
-	var wasParked bool
+	var endedWithNoWorker bool
 	err = s.db.InTxWithSavepoints(ctx, func(q *dbsqlc.Queries, savepoint db.Savepoint) error {
 		locked, err := q.LockRunToCancel(ctx, dbsqlc.LockRunToCancelParams{ID: row.ID, FromStates: RunMachine.From(ActionCancel)})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -297,7 +297,7 @@ func (s *Service) Cancel(ctx context.Context, id pgtype.UUID, by auth.Principal)
 		if out.State == locked.PriorState {
 			return nil
 		}
-		wasParked = State(locked.PriorState) == StateInputRequired
+		endedWithNoWorker = slices.Contains([]State{StateQueued, StateInputRequired}, State(locked.PriorState)) && AssigneeKind(out.AssignedKind) == AssignA2A
 		return s.recordEnded(ctx, q, savepoint, out, ActionCancel)
 	})
 	if errors.Is(err, ErrRequestFinished) {
@@ -306,8 +306,8 @@ func (s *Service) Cancel(ctx context.Context, id pgtype.UUID, by auth.Principal)
 	if err != nil {
 		return Run{}, err
 	}
-	if wasParked && s.parkedTasks != nil {
-		s.parkedTasks.CancelParkedTask(ctx, out)
+	if endedWithNoWorker && s.heldTasks != nil {
+		s.heldTasks.CancelHeldTask(ctx, out)
 	}
 	return out, nil
 }

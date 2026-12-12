@@ -75,7 +75,7 @@ func (d *Dispatcher) handOff(ctx context.Context, row dbsqlc.Agent, agent a2a.Ag
 	rec := record{SentAt: d.now(), Follow: d.followOf(card)}
 	var msg a2a.Message
 	if answering {
-		rec.TaskID, rec.ContextID, rec.Answered = earlier.TaskID, earlier.ContextID, answer.MessageID
+		rec.TaskID, rec.ContextID, rec.Answered = earlier.TaskID, earlier.ContextID, earlier.Answered
 		msg = a2a.Message{ContextID: earlier.ContextID, TaskID: earlier.TaskID, Text: answer.Text}
 	} else {
 		d.cancelTask(ctx, run, agent, earlier.TaskID)
@@ -100,7 +100,7 @@ func (d *Dispatcher) handOff(ctx context.Context, row dbsqlc.Agent, agent a2a.Ag
 		return false
 	}
 	if rec.Follow == followStream {
-		return d.streamHandOff(ctx, row, agent, run, rec, msg)
+		return d.streamHandOff(ctx, row, agent, run, rec, msg, answer.MessageID)
 	}
 	task, err := d.send(ctx, agent, msg)
 	if msg.Push != nil && errors.Is(err, a2a.ErrPushNotSupported) {
@@ -110,6 +110,9 @@ func (d *Dispatcher) handOff(ctx context.Context, row dbsqlc.Agent, agent a2a.Ag
 		}
 		rec.Follow, rec.PushHash, msg.Push = followPoll, nil, nil
 		task, err = d.send(ctx, agent, msg)
+	}
+	if err == nil && answering {
+		rec.Answered = answer.MessageID
 	}
 	taking, _ := d.answered(ctx, row, agent, run, rec, task, err)
 	return taking
@@ -321,7 +324,7 @@ func (d *Dispatcher) end(ctx context.Context, run revisions.Run, failure revisio
 }
 
 func (d *Dispatcher) unsent(ctx context.Context, row dbsqlc.Agent, run revisions.Run, rec record) {
-	if _, err := d.keepRecord(cleanup(ctx), run, record{TaskID: rec.TaskID, ContextID: rec.ContextID}); err != nil {
+	if _, err := d.keepRecord(cleanup(ctx), run, record{TaskID: rec.TaskID, ContextID: rec.ContextID, Answered: rec.Answered}); err != nil {
 		d.logger.WarnContext(ctx, "mark an A2A run as not sent", logattrs.Failure("a2a_task_store_failed", err, slog.String("agent_request_id", run.ID.String()))...)
 	}
 	d.release(ctx, row, run)

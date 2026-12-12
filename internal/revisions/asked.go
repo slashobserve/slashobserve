@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/conversations/subject"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
@@ -18,12 +19,12 @@ var (
 	ErrNothingAsked  = errors.New("no run in this thread waits for an answer")
 )
 
-type ParkedTasks interface {
-	CancelParkedTask(ctx context.Context, run Run)
+type HeldTasks interface {
+	CancelHeldTask(ctx context.Context, run Run)
 }
 
-func (s *Service) ParkedTasksWith(p ParkedTasks) {
-	s.parkedTasks = p
+func (s *Service) HeldTasksWith(p HeldTasks) {
+	s.heldTasks = p
 }
 
 type Answer struct {
@@ -39,6 +40,9 @@ func (s *Service) AwaitInput(ctx context.Context, claimed Run, question string) 
 	defer cancel()
 	parked := false
 	err := s.db.InTx(parkCtx, func(q *dbsqlc.Queries) error {
+		if _, err := subject.Lock(parkCtx, q, subject.Place{Conversation: claimed.ConversationID}, subject.Shared); err != nil {
+			return fmt.Errorf("lock the conversation of the question: %w", err)
+		}
 		id, err := q.ParkRun(parkCtx, dbsqlc.ParkRunParams{ID: claimed.ID, ClaimEpoch: claimed.ClaimEpoch, FromStates: RunMachine.From(ActionAwaitInput)})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil

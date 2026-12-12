@@ -69,6 +69,7 @@ type Agent struct {
 	mu       sync.Mutex
 	requests []Request
 	received []Received
+	canceled []string
 	cursor   map[wire.TaskID]int
 }
 
@@ -118,6 +119,12 @@ func (a *Agent) Received() []Received {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return slices.Clone(a.received)
+}
+
+func (a *Agent) Canceled() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.canceled)
 }
 
 func (a *Agent) guard(next http.Handler) http.Handler {
@@ -298,6 +305,9 @@ func (e executor) holdsOpen(state wire.TaskState) bool {
 
 func (e executor) Cancel(_ context.Context, ec *a2asrv.ExecutorContext) iter.Seq2[wire.Event, error] {
 	return func(yield func(wire.Event, error) bool) {
+		e.a.mu.Lock()
+		e.a.canceled = append(e.a.canceled, string(ec.TaskID))
+		e.a.mu.Unlock()
 		yield(wire.NewStatusUpdateEvent(ec, wire.TaskStateCanceled, nil), nil)
 	}
 }
