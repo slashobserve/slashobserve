@@ -248,6 +248,7 @@ func TestAnExcerptFlattensWhitespaceAndMentionsAndCutsAtAWord(t *testing.T) {
 	}{
 		{"  a\n\tb  ", 10, "a b"},
 		{"hi " + mention + " and @[x](grant:0190a0b0-0000-7000-8000-000000000002)", 40, "hi @Ann Lee and @x"},
+		{"@[Triage](agent:0190a0b0-0000-7000-8000-000000000003) look", 40, "@Triage look"},
 		{"@[x](team:0190a0b0-0000-7000-8000-000000000002)", 80, "@[x](team:0190a0b0-0000-7000-8000-000000000002)"},
 		{"alpha beta gamma delta", 12, "alpha beta..."},
 		{"alpha, beta", 7, "alpha..."},

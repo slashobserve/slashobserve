@@ -20,6 +20,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/egress"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/forbidden"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/usertext"
 )
@@ -715,4 +716,18 @@ func (s *Service) MayRunA2A(ctx context.Context, by auth.Principal, id pgtype.UU
 	}
 	run, _ := Machine.Find(StateActive, ActionRun)
 	return isA2A(row) && slices.ContainsFunc(run.Who, capabilities(by, row)), nil
+}
+
+func (s *Service) A2ARunScope(ctx context.Context, by auth.Principal, id pgtype.UUID) (revisions.AgentScope, bool, error) {
+	row, err := s.open(ctx, by, id)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return revisions.AgentScope{}, false, nil
+	case err != nil:
+		return revisions.AgentScope{}, false, err
+	}
+	if !isA2A(row) || permit(by, row, ActionRun) != nil {
+		return revisions.AgentScope{}, false, nil
+	}
+	return scopeOf(row, row.CostCapUsd), true, nil
 }

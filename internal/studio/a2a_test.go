@@ -705,3 +705,31 @@ func TestOnlyWhoMayRunAnA2AAgentNowMayRetryItsRuns(t *testing.T) {
 		t.Errorf("an Admin may not retry a paused agent's run: %v, %v; its admission refuses it instead", got, err)
 	}
 }
+
+func TestAMentionRunsAnA2AAgentOnlyWhereTheRunMoveAllowsItAndCarriesItsScope(t *testing.T) {
+	e := newEnv(t)
+	fake := e.withA2A(a2atest.Script{})
+	id := e.id(e.create("Ada", a2aInput(fake, "", "")))
+	builtIn := e.id(e.create("Ed", basic("Checkout watcher")))
+	gone := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}
+	for _, c := range []struct {
+		who   string
+		by    auth.Principal
+		agent pgtype.UUID
+		want  bool
+	}{
+		{"an Admin", e.people["Ada"], id, true},
+		{"an Editor", e.people["Ed"], id, false},
+		{"an Admin, for a saved agent that speaks MCP", e.people["Ada"], builtIn, false},
+		{"an Admin, for an agent that is gone", e.people["Ada"], gone, false},
+	} {
+		scope, got, err := e.service.A2ARunScope(t.Context(), c.by, c.agent)
+		if err != nil || got != c.want || got && (scope.ID != c.agent.String() || !scope.A2A) {
+			t.Errorf("%s: scope %+v, allowed %v, %v; want allowed %v", c.who, scope, got, err, c.want)
+		}
+	}
+	e.d.Exec(t, `UPDATE agents SET state = 'paused' WHERE id = $1`, id)
+	if _, got, err := e.service.A2ARunScope(t.Context(), e.people["Ada"], id); err != nil || got {
+		t.Errorf("a paused agent's scope was allowed: %v, %v", got, err)
+	}
+}
