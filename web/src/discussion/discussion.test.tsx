@@ -16,7 +16,6 @@ import { filterEntries, isFiltered, noFilter } from "./discussion-filter"
 import {
   discussionEntries,
   discussionModel,
-  messageCount,
   messageVerb,
   quotedText,
   threadAllowsReply,
@@ -182,7 +181,7 @@ describe("discussion model", () => {
     })
   })
 
-  it("knows which threads take replies and counts messages", () => {
+  it("knows which threads take replies", () => {
     const threads: ThreadWithMessages[] = [
       { thread: page, messages: [message({ id: "a" }), message({ id: "b" })] },
       { thread: closed, messages: [message({ id: "c" })] },
@@ -190,7 +189,6 @@ describe("discussion model", () => {
     expect(threadAllowsReply(threads, "t1")).toBe(true)
     expect(threadAllowsReply(threads, "t3")).toBe(false)
     expect(threadAllowsReply(threads, "zz")).toBe(false)
-    expect(messageCount(threads)).toBe(3)
   })
 
   it("quotes mentions by name", () => {
@@ -327,6 +325,30 @@ describe("Discussion", () => {
     expect(
       screen.getByRole("combobox", { name: "Write on" })
     ).toHaveTextContent("On the whole page")
+  })
+
+  it("docks the composer under the messages of a page feed", async () => {
+    serveThreads({
+      threads: [thread({ id: "m1" })],
+      messages: [message({ id: "m1", thread_id: "m1", body: "First" })],
+      can_comment: true,
+    })
+    renderAuthed(
+      <DiscussionFeed
+        layout="page"
+        target={target}
+        hint=""
+        emptyText="Nothing yet"
+      />
+    )
+    const list = await screen.findByRole("list", { name: "Discussion" })
+    expect(within(list).getByText("First")).toBeInTheDocument()
+    const field = screen.getByPlaceholderText(
+      "Comment, or type @ to ask an agent"
+    )
+    expect(
+      list.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).not.toBe(0)
   })
 
   it("lets a reader reply to a message and stop replying", async () => {
