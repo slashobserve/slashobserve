@@ -89,6 +89,7 @@ func authorActor(i Item) actor.Actor {
 		Name:   i.Author.Name,
 		Origin: origin.Origin{Kind: origin.Kind(i.Origin), Client: i.OriginClient},
 		RunID:  i.RunID,
+		Agent:  i.Agent,
 	}
 }
 

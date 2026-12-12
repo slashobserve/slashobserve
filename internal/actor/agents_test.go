@@ -246,3 +246,21 @@ func TestResolveReportsAReaderThatCannotBeRead(t *testing.T) {
 		t.Errorf("Resolve = %v", err)
 	}
 }
+
+func TestAContextWithoutPrivateNamesReadsEveryReaderAsAnOutsider(t *testing.T) {
+	t.Parallel()
+	w := newAgentWorld(t)
+	saved := w.uuid(t, `INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd) VALUES (`+workspace+`, 'Checkout watcher', 'user', $1, 'x', 1) RETURNING id`, w.owner)
+	a := actor.Actor{RunID: w.runOf(t, saved).String()}
+	if err := actor.Resolve(actor.WithoutPrivateNames(t.Context()), w.d.Queries(), admin(), &a); err != nil {
+		t.Fatal(err)
+	}
+	if a.Agent.Name != "Saved agent" {
+		t.Errorf("an admin reading in a context without private names sees %q", a.Agent.Name)
+	}
+	broken := actor.NewSight(func(context.Context) (actor.Reader, error) { return actor.Reader{}, context.Canceled })
+	b := actor.Actor{RunID: a.RunID}
+	if err := actor.Resolve(actor.WithoutPrivateNames(t.Context()), w.d.Queries(), broken, &b); err != nil || b.Agent.Name != "Saved agent" {
+		t.Errorf("the reader was loaded anyway: %q, %v", b.Agent.Name, err)
+	}
+}
