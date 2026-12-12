@@ -39,6 +39,12 @@ func TestARunOrChatInputIsRefusedNamingTheFieldToFix(t *testing.T) {
 		{"list_chats dashboard", chats(listChatsInput{DashboardID: "x"}), "dashboard_id must be a UUID"},
 		{"list_chats observation", chats(listChatsInput{ObservationID: "x"}), "observation_id must be a UUID"},
 		{"list_chats limit", chats(listChatsInput{Limit: limit(0)}), "limit must be between"},
+		{"list_chats subject", chats(listChatsInput{Subject: "folder:x"}), "subject must be home or kind:id"},
+		{"list_chats subject id", chats(listChatsInput{Subject: "dashboard:x"}), "subject id must be a UUID"},
+		{"list_chats visibility", chats(listChatsInput{Visibility: "public"}), "visibility must be private or shared"},
+		{"list_chats saved agent", chats(listChatsInput{SavedAgent: "x"}), "saved_agent must be a UUID"},
+		{"open_chat without a subject", opens(openChatInput{}), "subject is required"},
+		{"open_chat subject id", opens(openChatInput{Subject: &openChatSubject{Kind: "dashboard", ID: text("x")}}), "subject id must be a UUID"},
 		{"continue_run id", continues(continueRunInput{ID: "x"}), "id must be a UUID"},
 		{"continue_run note", continues(continueRunInput{ID: id, Note: text(strings.Repeat("n", revisions.MaxPromptRunes+1))}), "note"},
 		{"rerun_run id", reruns(rerunRunInput{ID: "x"}), "id must be a UUID"},
@@ -70,7 +76,10 @@ func TestARunOrChatInputIsRefusedNamingTheFieldToFix(t *testing.T) {
 		parse func() (Result, bool)
 	}{
 		{"list_runs with every filter", runs(listRunsInput{Scope: "all", State: []string{"failed"}, Q: text("latency"), DashboardID: id, ObservationID: id, Anchored: true, Limit: limit(50)})},
-		{"list_chats with every filter", chats(listChatsInput{Scope: "mine", Q: text("latency"), DashboardID: id, ObservationID: id})},
+		{"list_chats with every filter", chats(listChatsInput{Scope: "mine", Q: text("latency"), DashboardID: id, ObservationID: id, Subject: "agent:" + id, Visibility: "shared", SavedAgent: id})},
+		{"list_chats about every dashboard", chats(listChatsInput{Subject: "dashboard"})},
+		{"open_chat on home", opens(openChatInput{Subject: &openChatSubject{Kind: "home"}})},
+		{"open_chat on a dashboard", opens(openChatInput{Subject: &openChatSubject{Kind: "dashboard", ID: text(id)}, Visibility: "private"})},
 		{"continue_run with a note", continues(continueRunInput{ID: id, Note: text("look at the cart too")})},
 		{"rerun_run clearing as_of", reruns(rerunRunInput{ID: id, AsOf: []byte(` null `)})},
 		{"rerun_run with a model and effort", reruns(rerunRunInput{ID: id, Model: text("anthropic/haiku"), Effort: text("low")})},
@@ -89,6 +98,10 @@ func runs(in listRunsInput) func() (Result, bool) {
 
 func chats(in listChatsInput) func() (Result, bool) {
 	return func() (Result, bool) { _, _, res, ok := in.parse(); return res, ok }
+}
+
+func opens(in openChatInput) func() (Result, bool) {
+	return func() (Result, bool) { _, res, ok := in.parse(); return res, ok }
 }
 
 func continues(in continueRunInput) func() (Result, bool) {

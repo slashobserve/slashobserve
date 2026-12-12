@@ -195,7 +195,7 @@ func (s *Service) fail(c *gin.Context, action string, err error, idAttrs ...any)
 	}
 }
 
-var missingForFail = []error{ErrNotFound, ErrDashboardNotFound, ErrObservationNotFound, ErrDashboardVersionNotFound, ErrChatNotFound, ErrRequestNotFound, ErrFindingNotFound, ErrNoQueuedTurn}
+var missingForFail = []error{ErrNotFound, ErrDashboardNotFound, ErrObservationNotFound, ErrDashboardVersionNotFound, ErrChatNotFound, ErrChatSubjectNotFound, ErrRequestNotFound, ErrFindingNotFound, ErrNoQueuedTurn}
 
 func failureReplyFor(err error) (Reply, bool) {
 	switch {

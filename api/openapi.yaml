@@ -7180,7 +7180,7 @@ components:
     Chat:
       type: object
       additionalProperties: false
-      required: [id, title, dashboard_id, dashboard_title, observation_id, pinned_at, created_at, last_turn_at, turns, last_turn, owner, read_only, scope, queued_turn]
+      required: [id, title, visibility, subject, dashboard_id, dashboard_title, observation_id, pinned_at, created_at, last_turn_at, turns, last_turn, owner, read_only, scope, queued_turn]
       properties:
         id:
           type: string
@@ -7188,6 +7188,24 @@ components:
           description: The chat's id, which is also the id of its first request.
         title:
           type: string
+        visibility:
+          type: string
+          enum: [private, shared]
+          description: "`private` for a chat one person owns, `shared` for the chat a dashboard, observation, proposal or saved agent has for everyone who can read it."
+        subject:
+          type: object
+          additionalProperties: false
+          required: [kind, id]
+          description: What the chat is about.
+          properties:
+            kind:
+              type: string
+              enum: [home, dashboard, observation, proposal, agent]
+            id:
+              type: string
+              format: uuid
+              nullable: true
+              description: The dashboard, observation, proposal or saved agent; null for a home chat.
         dashboard_id:
           type: string
           format: uuid
@@ -7223,11 +7241,11 @@ components:
           type: object
           additionalProperties: false
           required: [kind, name]
-          description: Who started the chat, by the name on its first request.
+          description: Who started the chat, by the name on its first request; a shared chat has the kind `workspace` and no name.
           properties:
             kind:
               type: string
-              enum: [user, service_account]
+              enum: [user, service_account, workspace]
             name:
               type: string
         read_only:

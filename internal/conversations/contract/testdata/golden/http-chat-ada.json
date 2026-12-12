@@ -23,8 +23,13 @@
     "queued_turn": null,
     "read_only": false,
     "scope": null,
+    "subject": {
+      "id": "4ca0a321-6a8b-4123-a889-9b901b979994",
+      "kind": "dashboard"
+    },
     "title": "Why is checkout slow?",
-    "turns": 2
+    "turns": 2,
+    "visibility": "private"
   },
   "turns": [
     {

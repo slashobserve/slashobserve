@@ -664,6 +664,7 @@ The table shows the id, whether it is pinned, the state of the last turn, the nu
 
 ```sh
 observe chats list --q checkout
+observe chats new dashboard:DASHBOARD_ID
 observe chats show CHAT_ID
 observe chats messages CHAT_ID
 observe chats post CHAT_ID "Why did p99 jump at 14:00?"
@@ -674,8 +675,16 @@ observe chats archive CHAT_ID --yes
 Replace `CHAT_ID` with the ID of the chat.
 
 `chats list` takes `--q` (a word of the title or any prompt), `--pinned` or `--pinned=false`, `--dashboard <id>` and `--observation <id>`.
+It lists the shared chats you took part in, by writing in them, being mentioned in them or starting a run in them, with your own chats.
+`--subject` keeps the chats about `home`, or about `kind:id` with kind `dashboard`, `observation`, `proposal` or `agent`, and every chat of a kind when you leave the id out.
+`--visibility private` or `--visibility shared` keeps one kind, `--mine` keeps the chats you own or took part in and `--mine=false` the others', which needs `--scope all`, and `--agent <id>` keeps the chats about that saved agent or answered by it.
 It pages with `--limit` (at most 50), `--page`, `--cursor` and `--all`.
 `--scope all` lists every person's chats with an `OWNER` column and needs an Admin key.
+
+`chats new [subject]` opens an empty private chat and prints its id.
+The subject is `home`, the default, or `kind:id` with kind `dashboard`, `observation`, `proposal` or `agent`; a subject you cannot read is not found.
+The server records it in the audit trail as `chat.create`.
+Ask in the new chat with `chats post`.
 
 `chats show <chat-id>` prints the chat and its turns, oldest first.
 Each turn has its request id, state and the first line of its prompt.
