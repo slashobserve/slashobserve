@@ -12661,6 +12661,7 @@ export interface components {
             state: string;
             result_kind: string;
             title: string;
+            leading_cause: string;
         };
         /** @description For a run in a thread: its root message and the chat's last digests. For an inline answer: the last messages. */
         RunInputChat: {

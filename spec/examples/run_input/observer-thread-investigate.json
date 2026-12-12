@@ -95,7 +95,8 @@
           "text": "Is the cart service healthy?",
           "state": "resolved",
           "result_kind": "answer",
-          "title": "Cart service healthy, no errors in the last day"
+          "title": "Cart service healthy, no errors in the last day",
+          "leading_cause": ""
         }
       ],
       "messages": []
@@ -106,7 +107,8 @@
         "text": "Panel p3 shows queue depth in the wrong unit.",
         "state": "open",
         "result_kind": "",
-        "title": ""
+        "title": "",
+        "leading_cause": ""
       }
     ],
     "references": [

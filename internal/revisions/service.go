@@ -91,7 +91,6 @@ type EnqueueParams struct {
 	Assignee        Assignee
 	Trigger         string
 	ThreadMessageID pgtype.UUID
-	ThreadContext   string
 	Point           Point
 
 	AppliesFindingID pgtype.UUID
@@ -168,7 +167,6 @@ func (s *Service) enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParam
 	input.CommentID = p.CommentID
 	input.ContinueNote = pgtype.Text{String: p.ContinueNote, Valid: p.ContinueNote != ""}
 	input.ThreadMessageID = p.ThreadMessageID
-	input.ThreadContext = pgtype.Text{String: p.ThreadContext, Valid: p.ThreadContext != ""}
 	input.Anchor, input.BlockID = p.Point.Anchor, p.Point.BlockID
 	row, err := insertRun(ctx, q, newRun{
 		id:         slot.turn,
@@ -359,7 +357,6 @@ type InvestigateParams struct {
 	Assignee        Assignee
 	Trigger         string
 	ThreadMessageID pgtype.UUID
-	ThreadContext   string
 	Point           Point
 	Ask             bool
 	Private         bool
@@ -429,7 +426,6 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 	input.PanelID = pgtype.Text{String: p.PanelID, Valid: p.PanelID != ""}
 	input.ContextFrom, input.ContextTo = timestamp(p.From), timestamp(p.To)
 	input.ThreadMessageID = p.ThreadMessageID
-	input.ThreadContext = pgtype.Text{String: p.ThreadContext, Valid: p.ThreadContext != ""}
 	input.Anchor, input.BlockID = p.Point.Anchor, p.Point.BlockID
 	input.SubjectObservationID = p.subject()
 	input.ContinueNote = pgtype.Text{String: p.ContinueNote, Valid: p.ContinueNote != ""}
@@ -1027,7 +1023,7 @@ func (s *Service) claim(ctx context.Context, c Claimant) (claimResult, bool, err
 			return err
 		}
 		if row.FirstClaim {
-			if request, err = withChatTranscript(ctx, q, request); err != nil {
+			if request, err = markChatTurnsKeptWithAdmins(ctx, q, request); err != nil {
 				return err
 			}
 		}

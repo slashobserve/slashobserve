@@ -275,18 +275,20 @@ describe("the layer renderers", () => {
     digested: false,
   }
 
-  test("the thread leaves out the request itself and names ids and reactions", () => {
-    expect(threadText([reply, cause.message], "m1", 0)).toBe(
-      "The request was asked in this thread (earlier messages, oldest first):\n\n[m2] Lee: the deploy\n(reactions: 👍 2)"
+  const before = { ...reply, id: "m0", created_at: "2026-12-01T09:59:00Z" }
+
+  test("the thread names ids and reactions of the messages before the request", () => {
+    expect(threadText([before], cause.message, 0)).toBe(
+      "The request was asked in this thread (earlier messages, oldest first):\n\n[m0] Lee: the deploy\n(reactions: 👍 2)"
     )
   })
 
   test("messages after the request have their own heading", () => {
     const later = { ...reply, id: "m4", body: "one more thing" }
-    expect(threadText([cause.message, later], "m1", 0)).toBe(
+    expect(threadText([later], cause.message, 0)).toBe(
       "Posted in this thread after the request (oldest first):\n\n[m4] Lee: one more thing\n(reactions: 👍 2)"
     )
-    const both = threadText([reply, cause.message, later], "m1", 2)
+    const both = threadText([before, later], cause.message, 2)
     expect(both.indexOf("(earlier messages, oldest first)")).toBeLessThan(
       both.indexOf("2 earlier messages left out")
     )
@@ -295,17 +297,18 @@ describe("the layer renderers", () => {
     )
   })
 
-  test("a thread of only the request is empty, unless messages were left out", () => {
-    expect(threadText([cause.message], "m1", 0)).toBe("")
-    expect(threadText([cause.message], "m1", 3)).toContain(
+  test("a thread with nothing but the request is empty, unless messages were left out", () => {
+    expect(threadText([], cause.message, 0)).toBe("")
+    expect(threadText([], cause.message, 3)).toContain(
       "3 earlier messages left out"
     )
+    expect(threadText([cause.message], cause.message, 0)).toBe("")
   })
 
   test("a shortened message says so", () => {
-    expect(threadText([{ ...reply, digested: true }], "none", 0)).toContain(
-      "[m2] Lee (shortened): the deploy"
-    )
+    expect(
+      threadText([{ ...before, digested: true }], cause.message, 0)
+    ).toContain("[m0] Lee (shortened): the deploy")
   })
 
   test("the chat shows its root, other threads and earlier messages", () => {
@@ -319,6 +322,7 @@ describe("the layer renderers", () => {
             state: "resolved",
             result_kind: "answer",
             title: "yes",
+            leading_cause: "the deploy",
           },
         ],
         messages: [{ ...reply, id: "m3", author: "Observer" }],
@@ -328,7 +332,7 @@ describe("the layer renderers", () => {
     expect(text).toBe(
       [
         "The thread is on this message in the chat:\n[m2] Lee: the deploy\n(reactions: 👍 2)",
-        "Other threads in this chat:\n- is cart healthy [resolved, answer] - yes (thread t1)",
+        "Other threads in this chat:\n- is cart healthy [resolved, answer] - yes - leading cause: the deploy (thread t1)",
         "Earlier in this chat (oldest first):\n[m3] Observer: the deploy\n(reactions: 👍 2)\n- ... and 2 more entries left out",
       ].join("\n\n")
     )
@@ -344,7 +348,16 @@ describe("the layer renderers", () => {
   test("siblings with no state or title are plain", () => {
     expect(
       siblingsText(
-        [{ thread_id: "t", text: "hi", state: "", result_kind: "", title: "" }],
+        [
+          {
+            thread_id: "t",
+            text: "hi",
+            state: "",
+            result_kind: "",
+            title: "",
+            leading_cause: "",
+          },
+        ],
         1
       )
     ).toBe(
@@ -437,6 +450,7 @@ describe("text the server did not write", () => {
           state: hostile,
           result_kind: hostile,
           title: hostile,
+          leading_cause: hostile,
         },
       ],
       messages: [{ ...layers.cause.message, id: "c1", body: hostile }],
@@ -448,6 +462,7 @@ describe("text the server did not write", () => {
         state: "open",
         result_kind: "",
         title: hostile,
+        leading_cause: "",
       },
     ]
     layers.references = [
@@ -523,7 +538,7 @@ describe("rendered text against the layer budgets", () => {
     subject: 2000,
     cause: 1500,
     thread: 6000,
-    chat: 2000,
+    chat: 4000,
     siblings: 1500,
     references: 2500,
     changes: 1500,
@@ -545,7 +560,7 @@ describe("rendered text against the layer budgets", () => {
         anchor +
         causeText(ls.cause, lo.cause) +
         ls.cause.continue_note,
-      thread: threadText(ls.thread, "none", lo.thread),
+      thread: threadText(ls.thread, ls.cause.message, lo.thread),
       chat: chatText(ls.chat, lo.chat),
       siblings: siblingsText(ls.siblings, lo.siblings),
       references: referencesText(ls.references, lo.references),

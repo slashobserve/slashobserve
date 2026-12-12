@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	threaddigest "github.com/slashobserve/slashobserve/internal/conversations/digest"
+	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/objects"
 )
@@ -22,6 +23,7 @@ const (
 	chatMessages   = 6
 	chatPromptCut  = 600
 	chatAnswerCut  = 1200
+	lastTurnAuthor = "Observer"
 )
 
 type ThreadReads interface {
@@ -29,6 +31,8 @@ type ThreadReads interface {
 	GetChatLayerRoot(ctx context.Context, arg dbsqlc.GetChatLayerRootParams) (dbsqlc.GetChatLayerRootRow, error)
 	ListChatLayerDigests(ctx context.Context, arg dbsqlc.ListChatLayerDigestsParams) ([]dbsqlc.ListChatLayerDigestsRow, error)
 	ListChatLayerMessages(ctx context.Context, arg dbsqlc.ListChatLayerMessagesParams) ([]dbsqlc.ListChatLayerMessagesRow, error)
+	GetChatLayerResult(ctx context.Context, arg dbsqlc.GetChatLayerResultParams) (dbsqlc.GetChatLayerResultRow, error)
+	GetLastInlineTurn(ctx context.Context, arg dbsqlc.GetLastInlineTurnParams) (dbsqlc.GetLastInlineTurnRow, error)
 }
 
 type PlaceRequest struct {
@@ -68,7 +72,11 @@ func ReadThread(ctx context.Context, q ThreadReads, in PlaceRequest) ([]Message,
 	}
 	out := make([]Message, len(rows))
 	for i, row := range rows {
-		m := messageOf(layerRow{ID: row.ID, Kind: row.Kind, AuthorName: row.AuthorName, CreatedAt: row.CreatedAt, Body: row.Body, Reactions: row.Reactions}, 0)
+		body := row.Body
+		if row.Answer != "" {
+			body = objects.Cut(row.Answer, chatAnswerCut)
+		}
+		m := messageOf(layerRow{ID: row.ID, Kind: row.Kind, AuthorName: row.AuthorName, CreatedAt: row.CreatedAt, Body: body, Reactions: row.Reactions}, 0)
 		if len(m.Body) > threaddigest.MaxText {
 			m.Digest = objects.Cut(m.Body, threaddigest.MaxText)
 		}
@@ -101,6 +109,18 @@ func ReadChat(ctx context.Context, q ThreadReads, in PlaceRequest) (Chat, error)
 		}
 		messages[len(rows)-1-i] = messageOf(layerRow(row), most)
 	}
+	last, err := q.GetLastInlineTurn(ctx, dbsqlc.GetLastInlineTurnParams{ConversationID: in.ConversationID, CauseID: in.CauseID, Before: timestamp(in.Before)})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		return Chat{}, fmt.Errorf("read the last turn of the run's chat: %w", err)
+	default:
+		body, err := lastTurnAnswer(ctx, q, in.ConversationID, last.RunID)
+		if err != nil {
+			return Chat{}, err
+		}
+		messages = withLastAnswer(messages, last, body)
+	}
 	return Chat{Digests: []Digest{}, Messages: messages}, nil
 }
 
@@ -123,14 +143,66 @@ func readThreadChat(ctx context.Context, q ThreadReads, in PlaceRequest) (Chat, 
 	if err != nil {
 		return Chat{}, fmt.Errorf("read the digests of the run's chat: %w", err)
 	}
-	for _, row := range slices.Backward(rows) {
+	answered := false
+	for _, row := range rows {
 		var d threaddigest.Digest
 		if json.Unmarshal(row.Digest, &d) != nil || d.V != threaddigest.Version {
 			continue
 		}
+		if !answered && in.ThreadID == in.CauseID && d.Run != nil && d.Run.State == "succeeded" {
+			answered = true
+			if run, err := db.ParseUUID(d.Run.ID); err == nil {
+				body, err := lastTurnAnswer(ctx, q, in.ConversationID, run)
+				if err != nil {
+					return Chat{}, err
+				}
+				if body != "" {
+					chat.Messages = append(chat.Messages, Message{ID: uuidText(row.ID), Author: lastTurnAuthor, Kind: "run", CreatedAt: row.CreatedAt.Time, Body: body})
+				}
+			}
+		}
 		chat.Digests = append(chat.Digests, digestOf(uuidText(row.ID), d))
 	}
+	slices.Reverse(chat.Digests)
 	return chat, nil
+}
+
+func lastTurnAnswer(ctx context.Context, q ThreadReads, conversation, run pgtype.UUID) (string, error) {
+	result, err := q.GetChatLayerResult(ctx, dbsqlc.GetChatLayerResultParams{RunID: run, ConversationID: conversation})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return "", nil
+	case err != nil:
+		return "", fmt.Errorf("read the result of the run's last turn: %w", err)
+	}
+	body := lastTurnResult(result)
+	if result.KeptWithAdmins {
+		return "", nil
+	}
+	return objects.Cut(body, chatAnswerCut), nil
+}
+
+func withLastAnswer(messages []Message, last dbsqlc.GetLastInlineTurnRow, body string) []Message {
+	if body == "" {
+		return messages
+	}
+	if at := slices.IndexFunc(messages, func(m Message) bool { return last.RunMessageID.Valid && m.ID == uuidText(last.RunMessageID) }); at >= 0 {
+		messages[at].Body = body
+		return messages
+	}
+	return append(messages, Message{ID: uuidText(last.RunID), Author: lastTurnAuthor, Kind: "run", CreatedAt: last.FinishedAt.Time, Body: body})
+}
+
+func lastTurnResult(r dbsqlc.GetChatLayerResultRow) string {
+	switch {
+	case r.Answer.Valid && r.Answer.String != "":
+		return r.Answer.String
+	case r.ResultVersion.Valid && r.VersionSummary != "":
+		return fmt.Sprintf("Saved version %d of the dashboard: %s", r.ResultVersion.Int32, r.VersionSummary)
+	case r.ResultVersion.Valid:
+		return fmt.Sprintf("Saved version %d of the dashboard.", r.ResultVersion.Int32)
+	}
+	return ""
 }
 
 func digestOf(threadID string, d threaddigest.Digest) Digest {
@@ -140,7 +212,7 @@ func digestOf(threadID string, d threaddigest.Digest) Digest {
 	}
 	switch {
 	case d.Answer != nil:
-		out.Title = d.Answer.Title
+		out.Title, out.LeadingCause = d.Answer.Title, d.Answer.LeadingCause
 	case d.Proposal != nil:
 		out.Title = d.Proposal.Title
 	}
