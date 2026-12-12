@@ -1,3 +1,4 @@
+import { ApiError } from "@/api/errors"
 import type { components } from "@/api/schema.gen"
 import {
   a2aAgentMark,
@@ -39,12 +40,13 @@ const groupLabels: Record<AgentKind, string> = {
   builtin: "Built in",
   saved: "Saved agents",
   mcp: "Your connected agents",
-  service_account: "Service accounts that take runs",
+  service_account: "Service accounts",
   a2a: "A2A agents",
 }
 
 const groupOrder: readonly AgentKind[] = [
   "builtin",
+  "saved",
   "mcp",
   "service_account",
   "a2a",
@@ -184,8 +186,18 @@ export function deliveryOutcome(
   return { delivery, agentName, runId }
 }
 
-export const savedWithoutRunText =
-  "Saved without a run. Connect an agent, or pick one you already connected, and send again."
+export const savedWithoutRunText = "Saved without a run"
+
+const refusalTexts: Record<string, string> = {
+  agent_not_supported: "That agent cannot answer here.",
+  responder_not_allowed: "You cannot choose that agent here.",
+  field_not_allowed: "That cannot be sent in this chat.",
+}
+
+export function refusalText(error: unknown): string | null {
+  if (!(error instanceof ApiError) || error.status !== 422) return null
+  return refusalTexts[error.code] ?? null
+}
 
 export function waitingText(agentName: string): string {
   return `Waiting for ${agentName} to pick this up.`

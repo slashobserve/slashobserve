@@ -199,6 +199,7 @@ function asRevise(send: Send): Send {
     prompt: input.prompt,
     dashboardId: input.dashboardId,
     ...(input.chatId === undefined ? {} : { chatId: input.chatId }),
+    ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
     ...(input.clientId === undefined ? {} : { clientId: input.clientId }),
     ...(input.timeZone === undefined ? {} : { timeZone: input.timeZone }),
     ...(input.datasourceUids === undefined
@@ -362,6 +363,7 @@ export function planRevise(
     }
   }
   const chatId = chatOf(place)
+  const threadId = threadOf(place)
   return {
     via: "chat.turn",
     input: {
@@ -370,6 +372,7 @@ export function planRevise(
       dashboardId: subject.id,
       clientId,
       ...(chatId === null ? {} : { chatId }),
+      ...(threadId === undefined ? {} : { threadId }),
     },
     opens: "same",
   }

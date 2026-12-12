@@ -3,7 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
-import { created, editor, fakeApi, renderSignedIn } from "@/test/signed-in"
+import {
+  created,
+  editor,
+  fakeApi,
+  problem,
+  renderSignedIn,
+} from "@/test/signed-in"
 
 import { Composer, type ComposerSize } from "./composer"
 import { ungated, type Place } from "./delivery"
@@ -129,7 +135,7 @@ describe("the responder picker", () => {
     for (const label of [
       "Built in",
       "Your connected agents",
-      "Service accounts that take runs",
+      "Service accounts",
       "A2A agents",
     ]) {
       expect(within(menu).getByText(label)).toBeVisible()
@@ -255,6 +261,128 @@ describe("the responder picker", () => {
   })
 })
 
+describe("the responder of a chat", () => {
+  it("waits for the stored responder before it names one or sends", async () => {
+    let answer: (value: unknown) => void = () => undefined
+    const stored = new Promise((resolve) => {
+      answer = resolve
+    })
+    fakeApi(routes({ "GET /chats/c9/responder": () => stored }))
+    const { user } = await renderSignedIn(<Harness place={thisChat} />)
+    await user.type(field(), "hi")
+    expect(screen.getByRole("button", { name: "Send" })).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    )
+    expect(screen.queryByRole("button", { name: /^Who answers/ })).toBeNull()
+    expect(screen.queryByText("Observer")).toBeNull()
+    answer(
+      fixture(componentSchemas.ChatResponder, {
+        chat_id: "c9",
+        responder: { kind: "mcp", id: "c1", name: "Claude Code" },
+      })
+    )
+    expect(
+      await screen.findByRole("button", { name: "Who answers: Claude Code" })
+    ).toBeVisible()
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Send" })).not.toHaveAttribute(
+        "aria-disabled",
+        "true"
+      )
+    )
+  })
+
+  it("shows a read-only chat's responder without a menu", async () => {
+    fakeApi(
+      routes({
+        "GET /chats/c9/responder": fixture(componentSchemas.ChatResponder, {
+          chat_id: "c9",
+          read_only: true,
+          responder: { kind: "mcp", id: "c1", name: "Claude Code" },
+        }),
+      })
+    )
+    await renderSignedIn(<Harness place={thisChat} />)
+    expect(await screen.findByText("Claude Code")).toBeVisible()
+    expect(screen.queryByRole("button", { name: /^Who answers/ })).toBeNull()
+  })
+
+  it("lists the saved agents the server offers", async () => {
+    fakeApi(
+      routes({
+        "GET /agents": fixture(componentSchemas.AgentsOverview, {
+          default_agent_id: "o1",
+          agents: [
+            item("o1", "builtin", "Observer"),
+            fixture(componentSchemas.AgentListItem, {
+              id: "s1",
+              kind: "saved",
+              name: "Checkout watcher",
+            }),
+          ],
+        }),
+      })
+    )
+    const { user } = await renderSignedIn(<Harness place={newChat} />)
+    await user.click(
+      await screen.findByRole("button", { name: "Who answers: Observer" })
+    )
+    expect(await screen.findByText("Saved agents")).toBeVisible()
+    expect(
+      screen.getByRole("menuitemradio", { name: /Checkout watcher/ })
+    ).toBeVisible()
+  })
+
+  it("sends a new chat's pick once and clears it", async () => {
+    const api = fakeApi(
+      routes({
+        "POST /observe": {
+          request: fixture(componentSchemas.AgentRequest, {
+            id: "r9",
+            status: "queued",
+          }),
+          delivery: "run",
+          agent: null,
+        },
+      })
+    )
+    const { user } = await renderSignedIn(<Harness place={newChat} />)
+    await user.click(
+      await screen.findByRole("button", { name: "Who answers: Observer" })
+    )
+    await user.click(
+      await screen.findByRole("menuitemradio", { name: /Claude Code/ })
+    )
+    await user.type(field(), "first{Enter}")
+    await waitFor(() => expect(api.sent("POST", "/observe")).toHaveLength(1))
+    await screen.findByRole("button", { name: "Who answers: Observer" })
+    await user.type(field(), "second{Enter}")
+    await waitFor(() => expect(api.sent("POST", "/observe")).toHaveLength(2))
+    expect(api.sent("POST", "/observe")[0]?.body).toHaveProperty("agent")
+    expect(api.sent("POST", "/observe")[1]?.body).not.toHaveProperty("agent")
+  })
+
+  it("says in a few words why an agent was refused", async () => {
+    fakeApi({
+      "GET /agent": agentOn,
+      "GET /models": catalogue,
+      "GET /agents": choices,
+      "GET /chats/c9/responder": fixture(componentSchemas.ChatResponder, {
+        chat_id: "c9",
+        responder: { kind: "mcp", id: "c1", name: "Claude Code" },
+      }),
+      "POST /chats/c9/messages": problem(422, "responder_not_allowed"),
+    })
+    const { user } = await renderSignedIn(<Harness place={thisChat} />)
+    await screen.findByPlaceholderText("Message Claude Code")
+    await user.type(field(), "go{Enter}")
+    expect(
+      await screen.findByText("You cannot choose that agent here.")
+    ).toBeVisible()
+  })
+})
+
 describe("where the message lands", () => {
   it.each([
     [newChat, "In a new chat"],
@@ -349,10 +477,8 @@ describe("what became of a message", () => {
     })
     expect(connect).toHaveAttribute("href", "/agents?connect=1")
     expect(screen.queryByRole("button", { name: /^Model:/ })).toBeNull()
-    await user.type(field(), "Why did checkout change?{Enter}")
-    expect(
-      await screen.findByText(/^Saved without a run\. Connect an agent/)
-    ).toBeVisible()
+    await user.type(field(), "How fast is checkout?{Enter}")
+    expect(await screen.findByText("Saved without a run")).toBeVisible()
   })
 
   it("opens a chat and stores the first message when no agent can answer", async () => {
@@ -367,15 +493,13 @@ describe("what became of a message", () => {
     })
     const { user } = await renderSignedIn(<Harness place={newChat} />)
     await screen.findByRole("link", { name: "Connect an agent" })
-    await user.type(field(), "Why did checkout change?{Enter}")
-    expect(
-      await screen.findByText(/^Saved without a run\. Connect an agent/)
-    ).toBeVisible()
+    await user.type(field(), "How fast is checkout?{Enter}")
+    expect(await screen.findByText("Saved without a run")).toBeVisible()
     expect(api.sent("POST", "/chats")[0]?.body).toEqual({
       subject: { kind: "home" },
     })
     expect(api.sent("POST", "/chats/c10/messages")[0]?.body).toMatchObject({
-      body: "Why did checkout change?",
+      body: "How fast is checkout?",
       kind: "ask",
     })
     expect(api.sent("POST", "/observe")).toHaveLength(0)
