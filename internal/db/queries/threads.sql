@@ -26,10 +26,10 @@ RETURNING *;
 UPDATE thread_messages SET run_refusal_code = @code::text, run_refusal_message = @message::text WHERE id = @id;
 
 -- name: GetThread :one
-SELECT * FROM threads WHERE id = @id;
+SELECT * FROM thread_roots WHERE id = @id;
 
--- name: LockThreadRoot :one
-SELECT * FROM threads WHERE id = @id FOR NO KEY UPDATE;
+-- name: LockThreadRootMessage :one
+SELECT id FROM messages WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: SetThreadAgent :one
 UPDATE threads SET agent_kind = sqlc.narg('agent_kind')::text, agent_id = sqlc.narg('agent_id')::uuid, agent_off = @agent_off
@@ -38,9 +38,9 @@ RETURNING *;
 
 -- The first message of a thread has the thread's id, so a thread id finds its thread as well.
 -- name: GetThreadOfMessage :one
-SELECT t.* FROM threads t
-JOIN thread_messages m ON m.thread_id = t.id
-WHERE m.id = @id;
+SELECT r.* FROM messages m
+JOIN thread_roots r ON r.workspace_id = m.workspace_id AND r.id = message_thread_id(m.id, m.conversation_id, m.thread_id)
+WHERE m.id = @id AND m.kind IN ('message', 'run') AND m.state = 'sent';
 
 -- name: LockDashboardKeyShare :one
 SELECT id FROM dashboards WHERE id = @id FOR KEY SHARE;
@@ -100,8 +100,8 @@ RETURNING *;
 DELETE FROM thread_mentions WHERE message_id = @message_id;
 
 -- name: InsertMention :exec
-INSERT INTO thread_mentions (message_id, user_id, agent, agent_grant_id, agent_service_account_id, name)
-VALUES (@message_id::uuid, sqlc.narg('user_id')::uuid, sqlc.narg('agent')::text, sqlc.narg('agent_grant_id')::uuid, sqlc.narg('agent_service_account_id')::uuid, @name::text);
+INSERT INTO thread_mentions (message_id, user_id, agent, agent_grant_id, agent_service_account_id, a2a_agent_id, name)
+VALUES (@message_id::uuid, sqlc.narg('user_id')::uuid, sqlc.narg('agent')::text, sqlc.narg('agent_grant_id')::uuid, sqlc.narg('agent_service_account_id')::uuid, sqlc.narg('a2a_agent_id')::uuid, @name::text);
 
 -- name: UserMentionNames :many
 SELECT u.id, u.name, u.email, coalesce(m.role, '')::text AS role, u.groups FROM users u
@@ -125,6 +125,10 @@ WHERE g.id = @id AND g.user_id = @user_id AND oauth_grant_live(g);
 
 -- name: MentionableServiceAccount :one
 SELECT name FROM service_accounts WHERE id = @id AND takes_runs;
+
+-- name: MentionableAgentRow :one
+SELECT a.name, (a.builtin AND a.owner_id IS NULL)::boolean AS observer, a.grant_id, a.service_account_id, (a.protocol = 'a2a')::boolean AS a2a
+FROM agents a WHERE a.id = @id;
 
 -- name: CountObservationMessages :many
 SELECT c.observation_id, count(m.id)::int AS messages

@@ -78,6 +78,8 @@ func (b Base) Propose(in Input) Proposal {
 		tools := slices.Clone(in.Tools)
 		p.Change.Patch.Tools = &tools
 	}
+	b.proposeTell(in, &p)
+	b.proposeChoice(in, &p)
 	cost, monthly := valueOr(in.CostCapUSD, a.CostCapUSD), valueOr(in.MonthlyCapUSD, a.MonthlyCapUSD)
 	if field("budget", cost != a.CostCapUSD || monthly != a.MonthlyCapUSD) {
 		p.Change.Patch.CostCapUSD, p.Change.Patch.MonthlyCapUSD = &cost, &monthly
@@ -88,6 +90,51 @@ func (b Base) Propose(in Input) Proposal {
 	}
 	p.Change.BaseVersion = a.Version
 	return p
+}
+
+func (b Base) proposeTell(in Input, p *Proposal) {
+	users, teams := personIDs(b.Agent.Tell.Users), personIDs(b.Agent.Tell.Teams)
+	differs := false
+	if in.TellUserIDs != nil && !sameSet(uuidStrings(in.TellUserIDs), users) {
+		ids := slices.Clone(in.TellUserIDs)
+		p.Change.Patch.TellUserIDs, differs = &ids, true
+	}
+	if in.TellTeamIDs != nil && !sameSet(uuidStrings(in.TellTeamIDs), teams) {
+		ids := slices.Clone(in.TellTeamIDs)
+		p.Change.Patch.TellTeamIDs, differs = &ids, true
+	}
+	if differs {
+		p.Fields = append(p.Fields, "tell")
+	}
+}
+
+func (b Base) proposeChoice(in Input, p *Proposal) {
+	differs := false
+	if model := cleanedChoice(in.Model); model != nil && *model != valueOr(b.Agent.Model, "") {
+		p.Change.Patch.Model, differs = model, true
+	}
+	if effort := cleanedChoice(in.Effort); effort != nil && *effort != valueOr(b.Agent.Effort, "") {
+		p.Change.Patch.Effort, differs = effort, true
+	}
+	if differs {
+		p.Fields = append(p.Fields, "model")
+	}
+}
+
+func cleanedChoice(raw *string) *string {
+	if raw == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*raw)
+	return &trimmed
+}
+
+func personIDs(people []Person) []string {
+	ids := make([]string, len(people))
+	for i, p := range people {
+		ids[i] = p.ID
+	}
+	return ids
 }
 
 func (b Base) proposeTriggers(wanted []TriggerInput, p *Proposal) {

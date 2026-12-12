@@ -116,7 +116,41 @@ func (t inboxTexts) excerptOf(item InboxItem) string {
 	return ""
 }
 
+type inboxPlace struct {
+	chat   string
+	thread string
+}
+
+func (s *Store) inboxPlaces(ctx context.Context, a folders.Audience, items []InboxItem) (map[string]inboxPlace, error) {
+	threads, runs := map[string]bool{}, map[string]bool{}
+	for _, item := range items {
+		switch item.Type {
+		case TypeThreadMentioned, TypeThreadReplied:
+			threads[item.TargetID] = true
+		case TypeRunFailed, TypeRunSucceeded:
+			runs[item.TargetID] = true
+		}
+	}
+	rows, err := s.db.Queries().InboxPlaces(ctx, dbsqlc.InboxPlacesParams{ThreadIds: uuidsOf(threads), RunIds: uuidsOf(runs), ReaderID: a.ReaderID})
+	if err != nil {
+		return nil, fmt.Errorf("list inbox places: %w", err)
+	}
+	places := make(map[string]inboxPlace, len(rows))
+	for _, r := range rows {
+		place := inboxPlace{chat: r.ConversationID.String()}
+		if r.ThreadID.Valid {
+			place.thread = r.ThreadID.String()
+		}
+		places[r.ID.String()] = place
+	}
+	return places, nil
+}
+
 func (s *Store) describeInbox(ctx context.Context, a folders.Audience, items []InboxItem) error {
+	places, err := s.inboxPlaces(ctx, a, items)
+	if err != nil {
+		return err
+	}
 	texts, err := s.loadInboxTexts(ctx, a, items)
 	if err != nil {
 		return err
@@ -128,6 +162,7 @@ func (s *Store) describeInbox(ctx context.Context, a folders.Audience, items []I
 			item.TargetTitle = texts.sources[item.TargetID]
 		}
 		item.Excerpt = texts.excerptOf(*item)
+		item.ChatID, item.ThreadID = places[item.TargetID].chat, places[item.TargetID].thread
 		switch {
 		case item.Type == TypeThreadReplied:
 			item.Question = usertext.ShortTitle(plainMentions(texts.questions[dataOf(item.Event).MessageID]))

@@ -61,7 +61,7 @@ func prepareAgentRuntime(cfg config.Config, providerConfigured bool, modelCalls 
 		return nil, described("invalid_config", err)
 	}
 	model := modelSettingsOf(cfg.LLM, cfg.Agent.SessionRenewBytes)
-	queue := drafts.New(drafts.Config{Model: func() *claims.ModelSettings { return model(false) }, Timeout: tools.DraftDeadline, Metrics: modelCalls})
+	queue := drafts.New(drafts.Config{Model: func() *claims.ModelSettings { return model(false) }, Timeout: tools.DraftDeadline, Metrics: modelCalls, Prices: cfg.LLM.Prices})
 	lists := modellists.New(modellists.Config{Timeout: tools.ModelListDeadline})
 	return &sidecarSetup{path: path, url: serverURL, drafts: queue, lists: lists}, nil
 }

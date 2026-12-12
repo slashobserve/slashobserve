@@ -84,6 +84,9 @@ describe("what a revision says it changed", () => {
     expect(
       changedLine({ changed: ["instructions", "triggers", "budget"] })
     ).toBe("Changed: brief, triggers, budget")
+    expect(changedLine({ changed: ["tell", "model"] })).toBe(
+      "Changed: who to tell, model"
+    )
   })
 })
 

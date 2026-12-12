@@ -22,10 +22,10 @@ func NewRuns() *Runs {
 }
 
 func (r *Runs) RunEnded(ctx context.Context, q *dbsqlc.Queries, run revisions.Run) error {
-	if !run.ThreadMessageID.Valid {
-		return nil
+	if run.ThreadMessageID.Valid {
+		return replyForRun(ctx, q, run, run.ThreadMessageID)
 	}
-	return replyForRun(ctx, q, run, run.ThreadMessageID)
+	return endPlacedRun(ctx, q, run)
 }
 
 func (r *Runs) RetryReplies(ctx context.Context, q *dbsqlc.Queries) ([]revisions.Run, error) {

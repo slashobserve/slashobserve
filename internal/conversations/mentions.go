@@ -24,15 +24,19 @@ const (
 	mentionAgent          = "agent"
 	mentionGrant          = "grant"
 	mentionServiceAccount = "service_account"
+	mentionA2A            = "a2a"
+	mentionAgentRow       = "agent_row"
 )
 
-var mentionToken = regexp.MustCompile(`@\[([^\]\n]*)\]\((user|grant|service_account):([0-9a-fA-F-]{36})\)`)
+var mentionToken = regexp.MustCompile(`@\[([^\]\n]*)\]\((user|grant|service_account|agent):([0-9a-fA-F-]{36})\)`)
 
 type Mention struct {
 	UserID           pgtype.UUID
 	Agent            string
 	GrantID          pgtype.UUID
 	ServiceAccountID pgtype.UUID
+	A2AAgentID       pgtype.UUID
+	AgentRowID       pgtype.UUID
 	Name             string
 }
 
@@ -44,6 +48,10 @@ func (m Mention) Kind() string {
 		return mentionGrant
 	case m.ServiceAccountID.Valid:
 		return mentionServiceAccount
+	case m.A2AAgentID.Valid:
+		return mentionA2A
+	case m.AgentRowID.Valid:
+		return mentionAgentRow
 	}
 	return mentionUser
 }
@@ -56,6 +64,10 @@ func (m Mention) RefID() string {
 		return m.GrantID.String()
 	case m.ServiceAccountID.Valid:
 		return m.ServiceAccountID.String()
+	case m.A2AAgentID.Valid:
+		return m.A2AAgentID.String()
+	case m.AgentRowID.Valid:
+		return m.AgentRowID.String()
 	}
 	return m.UserID.String()
 }
@@ -94,6 +106,8 @@ func tokensOf(body string) []tokenAt {
 			m.GrantID = id
 		case mentionServiceAccount:
 			m.ServiceAccountID = id
+		case mentionAgent:
+			m.AgentRowID = id
 		default:
 			m.UserID = id
 		}
@@ -135,14 +149,18 @@ func ParseMentions(body string) (Mentions, error) {
 	return mentions, nil
 }
 
-func withoutMention(body string, target Mention) string {
+func withoutMention(body string, target Mention, rows agentRows) string {
 	tokens := tokensOf(body)
 	var cuts [][2]int
 	if target.Kind() == mentionAgent {
 		cuts = handleSpans(maskTokens(body, tokens))
 	}
 	for _, t := range tokens {
-		if t.mention.Kind() == target.Kind() && t.mention.RefID() == target.RefID() {
+		token := t.mention
+		if resolved, ok := rows[token.AgentRowID]; ok && token.AgentRowID.Valid {
+			token = resolved
+		}
+		if token.Kind() == target.Kind() && token.RefID() == target.RefID() {
 			cuts = append(cuts, [2]int{t.start, t.end})
 		}
 	}

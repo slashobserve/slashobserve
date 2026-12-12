@@ -12,6 +12,7 @@
         "origin": "web",
         "run_id": null
       },
+      "chat_id": null,
       "created_at": "<time>",
       "dashboard_id": "4ca0a321-6a8b-4123-a889-9b901b979994",
       "data": {
@@ -30,6 +31,7 @@
         "kind": "proposal"
       },
       "target_title": "Rename to Checkout latency",
+      "thread_id": null,
       "type": "proposal.opened",
       "unread": true
     },
@@ -53,6 +55,7 @@
         "origin": "web",
         "run_id": "b0161a08-7d31-418b-889e-36bd2e0d8d55"
       },
+      "chat_id": "the shared conversation of the dashboard",
       "created_at": "<time>",
       "dashboard_id": "4ca0a321-6a8b-4123-a889-9b901b979994",
       "data": {
@@ -73,6 +76,7 @@
         "kind": "thread"
       },
       "target_title": "Checkout",
+      "thread_id": "11d1b6b9-e0ea-468e-8eb3-4f7b41f750aa",
       "type": "thread.replied",
       "unread": true
     }

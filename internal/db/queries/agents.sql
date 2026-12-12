@@ -89,8 +89,8 @@ LEFT JOIN LATERAL (
          (count(*) FILTER (WHERE r.state IN ('succeeded', 'failed', 'canceled') AND r.usage IS NOT NULL AND (r.usage->>'cost_usd') IS NULL AND coalesce((r.usage->>'model_calls')::int, 0) > 0)) AS unpriced,
          (count(*) FILTER (WHERE (r.usage->>'cost_usd') IS NOT NULL)) AS priced
   FROM runs r
-  WHERE r.origin <> 'system'
-      AND ((l.kind = 'builtin' AND (r.agent_id IS NULL OR r.agent_id = l.id) AND r.origin IN ('person', 'mention')
+  WHERE (r.origin <> 'system' OR r.kind = 'draft')
+      AND ((l.kind = 'builtin' AND (r.agent_id IS NULL OR r.agent_id = l.id) AND (r.origin IN ('person', 'mention') OR r.kind = 'draft')
           AND (@sees_all::boolean OR (r.requested_by_kind = @caller_kind::text AND r.requested_by_id = @caller_id::uuid)))
         OR (l.kind = 'service_account' AND @sees_all::boolean AND r.agent_id = l.id)
         OR (l.kind IN ('saved', 'mcp', 'a2a') AND r.agent_id = l.id))
