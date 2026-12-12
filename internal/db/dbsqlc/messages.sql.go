@@ -515,7 +515,8 @@ SELECT m.id,
   (m.refs #>> '{anchor,block_id}')::uuid AS observation_block_id,
   m.client_id::uuid AS client_id,
   COALESCE(m.refs #>> '{run_refusal,code}', '')::text AS run_refusal_code,
-  COALESCE(m.refs #>> '{run_refusal,message}', '')::text AS run_refusal_message
+  COALESCE(m.refs #>> '{run_refusal,message}', '')::text AS run_refusal_message,
+  (m.id = message_thread_id(m.id, m.conversation_id, m.thread_id) OR m.legacy_thread_id = message_thread_id(m.id, m.conversation_id, m.thread_id))::boolean AS is_root
 FROM messages m
 WHERE m.id = ANY($1::uuid[]) AND m.kind IN ('message', 'run') AND m.state = 'sent' AND message_thread_id(m.id, m.conversation_id, m.thread_id) IS NOT NULL
 `
@@ -539,6 +540,7 @@ type ReadThreadMessagesRow struct {
 	ClientID           pgtype.UUID
 	RunRefusalCode     string
 	RunRefusalMessage  string
+	IsRoot             bool
 }
 
 func (q *Queries) ReadThreadMessages(ctx context.Context, ids []pgtype.UUID) ([]ReadThreadMessagesRow, error) {
@@ -569,6 +571,7 @@ func (q *Queries) ReadThreadMessages(ctx context.Context, ids []pgtype.UUID) ([]
 			&i.ClientID,
 			&i.RunRefusalCode,
 			&i.RunRefusalMessage,
+			&i.IsRoot,
 		); err != nil {
 			return nil, err
 		}

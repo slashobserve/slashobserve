@@ -338,12 +338,19 @@ func (q *Queries) GetThread(ctx context.Context, id pgtype.UUID) (ThreadRoot, er
 }
 
 const getThreadOfMessage = `-- name: GetThreadOfMessage :one
-SELECT r.id, r.dashboard_id, r.dashboard_version, r.panel_id, r.finding_id, r.annotation_id, r.status, r.resolved_at, r.resolved_by_kind, r.resolved_by_id, r.resolved_by_name, r.resolved_origin, r.resolved_origin_client, r.resolved_run_id, r.resolved_by_version, r.created_at, r.updated_at, r.observation_id, r.proposal_id, r.agent_kind, r.agent_id, r.agent_off, r.anchor, r.block_id, r.workspace_id FROM messages m
-JOIN thread_roots r ON r.workspace_id = m.workspace_id AND r.id = message_thread_id(m.id, m.conversation_id, m.thread_id)
-WHERE m.id = $1 AND m.kind IN ('message', 'run') AND m.state = 'sent'
+WITH asked AS (
+  SELECT m.id, m.conversation_id, m.thread_id FROM messages m
+  WHERE (m.id = $1 OR m.legacy_thread_id = $1) AND m.kind IN ('message', 'run') AND m.state = 'sent'
+), named AS (
+  SELECT message_thread_id(a.id, a.conversation_id, a.thread_id) AS id FROM asked a
+  UNION ALL
+  SELECT c.page_thread_id FROM conversations c WHERE c.page_thread_id = $1
+)
+SELECT r.id, r.dashboard_id, r.dashboard_version, r.panel_id, r.finding_id, r.annotation_id, r.status, r.resolved_at, r.resolved_by_kind, r.resolved_by_id, r.resolved_by_name, r.resolved_origin, r.resolved_origin_client, r.resolved_run_id, r.resolved_by_version, r.created_at, r.updated_at, r.observation_id, r.proposal_id, r.agent_kind, r.agent_id, r.agent_off, r.anchor, r.block_id, r.workspace_id FROM thread_roots r
+WHERE r.id IN (SELECT n.id FROM named n)
+LIMIT 1
 `
 
-// The first message of a thread has the thread's id, so a thread id finds its thread as well.
 func (q *Queries) GetThreadOfMessage(ctx context.Context, id pgtype.UUID) (ThreadRoot, error) {
 	row := q.db.QueryRow(ctx, getThreadOfMessage, id)
 	var i ThreadRoot
