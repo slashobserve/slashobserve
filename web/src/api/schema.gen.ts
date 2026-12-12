@@ -7235,10 +7235,10 @@ export interface components {
             client: string | null;
             /**
              * Format: uuid
-             * @description The agent request when the built-in agent made the change for this person or key; else null.
+             * @description The agent request that made the change for this person or key, whatever kind of agent ran it; null for a connected MCP agent and when no run did.
              */
             run_id: string | null;
-            /** @description The one display text: `Observer` when the built-in agent acted, else the name of the person or key, over MCP too. */
+            /** @description The one display text: `Observer` when the built-in agent acted, the agent's name when a saved agent, an A2A agent or a service account acted through a run, else the name of the person or key, over MCP too. */
             label: string;
             /** @description The person or key an agent acted for; null when they acted themselves. */
             acting_for: {
@@ -7251,7 +7251,7 @@ export interface components {
             /** @description The agent that acted for `acting_for`; null when a person or key acted themselves. */
             agent: {
                 /**
-                 * @description The kinds of `GET /agents`: `builtin` is Observer, `saved` a saved agent, `mcp` a connected agent or MCP client, `service_account` a service account that takes runs and `a2a` an A2A agent. The server sends only `builtin` and `mcp` until runs record their agent.
+                 * @description The kinds of `GET /agents`: `builtin` is Observer, `saved` a saved agent, `mcp` a connected agent or MCP client, `service_account` a service account that takes runs and `a2a` an A2A agent. A run reports the kind of the agent that took it, and a service account over MCP reports `service_account`.
                  * @enum {string}
                  */
                 kind: "builtin" | "saved" | "mcp" | "service_account" | "a2a";

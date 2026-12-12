@@ -18,6 +18,7 @@ type Actor struct {
 	Name   string
 	Origin origin.Origin
 	RunID  string
+	Agent  Agent
 }
 
 func Of(p auth.Principal, o origin.Origin, runID string) Actor {
@@ -51,12 +52,14 @@ func In(ctx context.Context, p auth.Principal, runID string) Actor {
 }
 
 type Columns struct {
-	Kind   string
-	ID     pgtype.UUID
-	Name   string
-	Origin pgtype.Text
-	Client pgtype.Text
-	RunID  pgtype.UUID
+	Kind      string
+	ID        pgtype.UUID
+	Name      string
+	Origin    pgtype.Text
+	Client    pgtype.Text
+	RunID     pgtype.UUID
+	AgentKind string
+	AgentName string
 }
 
 func (a Actor) Columns() (Columns, error) {
@@ -83,6 +86,7 @@ func FromColumns(c Columns) Actor {
 			Client: textOf(c.Client),
 		},
 		RunID: c.RunID.String(),
+		Agent: Agent{Kind: c.AgentKind, Name: c.AgentName},
 	}
 }
 
@@ -119,8 +123,11 @@ func ClientName(raw string) string {
 const ObserverName = "Observer"
 
 func (a Actor) Label() string {
-	if a.RunID != "" {
+	switch {
+	case a.observerRun():
 		return ObserverName
+	case a.named():
+		return a.Agent.Name
 	}
 	return cmp.Or(a.Name, "Unknown")
 }
@@ -128,8 +135,10 @@ func (a Actor) Label() string {
 func (a Actor) LongLabel() string {
 	name := cmp.Or(a.Name, "Unknown")
 	switch {
-	case a.RunID != "":
+	case a.observerRun():
 		return ObserverName + " for " + name
+	case a.named():
+		return a.Agent.Name
 	case a.Origin.Kind == origin.MCP:
 		return name + " (via " + cmp.Or(ClientName(a.Origin.Client), "MCP") + ")"
 	}
@@ -173,18 +182,37 @@ func (a Actor) JSON() JSON {
 		j.Client = nonEmpty(ClientName(a.Origin.Client))
 	}
 	if j.Agent = a.agent(); j.Agent != nil {
+		if j.Agent.Kind == AgentMCP {
+			j.RunID = nil
+		}
 		j.ActingFor = &ActingForJSON{Kind: string(a.Kind), ID: a.ID, Name: cmp.Or(a.Name, "Unknown")}
 	}
 	return j
 }
 
+func (a Actor) observerRun() bool {
+	return a.Agent.Kind == AgentBuiltin || a.Agent.Kind == "" && a.RunID != ""
+}
+
+func (a Actor) named() bool {
+	switch a.Agent.Kind {
+	case AgentSaved, AgentA2A, AgentServiceAccount:
+		return a.Agent.Name != ""
+	}
+	return false
+}
+
 func (a Actor) agent() *AgentJSON {
 	switch {
-	case a.RunID != "":
-		return &AgentJSON{Kind: "builtin", Name: ObserverName}
+	case a.observerRun():
+		return &AgentJSON{Kind: AgentBuiltin, Name: ObserverName}
+	case a.named():
+		return &AgentJSON{Kind: a.Agent.Kind, Name: a.Agent.Name}
+	case a.Kind == auth.KindServiceAccount && a.Origin.Kind == origin.MCP && a.Agent.Kind != AgentMCP:
+		return &AgentJSON{Kind: AgentServiceAccount, Name: cmp.Or(a.Name, "Service account")}
 	case a.Origin.Kind == origin.MCP:
 		client := ClientName(a.Origin.Client)
-		return &AgentJSON{Kind: "mcp", Name: cmp.Or(client, "MCP"), Client: nonEmpty(client)}
+		return &AgentJSON{Kind: AgentMCP, Name: cmp.Or(client, "MCP"), Client: nonEmpty(client)}
 	}
 	return nil
 }
