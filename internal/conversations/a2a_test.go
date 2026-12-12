@@ -165,7 +165,7 @@ func TestAPostInASharedChatRecordsAndAsksAnA2AAgentByItsRow(t *testing.T) {
 	gate.active.Store(true)
 	w.svc.A2AAgentsWith(gate)
 	first := w.open(t, "ada", `{"target":"dashboard:`+board.String()+`","body":"Looks off"}`)
-	root := w.uuid(t, `SELECT message_id FROM thread_id_map WHERE thread_id = $1`, id(t, first.Thread.ID))
+	root := w.uuid(t, `SELECT message_id FROM thread_homes WHERE thread_id = $1`, id(t, first.Thread.ID))
 	chat := w.uuid(t, `SELECT conversation_id FROM messages WHERE id = $1`, root).String()
 
 	rec := w.api.do(t, "ada", http.MethodPost, "/api/v1/chats/"+chat+"/messages", `{"body":"@[Triage](agent:`+triage.String()+`) look","thread_id":"`+root.String()+`"}`)

@@ -34,7 +34,7 @@ func endPlacedRun(ctx context.Context, q *dbsqlc.Queries, run revisions.Run) err
 	if err != nil {
 		return err
 	}
-	_, _, err = insertRunMessage(ctx, q, threadHome{conversation: run.ConversationID, root: run.ThreadID}, cols, run.ID, body)
+	_, err = insertRunMessage(ctx, q, threadHome{conversation: run.ConversationID, root: run.ThreadID}, cols, run.ID, body)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("insert run message: %w", err)
 	}

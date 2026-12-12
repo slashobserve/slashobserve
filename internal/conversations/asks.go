@@ -165,7 +165,7 @@ func (r *ask) storeRefusal(q *dbsqlc.Queries, message Message) error {
 	if err != nil {
 		return fmt.Errorf("message id: %w", err)
 	}
-	if err := writeRefusal(r.ctx, q, id, *r.refusal); err != nil {
+	if err := q.SetMessageRefusalRef(r.ctx, dbsqlc.SetMessageRefusalRefParams{ID: id, Code: r.refusal.Code, Message: r.refusal.Message}); err != nil {
 		return fmt.Errorf("store the run refusal: %w", err)
 	}
 	return nil
@@ -370,7 +370,7 @@ func (r *ask) writeSticky(q *dbsqlc.Queries, thread Thread, agent *revisions.Ass
 	if err != nil {
 		return fmt.Errorf("thread id: %w", err)
 	}
-	params := dbsqlc.SetThreadAgentParams{ID: threadID, AgentOff: off}
+	params := dbsqlc.SetThreadRootAgentParams{ID: threadID, AgentOff: off}
 	if agent != nil {
 		params.AgentKind = pgtype.Text{String: string(agent.Kind), Valid: true}
 		params.AgentID = agent.ID

@@ -52,7 +52,6 @@ func replyForRun(ctx context.Context, q *dbsqlc.Queries, run revisions.Run, aske
 	}
 	message, err := writeRunReply(ctx, q, runReply{
 		thread: thread, author: author, run: run.ID, body: body,
-		assignedKind: run.AssignedKind, failed: revisions.State(run.State) == revisions.StateFailed,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return writeDigest(ctx, q, run, hidden)

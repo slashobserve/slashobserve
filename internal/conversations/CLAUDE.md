@@ -1,6 +1,6 @@
 # Conversations
 
-`Service` is the one writer of `threads` and `thread_messages`; it takes access from the target packages' `Access` methods.
+`Service` is the one writer of threads, which are rows of `messages` and `conversations`; it takes access from the target packages' `Access` methods.
 `Asks` posts a message and decides who it asks, `Runs` is the hook `revisions` calls, and the subpackages are `subject` (locks and shared conversations), `place` (where a run answers), `digest` (the thread summary) and `contract` (the recorded API answers a change must keep, `TestTheFixtureAnswersAsRecorded`).
 Chats, queued turns, evidence pins and the chat stream are written by `revisions`, `pins` and `events/stream`; this guide says how they meet the messages and where their rules are pinned.
 
@@ -13,7 +13,6 @@ Chats, queued turns, evidence pins and the chat stream are written by `revisions
 | Message | one row: `thread_id` is empty for a top-level message and the root message's id for a reply; `kind`, `state` (`sent` or `queued`), `refs` (mentions, anchor, objects, `run_refusal`), `digest`, `last_reply_at`, the resolved columns, the thread's `agent_id` and `agent_off`, `client_id` | `messages` |
 | Thread | a top-level message and its replies, named by the root message's id; an observation's page discussion has no root message and is named by its conversation's `page_thread_id` | `messages`, with `conversations.page_thread_id` |
 | Turn | a message that started a run; the run holds `conversation_id`, `message_id` and `thread_id` | `runs` |
-| Old mirrors | `threads` and `thread_messages`, written with the same ids as the rows above | `mirror.go`, dropped by package 18 |
 
 - A reply's `thread_id` is a message of the same conversation (the `messages_thread_id_fkey` key) and a reply holds no resolved, `digest` or `last_reply_at` column (`messages_reply_check`).
 - A private chat's top-level messages are its turns; a thread there exists when a run is placed in one (`place.For`).
@@ -23,7 +22,7 @@ Chats, queued turns, evidence pins and the chat stream are written by `revisions
   `thread_homes` says where a thread lives: a top-level message of a shared dashboard, observation (with an anchor of its own in its refs, since a page message that mentions a block carries only `block_id`), proposal or Home conversation is its own thread root, and an observation's page discussion is the conversation whose `page_thread_id` names it.
   A thread the id map named with an id other than its root message keeps that id in the root's `messages.legacy_thread_id`, and `thread_homes` gives `coalesce(legacy_thread_id, id)`; a root in a private chat (an answer thread of a run in a chat) is a root only through that marker, never by its shape.
   A page discussion has no root message, so its root state comes from its conversation.
-  `TestNoQueryReadsTheOldTables` keeps every query off `thread_id_map`, `threads`, `thread_messages` and `thread_mentions` except the ones that keep them in step.
+  `TestNothingReadsOrWritesTheOldThreadTables` keeps queries, Go raw SQL and migrations after 00114 off `threads`, `thread_messages`, `thread_id_map`, `thread_mentions` and `thread_reads`.
 - A thread's `updated_at` is the latest of when it started, was last replied to and was resolved.
 
 ## Who reads and writes
@@ -42,7 +41,7 @@ Chats, queued turns, evidence pins and the chat stream are written by `revisions
 ## Lock order
 
 - `subject.Lock` is the only locker, always in one order: the owning dashboard row `FOR KEY SHARE`, the subject row (`FOR KEY SHARE`, or `FOR UPDATE` for an observation a run is written on), the conversation `FOR NO KEY UPDATE`, then the thread's root message `FOR NO KEY UPDATE` (for an observation's page discussion, which has no root, its conversation), so a delete never deadlocks with a write.
-  `SetStatus` takes the root lock before it writes `threads` or the root message, as the message writers do.
+  `SetStatus` takes the root lock before it writes the root message, as the message writers do.
   `TestLocksTakeSubjectThenChatThenThread` pins the order and `TestOnlyTheLockOrderTakesConversationLocks` keeps every other package from taking these locks; `subject` imports only `internal/db/dbsqlc`.
 - `subject.Mode` picks the subject lock: `Shared`, `Run` for an observation a run writes, and `SkipLocked` for `RunEnded`, which gives up on a locked or gone subject (`ErrUnavailable`) instead of waiting for it (`TestALockedReplySubjectIsSkippedAndAGoneOneIsReported`, `TestALockThatFailsForAnyOtherReasonKeepsItsCause`).
 - A chat is one `conversations` row, so `TouchChat`, `SetChatScope` and `UpdateRunListFields` write only it, and the chat writers need no lock order among themselves.
@@ -51,10 +50,10 @@ Chats, queued turns, evidence pins and the chat stream are written by `revisions
 ## Writes
 
 - Message bodies never enter an event's `data`.
-- Every thread write goes through `writeMessage` and its siblings in `messages.go`, which write `messages` and the shared `conversations` row first, then `mirror.go` writes the old `threads` and `thread_messages` rows with the same ids, while mentions are written only to `refs.mentions` (`SetMessageMentions`); `TestOnlyTheMirrorWritesTheOldTables` keeps `mirror.go` the only writer of those rows.
+- Every thread write goes through `writeMessage` and its siblings in `messages.go`, which write `messages` and the shared `conversations` row; mentions are written only to `refs.mentions` (`SetMessageMentions`).
 - Message reads (`ReadThreadMessages`, mentions, quotes, transcripts, locks) come from `messages`, `refs` and `message_thread_id()`, which names the old thread id of a root, a reply or a page-thread message; a read of one thread's messages lists them through `thread_message_ids()`, which returns the same set through the thread, message and conversation indexes and expects at most one page thread per conversation; `run_refusal` is in `refs.run_refusal`.
 - Thread-root reads (`GetThread`, status, agent, the thread a message is in) come from the `thread_roots` view over `thread_homes`, the root message and its conversation; the resolver's origin is in the root's `refs.resolution`.
-  An A2A agent's thread keeps `{"kind":"a2a","id":...}` in the root's `refs.agent`, or in `conversations.responder_ref` for a page discussion, so a thread whose agent row was deleted still answers `agent_unavailable` (`SyncThreadRoot`, `writeResponder`).
+  An A2A agent's thread keeps `{"kind":"a2a","id":...}` in the root's `refs.agent`, or in `conversations.responder_ref` for a page discussion, so a thread whose agent row was deleted still answers `agent_unavailable` (`SetThreadRootAgent`, `writeResponder`).
 - An old thread on an answer (`finding_id`) has no dashboard, observation or proposal in `thread_roots`, as in `threads`, so no list shows it and no one reads or writes it; an annotation thread keeps the annotation's access.
   A root's `block_id` reads as null once its block is removed, and an agent whose grant or service account is gone reads as a grant with no id, which answers `agent_unavailable`.
 - A mention of a service account or connected agent gives it an agent row (`revisions.AgentOf`) inside the message's transaction, after the conversation locks, so `refs.mentions` carries its id; a mention whose agent has lost its grant or service account reads as no mention.
@@ -66,8 +65,8 @@ Chats, queued turns, evidence pins and the chat stream are written by `revisions
 - A health repair never opens a private chat: `repairs.Batch` opens the dashboard's shared conversation through `subject.OpenShared` (a lost race on `conversations_shared_subject_key` reads the winner's row), locks it in `subject.Lock`'s order, and starts the run with `revisions.WithPost` as a `system` thread in it, in the same transaction; a skipped dashboard rolls that back.
   Any other run started without a chat opens a private Home chat for whoever it runs as, the person or the service account's agent row.
 - `client_id` is unique per author: a resend is `ON CONFLICT DO NOTHING`, re-reads the stored message with `replayed`, and starts nothing.
-- A thread's read mark is a `person_state` row of kind `read` on its root message, or on the conversation for an observation's page discussion, found through `thread_homes`; `thread_reads` is no longer written.
-- An observation has one page thread (`threads_observation_page_idx`); `Asks.Open` turns a lost race for it into a reply.
+- A thread's read mark is a `person_state` row of kind `read` on its root message, or on the conversation for an observation's page discussion, found through `thread_homes`.
+- An observation has one page thread, named once by `SetConversationPageThread` under the conversation's row lock; `Asks.Open` turns a lost race for it into a reply.
 - Deleting a dashboard, observation or saved agent calls `subject.Deleting` first, in its transaction, which deletes the subject's shared conversations (a dashboard's proposals' too) with their messages, reactions and read marks, as v0.1.7 deleted their threads; private chats about the subject stay with the subject unlinked.
   An annotation's threads live in a conversation that stays, so `DeletingAnnotation` and `Done` delete only their messages and read marks.
 
@@ -146,10 +145,9 @@ Chats, queued turns, evidence pins and the chat stream are written by `revisions
 - `Runs.RunEnded` is the one answer to a terminal run: a run asked in a thread posts one server-written reply there and never resolves it; a run placed in a thread (`runs.conversation_id` and `thread_id`) without a `thread_message_id` writes only a `run` message in `messages` (`placedrun.go`), and every placed run gets the thread's digest; other runs answer nowhere.
 - The digest is `digest.Build` over plain facts read in `digestFacts`: the root's text and `refs.objects`, the run's state and result kind, the saved answer's title and `root_cause_summary` or the proposal title, and links; it is written to the root's `messages.digest` (`writeDigest`, `SetMessageDigest`), and `SyncThreadRoot` moves its `resolved` flag with the thread when it is resolved or reopened (`TestResolvingAndReopeningAThreadKeepsItsDigestInStep`).
   An answer kept with Admins gives an empty answer in the digest wherever it is read, because the digest is stored on a shared row; model text never enters it (`TestADigestHoldsOnlyWhatTheRunSavedAndNeverModelText`).
-  A run placed under a message that has no mirrored thread still leaves its one `run` message in `messages` and the digest (`TestARunPlacedUnderAMessageOnlyThreadLeavesOneRunMessageAndTheDigest`).
+  A run placed under a message that is no thread root still leaves its one `run` message in `messages` and the digest (`TestARunPlacedUnderAMessageOnlyThreadLeavesOneRunMessageAndTheDigest`).
 - Compose the reply in `runreply.go` from the run row, the proposal title and fixed strings, never from model text.
-- `InsertRunReply` is a no-op when the run already replied, and never reopens a resolved thread.
-- `thread_messages.run_failed` marks a failed run's reply, which the inbox leaves out while the run's `run_failed` item stands.
+- `InsertRunReplyMessage` is a no-op when the run already replied, and never reopens a resolved thread.
 - `messageOf` exposes `run_id` on the author only for the built-in agent.
 - `RunEnded` takes the target lock `SKIP LOCKED`, because the finishing run already holds its own request row.
 - `Service.List` reads each reply's answer through `ReadAnswersWith` and `revisions.Service.ShowsRunAnswer`, so a reader gets exactly what the run read gives them; never read a reply's answer per message through `GET /observe/{id}`.

@@ -32,10 +32,8 @@ const (
 	maxBodyRunes = revisions.MaxPromptRunes
 	maxInt32     = 1<<31 - 1
 
-	resolvedByVersionConstraint = "threads_resolved_by_version_fkey"
-	observationThreadIndex      = "threads_observation_page_idx"
+	resolvedByVersionConstraint = "messages_resolved_by_version_fkey"
 	foreignKeyViolationCode     = "23503"
-	uniqueViolationCode         = "23505"
 )
 
 type Service struct {
@@ -205,7 +203,7 @@ func (s *Service) open(ctx context.Context, by auth.Principal, sc scope, in Open
 		if err := lockTarget(ctx, q, sc, opts.lockForRun); err != nil {
 			return err
 		}
-		threadRow, home, err := openThread(ctx, q, sc, createThreadParams(sc.target, at))
+		threadRow, home, err := openThread(ctx, q, sc, newThreadAt(sc.target, at))
 		if err != nil {
 			return err
 		}
@@ -235,8 +233,6 @@ func (s *Service) open(ctx context.Context, by auth.Principal, sc scope, in Open
 	switch {
 	case errors.Is(err, errReplayed):
 		return s.replayed(ctx, by, sc, author, in.ClientID)
-	case isUniqueViolation(err, observationThreadIndex):
-		return written{}, s.existingObservationThread(ctx, in.Target.ID)
 	case err != nil:
 		return written{}, targetGone(err)
 	}
@@ -331,14 +327,6 @@ func (s *Service) replayed(ctx context.Context, by auth.Principal, sc scope, aut
 	message.Run = runs[row.ID]
 	thread, err := s.present(ctx, threadRow, by, sc)
 	return written{thread: thread, message: message, replayed: true, refusal: storedRefusal(row)}, err
-}
-
-func (s *Service) existingObservationThread(ctx context.Context, observationID pgtype.UUID) error {
-	id, err := s.db.Queries().ObservationThread(ctx, observationID)
-	if err != nil {
-		return threadLookup(err)
-	}
-	return &ObservationThreadExistsError{ThreadID: id}
 }
 
 func (s *Service) Reply(ctx context.Context, by auth.Principal, id pgtype.UUID, in ReplyInput, hook MessageHook) (Thread, Message, error) {
@@ -472,8 +460,8 @@ func writtenBy(message threadMessage, by auth.Principal) bool {
 	return !message.RunID.Valid && message.AuthorKind == string(by.Kind) && message.AuthorID.String() == by.ID
 }
 
-func (s *Service) resolveParams(ctx context.Context, by auth.Principal, row dbsqlc.ThreadRoot, sc scope) (dbsqlc.SetThreadStatusParams, error) {
-	params := dbsqlc.SetThreadStatusParams{ID: row.ID, Status: StatusResolved}
+func (s *Service) resolveParams(ctx context.Context, by auth.Principal, row dbsqlc.ThreadRoot, sc scope) (dbsqlc.SetThreadRootStatusParams, error) {
+	params := dbsqlc.SetThreadRootStatusParams{ID: row.ID, Status: StatusResolved}
 	if isTopLevel(row) {
 		return params, ErrTopLevel
 	}
@@ -503,7 +491,7 @@ func (s *Service) SetStatus(ctx context.Context, by auth.Principal, id pgtype.UU
 	if err != nil {
 		return Thread{}, false, err
 	}
-	params := dbsqlc.SetThreadStatusParams{ID: row.ID, Status: status}
+	params := dbsqlc.SetThreadRootStatusParams{ID: row.ID, Status: status}
 	if status == StatusResolved {
 		if params, err = s.resolveParams(ctx, by, row, sc); err != nil {
 			return Thread{}, false, err
@@ -521,23 +509,23 @@ func (s *Service) SetStatus(ctx context.Context, by auth.Principal, id pgtype.UU
 		if _, err := lockTargetAndThread(ctx, q, sc, row.ID, false); err != nil {
 			return err
 		}
-		var err error
-		updated, err = writeStatus(ctx, q, params)
+		_, err := q.SetThreadRootStatus(ctx, params)
 		switch {
 		case err == nil:
 			changed = true
-			if updated, err = getThread(ctx, q, row.ID); err != nil {
-				return err
-			}
-			return emitter{scope: sc, thread: updated, actor: actorOf(ctx, by)}.statusChanged(ctx, q)
 		case errors.Is(err, pgx.ErrNoRows):
-			updated, err = getThread(ctx, q, row.ID)
+		case isConstraintViolation(err, resolvedByVersionConstraint):
+			return ErrUnknownVersion
+		default:
+			return fmt.Errorf("set thread status: %w", err)
+		}
+		if updated, err = getThread(ctx, q, row.ID); err != nil {
 			return threadLookup(err)
 		}
-		if isConstraintViolation(err, resolvedByVersionConstraint) {
-			return ErrUnknownVersion
+		if !changed {
+			return nil
 		}
-		return fmt.Errorf("set thread status: %w", err)
+		return emitter{scope: sc, thread: updated, actor: actorOf(ctx, by)}.statusChanged(ctx, q)
 	})
 	if err != nil {
 		return Thread{}, false, threadGone(err)
@@ -897,17 +885,17 @@ func quotesOf(ctx context.Context, q *dbsqlc.Queries, rows []threadMessage) (map
 	return quotes, nil
 }
 
-func createThreadParams(t Target, at placement) dbsqlc.CreateThreadParams {
-	params := dbsqlc.CreateThreadParams{DashboardVersion: at.version, PanelID: at.panelID, Anchor: at.point.anchor, BlockID: at.point.block}
+func newThreadAt(t Target, at placement) newThread {
+	params := newThread{dashboardVersion: at.version, panelID: at.panelID, anchor: at.point.anchor, blockID: at.point.block}
 	switch t.Kind {
 	case KindDashboard:
-		params.DashboardID = t.ID
+		params.dashboardID = t.ID
 	case KindAnnotation:
-		params.AnnotationID = t.ID
+		params.annotationID = t.ID
 	case KindObservation:
-		params.ObservationID = t.ID
+		params.observationID = t.ID
 	case KindProposal:
-		params.ProposalID = t.ID
+		params.proposalID = t.ID
 	}
 	return params
 }
@@ -1369,11 +1357,6 @@ func threadGone(err error) error {
 		return ErrNotFound
 	}
 	return err
-}
-
-func isUniqueViolation(err error, constraint string) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == uniqueViolationCode && pgErr.ConstraintName == constraint
 }
 
 func isConstraintViolation(err error, constraint string) bool {

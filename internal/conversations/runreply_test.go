@@ -73,7 +73,7 @@ func TestAMentionRunPostsOneServerWrittenReplyThatSaysHowItEnded(t *testing.T) {
 			w.ended(t, run)
 			w.ended(t, run)
 
-			got := w.text(t, `SELECT string_agg(concat_ws('|', body, run_failed), ',') FROM thread_messages WHERE thread_id = $1 AND run_id = $2`, thread, run)
+			got := w.text(t, `SELECT string_agg(concat_ws('|', m.body, r.state = 'failed'), ',') FROM messages m JOIN runs r ON r.id = m.run_id WHERE m.thread_id = $1 AND m.run_id = $2`, thread, run)
 			if want := tc.want + map[bool]string{true: "|t", false: "|f"}[tc.failed]; got != want {
 				t.Errorf("reply = %q, want %q", got, want)
 			}
@@ -117,7 +117,7 @@ func TestARunReplyIsWrittenByItsAgentAndNeverReopensAResolvedThread(t *testing.T
 	thread2, run2 := w2.asked(t, "ed", board2, "@[P](service_account:"+pager.String()+") look")
 	w2.exec(t, `UPDATE runs SET state = 'succeeded' WHERE id = $1`, run2)
 	w2.ended(t, run2)
-	if got := w2.text(t, `SELECT concat_ws('|', author_kind, author_name, author_id::text) FROM thread_messages WHERE thread_id = $1 AND run_id IS NOT NULL`, thread2); got != "service_account|pager|"+pager.String() {
+	if got := w2.text(t, `SELECT concat_ws('|', author_kind, author_name, author_id::text) FROM messages WHERE thread_id = $1 AND run_id IS NOT NULL`, thread2); got != "service_account|pager|"+pager.String() {
 		t.Errorf("service account reply author = %q", got)
 	}
 	p2 := w2.list(t, "ed", "target=dashboard:"+board2.String())
@@ -141,7 +141,7 @@ func TestARunWithoutAThreadOrWhoseThreadIsGoneRepliesNowhere(t *testing.T) {
 	wantStatus(t, w.api.do(t, "ed", "DELETE", "/api/v1/messages/"+thread, ""), http.StatusNoContent)
 	w.ended(t, run)
 
-	if n := w.count(t, `SELECT count(*) FROM thread_messages`); n != 0 {
+	if n := w.count(t, `SELECT count(*) FROM messages WHERE kind IN ('message', 'run')`); n != 0 {
 		t.Errorf("messages = %d, want none", n)
 	}
 }
@@ -160,7 +160,7 @@ func TestAnAnsweredRunShowsItsAnswerToTheReadersTheRunReadShowsItTo(t *testing.T
 
 	w.ended(t, run)
 
-	if body := w.text(t, `SELECT body FROM thread_messages WHERE thread_id = $1 AND run_id = $2`, thread, run); body != "Answered." {
+	if body := w.text(t, `SELECT body FROM messages WHERE thread_id = $1 AND run_id = $2`, thread, run); body != "Answered." {
 		t.Errorf("reply = %q", body)
 	}
 	for _, as := range []string{"ed", "co"} {

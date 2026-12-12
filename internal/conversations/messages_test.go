@@ -45,7 +45,7 @@ func TestOnlyTheAuthorEditsAMessageAndAnUnchangedBodyWritesNothing(t *testing.T)
 	}
 	wantError(t, w.api.do(t, "co", "PATCH", path, `{"body":""}`), http.StatusUnprocessableEntity, "invalid_body", "")
 	wantError(t, w.api.do(t, "co", "PATCH", "/api/v1/messages/nope", `{"body":"x"}`), http.StatusBadRequest, "invalid_request", "")
-	if body := w.text(t, `SELECT body FROM thread_messages WHERE id = $1`, th.Message.ID); body != "Second take" {
+	if body := w.text(t, `SELECT body FROM messages WHERE id = $1`, th.Message.ID); body != "Second take" {
 		t.Errorf("body = %q", body)
 	}
 
@@ -89,7 +89,7 @@ func TestAStarterDeletesTheirThreadUntilSomeoneElseRepliesAndAManagerDeletesAnyt
 
 	alone := w.open(t, "co", `{"target":"dashboard:`+board.String()+`","body":"Mine"}`)
 	wantStatus(t, w.api.do(t, "co", "DELETE", "/api/v1/messages/"+alone.Message.ID, ""), http.StatusNoContent)
-	if n := w.count(t, `SELECT count(*) FROM threads WHERE id = $1`, alone.Thread.ID); n != 0 {
+	if n := w.count(t, `SELECT count(*) FROM thread_roots WHERE id = $1`, alone.Thread.ID); n != 0 {
 		t.Errorf("the root delete left the thread")
 	}
 
@@ -104,7 +104,7 @@ func TestAStarterDeletesTheirThreadUntilSomeoneElseRepliesAndAManagerDeletesAnyt
 	wantStatus(t, w.api.do(t, "ad", "DELETE", "/api/v1/messages/"+other.Message.ID, ""), http.StatusNoContent)
 	wantStatus(t, w.api.do(t, "ad", "DELETE", "/api/v1/messages/"+th.Message.ID, ""), http.StatusNoContent)
 
-	if n := w.count(t, `SELECT count(*) FROM thread_messages`); n != 0 {
+	if n := w.count(t, `SELECT count(*) FROM messages WHERE kind IN ('message', 'run')`); n != 0 {
 		t.Errorf("messages left = %d", n)
 	}
 	if n := w.count(t, `SELECT count(*) FROM activity WHERE type = 'thread.deleted'`); n != 4 {
@@ -304,9 +304,6 @@ func TestReadingAThreadClearsItsUnreadMarkForThatPersonOnly(t *testing.T) {
 	if n := w.count(t, reads, th.Thread.ID); n != 2 {
 		t.Errorf("%d read rows for the thread's root message, want one each for ed and co", n)
 	}
-	if n := w.count(t, `SELECT count(*) FROM thread_reads`); n != 0 {
-		t.Errorf("%d thread_reads rows, want none", n)
-	}
 	wantStatus(t, w.api.do(t, "ed", "DELETE", "/api/v1/messages/"+th.Thread.ID, ""), http.StatusNoContent)
 	if n := w.count(t, reads, th.Thread.ID); n != 0 {
 		t.Errorf("%d read rows left after the thread was deleted", n)
@@ -496,7 +493,7 @@ func TestAResentMessageIsReplayedOnceAndItsClientIDIsNotReusedElsewhere(t *testi
 	}
 	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads", `{"target":"dashboard:`+other.String()+`",`+client+`,"body":"Once"}`),
 		http.StatusUnprocessableEntity, "client_id_reused", "client_id was already used for a message elsewhere; send a new one")
-	if n := w.count(t, `SELECT count(*) FROM thread_messages`); n != 2 {
+	if n := w.count(t, `SELECT count(*) FROM messages WHERE kind IN ('message', 'run')`); n != 2 {
 		t.Errorf("messages = %d", n)
 	}
 }
@@ -511,7 +508,7 @@ func TestAClosedProposalPostsItsOutcomeInItsThread(t *testing.T) {
 	if _, err := w.props.Discard(ctxAs(t, ed), ed, discarded, "not needed"); err != nil {
 		t.Fatal(err)
 	}
-	if body := w.text(t, `SELECT m.body FROM thread_messages m JOIN threads t ON t.id = m.thread_id WHERE t.proposal_id = $1`, discarded); body != "Discarded.\n\nReason: not needed" {
+	if body := w.text(t, `SELECT m.body FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.proposal_id = $1`, discarded); body != "Discarded.\n\nReason: not needed" {
 		t.Errorf("discarded body = %q", body)
 	}
 
@@ -519,7 +516,7 @@ func TestAClosedProposalPostsItsOutcomeInItsThread(t *testing.T) {
 	if _, err := w.props.Merge(ctxAs(t, ed), ed, merged, 1, nil); err != nil {
 		t.Fatal(err)
 	}
-	if body := w.text(t, `SELECT m.body FROM thread_messages m JOIN threads t ON t.id = m.thread_id WHERE t.proposal_id = $1`, merged); body != "Merged as version 2." {
+	if body := w.text(t, `SELECT m.body FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.proposal_id = $1`, merged); body != "Merged as version 2." {
 		t.Errorf("merged body = %q", body)
 	}
 
@@ -527,7 +524,7 @@ func TestAClosedProposalPostsItsOutcomeInItsThread(t *testing.T) {
 	if err := w.svc.Closed(ctxAs(t, ed), ed, proposals.Closure{ProposalID: long, State: proposals.StateDiscarded, Reason: strings.Repeat("x", 3990)}); err != nil {
 		t.Fatal(err)
 	}
-	if body := w.text(t, `SELECT m.body FROM thread_messages m JOIN threads t ON t.id = m.thread_id WHERE t.proposal_id = $1`, long); body != "Discarded." {
+	if body := w.text(t, `SELECT m.body FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.proposal_id = $1`, long); body != "Discarded." {
 		t.Errorf("a reason too long for a comment = %q, want it left out", body)
 	}
 	if err := w.svc.Closed(ctxAs(t, ed), ed, proposals.Closure{ProposalID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, State: proposals.StateMerged}); err == nil {

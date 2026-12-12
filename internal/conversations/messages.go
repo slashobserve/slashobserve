@@ -43,15 +43,22 @@ func sharedConversation(ctx context.Context, q *dbsqlc.Queries, sc scope) (pgtyp
 	return subject.OpenShared(ctx, q, subject.Kind(kind), id)
 }
 
-func pageThread(p dbsqlc.CreateThreadParams) bool {
-	return p.ObservationID.Valid && p.Anchor == nil && !p.BlockID.Valid
+type newThread struct {
+	dashboardID      pgtype.UUID
+	dashboardVersion pgtype.Int4
+	panelID          pgtype.Text
+	annotationID     pgtype.UUID
+	observationID    pgtype.UUID
+	proposalID       pgtype.UUID
+	anchor           []byte
+	blockID          pgtype.UUID
 }
 
 func isTopLevel(t dbsqlc.ThreadRoot) bool {
 	return t.ObservationID.Valid && t.Anchor == nil && !t.BlockID.Valid
 }
 
-func openThread(ctx context.Context, q *dbsqlc.Queries, sc scope, params dbsqlc.CreateThreadParams) (dbsqlc.ThreadRoot, threadHome, error) {
+func openThread(ctx context.Context, q *dbsqlc.Queries, sc scope, params newThread) (dbsqlc.ThreadRoot, threadHome, error) {
 	stamp, err := q.NewMessageStamp(ctx)
 	if err != nil {
 		return dbsqlc.ThreadRoot{}, threadHome{}, fmt.Errorf("stamp thread: %w", err)
@@ -60,13 +67,13 @@ func openThread(ctx context.Context, q *dbsqlc.Queries, sc scope, params dbsqlc.
 	if err != nil {
 		return dbsqlc.ThreadRoot{}, threadHome{}, err
 	}
-	params.ID, params.CreatedAt = stamp.ID, stamp.At
-	row, err := mirrorCreateThread(ctx, q, params)
-	if err != nil {
-		return dbsqlc.ThreadRoot{}, threadHome{}, err
+	row := dbsqlc.ThreadRoot{
+		ID: stamp.ID, Status: StatusOpen, CreatedAt: stamp.At, UpdatedAt: stamp.At,
+		DashboardID: params.dashboardID, DashboardVersion: params.dashboardVersion, PanelID: params.panelID, AnnotationID: params.annotationID,
+		ObservationID: params.observationID, ProposalID: params.proposalID, Anchor: params.anchor, BlockID: params.blockID,
 	}
 	home := threadHome{conversation: conversation}
-	if !pageThread(params) {
+	if !isTopLevel(row) {
 		home.root = row.ID
 	}
 	return row, home, nil
@@ -115,26 +122,9 @@ func writeMessage(ctx context.Context, q *dbsqlc.Queries, author actor.Actor, em
 	if err := q.TouchThread(ctx, touch); err != nil {
 		return threadMessage{}, fmt.Errorf("touch conversation: %w", err)
 	}
-	err = mirrorCreateMessage(ctx, q, dbsqlc.CreateMessageParams{
-		ID: m.id, ThreadID: m.threadID, Body: m.body, AuthorKind: cols.Kind, AuthorID: cols.ID, AuthorName: cols.Name,
-		AuthorEmail: in.AuthorEmail, Origin: cols.Origin, OriginClient: cols.Client, CreatedAt: m.createdAt,
-		ReplyToID: m.refs.replyTo, ObservationBlockID: m.refs.block, ClientID: m.clientID,
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return threadMessage{}, errReplayed
-	}
-	if err != nil {
-		return threadMessage{}, fmt.Errorf("create message: %w", err)
-	}
-	if m.opening != nil {
-		err = q.InsertThreadHome(ctx, dbsqlc.InsertThreadHomeParams{ThreadID: m.threadID, ConversationID: home.conversation, MessageID: home.root})
-		if err != nil {
-			return threadMessage{}, fmt.Errorf("map thread: %w", err)
-		}
-		if !home.root.Valid {
-			if err := namePageThread(ctx, q, m.threadID, home.conversation); err != nil {
-				return threadMessage{}, err
-			}
+	if m.opening != nil && !home.root.Valid {
+		if err := namePageThread(ctx, q, m.threadID, home.conversation); err != nil {
+			return threadMessage{}, err
 		}
 	}
 	return readMessage(ctx, q, m.id)
@@ -146,7 +136,7 @@ func namePageThread(ctx context.Context, q *dbsqlc.Queries, thread, conversation
 		return fmt.Errorf("name the page thread: %w", err)
 	}
 	if named != thread {
-		return fmt.Errorf("name the page thread: conversation %s already has page thread %s", conversation.String(), named.String())
+		return &ObservationThreadExistsError{ThreadID: named}
 	}
 	return nil
 }
@@ -226,12 +216,10 @@ func rootAnchor(t dbsqlc.ThreadRoot) (map[string]any, error) {
 }
 
 type runReply struct {
-	thread       dbsqlc.ThreadRoot
-	author       actor.Actor
-	run          pgtype.UUID
-	body         string
-	assignedKind string
-	failed       bool
+	thread dbsqlc.ThreadRoot
+	author actor.Actor
+	run    pgtype.UUID
+	body   string
 }
 
 func writeRunReply(ctx context.Context, q *dbsqlc.Queries, r runReply) (threadMessage, error) {
@@ -243,79 +231,50 @@ func writeRunReply(ctx context.Context, q *dbsqlc.Queries, r runReply) (threadMe
 	if err != nil {
 		return threadMessage{}, err
 	}
-	id, at, err := insertRunMessage(ctx, q, home, cols, r.run, r.body)
-	if err != nil {
-		return threadMessage{}, err
-	}
-	err = mirrorRunReply(ctx, q, dbsqlc.InsertRunReplyParams{
-		ID: id, CreatedAt: at, ThreadID: r.thread.ID, Body: r.body, AuthorKind: cols.Kind, AuthorID: cols.ID, AuthorName: cols.Name,
-		Origin: cols.Origin, OriginClient: cols.Client, RunID: r.run, RunAssignedKind: r.assignedKind, RunFailed: r.failed,
-	})
+	id, err := insertRunMessage(ctx, q, home, cols, r.run, r.body)
 	if err != nil {
 		return threadMessage{}, err
 	}
 	return readMessage(ctx, q, id)
 }
 
-func insertRunMessage(ctx context.Context, q *dbsqlc.Queries, home threadHome, author actor.Columns, run pgtype.UUID, body string) (pgtype.UUID, pgtype.Timestamptz, error) {
+func insertRunMessage(ctx context.Context, q *dbsqlc.Queries, home threadHome, author actor.Columns, run pgtype.UUID, body string) (pgtype.UUID, error) {
 	stamp, err := q.NewMessageStamp(ctx)
 	if err != nil {
-		return pgtype.UUID{}, pgtype.Timestamptz{}, fmt.Errorf("stamp message: %w", err)
+		return pgtype.UUID{}, fmt.Errorf("stamp message: %w", err)
 	}
 	at, err := q.InsertRunReplyMessage(ctx, dbsqlc.InsertRunReplyMessageParams{
 		ID: stamp.ID, ConversationID: home.conversation, ThreadID: home.root, RunID: run,
 		AuthorKind: author.Kind, AuthorID: author.ID, AuthorName: author.Name, Origin: author.Origin, OriginClient: author.Client, Body: body,
 	})
 	if err != nil {
-		return pgtype.UUID{}, pgtype.Timestamptz{}, err
+		return pgtype.UUID{}, err
 	}
 	if err := q.TouchThread(ctx, dbsqlc.TouchThreadParams{At: at, RootID: home.root, ConversationID: home.conversation}); err != nil {
-		return pgtype.UUID{}, pgtype.Timestamptz{}, fmt.Errorf("touch conversation: %w", err)
+		return pgtype.UUID{}, fmt.Errorf("touch conversation: %w", err)
 	}
-	return stamp.ID, at, nil
+	return stamp.ID, nil
 }
 
 func writeEdit(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, body string) (threadMessage, error) {
 	if err := q.EditMessageBody(ctx, dbsqlc.EditMessageBodyParams{ID: id, Body: body}); err != nil {
 		return threadMessage{}, fmt.Errorf("edit message: %w", err)
 	}
-	if err := mirrorEditMessage(ctx, q, dbsqlc.EditMessageParams{ID: id, Body: body}); err != nil {
-		return threadMessage{}, fmt.Errorf("edit message: %w", err)
-	}
 	return readMessage(ctx, q, id)
 }
 
-func writeStatus(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.SetThreadStatusParams) (dbsqlc.ThreadRoot, error) {
-	row, err := mirrorSetStatus(ctx, q, params)
-	if err != nil {
-		return dbsqlc.ThreadRoot{}, err
-	}
-	if err := q.SyncThreadRoot(ctx, row.ID); err != nil {
-		return dbsqlc.ThreadRoot{}, fmt.Errorf("copy status to the thread root: %w", err)
-	}
-	return row, nil
-}
-
-func writeAgent(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.SetThreadAgentParams) error {
-	row, err := mirrorSetAgent(ctx, q, params)
+func writeAgent(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.SetThreadRootAgentParams) error {
+	row, err := getThread(ctx, q, params.ID)
 	if err != nil {
 		return err
 	}
 	if isTopLevel(row) {
-		return writeResponder(ctx, q, row, params)
+		return writeResponder(ctx, q, params)
 	}
-	if err := q.SyncThreadRoot(ctx, row.ID); err != nil {
-		return fmt.Errorf("copy agent to the thread root: %w", err)
-	}
-	return nil
+	return q.SetThreadRootAgent(ctx, params)
 }
 
-func writeResponder(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.ThreadRoot, params dbsqlc.SetThreadAgentParams) error {
-	if params.AgentOff {
-		if _, err := mirrorSetAgent(ctx, q, dbsqlc.SetThreadAgentParams{ID: row.ID}); err != nil {
-			return err
-		}
-	}
+func writeResponder(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.SetThreadRootAgentParams) error {
 	var responder pgtype.UUID
 	var err error
 	switch {
@@ -332,7 +291,7 @@ func writeResponder(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.ThreadRoo
 	if responder.Valid && params.AgentKind.String == string(revisions.AssignA2A) {
 		ref = a2aAgentRef(responder)
 	}
-	if err := q.SetThreadConversationResponder(ctx, dbsqlc.SetThreadConversationResponderParams{ThreadID: row.ID, ResponderID: responder, ResponderRef: ref}); err != nil {
+	if err := q.SetThreadConversationResponder(ctx, dbsqlc.SetThreadConversationResponderParams{ThreadID: params.ID, ResponderID: responder, ResponderRef: ref}); err != nil {
 		return fmt.Errorf("set the conversation's responder: %w", err)
 	}
 	return nil
@@ -342,28 +301,11 @@ func a2aAgentRef(agent pgtype.UUID) []byte {
 	return []byte(`{"kind":"a2a","id":"` + agent.String() + `"}`)
 }
 
-func writeRefusal(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, refusal RunRefusal) error {
-	if err := q.SetMessageRefusalRef(ctx, dbsqlc.SetMessageRefusalRefParams{ID: id, Code: refusal.Code, Message: refusal.Message}); err != nil {
-		return err
-	}
-	return mirrorRefusal(ctx, q, dbsqlc.SetMessageRunRefusalParams{ID: id, Code: refusal.Code, Message: refusal.Message})
-}
-
 func deleteThread(ctx context.Context, q *dbsqlc.Queries, thread pgtype.UUID) error {
 	if err := q.SetThreadConversationResponder(ctx, dbsqlc.SetThreadConversationResponderParams{ThreadID: thread}); err != nil {
 		return fmt.Errorf("clear the conversation's responder: %w", err)
 	}
-	if err := q.DeleteThreadMessages(ctx, thread); err != nil {
-		return err
-	}
-	return mirrorDeleteThread(ctx, q, thread)
-}
-
-func deleteMessage(ctx context.Context, q *dbsqlc.Queries, message pgtype.UUID) error {
-	if err := q.DeleteMessagesByID(ctx, []pgtype.UUID{message}); err != nil {
-		return err
-	}
-	return mirrorDeleteMessage(ctx, q, message)
+	return q.DeleteThreadMessages(ctx, thread)
 }
 
 type threadMessage = dbsqlc.ReadThreadMessagesRow

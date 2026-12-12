@@ -17,7 +17,7 @@ import (
 
 func (w *world) digestOf(t *testing.T, thread string) digest.Digest {
 	t.Helper()
-	raw := w.text(t, `SELECT coalesce(m.digest::text, '') FROM messages m JOIN thread_id_map mp ON mp.message_id = m.id WHERE mp.thread_id = $1`, thread)
+	raw := w.text(t, `SELECT coalesce(m.digest::text, '') FROM messages m JOIN thread_homes mp ON mp.message_id = m.id WHERE mp.thread_id = $1`, thread)
 	if raw == "" {
 		t.Fatalf("thread %s has no digest", thread)
 	}
@@ -166,7 +166,7 @@ func TestADigestHoldsOnlyWhatTheRunSavedAndNeverModelText(t *testing.T) {
 				t.Errorf("digest = %+v", d)
 			}
 			tc.check(t, d, finding)
-			w.backfillMatches(t, w.uuid(t, `SELECT message_id FROM thread_id_map WHERE thread_id = $1`, thread))
+			w.backfillMatches(t, w.uuid(t, `SELECT message_id FROM thread_homes WHERE thread_id = $1`, thread))
 		})
 	}
 }
@@ -177,7 +177,7 @@ func TestARunPlacedUnderAMessageOnlyThreadLeavesOneRunMessageAndTheDigest(t *tes
 	ed := w.user(t, "ed", auth.RoleEditor)
 	board := w.dashboard(t, ed, w.general, "Checkout")
 	thread, _ := w.asked(t, "ed", board, "@observe why")
-	conversation := w.text(t, `SELECT conversation_id::text FROM thread_id_map WHERE thread_id = $1`, thread)
+	conversation := w.text(t, `SELECT conversation_id::text FROM thread_homes WHERE thread_id = $1`, thread)
 	wake := w.uuid(t, `INSERT INTO messages (workspace_id, conversation_id, kind, author_kind, author_id, author_name, body, refs)
 		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'wake', 'agent', gen_random_uuid(), 'Latency watcher', 'Latency rule fired',
 			jsonb_build_object('objects', jsonb_build_array(jsonb_build_object('kind', 'panel', 'id', 'note', 'parent_id', $2::text)))) RETURNING id`, conversation, board.String())
@@ -189,9 +189,6 @@ func TestARunPlacedUnderAMessageOnlyThreadLeavesOneRunMessageAndTheDigest(t *tes
 
 	if got := w.text(t, `SELECT concat_ws('|', count(*), min(m.kind), bool_and(m.thread_id = $2::uuid)) FROM messages m WHERE m.run_id = $1`, run, wake); got != "1|run|t" {
 		t.Errorf("run messages = %q", got)
-	}
-	if n := w.count(t, `SELECT count(*) FROM thread_messages WHERE run_id = $1`, run); n != 0 {
-		t.Errorf("a message-only thread was mirrored: %d", n)
 	}
 	got := w.text(t, `SELECT digest::text FROM messages WHERE id = $1`, wake)
 	var d digest.Digest

@@ -43,7 +43,7 @@ func TestAskingTheBuiltInAgentWithoutAModelProviderSavesTheMessageWithARefusal(t
 	if n := w.count(t, `SELECT count(*) FROM runs`); n != 0 {
 		t.Errorf("runs = %d", n)
 	}
-	if n := w.count(t, `SELECT count(*) FROM thread_messages WHERE run_refusal_code = 'agent_unavailable'`); n != 2 {
+	if n := w.count(t, `SELECT count(*) FROM messages WHERE refs #>> '{run_refusal,code}' = 'agent_unavailable'`); n != 2 {
 		t.Errorf("stored refusals = %d", n)
 	}
 }
@@ -342,7 +342,7 @@ func TestAnObservationsPageDiscussionAnswersThroughItsResponderAndIsNeverResolve
 	}
 	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+page.Thread.ID+"/resolve", ""), http.StatusConflict, "top_level", "")
 	wantError(t, w.api.do(t, "co", "POST", "/api/v1/threads/"+page.Thread.ID+"/resolve", `{"version":99}`), http.StatusConflict, "top_level", "")
-	if got := w.text(t, `SELECT status FROM threads WHERE id = $1`, page.Thread.ID); got != "open" {
+	if got := w.text(t, `SELECT status FROM thread_roots WHERE id = $1`, page.Thread.ID); got != "open" {
 		t.Errorf("status = %s", got)
 	}
 
