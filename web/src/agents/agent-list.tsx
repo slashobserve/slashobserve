@@ -440,21 +440,6 @@ function RowActions({
       </DropdownMenuLinkItem>
     )
   }
-  if (saved !== null && mayDo(saved, "update")) {
-    items.push(
-      <DropdownMenuLinkItem
-        key="edit"
-        render={
-          <Link
-            to="/agents/saved/$savedAgentId/edit"
-            params={{ savedAgentId: saved.id }}
-          />
-        }
-      >
-        Edit
-      </DropdownMenuLinkItem>
-    )
-  }
   if (saved !== null && mayDo(saved, "pause")) {
     items.push(
       <DropdownMenuItem

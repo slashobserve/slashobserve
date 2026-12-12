@@ -92,6 +92,7 @@ const rows = [
     kind: "service_account",
     name: "ci-bot",
     state: "active",
+    owner,
     service_account_id: accountId,
     role: "editor",
   }),
@@ -259,6 +260,9 @@ describe("Agent Studio list", () => {
     expect(
       within(cellOf(grid, "ci-bot")).getByText("Takes runs, role Editor")
     ).toBeInTheDocument()
+    expect(
+      within(cellOf(grid, "ci-bot")).getByText("Ada Lovelace")
+    ).toBeInTheDocument()
     const triage = cellOf(grid, "Triage bot")
     expect(
       within(triage).getByText("agents.example.com · proposes")
@@ -401,7 +405,7 @@ describe("Agent Studio list", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent)
-    ).toEqual(["Open", "Edit", "Pause"])
+    ).toEqual(["Open", "Pause"])
     await user.click(within(menu).getByRole("menuitem", { name: "Pause" }))
     await waitFor(() => {
       expect(calls("POST", `/saved-agents/${savedId}/pause`)).toHaveLength(1)
