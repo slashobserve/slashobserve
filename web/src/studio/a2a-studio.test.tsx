@@ -133,7 +133,7 @@ describe("A2A agents in Agent Studio", () => {
     const { user, calls, queryClient } = app("/agents", {
       "GET /agents": overview([]),
       "POST /saved-agents": a2aAgent(),
-      "POST /saved-agents/a2a-card": cardPreview,
+      "POST /saved-agents/a2a-card": Response.json(cardPreview),
     })
     await user.click(
       await screen.findByRole("button", { name: "Connect an agent" })
@@ -210,7 +210,7 @@ describe("A2A agents in Agent Studio", () => {
     const { user, calls } = app("/agents?connect=a2a", {
       "POST /saved-agents/a2a-card": (call: { body: unknown }) =>
         isRecord(call.body) && call.body.allow_private === true
-          ? cardPreview
+          ? Response.json(cardPreview)
           : problem(422, "a2a_card_refused"),
     })
     const panel = await screen.findByRole("complementary", {
@@ -233,9 +233,7 @@ describe("A2A agents in Agent Studio", () => {
     expect(
       await within(panel).findByRole("region", { name: "Incident bot card" })
     ).toBeInTheDocument()
-    expect(
-      within(panel).queryByText("This address is not allowed.")
-    ).toBeNull()
+    expect(within(panel).queryByText("This address is not allowed.")).toBeNull()
     expect(calls("POST", "/saved-agents/a2a-card")[1]?.body).toEqual({
       card_url: "https://10.0.0.5",
       allow_private: true,

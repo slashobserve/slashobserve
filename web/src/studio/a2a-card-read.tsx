@@ -40,7 +40,7 @@ export function useCardRead(): CardRead {
     read: (input) => {
       const same =
         attempted &&
-        mutation.variables?.cardUrl === input.cardUrl &&
+        mutation.variables.cardUrl === input.cardUrl &&
         mutation.variables.allowPrivate === input.allowPrivate
       if (!same && input.cardUrl.trim() !== "") mutation.mutate(input)
     },
