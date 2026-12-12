@@ -1,9 +1,10 @@
-import { useId } from "react"
+import { useId, type ReactNode } from "react"
 import {
   ArrowUpIcon,
   ChevronDownIcon,
   CpuIcon,
   LockIcon,
+  MessageSquareIcon,
   UsersIcon,
 } from "lucide-react"
 
@@ -176,10 +177,14 @@ export function RunKindChip({
 
 export function RecipientLine({
   recipient,
+  picker,
+  landing,
   onlyYou,
   runHint,
 }: {
   recipient: string
+  picker?: ReactNode
+  landing?: string
   onlyYou: boolean
   runHint: string | null
 }) {
@@ -195,16 +200,18 @@ export function RecipientLine({
     )
   }
   return (
-    <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs whitespace-nowrap text-muted-foreground">
-      <span className="flex items-center gap-1.5">
-        <span
-          aria-hidden="true"
-          className="grid size-4 flex-none place-items-center rounded-full bg-primary text-primary-foreground"
-        >
-          <AgentMark size={9} />
+    <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs whitespace-nowrap text-muted-foreground">
+      {picker ?? (
+        <span className="flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="grid size-4 flex-none place-items-center rounded-full bg-primary text-primary-foreground"
+          >
+            <AgentMark size={9} />
+          </span>
+          {recipient}
         </span>
-        {recipient}
-      </span>
+      )}
       <span aria-hidden="true">·</span>
       <span className="flex items-center gap-1">
         {onlyYou ? (
@@ -214,7 +221,16 @@ export function RecipientLine({
         )}
         {onlyYou ? "Only you" : "Everyone here"}
       </span>
-    </p>
+      {landing === undefined ? null : (
+        <>
+          <span aria-hidden="true">·</span>
+          <span className="flex items-center gap-1">
+            <MessageSquareIcon aria-hidden="true" className="size-3" />
+            {landing}
+          </span>
+        </>
+      )}
+    </div>
   )
 }
 

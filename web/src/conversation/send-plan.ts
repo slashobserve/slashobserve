@@ -5,6 +5,7 @@ import type { Anchor } from "./anchor"
 import type { RunKind } from "./composer-kind"
 import { withContext, type ContextRef } from "./context-refs"
 import { storeOf, type Delivery, type Place } from "./delivery"
+import type { AgentRef } from "./responder"
 
 const subjectKinds = [
   "dashboard",
@@ -31,6 +32,8 @@ export type Draft = {
   scope?: TurnScope | undefined
   context?: readonly ContextRef[] | undefined
   toChosen?: boolean
+  outside?: boolean
+  pick?: AgentRef | null
 }
 
 export type TurnScope = Pick<
@@ -69,6 +72,14 @@ export type Send =
       chatId: string
       prompt: string
       kind: RunKind
+      context?: ContextRef[]
+    }
+  | {
+      via: "chat.post"
+      chatId: string
+      prompt: string
+      kind: "ask" | "investigate"
+      clientId: string
       context?: ContextRef[]
     }
 
@@ -187,19 +198,49 @@ function asRevise(send: Send): Send {
   return { via: "chat.turn", input: revise, opens: send.opens }
 }
 
+function postedKind(send: Send): "ask" | "investigate" | null {
+  if (send.via !== "chat.turn") return null
+  const { kind } = send.input
+  return kind === "ask" || kind === "investigate" ? kind : null
+}
+
+function withPick(send: Send, pick: AgentRef | null): Send {
+  if (pick === null || send.via !== "chat.turn") return send
+  if (send.input.kind === "revise") return send
+  return { ...send, input: { ...send.input, agent: pick } }
+}
+
 function chatTurn(place: Place, subject: Subject | null, draft: Draft): Send {
   const command = draft.command ?? null
   const turn = turnInput(place, subject, draft)
   const send =
     draft.kind === "revise" && command === null ? asRevise(turn) : turn
   const chatId = chatOf(place)
+  const kind = postedKind(send)
+  if (
+    draft.outside === true &&
+    chatId !== null &&
+    command !== "import" &&
+    kind !== null
+  ) {
+    return {
+      via: "chat.post",
+      chatId,
+      prompt: draft.body,
+      kind,
+      clientId: draft.clientId,
+      ...withContext(draft.context),
+    }
+  }
   if (
     draft.queues !== true ||
     chatId === null ||
     command === "import" ||
     send.via !== "chat.turn"
   ) {
-    return send
+    return chatId === null && command !== "import"
+      ? withPick(send, draft.pick ?? null)
+      : send
   }
   return {
     via: "chat.queue",

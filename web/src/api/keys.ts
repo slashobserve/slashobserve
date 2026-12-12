@@ -130,6 +130,8 @@ export const chatKeys = {
   detail: (id: string) => [...observeKeys.mineAll(), "chat", id] as const,
   lists: () => [...observeKeys.mineAll(), "chats"] as const,
   details: () => [...observeKeys.mineAll(), "chat"] as const,
+  responder: (id: string) =>
+    [...observeKeys.mineAll(), "chat-responder", id] as const,
 }
 
 export const serviceAccountKeys = {
@@ -604,6 +606,7 @@ export const agentKeys = {
   connectedEvery: () => ["agents", "connected", "every"] as const,
   serviceAccountsEvery: () => ["agents", "service-accounts", "every"] as const,
   a2aEvery: () => ["agents", "a2a", "every"] as const,
+  responders: (subject: string) => ["agents", "responders", subject] as const,
 }
 
 export const savedAgentKeys = {

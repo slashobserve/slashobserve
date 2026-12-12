@@ -49,6 +49,7 @@ import {
   type MentionPicks,
 } from "@/comments/use-mention-picks"
 import { useMentionableAgents } from "@/comments/use-mentionable-agents"
+import { useServerOffers } from "@/api/me"
 import { roleAtLeast } from "@/lib/roles"
 import { agentZone, askZone } from "@/lib/time"
 import { withoutKeys } from "@/lib/without-keys"
@@ -56,7 +57,7 @@ import { cleanText } from "@/lib/user-text"
 import {
   agentInfoQuery,
   describeSubmitError,
-  useCreateObserveRequest,
+  useCreateObserveTurn,
   type ObserveRequest,
 } from "@/observe/queries"
 import { maxPromptLength } from "@/prompts/rules"
@@ -87,6 +88,16 @@ import {
 } from "./delivery"
 import { contextRefs, leftOutText, withContext } from "./context-refs"
 import { useSentChoice, withModelChoice } from "./model-choice"
+import { usePostChatMessage, type ChatPosted } from "./post-chat-message"
+import {
+  answersOutside,
+  deliveryOutcome,
+  landingLabel,
+  placeholderFor,
+  takesModel,
+  type DeliveryOutcome,
+} from "./responder"
+import { useResponder, type ResponderState } from "./use-responder"
 import { inferredKind } from "./run-kind-guess"
 import {
   planSend,
@@ -125,7 +136,14 @@ import {
 
 export type SentResult =
   | { via: "thread"; sent: SentMessage }
-  | { via: "chat"; request: ObserveRequest; opens: Opens }
+  | {
+      via: "chat"
+      request: ObserveRequest
+      opens: Opens
+      delivery: ChatPosted["delivery"]
+      agent: ChatPosted["agent"]
+    }
+  | { via: "posted"; posted: ChatPosted }
   | { via: "queued"; queued: QueuedTurn | null; dropped: number }
 
 export type ComposerInput = {
@@ -153,8 +171,32 @@ function droppedBy(result: SentResult): number {
       return result.sent.contextDropped
     case "chat":
       return result.request.context_dropped ?? 0
+    case "posted":
+      return result.posted.context_dropped ?? 0
     case "queued":
       return result.dropped
+  }
+}
+
+function outcomeOf(
+  result: SentResult,
+  agentName: string
+): DeliveryOutcome | null {
+  switch (result.via) {
+    case "posted":
+      return deliveryOutcome(
+        result.posted.delivery,
+        result.posted.agent?.name ?? agentName,
+        result.posted.run?.id ?? null
+      )
+    case "chat":
+      return deliveryOutcome(
+        result.delivery,
+        result.agent?.name ?? agentName,
+        result.request.id
+      )
+    default:
+      return null
   }
 }
 
@@ -168,6 +210,12 @@ export type ComposerModel = {
   delivery: Delivery
   flips: { to: boolean; visibleTo: boolean }
   recipient: string
+  responder: ResponderState
+  landing: string
+  messagePlaceholder: string | null
+  takesModel: boolean
+  outcome: DeliveryOutcome | null
+  dismissOutcome: () => void
   answering: boolean
   turnTo: () => void
   turnVisibleTo: () => void
@@ -319,11 +367,13 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
   const openThread = useOpenThread(target)
   const replyToThread = useReplyToThread(target)
   const applyChange = useApplySuggestedChange(target)
-  const createRequest = useCreateObserveRequest()
+  const createTurn = useCreateObserveTurn()
   const queueTurn = useQueueTurn()
-  const sentChoice = useSentChoice()
+  const postChat = usePostChatMessage()
+  const choice = useSentChoice()
 
-  async function deliver(send: Send): Promise<SentResult> {
+  async function deliver(send: Send, withModel = true): Promise<SentResult> {
+    const sentChoice = () => (withModel ? choice() : {})
     switch (send.via) {
       case "thread.open":
         return {
@@ -363,19 +413,35 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
             answerId: send.answerId,
           }),
         }
-      case "chat.turn":
+      case "chat.turn": {
+        const started = await createTurn.mutateAsync(
+          withModelChoice(
+            {
+              ...send.input,
+              ...(timeZone === undefined ? {} : { timeZone }),
+            },
+            sentChoice()
+          )
+        )
         return {
           via: "chat",
-          request: await createRequest.mutateAsync(
-            withModelChoice(
-              {
-                ...send.input,
-                ...(timeZone === undefined ? {} : { timeZone }),
-              },
-              sentChoice()
-            )
-          ),
+          request: started.request,
           opens: send.opens,
+          delivery: started.delivery,
+          agent: started.agent,
+        }
+      }
+      case "chat.post":
+        return {
+          via: "posted",
+          posted: await postChat.mutateAsync({
+            chatId: send.chatId,
+            body: send.prompt,
+            kind: send.kind,
+            clientId: send.clientId,
+            timeZone: zone,
+            context: send.context,
+          }),
         }
       case "chat.queue": {
         const chat = await queueTurn.mutateAsync(
@@ -404,7 +470,8 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
       openThread.isPending ||
       replyToThread.isPending ||
       applyChange.isPending ||
-      createRequest.isPending ||
+      createTurn.isPending ||
+      postChat.isPending ||
       queueTurn.isPending,
   }
 }
@@ -421,6 +488,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
   const [cursor, setCursor] = useState<HistoryCursor>(freshCursor)
   const [announcement, setAnnouncement] = useState({ text: "", count: 0 })
   const [leftOut, setLeftOut] = useState<string | null>(null)
+  const [outcome, setOutcome] = useState<DeliveryOutcome | null>(null)
   const key = placeKey(place)
   const [store] = useState(() =>
     createStore<PlacedSend>(() => sendAt(key, newClientId()))
@@ -445,6 +513,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
     setSeenKey(key)
     setChosen({})
     setPicked(null)
+    setOutcome(null)
   }
   const field = useRef<HTMLTextAreaElement | null>(null)
   const mention = useInlineMention()
@@ -453,6 +522,10 @@ export function useComposer(input: ComposerInput): ComposerModel {
   const agents = useMentionableAgents(place.kind !== "chat")
   const mentionTarget = subject === null ? null : threadTargetOf(subject)
   const { deliver } = useDeliver(subject, input.timeZone)
+  const responder = useResponder(place, subject, key)
+  const builtinOff = !useServerOffers().builtin_agent
+  const outside = answersOutside(responder.current)
+  const answersWithoutBuiltin = responder.active && (outside || builtinOff)
 
   const commands =
     place.kind === "chat"
@@ -559,6 +632,13 @@ export function useComposer(input: ComposerInput): ComposerModel {
         }
       )
       .finally(() => clearTimeout(timer))
+  }
+
+  function shownRecipient(body: string): string {
+    if (responder.active && responder.current !== null) {
+      return responder.current.name
+    }
+    return recipientName(place, body, agents)
   }
 
   function announce(next: string) {
@@ -783,6 +863,8 @@ export function useComposer(input: ComposerInput): ComposerModel {
             })
           : [],
       toChosen: chosen.to !== undefined,
+      outside,
+      pick: responder.pick,
     })
     return plan
   }
@@ -807,7 +889,8 @@ export function useComposer(input: ComposerInput): ComposerModel {
       })
       return
     }
-    const agentNow = holdsForAgent ? liveAgent() : null
+    const agentNow =
+      holdsForAgent && !answersWithoutBuiltin ? liveAgent() : null
     const liveGate = deliveryGate(
       agentNow === null
         ? input.gate
@@ -848,10 +931,14 @@ export function useComposer(input: ComposerInput): ComposerModel {
     }
     dispatch({ type: "send_started", place: key, body: wire })
     setLeftOut(null)
-    const agentName = recipientName(place, wire, agents)
+    setOutcome(null)
+    const agentName = shownRecipient(wire)
     let result: SentResult
     try {
-      result = await deliver(plan)
+      result = await deliver(
+        plan,
+        responder.active ? takesModel(responder.current) : true
+      )
     } catch (error) {
       if (
         error instanceof ApiError &&
@@ -875,6 +962,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
     }
     sent()
     setLeftOut(leftOutText(droppedBy(result)))
+    setOutcome(outcomeOf(result, agentName))
     dispatch({
       type: "delivered",
       place: key,
@@ -913,10 +1001,15 @@ export function useComposer(input: ComposerInput): ComposerModel {
     replaceText,
     delivery,
     flips: flips(place),
-    recipient:
-      delivery.to === "agent"
-        ? recipientName(place, wire, agents)
-        : everyoneHere,
+    recipient: delivery.to === "agent" ? shownRecipient(wire) : everyoneHere,
+    responder,
+    landing: landingLabel(place),
+    messagePlaceholder: responder.active
+      ? placeholderFor(responder.current)
+      : null,
+    takesModel: responder.active ? takesModel(responder.current) : true,
+    outcome,
+    dismissOutcome: () => setOutcome(null),
     answering:
       place.kind === "thread" &&
       place.agent?.asking === true &&
