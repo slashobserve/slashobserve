@@ -161,7 +161,20 @@ describe("itemText", () => {
     [
       {
         type: "thread.replied",
-        actor: { ...ada, run_id: "r1", agent: connected },
+        actor: {
+          ...ada,
+          run_id: "r1",
+          label: "Cursor",
+          acting_for: { kind: "user", id: "u2", name: "Ada" },
+          agent: connected,
+        },
+      },
+      "Cursor, Ada's agent replied on a thread",
+    ],
+    [
+      {
+        type: "thread.replied",
+        actor: { ...ada, agent: connected },
       },
       "Ada, via Cursor replied on a thread",
     ],

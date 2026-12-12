@@ -25,14 +25,31 @@ describe("actingLine", () => {
       "Priya's saved agent",
     ],
     [{ kind: "a2a" as const, name: "Pager", client: null }, "A2A agent"],
+  ])("says who %j acted for", (agent, line) => {
+    expect(actingLine({ acting_for: priya, agent, run_id: "r1" })).toBe(line)
+  })
+
+  it.each([
     [{ kind: "mcp" as const, name: "Cursor", client: "Cursor" }, "Via Cursor"],
     [{ kind: "mcp" as const, name: "MCP", client: null }, "Via MCP"],
-  ])("says who %j acted for", (agent, line) => {
-    expect(actingLine({ acting_for: priya, agent })).toBe(line)
+  ])("says a person went through the client %j", (agent, line) => {
+    expect(actingLine({ acting_for: priya, agent, run_id: null })).toBe(line)
+  })
+
+  it("calls a connected agent in a run the person's agent", () => {
+    const agent = { kind: "mcp" as const, name: "Claude Code", client: null }
+    expect(actingLine({ acting_for: priya, agent, run_id: "r1" })).toBe(
+      "Priya's agent"
+    )
+    expect(actingLine({ acting_for: null, agent, run_id: "r1" })).toBe(
+      "Connected agent"
+    )
   })
 
   it("says nothing when a person acted themselves", () => {
-    expect(actingLine({ acting_for: null, agent: null })).toBeNull()
+    expect(
+      actingLine({ acting_for: null, agent: null, run_id: null })
+    ).toBeNull()
   })
 
   it("keeps who an agent acted for in text that has no tooltip", () => {
@@ -41,6 +58,7 @@ describe("actingLine", () => {
         label: "Observer",
         acting_for: priya,
         agent: { kind: "builtin", name: "Observer", client: null },
+        run_id: "r1",
       })
     ).toBe("Observer, asked by Priya")
     expect(
@@ -48,6 +66,7 @@ describe("actingLine", () => {
         label: "Priya",
         acting_for: priya,
         agent: { kind: "mcp", name: "Cursor", client: "Cursor" },
+        run_id: null,
       })
     ).toBe("Priya, via Cursor")
     expect(
@@ -55,11 +74,17 @@ describe("actingLine", () => {
         label: "Pager",
         acting_for: priya,
         agent: { kind: "a2a", name: "Pager", client: null },
+        run_id: "r2",
       })
     ).toBe("Pager, A2A agent")
-    expect(actorText({ label: "Priya", acting_for: null, agent: null })).toBe(
-      "Priya"
-    )
+    expect(
+      actorText({
+        label: "Priya",
+        acting_for: null,
+        agent: null,
+        run_id: null,
+      })
+    ).toBe("Priya")
   })
 })
 

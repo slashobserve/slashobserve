@@ -612,6 +612,7 @@ describe("thread participants and state", () => {
       actor({
         id: "u2",
         name: "Grace",
+        label: "Claude",
         origin: "mcp",
         client: "Claude",
         run_id: "r3",

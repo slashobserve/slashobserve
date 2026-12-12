@@ -98,10 +98,7 @@ export function markOf(
     case "a2a":
       return a2aAgentMark(agent.name)
     case "mcp":
-      return clientMark(
-        actor.client ?? agent.client ?? "MCP",
-        personTint(actor.id)
-      )
+      return clientMark(agent.name, personTint(actor.id))
     default:
       break
   }
@@ -109,9 +106,9 @@ export function markOf(
   return markOfAuthor(actor)
 }
 
-function actingPhrase(
-  actor: Pick<Actor, "acting_for" | "agent">
-): string | null {
+type Acting = Pick<Actor, "acting_for" | "agent" | "run_id">
+
+function actingPhrase(actor: Acting): string | null {
   const { agent } = actor
   if (agent === null) return null
   const person = actor.acting_for?.name ?? null
@@ -125,20 +122,17 @@ function actingPhrase(
     case "a2a":
       return "A2A agent"
     case "mcp":
-      return `via ${agent.client ?? agent.name}`
+      if (actor.run_id === null) return `via ${agent.client ?? agent.name}`
+      return person === null ? "connected agent" : `${person}'s agent`
   }
 }
 
-export function actingLine(
-  actor: Pick<Actor, "acting_for" | "agent">
-): string | null {
+export function actingLine(actor: Acting): string | null {
   const phrase = actingPhrase(actor)
   return phrase === null ? null : upperFirst(phrase)
 }
 
-export function actorText(
-  actor: Pick<Actor, "label" | "acting_for" | "agent">
-): string {
+export function actorText(actor: Acting & Pick<Actor, "label">): string {
   const phrase = actingPhrase(actor)
   return phrase === null ? actor.label : `${actor.label}, ${phrase}`
 }

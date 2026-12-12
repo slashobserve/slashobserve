@@ -20,7 +20,7 @@ function participantOf(actor: Actor): Participant {
       return {
         key: `agent:${actor.kind}:${actor.id}:${actor.client ?? ""}`,
         mark,
-        label: actor.origin === "mcp" ? (actor.client ?? "MCP") : actor.name,
+        label: actor.label,
       }
     case "person":
       return { key: `person:${actor.id}`, mark, label: actor.name }
