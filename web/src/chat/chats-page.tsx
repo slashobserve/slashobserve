@@ -1,4 +1,10 @@
-import { useMemo, useRef, useState, type ReactElement } from "react"
+import {
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react"
 import { Link, useRouteContext } from "@tanstack/react-router"
 import {
   BotIcon,
@@ -33,15 +39,17 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { isOneOf } from "@/lib/parse"
+import { dashboardLink, observationLink, proposalLink } from "@/lib/links"
 import {
   offsetPageState,
   pagingOf,
   pagingSearch,
   type PageSize,
 } from "@/lib/paging"
+import { isOneOf } from "@/lib/parse"
 import { roleAtLeast } from "@/lib/roles"
 import { cn } from "@/lib/utils"
+import { savedAgentLink } from "@/studio/state"
 
 import { ChatRenameForm, ChatRowMenu, chatRowId } from "./chat-row-menu"
 import {
@@ -50,6 +58,7 @@ import {
   dashboardChoices,
   readersLabel,
 } from "./chat-rows"
+import { chatTarget } from "./chat-target"
 import { useChats, type Chat } from "./chats-queries"
 import {
   chatAbouts,
@@ -386,12 +395,7 @@ function ChatTitle({
   if (renaming) return <ChatRenameForm request={chat} onDone={onRenamed} />
   return (
     <div className="flex min-w-0 flex-col gap-0.5 py-1.5">
-      <Link
-        id={chatRowId(chat.id)}
-        to="/c/$requestId"
-        params={{ requestId: chat.id }}
-        className="flex min-w-0 items-center gap-1.5 rounded-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-      >
+      <ChatLink chat={chat}>
         {chat.pinned_at !== null ? (
           <PinIcon
             aria-label="Pinned"
@@ -399,7 +403,7 @@ function ChatTitle({
           />
         ) : null}
         <TruncatedText>{chat.title}</TruncatedText>
-      </Link>
+      </ChatLink>
       {everyone && chat.owner.name !== "" ? (
         <TruncatedText className="text-xs text-muted-foreground">
           {chat.owner.name}
@@ -407,6 +411,56 @@ function ChatTitle({
       ) : null}
     </div>
   )
+}
+
+const chatLinkClass =
+  "flex min-w-0 items-center gap-1.5 rounded-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+
+function ChatLink({ chat, children }: { chat: Chat; children: ReactNode }) {
+  const id = chatRowId(chat.id)
+  const target = chatTarget(chat)
+  switch (target.kind) {
+    case "chat":
+      return (
+        <Link
+          id={id}
+          to="/c/$requestId"
+          params={{ requestId: target.id }}
+          className={chatLinkClass}
+        >
+          {children}
+        </Link>
+      )
+    case "dashboard":
+      return (
+        <Link
+          id={id}
+          {...dashboardLink(target.id, target.title)}
+          search={{ tab: "chat" }}
+          className={chatLinkClass}
+        >
+          {children}
+        </Link>
+      )
+    case "observation":
+      return (
+        <Link id={id} {...observationLink(target.id)} className={chatLinkClass}>
+          {children}
+        </Link>
+      )
+    case "agent":
+      return (
+        <Link id={id} {...savedAgentLink(target.id)} className={chatLinkClass}>
+          {children}
+        </Link>
+      )
+    case "proposal":
+      return (
+        <Link id={id} {...proposalLink(target.id)} className={chatLinkClass}>
+          {children}
+        </Link>
+      )
+  }
 }
 
 const chatId = (chat: Chat) => chat.id

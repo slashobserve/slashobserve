@@ -248,6 +248,14 @@ describe("ChatsPage", () => {
           owner: { kind: "workspace", name: "" },
         }),
         chat({
+          id: "c5",
+          title: "Dashboard chat",
+          visibility: "shared",
+          subject: { kind: "dashboard", id: uuid },
+          dashboard_title: "Checkout board",
+          owner: { kind: "workspace", name: "" },
+        }),
+        chat({
           id: "c4",
           title: "Agent chat",
           visibility: "shared",
@@ -263,11 +271,19 @@ describe("ChatsPage", () => {
     })
     await screen.findByRole("link", { name: "Cart cache" })
     expect(screen.getByText("Cart overview")).toBeVisible()
+    expect(screen.getByText("Checkout board")).toBeVisible()
     expect(screen.getByText("Observation")).toBeVisible()
     expect(screen.getByText("Proposal")).toBeVisible()
     expect(screen.getByText("Saved agent")).toBeVisible()
     expect(screen.getByText("Only you")).toBeVisible()
-    expect(screen.getAllByText("Everyone here")).toHaveLength(3)
+    expect(screen.getAllByText("Everyone here")).toHaveLength(4)
+    const href = (name: string) =>
+      screen.getByRole("link", { name }).getAttribute("href")
+    expect(href("Cart cache")).toBe("/c/c1")
+    expect(href("Checkout 5xx")).toBe("/o/o1")
+    expect(href("Add 5xx panel")).toBe("/proposals/p1")
+    expect(href("Agent chat")).toBe("/agents/saved/a1")
+    expect(href("Dashboard chat")).toBe(`/d/${uuid}/checkout-board?tab=chat`)
     expect(
       screen.getAllByRole("button", { name: /^Chat actions/ })
     ).toHaveLength(1)
