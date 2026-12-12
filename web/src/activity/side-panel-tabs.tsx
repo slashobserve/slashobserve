@@ -39,7 +39,7 @@ export function SidePanelTabs({
     >
       <div
         data-slot="dock-header"
-        className="visible flex flex-none items-center justify-between gap-2 border-b py-2.5 pr-3 pl-4"
+        className="visible flex flex-none items-center justify-between gap-2 px-4 py-3"
       >
         <h2
           id={headingId}
@@ -56,7 +56,7 @@ export function SidePanelTabs({
             {openThreads > 0 ? (
               <>
                 <span aria-hidden="true">
-                  <Count value={openThreads} />
+                  <Count value={openThreads} selected={tab === "discussion"} />
                 </span>
                 <span className="sr-only">{openThreads} open</span>
               </>

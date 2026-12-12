@@ -585,10 +585,12 @@ On the Chats page:
 To manage your chats, follow these steps:
 
 1. Open `/chats`.
-   A table lists all your chats with the columns Chat, Dashboard, Turns and Last message.
+   A table lists your private chats on every subject and the shared chats you took part in, with the columns Chat, About, Who reads, Threads and Last message.
+   Threads reads "4 · 1 running", "3 · 1 open" or "1 · resolved", and Last message shows who wrote in the chat as round marks before the time.
+   A saved agent's shared chat is not listed, because its runs are on the agent's page.
    The chats you pinned come first, then the rest, each part with the chat asked in most recently first.
 2. Search to find chats whose title or any of whose prompts contains the text, ignoring case.
-   **Dashboard** keeps the chats about one dashboard.
+   **All**, **Private** and **Shared** keep one kind, and **About** keeps the chats about Home, a dashboard, an observation or a proposal, or about one dashboard.
 3. Open a row's menu to **Rename**, **Pin** or **Delete** the chat.
    The menu shows when you point at the row or focus it, and always on a touch device.
 

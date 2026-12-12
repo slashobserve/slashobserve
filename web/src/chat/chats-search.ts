@@ -7,7 +7,6 @@ export const chatAbouts = [
   "dashboard",
   "observation",
   "proposal",
-  "agent",
 ] as const
 
 export type ChatVisibility = (typeof chatVisibilities)[number]
