@@ -1,4 +1,5 @@
 import type { ProblemTexts } from "@/api/errors"
+import type { components } from "@/api/schema.gen"
 
 import type { CreateSavedAgent, SavedAgent, UpdateSavedAgent } from "./queries"
 
@@ -6,6 +7,8 @@ export type A2AConnection = NonNullable<SavedAgent["a2a"]>
 export type A2AAuthKind = NonNullable<CreateSavedAgent["auth_kind"]>
 export type A2ARole = NonNullable<CreateSavedAgent["role"]>
 export type A2AWriteMode = NonNullable<CreateSavedAgent["write_mode"]>
+
+export type A2ACardPreview = components["schemas"]["A2ACardPreview"]
 
 export type A2AForm = {
   cardUrl: string
@@ -182,15 +185,29 @@ export function a2aSummary(a2a: A2AConnection): string {
   return `${endpointHost(a2a.endpoint_url)} · ${changes}`
 }
 
+export const bindingText: Record<A2ACardPreview["binding"], string> = {
+  JSONRPC: "JSON-RPC",
+  "HTTP+JSON": "HTTP+JSON",
+}
+
+export function cardMeta(card: A2ACardPreview): string {
+  return [
+    "A2A 1.0",
+    bindingText[card.binding],
+    ...(card.streaming ? ["streaming"] : []),
+  ].join(" · ")
+}
+
+export function readCardBody(form: Pick<A2AForm, "cardUrl" | "allowPrivate">) {
+  return { card_url: form.cardUrl.trim(), allow_private: form.allowPrivate }
+}
+
 export const a2aProblems: ProblemTexts = {
   codes: {
-    a2a_card_unreachable:
-      "The server could not read the agent card at this address. Check the URL and that the agent is up.",
-    a2a_card_refused:
-      "The server may not reach this address. Its host must be on the outbound allowlist and use https, or allow private network addresses.",
-    a2a_card_invalid: "The address does not serve a valid A2A agent card.",
-    a2a_no_supported_binding:
-      "The card offers no JSON-RPC or HTTP+JSON interface for A2A 1.0.",
+    a2a_card_unreachable: "The card could not be read.",
+    a2a_card_refused: "This address is not allowed.",
+    a2a_card_invalid: "Not an A2A agent card.",
+    a2a_no_supported_binding: "The card has no supported interface.",
     a2a_auth_not_offered: "The card does not offer this sign-in.",
     a2a_agent_limit:
       "This workspace already has 20 A2A agents. Remove one to add another.",

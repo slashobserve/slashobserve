@@ -8,7 +8,7 @@ import {
 import { toast } from "sonner"
 
 import { api } from "@/api/client"
-import { problemText, unwrap } from "@/api/errors"
+import { ApiError, problemText, unwrap } from "@/api/errors"
 import { useServerOffers } from "@/api/me"
 import { agentKeys, chatKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
@@ -100,6 +100,8 @@ export type ResponderState = {
   choose: (agent: AgentListItem) => void
   pick: AgentRef | null
   resolving: boolean
+  failed: boolean
+  retry: () => void
   locked: boolean
   reset: () => void
 }
@@ -111,6 +113,8 @@ const idle: ResponderState = {
   choose: () => undefined,
   pick: null,
   resolving: false,
+  failed: false,
+  retry: () => undefined,
   locked: false,
   reset: () => undefined,
 }
@@ -173,8 +177,12 @@ export function useResponder(
         ? observerResponder
         : null
   const resolving = storedQuery.isLoading
+  const failed =
+    storedQuery.isError &&
+    stored === undefined &&
+    !(storedQuery.error instanceof ApiError && storedQuery.error.status === 404)
   const locked = stored?.read_only === true
-  const current = resolving ? null : (chosen ?? fallback)
+  const current = resolving || failed ? null : (chosen ?? fallback)
   function choose(agent: AgentListItem) {
     if (locked) return
     const responder = responderOf(agent)
@@ -197,6 +205,8 @@ export function useResponder(
     pick:
       chatId === null && local?.key === placeId ? refOf(local.responder) : null,
     resolving,
+    failed,
+    retry: () => void storedQuery.refetch(),
     locked,
     reset: () => setLocal(null),
   }

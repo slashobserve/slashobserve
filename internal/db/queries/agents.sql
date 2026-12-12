@@ -41,6 +41,7 @@ WITH listed AS (
     AND (sqlc.narg('q')::text IS NULL OR strpos(lower(a.name), lower(sqlc.narg('q')::text)) > 0)
     AND (sqlc.narg('kinds')::text[] IS NULL OR a.kind = ANY(sqlc.narg('kinds')::text[]))
     AND (sqlc.narg('kinds')::text[] IS NULL OR a.kind <> 'a2a' OR a.state IN ('active', 'paused_admin'))
+    AND (sqlc.narg('kinds')::text[] IS NULL OR a.kind <> 'saved' OR a.state = 'active')
     AND (sqlc.narg('agent_id')::uuid IS NULL OR a.id = sqlc.narg('agent_id')::uuid)
   ORDER BY (a.kind = 'builtin') DESC, a.updated_at DESC, a.id DESC
   LIMIT @row_limit OFFSET @row_offset
@@ -125,6 +126,7 @@ FROM (SELECT x.*, CASE
     AND (sqlc.narg('q')::text IS NULL OR strpos(lower(a.name), lower(sqlc.narg('q')::text)) > 0)
     AND (sqlc.narg('kinds')::text[] IS NULL OR a.kind = ANY(sqlc.narg('kinds')::text[]))
     AND (sqlc.narg('kinds')::text[] IS NULL OR a.kind <> 'a2a' OR a.state IN ('active', 'paused_admin'))
+    AND (sqlc.narg('kinds')::text[] IS NULL OR a.kind <> 'saved' OR a.state = 'active')
     AND (sqlc.narg('agent_id')::uuid IS NULL OR a.id = sqlc.narg('agent_id')::uuid);
 
 -- name: ConnectedGrantsOf :many

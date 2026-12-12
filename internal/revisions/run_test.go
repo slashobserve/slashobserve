@@ -186,6 +186,30 @@ func TestTwoIdKeysWithOneValueAreBothKept(t *testing.T) {
 	}
 }
 
+func TestTheInputNamesAPickedAgentWithoutAScheduledScope(t *testing.T) {
+	t.Parallel()
+	const agent = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d"
+	in := decodeInput(t, `{"agent_id": "`+agent+`"}`)
+	if in.AgentID.String() != agent || in.Scope != nil {
+		t.Errorf("a picked agent = %+v", in)
+	}
+	encoded, err := json.Marshal(in)
+	if err != nil || string(encoded) != `{"agent_id":"`+agent+`"}` {
+		t.Errorf("a picked agent writes %s, %v", encoded, err)
+	}
+	var bad Input
+	if err := json.Unmarshal([]byte(`{"agent_id": "nope"}`), &bad); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("a malformed agent id answers %v", err)
+	}
+	ctx := WithPickedAgent(t.Context(), in.AgentID)
+	if got := requestInput(ctx, "why").AgentID; got != in.AgentID {
+		t.Errorf("a request in a picked context carries %v", got)
+	}
+	if got := requestInput(t.Context(), "why").AgentID; got.Valid {
+		t.Errorf("a request with no pick carries %v", got)
+	}
+}
+
 func TestAnInputWritesOnlyTheKeysItHas(t *testing.T) {
 	t.Parallel()
 	encoded, err := json.Marshal(Input{})

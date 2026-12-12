@@ -566,6 +566,7 @@ function ComposerBox({
   const sendDisabled =
     model.pending ||
     model.responder.resolving ||
+    model.responder.failed ||
     model.holding ||
     unavailable ||
     model.sendBlock !== null ||
@@ -690,7 +691,8 @@ function ComposerBox({
                 ) : null}
                 <div className="flex min-w-0 flex-auto flex-wrap items-center gap-x-3 gap-y-1">
                   {narrow ? null : model.responder.active &&
-                    model.responder.current === null ? (
+                    model.responder.current === null &&
+                    run === undefined ? (
                     <ResponderPicker state={model.responder} variant="line" />
                   ) : (
                     <RecipientLine
