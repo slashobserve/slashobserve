@@ -77,21 +77,17 @@ WHERE NOT @archived::boolean AND user_id = @user_id::uuid AND kind = 'archive' A
 -- name: UnarchiveChat :one
 WITH chat AS (
   SELECT x.id, x.owner_kind, x.owner_id FROM chat_rows x WHERE x.id = @id AND x.owner_kind = @owner_kind AND x.owner_id = @owner_id
-), restored AS (
-  UPDATE chats SET archived_at = NULL
-  FROM chat c WHERE chats.id = c.id
-  RETURNING chats.id
 ), restored_for_agent AS (
   UPDATE conversations v SET archived_at = NULL
-  FROM chat c JOIN restored a ON a.id = c.id
+  FROM chat c
   WHERE v.id = c.id AND c.owner_kind = 'service_account'
 ), restored_for_owner AS (
   DELETE FROM person_state p
-  USING chat c, restored a
-  WHERE a.id = c.id AND c.owner_kind = 'user' AND p.user_id = c.owner_id AND p.kind = 'archive' AND p.target_kind = 'conversation' AND p.target_id = c.id
+  USING chat c
+  WHERE c.owner_kind = 'user' AND p.user_id = c.owner_id AND p.kind = 'archive' AND p.target_kind = 'conversation' AND p.target_id = c.id
 ), turns AS (
   DELETE FROM person_state p
-  USING runs r, restored a
-  WHERE r.conversation_id = a.id AND r.requested_by_kind = 'user' AND p.user_id = r.requested_by_id AND p.kind = 'archive' AND p.target_kind = 'run' AND p.target_id = r.id
+  USING runs r, chat c
+  WHERE r.conversation_id = c.id AND r.requested_by_kind = 'user' AND p.user_id = r.requested_by_id AND p.kind = 'archive' AND p.target_kind = 'run' AND p.target_id = r.id
 )
-SELECT c.id FROM chat c JOIN restored a ON a.id = c.id;
+SELECT c.id FROM chat c;

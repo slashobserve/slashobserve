@@ -340,7 +340,7 @@ func TestSavingAnAnswerAsADashboardMakesOneFromItsEvidence(t *testing.T) {
 	if got := w.text(t, `SELECT spec->>'description' FROM dashboard_versions WHERE dashboard_id = $1`, dash["id"]); got != "Pods ran out of memory" {
 		t.Errorf("description = %q", got)
 	}
-	if got := w.text(t, `SELECT coalesce(c.dashboard_id::text, '') FROM chats c JOIN runs r ON r.conversation_id = c.id WHERE r.id = $1`, run); got != dash["id"] {
+	if got := w.text(t, `SELECT coalesce(c.dashboard_id::text, '') FROM conversations c JOIN runs r ON r.conversation_id = c.id WHERE r.id = $1`, run); got != dash["id"] {
 		t.Errorf("chat dashboard = %q, want the made dashboard", got)
 	}
 }

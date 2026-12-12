@@ -54,7 +54,7 @@ func TestAnInlineQuestionInASavedAgentsChatRunsAsTheAskerWithObserverAndAnswersI
 	if n := w.count(t, `SELECT count(*) FROM runs WHERE agent_id = $1`, agent); n != 0 {
 		t.Errorf("runs charged to the agent = %d, want 0", n)
 	}
-	if n := w.count(t, `SELECT count(*) FROM conversations WHERE owner_id = $1`, grace.ID) + w.count(t, `SELECT count(*) FROM chats WHERE owner_id = $1`, grace.ID); n != 0 {
+	if n := w.count(t, `SELECT count(*) FROM conversations WHERE owner_id = $1`, grace.ID); n != 0 {
 		t.Errorf("private chats after the question = %d, want none in anyone's Chats list", n)
 	}
 

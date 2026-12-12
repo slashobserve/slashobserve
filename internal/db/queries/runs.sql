@@ -518,7 +518,6 @@ WHERE runs.id = @id AND runs.state = ANY(@from_states::text[]) AND runs.claim_ep
 RETURNING id;
 
 -- name: UpdateRunListFields :one
--- Unreferenced CTEs run last in reverse order, so conversation is listed first to lock chats before conversations like TouchChat.
 WITH run AS (
   UPDATE runs
   SET title = CASE WHEN @set_title::boolean THEN sqlc.narg('title')::text ELSE runs.title END
@@ -527,9 +526,6 @@ WITH run AS (
 ), conversation AS (
   UPDATE conversations SET title = sqlc.narg('title')::text
   WHERE conversations.id = @id AND @set_title::boolean
-), chat AS (
-  UPDATE chats SET title = sqlc.narg('title')::text
-  WHERE chats.id = @id AND @set_title::boolean
 ), pinned AS (
   INSERT INTO person_state (user_id, kind, target_kind, target_id, pinned_at)
   SELECT run.requested_by_id, 'pin', t.kind, run.id, clock_timestamp()

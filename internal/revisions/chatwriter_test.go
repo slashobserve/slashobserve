@@ -9,18 +9,10 @@ import (
 type chatWriter struct{}
 
 func (chatWriter) OpenChat(ctx context.Context, q *dbsqlc.Queries, chat ChatOpening) error {
-	err := q.InsertChatConversation(ctx, dbsqlc.InsertChatConversationParams{
+	return q.InsertChatConversation(ctx, dbsqlc.InsertChatConversationParams{
 		ID: chat.ID, OwnerKind: chat.OwnerKind, OwnerID: chat.OwnerID,
 		DashboardID: chat.DashboardID, ObservationID: chat.ObservationID, ProposalID: chat.ProposalID, AgentID: chat.AgentID, Scope: chat.Scope,
 	})
-	if err != nil {
-		return err
-	}
-	_, err = q.CreateChat(ctx, dbsqlc.CreateChatParams{
-		ID: chat.ID, OwnerKind: chat.OwnerKind, OwnerID: chat.OwnerID,
-		DashboardID: chat.DashboardID, ObservationID: chat.ObservationID, Scope: chat.Scope,
-	})
-	return err
 }
 
 func (chatWriter) RunEnded(context.Context, *dbsqlc.Queries, Run) error { return nil }
