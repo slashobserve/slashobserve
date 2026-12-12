@@ -23,7 +23,7 @@ declare module "@tanstack/react-router" {
 }
 
 type EditView = "query" | "json"
-export type SidePanelTab = "chat" | "activity"
+export type SidePanelTab = "chat" | "discussion" | "activity"
 type KioskCycle = "rows" | "folder"
 export type InspectTab = "data" | "query" | "stats"
 
@@ -181,7 +181,9 @@ export function validateDashboardSearch(
   }
 
   const tab = firstText(raw.tab)
-  if (tab === "chat" || tab === "activity") state.tab = tab
+  if (tab === "chat" || tab === "discussion" || tab === "activity") {
+    state.tab = tab
+  }
 
   const chat = firstText(raw.chat)
   if (chat !== undefined && requestIdPattern.test(chat)) state.chat = chat

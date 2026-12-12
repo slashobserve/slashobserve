@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useRouteContext } from "@tanstack/react-router"
+import { ChevronDownIcon, ChevronRightIcon } from "lucide-react"
 
 import { withDayBreaks } from "@/activity/day-label"
 import { EntryAction, EntryFrame, EntryMeta } from "@/activity/entry-frame"
@@ -23,6 +24,7 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { threadParticipants } from "@/comments/mentions"
+import { MessageReactions } from "@/comments/message-reactions"
 import { MessageText } from "@/comments/message-text"
 import { useThreads, type Message } from "@/comments/thread-queries"
 import { Composer } from "@/conversation/composer"
@@ -209,10 +211,35 @@ export function DiscussionFeed({
       ),
     [messages, changes, filter]
   )
+  const [resolvedShown, setResolvedShown] = useState(false)
+  const foldedThreads = useMemo(
+    () =>
+      new Set(
+        threads
+          .filter(
+            (entry) =>
+              entry.thread.status === "resolved" &&
+              entry.thread.id !== focusedThreadId
+          )
+          .map((entry) => entry.thread.id)
+      ),
+    [threads, focusedThreadId]
+  )
+  const shown = useMemo(
+    () =>
+      resolvedShown
+        ? entries
+        : entries.filter(
+            (entry) =>
+              entry.kind !== "message" ||
+              !foldedThreads.has(entry.message.thread_id)
+          ),
+    [entries, resolvedShown, foldedThreads]
+  )
   const anchor =
     blocks?.items.find((block) => block.id === blocks.anchor)?.id ?? null
   const stickRef = useStickToBottom(
-    `${entries.length}:${entries.at(-1)?.key ?? ""}`
+    `${shown.length}:${shown.at(-1)?.key ?? ""}`
   )
 
   const seen = useRef<Set<string> | null>(null)
@@ -287,118 +314,151 @@ export function DiscussionFeed({
     )
   } else {
     body = (
-      <ol aria-label="Discussion" className="flex flex-col px-4 pt-1 pb-4">
-        {withDayBreaks(entries, today).map((row) => {
-          if (row.kind === "day") {
-            return <DayBreakRow key={row.key} label={row.label} />
-          }
-          const { entry } = row
-          if (entry.kind === "message") {
-            const { message } = entry
-            const actions = messageActions?.(message, {
-              reply: threadAllowsReply(threads, message.thread_id)
-                ? () => setReplyingTo(message)
-                : null,
-            })
-            const answerThread = threads.find(
-              (item) => item.thread.id === message.thread_id
-            )?.thread
-            const answer = shownAnswer(message, answerThread)
-            const waitingOn = unansweredRun(message, messages)
-            const block =
-              message.block_id === null
-                ? undefined
-                : blocks?.items.find((item) => item.id === message.block_id)
+      <>
+        {shown.length === 0 ? (
+          <p className="px-4 py-3 text-13 text-muted-foreground">
+            Every thread here is resolved.
+          </p>
+        ) : null}
+        <ol aria-label="Discussion" className="flex flex-col px-4 pt-1 pb-4">
+          {withDayBreaks(shown, today).map((row) => {
+            if (row.kind === "day") {
+              return <DayBreakRow key={row.key} label={row.label} />
+            }
+            const { entry } = row
+            if (entry.kind === "message") {
+              const { message } = entry
+              const actions = messageActions?.(message, {
+                reply: threadAllowsReply(threads, message.thread_id)
+                  ? () => setReplyingTo(message)
+                  : null,
+              })
+              const answerThread = threads.find(
+                (item) => item.thread.id === message.thread_id
+              )?.thread
+              const answer = shownAnswer(message, answerThread)
+              const waitingOn = unansweredRun(message, messages)
+              const block =
+                message.block_id === null
+                  ? undefined
+                  : blocks?.items.find((item) => item.id === message.block_id)
+              return (
+                <EntryFrame
+                  key={entry.key}
+                  avatar={markOf(message.actor)}
+                  who={message.actor.label}
+                  acting={actingLine(message.actor)}
+                  verb={entry.verb}
+                  at={message.created_at}
+                  edited={message.edited_at !== null}
+                  focused={
+                    focusedThreadId !== undefined &&
+                    message.id === focusedThreadId
+                  }
+                >
+                  {message.reply_to === null ? null : (
+                    <p className="border-l-2 pl-2 text-13 wrap-anywhere text-muted-foreground">
+                      {quotedText(message.reply_to.excerpt)}
+                    </p>
+                  )}
+                  <SharedAskCaption run={message.run ?? null} />
+                  <MessageText
+                    message={message}
+                    people={people}
+                    target={target}
+                    queryKey={threadKeys.list(target)}
+                    root={message.id === message.thread_id}
+                    bodyHidden={answerCoversBody(message, answer)}
+                  />
+                  {answer === null || answerThread === undefined ? null : (
+                    <RunAnswer
+                      answer={answer}
+                      target={target}
+                      thread={answerThread}
+                      gate={{ kind: "allowed" }}
+                      builtinRunId={message.actor.run_id ?? null}
+                      actions={actions}
+                    />
+                  )}
+                  {waitingOn === null ? null : (
+                    <RunLine
+                      run={waitingOn}
+                      agentName={askedAgentName(message, waitingOn)}
+                    />
+                  )}
+                  <MessageReactions
+                    messageId={message.id}
+                    reactions={message.reactions}
+                    queryKey={threadKeys.list(target)}
+                  />
+                  {block === undefined ? null : (
+                    <EntryMeta>
+                      <span>On {block.title}</span>
+                      <EntryAction
+                        icon={null}
+                        aria-label={`Show ${block.title}`}
+                        onClick={() => blocks?.onShow(block.id)}
+                      >
+                        Show
+                      </EntryAction>
+                    </EntryMeta>
+                  )}
+                  {actions &&
+                  (answer === null || answerThread === undefined) ? (
+                    <span className="flex flex-wrap items-center gap-0.5">
+                      {actions}
+                    </span>
+                  ) : null}
+                </EntryFrame>
+              )
+            }
+            const { change } = entry
+            const { subject } = change
             return (
               <EntryFrame
                 key={entry.key}
-                avatar={markOf(message.actor)}
-                who={message.actor.label}
-                acting={actingLine(message.actor)}
-                verb={entry.verb}
-                at={message.created_at}
-                edited={message.edited_at !== null}
-                focused={
-                  focusedThreadId !== undefined &&
-                  message.id === focusedThreadId
+                avatar={markOf(change.actor)}
+                who={change.actor.label}
+                acting={actingLine(change.actor)}
+                verb={change.verb}
+                at={change.at}
+                panel={
+                  subject === null
+                    ? undefined
+                    : {
+                        title: subject.title,
+                        onSelect: () => changes?.onSelect(subject.id),
+                      }
                 }
               >
-                {message.reply_to === null ? null : (
-                  <p className="border-l-2 pl-2 text-13 wrap-anywhere text-muted-foreground">
-                    {quotedText(message.reply_to.excerpt)}
-                  </p>
+                {change.detail === null ? null : (
+                  <EntryMeta>{change.detail}</EntryMeta>
                 )}
-                <SharedAskCaption run={message.run ?? null} />
-                <MessageText
-                  message={message}
-                  people={people}
-                  target={target}
-                  queryKey={threadKeys.list(target)}
-                  root={message.id === message.thread_id}
-                  bodyHidden={answerCoversBody(message, answer)}
-                />
-                {answer === null || answerThread === undefined ? null : (
-                  <RunAnswer
-                    answer={answer}
-                    target={target}
-                    thread={answerThread}
-                    gate={{ kind: "allowed" }}
-                    builtinRunId={message.actor.run_id ?? null}
-                    actions={actions}
-                  />
-                )}
-                {waitingOn === null ? null : (
-                  <RunLine
-                    run={waitingOn}
-                    agentName={askedAgentName(message, waitingOn)}
-                  />
-                )}
-                {block === undefined ? null : (
-                  <EntryMeta>
-                    <span>On {block.title}</span>
-                    <EntryAction
-                      icon={null}
-                      aria-label={`Show ${block.title}`}
-                      onClick={() => blocks?.onShow(block.id)}
-                    >
-                      Show
-                    </EntryAction>
-                  </EntryMeta>
-                )}
-                {actions && (answer === null || answerThread === undefined) ? (
-                  <span className="flex flex-wrap items-center gap-0.5">
-                    {actions}
-                  </span>
-                ) : null}
               </EntryFrame>
             )
-          }
-          const { change } = entry
-          const { subject } = change
-          return (
-            <EntryFrame
-              key={entry.key}
-              avatar={markOf(change.actor)}
-              who={change.actor.label}
-              acting={actingLine(change.actor)}
-              verb={change.verb}
-              at={change.at}
-              panel={
-                subject === null
-                  ? undefined
-                  : {
-                      title: subject.title,
-                      onSelect: () => changes?.onSelect(subject.id),
-                    }
-              }
+          })}
+        </ol>
+        {foldedThreads.size === 0 ? null : (
+          <div className="px-4 pb-4">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-expanded={resolvedShown}
+              onClick={() => setResolvedShown(!resolvedShown)}
             >
-              {change.detail === null ? null : (
-                <EntryMeta>{change.detail}</EntryMeta>
+              {resolvedShown ? (
+                <ChevronDownIcon aria-hidden="true" />
+              ) : (
+                <ChevronRightIcon aria-hidden="true" />
               )}
-            </EntryFrame>
-          )
-        })}
-      </ol>
+              {foldedThreads.size === 1
+                ? "1 resolved thread"
+                : `${foldedThreads.size} resolved threads`}
+            </Button>
+          </div>
+        )}
+      </>
     )
   }
 
