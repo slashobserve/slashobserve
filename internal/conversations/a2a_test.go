@@ -2,6 +2,7 @@ package conversations_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"sync/atomic"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
@@ -180,5 +182,54 @@ func TestAPostInASharedChatRecordsAndAsksAnA2AAgentByItsRow(t *testing.T) {
 	}
 	if got := w.text(t, `SELECT string_agg(m ->> 'id', ',') FROM messages x, jsonb_array_elements(x.refs -> 'mentions') m WHERE x.id = $1`, posted.MessageID); got != triage.String() {
 		t.Errorf("recorded mentions = %q", got)
+	}
+}
+
+func TestAnA2AAgentAnswersAnObservationsPageDiscussionAsItsResponderAndRefusesWhoMayNotRunIt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	admin := w.user(t, "ada", auth.RoleAdmin)
+	w.user(t, "bob", auth.RoleEditor)
+	o, err := w.obs.Create(ctxAs(t, admin), admin, observations.CreateInput{FolderID: w.general, Title: "Outage", Blocks: []observations.BlockInput{
+		{Kind: observations.KindText, Body: json.RawMessage(`{"markdown":"checkout failed"}`)},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	triage := w.a2aAgent(t, admin, "Triage")
+	gate := &switchableA2A{}
+	gate.may.Store(true)
+	gate.active.Store(true)
+	gate.only.Store(admin.ID)
+	w.svc.A2AAgentsWith(gate)
+	responder := func() string {
+		return w.text(t, `SELECT coalesce(responder_id::text, '-') FROM conversations WHERE observation_id = $1 AND visibility = 'shared'`, o.ID)
+	}
+
+	page := w.open(t, "ada", `{"target":"observation:`+o.ID+`","body":"@[Triage](agent:`+triage.String()+`) what broke?"}`)
+	if page.Message.Run == nil || page.Message.Run.AssignedKind != "a2a" || page.Message.RunRefusal != nil {
+		t.Fatalf("page = %+v", page.Message)
+	}
+	if a := page.Thread.Agent; a == nil || a.Kind != "a2a" || a.ID == nil || *a.ID != triage.String() {
+		t.Errorf("page thread agent = %+v", a)
+	}
+	if got := responder(); got != triage.String() {
+		t.Errorf("responder = %s, want the A2A agent %s", got, triage)
+	}
+
+	bobs := w.reply(t, "bob", page.Thread.ID, `{"body":"and the latency?"}`)
+	if bobs.Message.Run != nil || bobs.Message.RunRefusal == nil || bobs.Message.RunRefusal.Code != "agent_not_yours" {
+		t.Errorf("bob's reply = %+v", bobs.Message)
+	}
+	if got := responder(); got != triage.String() {
+		t.Errorf("responder after bob's reply = %s", got)
+	}
+	if n := w.count(t, `SELECT count(*) FROM runs`); n != 1 {
+		t.Errorf("runs = %d, want only the one ada asked for", n)
+	}
+
+	again := w.reply(t, "ada", page.Thread.ID, `{"body":"and now?"}`)
+	if again.Message.Run == nil || again.Message.Run.AssignedKind != "a2a" {
+		t.Errorf("ada's next reply = %+v", again.Message)
 	}
 }

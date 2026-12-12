@@ -378,7 +378,7 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 
 An MCP client can hand a question to the built-in agent, as the person who connected it.
 `start_run` queues a run and answers at once, and `get_run` follows it.
-`cancel_run`, `retry_run`, `rerun_run`, `continue_run` and `conclude_run` control it, `list_runs` and `list_chats` find earlier work, `open_chat` opens an empty chat, `set_chat_scope` sets what a chat's runs read, and `save_run_answer` keeps an answer.
+`cancel_run`, `retry_run`, `rerun_run`, `continue_run` and `conclude_run` control it, `list_runs` and `list_chats` find earlier work, `open_chat` opens an empty chat, `set_chat_scope` sets what a chat's runs read, `set_chat_state` pins, archives, reads or mutes a chat for you, and `save_run_answer` keeps an answer.
 `list_models` lists the models a run can use and the efforts each takes.
 The built-in agent needs a model provider on the server; without one, `start_run` answers `agent_unavailable`.
 
@@ -451,7 +451,7 @@ A claim tool called with a run that is not yours at that attempt answers `not_yo
 `claim_epoch` is optional on `report_run`, `finish_run`, `release_run` and `get_run_brief`; send it, because with it a call from a claim that was handed back and taken again also answers `not_your_run`.
 
 The session lists the tools SlashObserve's own agent has for that kind of run, with the same text, and none above the requester's role.
-The session leaves out the 50 tools that no run has, such as the claim tools, `start_run` and the comment writes; [the agent](../concepts/agent.md#tools-in-a-run) lists them with their reasons.
+The session leaves out the 51 tools that no run has, such as the claim tools, `start_run` and the comment writes; [the agent](../concepts/agent.md#tools-in-a-run) lists them with their reasons.
 It acts for the person who asked and records every call in the run's steps.
 Its prompt list is empty, because the `observe` prompt is read on the first connection.
 
@@ -752,6 +752,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `search_audit_events` | Admin |
 | `search_workspace` | Viewer |
 | `set_chat_scope` | Viewer |
+| `set_chat_state` | Viewer |
 | `set_home_dashboard` | Viewer |
 | `set_inbox_item_done` | Viewer |
 | `show_panel` | Viewer |
@@ -815,7 +816,7 @@ Other codes belong to one tool and are listed in its entry.
 Each tool carries MCP annotations that say what it does.
 `readOnlyHint` is true for a tool that only reads.
 `destructiveHint` is true for a tool that can overwrite or delete what someone saved.
-Those tools are `update_dashboard`, `update_panels`, `restore_dashboard_version`, `update_block`, `arrange_blocks`, `update_observation`, `update_annotation`, `update_saved_search`, `update_saved_agent`, `update_agent_trigger`, `edit_comment`, `rename_folder`, `rename_run`, `discard_block`, `discard_proposal`, `merge_proposal`, `merge_agent_draft`, `set_home_dashboard`, `clear_home_dashboard`, `set_inbox_item_done`, `cancel_run` and `set_chat_scope`.
+Those tools are `update_dashboard`, `update_panels`, `restore_dashboard_version`, `update_block`, `arrange_blocks`, `update_observation`, `update_annotation`, `update_saved_search`, `update_saved_agent`, `update_agent_trigger`, `edit_comment`, `rename_folder`, `rename_run`, `discard_block`, `discard_proposal`, `merge_proposal`, `merge_agent_draft`, `set_home_dashboard`, `clear_home_dashboard`, `set_inbox_item_done`, `cancel_run`, `set_chat_scope` and `set_chat_state`.
 A client that approves only non-destructive tools on its own therefore asks before any of them runs.
 
 `list_datasources`, `list_dashboards`, `get_dashboard`, `query_range`, `query_instant` and `describe` also publish an `outputSchema`, so a client knows the fields of a result before it calls.
@@ -1842,7 +1843,7 @@ No tool withdraws a revision: people do that in the web app, through the HTTP AP
 These tools hand work to SlashObserve's own agent and read its runs.
 They act as the person who connected the client, with their role and folder access.
 `start_run`, `retry_run`, `rerun_run`, `continue_run` and `cancel_run` are over MCP only, because a run that started another would escape the cost and call limits of the first.
-`conclude_run` and `set_chat_scope` are a person's controls over their own runs and chats, so no run gets them either.
+`conclude_run`, `set_chat_scope` and `set_chat_state` are a person's controls over their own runs and chats, so no run gets them either.
 The built-in agent has the reads, and renames, pins, unpins and archives only runs of its own chat.
 
 #### `list_models`
@@ -2052,6 +2053,18 @@ Replaces the scope of one of your chats, as `PUT /api/v1/chats/{id}/scope` does:
 - `as_of` needs an Admin (`forbidden_role`); a datasource you cannot read, or a name that breaks a [text rule](../reference/text-rules.md), answers `invalid_request`.
 - Only the chat's owner can do so: an Admin who can read it gets `chat_read_only`, and anyone else `not_found`.
 - It answers the chat with its new `scope`, and is advertised destructive because it replaces the scope.
+
+#### `set_chat_state`
+
+Pins, archives, marks read or mutes a chat for you, as `PUT /api/v1/chats/{id}/state` does.
+
+- It takes the `id` of a chat and at least one of `pinned`, `archived`, `read` and `muted`, each true or false; a field left out stays as it is, and setting a field to the value it has changes nothing.
+- A private chat is yours alone to change, and a shared chat's state is yours alone: you may change a shared chat of a subject you can read when you wrote in it, were mentioned in it or started a run in it.
+- Archiving a private chat archives every request in it, and `archived` false brings the chat and them back; archiving is recorded as `chat.archive`.
+- `muted` dims the chat in the web app and does not change the inbox.
+- An Admin who can read someone else's private chat gets `chat_read_only`, and anyone else, or an unknown id, `not_found`.
+- A service-account key may only pin or archive a private chat it owns; `read`, `muted` and a shared chat answer `user_session_required`.
+- It answers the chat's `pinned_at`, `archived_at`, `read_at` and `muted` for you, and is advertised destructive because it overwrites the state.
 
 #### `list_runs`
 
