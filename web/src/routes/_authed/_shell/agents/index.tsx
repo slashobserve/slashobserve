@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 
+import { studioName, useServerOffers } from "@/api/me"
 import { AgentsPage } from "@/agents/agents-page"
 import { parseAgentListSearch } from "@/agents/agent-list-search"
 import { useDocumentTitle } from "@/lib/document-title"
@@ -11,7 +12,7 @@ export const Route = createFileRoute("/_authed/_shell/agents/")({
 })
 
 function AgentsRoute() {
-  useDocumentTitle("Agent Studio - SlashObserve")
+  useDocumentTitle(`${studioName(useServerOffers().studio)} - SlashObserve`)
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   return (

@@ -216,10 +216,11 @@ describe("budgetSpent", () => {
 })
 
 describe("rowLink", () => {
-  it("links each kind to its page and links no saved agent while Studio is off", () => {
-    expect(rowLink(row({ kind: "builtin" }), false)).toEqual(
+  it("links each kind to its page and links no Observer or saved agent while Studio is off", () => {
+    expect(rowLink(row({ kind: "builtin" }), true)).toEqual(
       agentLink({ kind: "observe" })
     )
+    expect(rowLink(row({ kind: "builtin" }), false)).toBeNull()
     expect(rowLink(row({ kind: "saved", id: "s1" }), true)).toEqual(
       savedAgentLink("s1")
     )

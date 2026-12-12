@@ -14,6 +14,10 @@ export const everythingOffered: ServerOffers = {
   studio: true,
 }
 
+export function studioName(studio: boolean): string {
+  return studio ? "Agent Studio" : "Agents"
+}
+
 export function meQuery() {
   return queryOptions({
     queryKey: meKeys.current(),
