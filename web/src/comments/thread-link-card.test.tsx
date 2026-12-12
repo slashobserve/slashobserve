@@ -17,7 +17,7 @@ const elsewhere = "0a1b2c3d-0000-4000-8000-0000000000e3"
 describe("thread link cards under a workspace base", () => {
   it("links to the workspace's own address and skips a link into another workspace", async () => {
     const { sent } = serveApi({
-      "GET /objects/thread/card": (request: Request) => ({
+      "GET /w/acme/api/v1/objects/thread/card": (request: Request) => ({
         kind: "thread",
         id: new URL(request.url).searchParams.get("id"),
         parent_id: null,
@@ -41,7 +41,7 @@ describe("thread link cards under a workspace base", () => {
     )
     expect(screen.getAllByRole("link")).toHaveLength(1)
     expect(
-      sent.filter((call) => call.path === "/objects/thread/card")
+      sent.filter((call) => call.path === "/w/acme/api/v1/objects/thread/card")
     ).toHaveLength(1)
   })
 })
