@@ -123,7 +123,7 @@ SELECT m.id,
   m.client_id::uuid AS client_id,
   COALESCE(m.refs #>> '{run_refusal,code}', '')::text AS run_refusal_code,
   COALESCE(m.refs #>> '{run_refusal,message}', '')::text AS run_refusal_message,
-  (m.id = message_thread_id(m.id, m.conversation_id, m.thread_id) OR m.legacy_thread_id = message_thread_id(m.id, m.conversation_id, m.thread_id))::boolean AS is_root
+  (m.id = message_thread_id(m.id, m.conversation_id, m.thread_id) OR COALESCE(m.legacy_thread_id = message_thread_id(m.id, m.conversation_id, m.thread_id), false))::boolean AS is_root
 FROM messages m
 WHERE m.id = ANY(@ids::uuid[]) AND m.kind IN ('message', 'run') AND m.state = 'sent' AND message_thread_id(m.id, m.conversation_id, m.thread_id) IS NOT NULL;
 
