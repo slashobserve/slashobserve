@@ -27,7 +27,7 @@ const pageSize = 250
 const stickyKey = "slashobserve-comment-agent"
 const stickySchema = z.record(z.string(), z.string())
 
-export type AgentsState = "loading" | "failed" | "ready"
+type AgentsState = "loading" | "failed" | "ready"
 
 export type ThreadSeed = { agent: ThreadAgent | null; agentOff: boolean }
 

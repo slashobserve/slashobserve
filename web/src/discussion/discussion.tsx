@@ -307,7 +307,7 @@ export function DiscussionFeed({
   const ask = useCommentAsk(
     subject,
     gateInput,
-    opensOnPanel || posting === undefined
+    opensOnPanel || posting === null
       ? null
       : { agent: posting.thread.agent, agentOff: posting.thread.agent_off }
   )

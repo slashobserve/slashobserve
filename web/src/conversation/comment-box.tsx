@@ -23,12 +23,12 @@ function AskControls({ ask }: { ask: CommentAsk }) {
     <span
       className={cn(
         "inline-flex items-center gap-2 pl-1 text-13",
-        ask.on ? "text-foreground" : "text-muted-foreground"
+        ask.ticked ? "text-foreground" : "text-muted-foreground"
       )}
     >
       <Checkbox
         id={id}
-        checked={ask.on}
+        checked={ask.ticked}
         disabled={!ask.tickable}
         onCheckedChange={ask.setTicked}
       />
