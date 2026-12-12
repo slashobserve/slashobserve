@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/proposals"
 	"github.com/slashobserve/slashobserve/internal/revisions"
@@ -217,21 +218,21 @@ func TestATranscriptKeepsTheNewestTextAndClipsLongAnswers(t *testing.T) {
 		m := threadMessage{ID: mustUUID(t, "11111111-1111-4111-8111-111111111111"), Body: body, AuthorKind: "user", AuthorName: name}
 		if run {
 			m.RunID = mustUUID(t, "99999999-9999-4999-8999-999999999999")
-			m.RunAgentKind = "mcp"
 		}
 		return m
 	}
-	if transcriptOf(nil, nil) != "" {
+	if transcriptOf(nil, nil, nil) != "" {
 		t.Error("an empty thread has a transcript")
 	}
 	answers := map[pgtype.UUID]Answer{mustUUID(t, "99999999-9999-4999-8999-999999999999"): {Title: "Cache", Markdown: strings.Repeat("m", 2000)}}
-	got := transcriptOf([]threadMessage{row("bot", "Answered.", true), row("ed", "why?", false)}, answers)
+	runs := actor.Agents{mustUUID(t, "99999999-9999-4999-8999-999999999999"): {Kind: actor.AgentMCP, Name: "Cursor"}}
+	got := transcriptOf([]threadMessage{row("bot", "Answered.", true), row("ed", "why?", false)}, runs, answers)
 	lines := strings.Split(got, "\n\n")
 	if len(lines) != 3 || lines[0] != "ed: why?" || !strings.HasPrefix(lines[1], "bot: Cache") || !strings.HasSuffix(got, "...") ||
 		len([]rune(strings.TrimPrefix(got, "ed: why?\n\nbot: "))) != answerRunes {
 		t.Errorf("transcript = %q", got)
 	}
-	long := transcriptOf([]threadMessage{row("ed", strings.Repeat("x", 5000)+"END", false), row("ed", strings.Repeat("y", 5000), false)}, nil)
+	long := transcriptOf([]threadMessage{row("ed", strings.Repeat("x", 5000)+"END", false), row("ed", strings.Repeat("y", 5000), false)}, nil, nil)
 	if n := len([]rune(long)); n != transcriptRunes || !strings.HasSuffix(long, "END") {
 		t.Errorf("long transcript = %d runes", n)
 	}
@@ -387,5 +388,25 @@ func TestAnA2AAgentDeletedWhileItsMentionIsWrittenIsAnInvalidMention(t *testing.
 	}
 	if err := mentionWriteError(nil); err != nil {
 		t.Errorf("no error = %v", err)
+	}
+}
+
+func TestATranscriptNamesTheAgentOfARunByKindAndKeepsPrivateNamesOut(t *testing.T) {
+	t.Parallel()
+	run := mustUUID(t, "99999999-9999-4999-8999-999999999999")
+	for _, c := range []struct {
+		kind, name, want string
+	}{
+		{actor.AgentBuiltin, "Observer", "Observer for ed"},
+		{actor.AgentSaved, "Checkout watcher", "Saved agent"},
+		{actor.AgentA2A, "Incident bot", "A2A agent"},
+		{actor.AgentServiceAccount, "pager", "pager"},
+		{actor.AgentMCP, "Cursor", "ed"},
+	} {
+		row := threadMessage{ID: mustUUID(t, "11111111-1111-4111-8111-111111111111"), Body: "Done.", AuthorKind: "user", AuthorName: "ed", RunID: run}
+		got := transcriptOf([]threadMessage{row}, actor.Agents{run: {Kind: c.kind, Name: c.name}}, nil)
+		if want := c.want + ": Done."; got != want {
+			t.Errorf("%s run: transcript = %q, want %q", c.kind, got, want)
+		}
 	}
 }

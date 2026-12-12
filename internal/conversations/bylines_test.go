@@ -119,3 +119,69 @@ func TestAChatMessageNamesTheAgentOfTheRunThatWroteIt(t *testing.T) {
 		}
 	}
 }
+
+func (w *world) askedAndAnswered(t *testing.T, board pgtype.UUID) (runID pgtype.UUID, replyID string) {
+	t.Helper()
+	_, run := w.asked(t, "ed", board, "@observe look")
+	w.exec(t, `UPDATE runs SET state = 'succeeded' WHERE id = $1`, run)
+	w.ended(t, run)
+	return run, w.text(t, `SELECT id::text FROM messages WHERE run_id = $1`, run)
+}
+
+func (w *world) replyBy(t *testing.T, as string, board pgtype.UUID, replyID string) actorOut {
+	t.Helper()
+	for _, m := range w.list(t, as, "target=dashboard:"+board.String()).Messages {
+		if m.ID == replyID {
+			return m.Actor
+		}
+	}
+	t.Fatalf("%s does not see the reply", as)
+	return actorOut{}
+}
+
+func TestAPrivateAgentIsNamedInASharedThreadOnlyToWhoMaySeeIt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	w.user(t, "bo", auth.RoleEditor)
+	w.user(t, "ad", auth.RoleAdmin)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+	run, replyID := w.askedAndAnswered(t, board)
+
+	for _, c := range []struct {
+		bylineCase
+		generic string
+	}{
+		{bylineCases[1], "Saved agent"},
+		{bylineCases[2], "A2A agent"},
+	} {
+		w.exec(t, `UPDATE runs SET agent_id = $2 WHERE id = $1`, run, w.agentOfKind(t, ed, c.bylineCase))
+		for as, want := range map[string]string{"ed": c.wantName, "ad": c.wantName, "bo": c.generic} {
+			got := w.replyBy(t, as, board, replyID)
+			if got.Agent == nil || got.Agent.Kind != c.wantKind || got.Agent.Name != want || got.Label != want {
+				t.Errorf("%s reads the %s run as %+v (label %q), want %s %q", as, c.kind, got.Agent, got.Label, c.wantKind, want)
+			}
+		}
+	}
+}
+
+func TestAReplyKeepsTheKindAndNameOfADeletedAgent(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	w.user(t, "bo", auth.RoleEditor)
+	w.user(t, "ad", auth.RoleAdmin)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+	run, replyID := w.askedAndAnswered(t, board)
+
+	for _, c := range bylineCases[1:] {
+		agent := w.agentOfKind(t, ed, c)
+		w.exec(t, `UPDATE runs r SET agent_id = i.agent_id, agent_kind = i.kind, agent_name = i.name FROM agent_identities i WHERE r.id = $1 AND i.agent_id = $2`, run, agent)
+		w.exec(t, `UPDATE messages SET origin = NULLIF($2, ''), origin_client = NULLIF($3, '') WHERE run_id = $1`, run, c.origin, c.client)
+		w.exec(t, `DELETE FROM agents WHERE id = $1`, agent)
+		wantByline(t, "a deleted agent's reply", c, w.replyBy(t, "ad", board, replyID))
+		if got := w.replyBy(t, "bo", board, replyID); got.Agent == nil || got.Agent.Kind != c.wantKind {
+			t.Errorf("bo reads the deleted %s agent as %+v", c.kind, got.Agent)
+		}
+	}
+}

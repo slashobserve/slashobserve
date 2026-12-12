@@ -2,6 +2,7 @@ package actor
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 
@@ -233,17 +234,92 @@ func TestTheLabelNamesTheAgentOfARunByKind(t *testing.T) {
 	}
 }
 
-func TestColumnsCarryTheAgentOfTheRun(t *testing.T) {
+func TestAConnectedAgentIsNamedByItsKindWhateverTheOrigin(t *testing.T) {
 	t.Parallel()
+	a := Actor{Kind: auth.KindUser, ID: userID, Name: "Ada", RunID: runID, Origin: origin.Origin{Kind: origin.Web}, Agent: Agent{Kind: AgentMCP}}
+	if got := a.JSON().Agent; got == nil || got.Kind != "mcp" || got.Name != "MCP" {
+		t.Errorf("agent = %+v", got)
+	}
+}
+
+func TestAReaderSeesASavedOrA2AAgentOnlyWhenItsOwnerAnAdminOrInAVisibleFolder(t *testing.T) {
+	t.Parallel()
+	owner, other, folder := mustUUID(t, userID), mustUUID(t, runID), mustUUID(t, "33333333-3333-3333-3333-333333333333")
+	saved := func(kind string) Actor {
+		return Actor{Name: "Ada", RunID: runID, Agent: Agent{Kind: kind, Name: "Checkout watcher", ownerKind: "user", owner: owner, folder: folder}}
+	}
+	cases := []struct {
+		name   string
+		reader Reader
+		seen   bool
+	}{
+		{"the owner", Reader{Kind: "user", ID: owner}, true},
+		{"an admin", Reader{Kind: "user", ID: other, Admin: true}, true},
+		{"a reader of the agent's folder", Reader{Kind: "user", ID: other, Folders: []pgtype.UUID{folder}}, true},
+		{"someone else", Reader{Kind: "user", ID: other}, false},
+		{"a key with the owner's id", Reader{Kind: "service_account", ID: owner}, false},
+		{"someone with other folders", Reader{Kind: "user", ID: other, Folders: []pgtype.UUID{other}}, false},
+	}
+	for _, kind := range []string{AgentSaved, AgentA2A} {
+		generic := map[string]string{AgentSaved: "Saved agent", AgentA2A: "A2A agent"}[kind]
+		for _, c := range cases {
+			want := generic
+			if c.seen {
+				want = "Checkout watcher"
+			}
+			got := saved(kind).Redacted(c.reader)
+			if got.Label() != want || got.JSON().Agent.Name != want || got.JSON().Agent.Kind != kind {
+				t.Errorf("%s agent, %s: label %q, agent %+v, want %q", kind, c.name, got.Label(), got.JSON().Agent, want)
+			}
+		}
+	}
+	deleted := Actor{RunID: runID, Agent: Agent{Kind: AgentSaved, Name: "Gone"}}
+	if got := deleted.Redacted(Reader{Kind: "user", ID: owner}); got.Agent.Name != "Saved agent" {
+		t.Errorf("the owner of a deleted agent reads %q", got.Agent.Name)
+	}
+	if got := deleted.Redacted(Reader{Admin: true}); got.Agent.Name != "Gone" {
+		t.Errorf("an admin reads %q", got.Agent.Name)
+	}
+	for _, kind := range []string{AgentBuiltin, AgentServiceAccount, AgentMCP} {
+		a := Actor{RunID: runID, Agent: Agent{Kind: kind, Name: "pager"}}
+		if got := a.Redacted(Reader{}); got.Agent.Name != "pager" {
+			t.Errorf("a %s agent was renamed to %q", kind, got.Agent.Name)
+		}
+	}
+}
+
+func TestASightLoadsTheReaderOnceAndOnlyForAPrivateAgent(t *testing.T) {
+	t.Parallel()
+	loads := 0
+	sight := NewSight(func(context.Context) (Reader, error) {
+		loads++
+		return Reader{}, nil
+	})
+	person := Actor{Name: "Ada"}
+	if got, err := sight.Of(t.Context(), person); err != nil || got != person || loads != 0 {
+		t.Fatalf("a person = %+v, %v, loads %d", got, err, loads)
+	}
+	saved := Actor{RunID: runID, Agent: Agent{Kind: AgentSaved, Name: "Checkout watcher"}}
+	for range 2 {
+		got, err := sight.Of(t.Context(), saved)
+		if err != nil || got.Agent.Name != "Saved agent" {
+			t.Fatalf("a saved agent = %+v, %v", got, err)
+		}
+	}
+	if loads != 1 {
+		t.Errorf("the reader was loaded %d times", loads)
+	}
+	broken := NewSight(func(context.Context) (Reader, error) { return Reader{}, context.Canceled })
+	if _, err := broken.Of(t.Context(), saved); !errors.Is(err, context.Canceled) {
+		t.Errorf("a reader that cannot load = %v", err)
+	}
+}
+
+func mustUUID(t *testing.T, raw string) pgtype.UUID {
+	t.Helper()
 	var id pgtype.UUID
-	if err := id.Scan(runID); err != nil {
+	if err := id.Scan(raw); err != nil {
 		t.Fatal(err)
 	}
-	got := FromColumns(Columns{Kind: "user", Name: "Ada", RunID: id, AgentKind: AgentSaved, AgentName: "Checkout watcher"})
-	if got.Agent != (Agent{Kind: AgentSaved, Name: "Checkout watcher"}) || got.RunID != runID {
-		t.Errorf("enriched = %+v", got)
-	}
-	if bare := FromColumns(Columns{Kind: "user", Name: "Ada", RunID: id}); bare.Agent != (Agent{}) || bare.Label() != "Observer" {
-		t.Errorf("a run with no agent read = %+v", bare)
-	}
+	return id
 }

@@ -3,6 +3,7 @@ package actor
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -18,8 +19,11 @@ const (
 )
 
 type Agent struct {
-	Kind string
-	Name string
+	Kind      string
+	Name      string
+	ownerKind string
+	owner     pgtype.UUID
+	folder    pgtype.UUID
 }
 
 type Agents map[pgtype.UUID]Agent
@@ -40,12 +44,12 @@ func LoadAgents(ctx context.Context, q *dbsqlc.Queries, runIDs ...pgtype.UUID) (
 		return nil, fmt.Errorf("read the agents of runs: %w", err)
 	}
 	for _, r := range rows {
-		found[r.RunID] = Agent{Kind: r.Kind, Name: r.Name}
+		found[r.RunID] = Agent{Kind: r.Kind, Name: r.Name, ownerKind: r.OwnerKind, owner: r.OwnerID, folder: r.FolderID}
 	}
 	return found, nil
 }
 
-func Resolve(ctx context.Context, q *dbsqlc.Queries, actors ...*Actor) error {
+func Resolve(ctx context.Context, q *dbsqlc.Queries, sight *Sight, actors ...*Actor) error {
 	ids := make([]pgtype.UUID, 0, len(actors))
 	for _, a := range actors {
 		if id, ok := runOf(*a); ok {
@@ -57,8 +61,13 @@ func Resolve(ctx context.Context, q *dbsqlc.Queries, actors ...*Actor) error {
 		return err
 	}
 	for _, a := range actors {
-		if id, ok := runOf(*a); ok {
-			a.Agent = found[id]
+		id, ok := runOf(*a)
+		if !ok {
+			continue
+		}
+		a.Agent = found[id]
+		if *a, err = sight.Of(ctx, *a); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -70,4 +79,56 @@ func runOf(a Actor) (pgtype.UUID, bool) {
 		return pgtype.UUID{}, false
 	}
 	return id, true
+}
+
+var privateNames = map[string]string{AgentSaved: "Saved agent", AgentA2A: "A2A agent"}
+
+type Reader struct {
+	Kind    string
+	ID      pgtype.UUID
+	Admin   bool
+	Folders []pgtype.UUID
+}
+
+func (r Reader) sees(a Agent) bool {
+	return r.Admin || a.owner.Valid && a.ownerKind == r.Kind && a.owner == r.ID || a.folder.Valid && slices.Contains(r.Folders, a.folder)
+}
+
+type Sight struct {
+	load   func(context.Context) (Reader, error)
+	reader Reader
+	loaded bool
+}
+
+func NewSight(load func(context.Context) (Reader, error)) *Sight {
+	return &Sight{load: load}
+}
+
+func (s *Sight) Reader(ctx context.Context) (Reader, error) {
+	if !s.loaded {
+		reader, err := s.load(ctx)
+		if err != nil {
+			return Reader{}, err
+		}
+		s.reader, s.loaded = reader, true
+	}
+	return s.reader, nil
+}
+
+func (s *Sight) Of(ctx context.Context, a Actor) (Actor, error) {
+	if _, private := privateNames[a.Agent.Kind]; !private {
+		return a, nil
+	}
+	reader, err := s.Reader(ctx)
+	if err != nil {
+		return a, err
+	}
+	return a.Redacted(reader), nil
+}
+
+func (a Actor) Redacted(r Reader) Actor {
+	if generic, private := privateNames[a.Agent.Kind]; private && !r.sees(a.Agent) {
+		a.Agent.Name = generic
+	}
+	return a
 }

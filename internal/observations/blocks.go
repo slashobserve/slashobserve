@@ -330,7 +330,7 @@ func (s *Service) AddBlock(ctx context.Context, by auth.Principal, observationID
 	}
 	shown := blockOf(added, held, who)
 	shown.Position = readerAt
-	return s.resolved(ctx, shown)
+	return s.resolved(ctx, s.access.Sight(by), shown)
 }
 
 func readableBlocks(rows []dbsqlc.ObservationBlock, abilities folders.Abilities, viewer actor.Actor) []dbsqlc.ObservationBlock {
@@ -492,12 +492,12 @@ func blockPermit(current dbsqlc.ObservationBlock, a BlockAction, abilities folde
 	return permit(BlockMachine, BlockState(current.State), a, can(abilities, authored(current, who)))
 }
 
-func staleVersion(ctx context.Context, q *dbsqlc.Queries, current dbsqlc.ObservationBlock, version int, abilities folders.Abilities, who actor.Actor) error {
+func staleVersion(ctx context.Context, q *dbsqlc.Queries, sight *actor.Sight, current dbsqlc.ObservationBlock, version int, abilities folders.Abilities, who actor.Actor) error {
 	if int(current.Version) == version {
 		return nil
 	}
 	block := blockOf(current, abilities, who)
-	err := actor.Resolve(ctx, q, &block.Actor)
+	err := actor.Resolve(ctx, q, sight, &block.Actor)
 	if err == nil {
 		err = &ConflictError{Current: block}
 	}
@@ -518,11 +518,12 @@ func (s *Service) UpdateBlock(ctx context.Context, by auth.Principal, blockID pg
 	var updated dbsqlc.ObservationBlock
 	var held folders.Abilities
 	var who actor.Actor
+	sight := s.access.Sight(by)
 	err := s.changeContentBlock(ctx, by, blockID, in.RunID, func(q *dbsqlc.Queries, parent dbsqlc.Observation, current dbsqlc.ObservationBlock, abilities folders.Abilities, by actor.Actor) error {
 		if err := blockPermit(current, BlockUpdate, abilities, by); err != nil {
 			return err
 		}
-		if err := staleVersion(ctx, q, current, in.Version, abilities, by); err != nil {
+		if err := staleVersion(ctx, q, sight, current, in.Version, abilities, by); err != nil {
 			return err
 		}
 		if err := refuseHeight(Kind(current.Kind), in.Height.Pixels); err != nil {
@@ -552,7 +553,7 @@ func (s *Service) UpdateBlock(ctx context.Context, by auth.Principal, blockID pg
 	if err != nil {
 		return Block{}, err
 	}
-	return s.resolved(ctx, blockOf(updated, held, who))
+	return s.resolved(ctx, sight, blockOf(updated, held, who))
 }
 
 func checkChange(in BlockChange) error {
@@ -653,11 +654,12 @@ func (s *Service) KeepBlock(ctx context.Context, by auth.Principal, blockID pgty
 	var kept dbsqlc.ObservationBlock
 	var held folders.Abilities
 	var who actor.Actor
+	sight := s.access.Sight(by)
 	err := s.changeContentBlock(ctx, by, blockID, runID, func(q *dbsqlc.Queries, parent dbsqlc.Observation, current dbsqlc.ObservationBlock, abilities folders.Abilities, by actor.Actor) error {
 		if err := blockPermit(current, BlockKeep, abilities, by); err != nil {
 			return err
 		}
-		if err := staleVersion(ctx, q, current, version, abilities, by); err != nil {
+		if err := staleVersion(ctx, q, sight, current, version, abilities, by); err != nil {
 			return err
 		}
 		row, err := q.KeepBlock(ctx, dbsqlc.KeepBlockParams{ID: blockID, Version: current.Version, FromStates: BlockMachine.From(BlockKeep)})
@@ -676,11 +678,11 @@ func (s *Service) KeepBlock(ctx context.Context, by auth.Principal, blockID pgty
 	if err != nil {
 		return Block{}, err
 	}
-	return s.resolved(ctx, blockOf(kept, held, who))
+	return s.resolved(ctx, sight, blockOf(kept, held, who))
 }
 
-func (s *Service) resolved(ctx context.Context, block Block) (Block, error) {
-	return block, actor.Resolve(ctx, s.store.db.Queries(), &block.Actor)
+func (s *Service) resolved(ctx context.Context, sight *actor.Sight, block Block) (Block, error) {
+	return block, actor.Resolve(ctx, s.store.db.Queries(), sight, &block.Actor)
 }
 
 func (s *Service) RemoveBlock(ctx context.Context, by auth.Principal, blockID pgtype.UUID, version int, runID pgtype.UUID) error {
@@ -692,12 +694,13 @@ func (s *Service) DiscardBlock(ctx context.Context, by auth.Principal, blockID p
 }
 
 func (s *Service) deleteBlock(ctx context.Context, by auth.Principal, blockID pgtype.UUID, action BlockAction, version *int, runID pgtype.UUID, event string) error {
+	sight := s.access.Sight(by)
 	return s.changeBlock(ctx, by, blockID, runID, func(q *dbsqlc.Queries, parent dbsqlc.Observation, current dbsqlc.ObservationBlock, abilities folders.Abilities, by actor.Actor) error {
 		if err := blockPermit(current, action, abilities, by); err != nil {
 			return err
 		}
 		if version != nil {
-			if err := staleVersion(ctx, q, current, *version, abilities, by); err != nil {
+			if err := staleVersion(ctx, q, sight, current, *version, abilities, by); err != nil {
 				return err
 			}
 		}

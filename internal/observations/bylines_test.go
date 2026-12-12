@@ -100,3 +100,41 @@ func TestARunBlockNamesTheAgentOfItsRunWhereverTheBlockIsRead(t *testing.T) {
 		wantByline(t, "an edited block", c, edited.Block.CreatedBy)
 	}
 }
+
+func TestARunBlockNamesAPrivateAgentOnlyToWhoMaySeeIt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	w.user(t, "bo", auth.RoleEditor)
+	w.user(t, "ad", auth.RoleAdmin)
+	o := w.create(t, ed, w.general, "Findings")
+	run := w.run(t, ed, nil, "why")
+	w.db.Exec(t, `INSERT INTO observation_blocks (workspace_id, observation_id, kind, state, position, width, body, created_by_kind, created_by_id, created_by_name, run_id)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'text', 'live', 0, 'full', '{"markdown":"answer"}', 'user', $2, 'ed', $3)`, o.ID, ed.ID, run)
+
+	for _, c := range []struct {
+		bylineCase
+		generic string
+	}{
+		{bylineCases[1], "Saved agent"},
+		{bylineCases[2], "A2A agent"},
+	} {
+		w.db.Exec(t, `UPDATE runs SET agent_id = $2 WHERE id = $1`, run, w.agentOfKind(t, ed, c.bylineCase))
+		for as, want := range map[string]string{"ed": c.wantName, "ad": c.wantName, "bo": c.generic} {
+			read := decode[struct {
+				Observation struct {
+					Blocks []struct {
+						CreatedBy byline `json:"created_by"`
+					} `json:"blocks"`
+				} `json:"observation"`
+			}](t, w.api.do(t, as, http.MethodGet, "/api/v1/observations/"+o.ID, ""))
+			if len(read.Observation.Blocks) != 1 {
+				t.Fatalf("%s: blocks = %+v", as, read.Observation.Blocks)
+			}
+			got := read.Observation.Blocks[0].CreatedBy
+			if got.Agent == nil || got.Agent.Kind != c.wantKind || got.Agent.Name != want || got.Label != want {
+				t.Errorf("%s reads the %s block as %+v (label %q), want %q", as, c.kind, got.Agent, got.Label, want)
+			}
+		}
+	}
+}

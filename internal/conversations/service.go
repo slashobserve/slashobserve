@@ -224,6 +224,9 @@ func (s *Service) open(ctx context.Context, by auth.Principal, sc scope, in Open
 		thread = threadOf(threadRow, at.latestPanels, sc.rights(true))
 		message = messageOf(messageRow, recorded, by, sc.abilities.Comment)
 		message.CanDelete = mayDelete(messageRow, by, sc, false)
+		if err := s.withAgents(ctx, q, by, &message); err != nil {
+			return err
+		}
 		if err := (emitter{scope: sc, thread: threadRow, actor: author}).opened(ctx, q, messageRow, recorded); err != nil {
 			return err
 		}
@@ -387,6 +390,9 @@ func (s *Service) reply(ctx context.Context, by auth.Principal, row dbsqlc.Threa
 		message = messageOf(messageRow, recorded, by, sc.abilities.Comment)
 		message.CanDelete = mayDelete(messageRow, by, sc, false)
 		message.ReplyTo = quotes[messageRow.ID]
+		if err := s.withAgents(ctx, q, by, &message); err != nil {
+			return err
+		}
 		if err := (emitter{scope: sc, thread: current, actor: author}).replied(ctx, q, messageRow, recorded); err != nil {
 			return err
 		}
@@ -639,7 +645,26 @@ func (s *Service) presentPage(ctx context.Context, by auth.Principal, sc scope, 
 		message.Reactions = pd.reactions[r.ThreadMessage.ID]
 		page.Messages = append(page.Messages, message)
 	}
-	return page, nil
+	return page, s.withAgents(ctx, s.db.Queries(), by, messagePointers(page.Messages)...)
+}
+
+func messagePointers(messages []Message) []*Message {
+	out := make([]*Message, len(messages))
+	for i := range messages {
+		out[i] = &messages[i]
+	}
+	return out
+}
+
+func (s *Service) withAgents(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, messages ...*Message) error {
+	authors := make([]*actor.Actor, 0, 2*len(messages))
+	for _, m := range messages {
+		authors = append(authors, &m.Author)
+		if m.ReplyTo != nil {
+			authors = append(authors, &m.ReplyTo.Author)
+		}
+	}
+	return actor.Resolve(ctx, q, s.access.Sight(by), authors...)
 }
 
 type pageData struct {
@@ -836,7 +861,7 @@ func (s *Service) presentMessage(ctx context.Context, row threadMessage, mention
 		return Message{}, err
 	}
 	message.Reactions = reactions[row.ID]
-	return message, nil
+	return message, s.withAgents(ctx, s.db.Queries(), reader, &message)
 }
 
 func quotesOf(ctx context.Context, q *dbsqlc.Queries, rows []threadMessage) (map[pgtype.UUID]*ReplyTo, error) {

@@ -52,14 +52,12 @@ func In(ctx context.Context, p auth.Principal, runID string) Actor {
 }
 
 type Columns struct {
-	Kind      string
-	ID        pgtype.UUID
-	Name      string
-	Origin    pgtype.Text
-	Client    pgtype.Text
-	RunID     pgtype.UUID
-	AgentKind string
-	AgentName string
+	Kind   string
+	ID     pgtype.UUID
+	Name   string
+	Origin pgtype.Text
+	Client pgtype.Text
+	RunID  pgtype.UUID
 }
 
 func (a Actor) Columns() (Columns, error) {
@@ -86,7 +84,6 @@ func FromColumns(c Columns) Actor {
 			Client: textOf(c.Client),
 		},
 		RunID: c.RunID.String(),
-		Agent: Agent{Kind: c.AgentKind, Name: c.AgentName},
 	}
 }
 
@@ -205,13 +202,19 @@ func (a Actor) agent() *AgentJSON {
 		return &AgentJSON{Kind: AgentBuiltin, Name: ObserverName}
 	case a.named():
 		return &AgentJSON{Kind: a.Agent.Kind, Name: a.Agent.Name}
-	case a.Kind == auth.KindServiceAccount && a.Origin.Kind == origin.MCP && a.Agent.Kind != AgentMCP:
+	case a.Agent.Kind == AgentMCP:
+		return a.mcpAgent()
+	case a.Kind == auth.KindServiceAccount && a.Origin.Kind == origin.MCP:
 		return &AgentJSON{Kind: AgentServiceAccount, Name: cmp.Or(a.Name, "Service account")}
 	case a.Origin.Kind == origin.MCP:
-		client := ClientName(a.Origin.Client)
-		return &AgentJSON{Kind: AgentMCP, Name: cmp.Or(client, "MCP"), Client: nonEmpty(client)}
+		return a.mcpAgent()
 	}
 	return nil
+}
+
+func (a Actor) mcpAgent() *AgentJSON {
+	client := ClientName(a.Origin.Client)
+	return &AgentJSON{Kind: AgentMCP, Name: cmp.Or(client, "MCP"), Client: nonEmpty(client)}
 }
 
 func nonEmpty(s string) *string {

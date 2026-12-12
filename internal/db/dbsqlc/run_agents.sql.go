@@ -12,13 +12,18 @@ import (
 )
 
 const runAgents = `-- name: RunAgents :many
-SELECT run_id, kind, name FROM run_agents WHERE run_id = ANY($1::uuid[])
+SELECT run_id, kind, name, coalesce(owner_kind, '')::text AS owner_kind, owner_id, folder_id
+FROM run_agents
+WHERE run_id = ANY($1::uuid[])
 `
 
 type RunAgentsRow struct {
-	RunID pgtype.UUID
-	Kind  string
-	Name  string
+	RunID     pgtype.UUID
+	Kind      string
+	Name      string
+	OwnerKind string
+	OwnerID   pgtype.UUID
+	FolderID  pgtype.UUID
 }
 
 func (q *Queries) RunAgents(ctx context.Context, runIds []pgtype.UUID) ([]RunAgentsRow, error) {
@@ -30,7 +35,14 @@ func (q *Queries) RunAgents(ctx context.Context, runIds []pgtype.UUID) ([]RunAge
 	var items []RunAgentsRow
 	for rows.Next() {
 		var i RunAgentsRow
-		if err := rows.Scan(&i.RunID, &i.Kind, &i.Name); err != nil {
+		if err := rows.Scan(
+			&i.RunID,
+			&i.Kind,
+			&i.Name,
+			&i.OwnerKind,
+			&i.OwnerID,
+			&i.FolderID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

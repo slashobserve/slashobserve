@@ -53,9 +53,24 @@ func (w *agentWorld) runOf(t *testing.T, agent any) pgtype.UUID {
 		VALUES (`+workspace+`, 'ask', 'ask', '{"prompt": "why"}', COALESCE($1::uuid, (SELECT id FROM agents WHERE builtin AND owner_id IS NULL)), 'user', $2, 'ed', 'person') RETURNING id`, agent, w.owner)
 }
 
-func TestTheAgentOfARunIsReadByKind(t *testing.T) {
-	t.Parallel()
-	w := newAgentWorld(t)
+func (w *agentWorld) startedRun(t *testing.T, agent pgtype.UUID) pgtype.UUID {
+	t.Helper()
+	id, err := w.d.Queries().InsertRun(t.Context(), dbsqlc.InsertRunParams{
+		Kind: "ask", Intent: "ask", AgentID: agent, RequestedByKind: "user", RequestedByID: w.owner, RequestedByName: "ed", Origin: "person", Input: []byte(`{"prompt":"why"}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+type kindedAgents struct {
+	byKind map[string]pgtype.UUID
+	names  map[string]string
+}
+
+func (w *agentWorld) agentsOfEachKind(t *testing.T) kindedAgents {
+	t.Helper()
 	saved := w.uuid(t, `INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd) VALUES (`+workspace+`, 'Checkout watcher', 'user', $1, 'x', 1) RETURNING id`, w.owner)
 	a2a := w.uuid(t, `INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd, protocol, card_url, endpoint_url)
 		VALUES (`+workspace+`, 'Incident bot', 'user', $1, '', 1, 'a2a', 'https://bot.example/card', 'https://bot.example/a2a') RETURNING id`, w.owner)
@@ -64,15 +79,24 @@ func TestTheAgentOfARunIsReadByKind(t *testing.T) {
 	w.d.Exec(t, `INSERT INTO oauth_clients (id, name, redirect_uris) VALUES ('claude-code', 'claude-code', ARRAY['https://client.example.com/cb'])`)
 	grant := w.uuid(t, `INSERT INTO oauth_grants (workspace_id, client_id, user_id, resource, expires_at) VALUES (`+workspace+`, 'claude-code', $1, 'https://observe.example.com/mcp', now() + interval '1 day') RETURNING id`, w.owner)
 	connected := w.uuid(t, `INSERT INTO agents (workspace_id, name, owner_kind, cost_cap_usd, grant_id) VALUES (`+workspace+`, 'claude-code', 'user', 1, $1) RETURNING id`, grant)
-
-	runs := map[string]pgtype.UUID{
-		"builtin":         w.runOf(t, nil),
-		"saved":           w.runOf(t, saved),
-		"a2a":             w.runOf(t, a2a),
-		"service_account": w.runOf(t, service),
-		"mcp":             w.runOf(t, connected),
+	return kindedAgents{
+		byKind: map[string]pgtype.UUID{"saved": saved, "a2a": a2a, "service_account": service, "mcp": connected},
+		names:  map[string]string{"builtin": "Observer", "saved": "Checkout watcher", "a2a": "Incident bot", "service_account": "pager", "mcp": "claude-code"},
 	}
-	names := map[string]string{"builtin": "Observer", "saved": "Checkout watcher", "a2a": "Incident bot", "service_account": "pager", "mcp": "claude-code"}
+}
+
+func admin() *actor.Sight {
+	return actor.NewSight(func(context.Context) (actor.Reader, error) { return actor.Reader{Admin: true}, nil })
+}
+
+func TestTheAgentOfARunIsReadByKind(t *testing.T) {
+	t.Parallel()
+	w := newAgentWorld(t)
+	agents := w.agentsOfEachKind(t)
+	runs := map[string]pgtype.UUID{"builtin": w.runOf(t, nil)}
+	for kind, id := range agents.byKind {
+		runs[kind] = w.runOf(t, id)
+	}
 	ids := make([]pgtype.UUID, 0, len(runs)+1)
 	for _, id := range runs {
 		ids = append(ids, id)
@@ -82,8 +106,8 @@ func TestTheAgentOfARunIsReadByKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	for kind, run := range runs {
-		if got := found[run]; got.Kind != kind || got.Name != names[kind] {
-			t.Errorf("%s run: agent = %+v, want %s %q", kind, got, kind, names[kind])
+		if got := found[run]; got.Kind != kind || got.Name != agents.names[kind] {
+			t.Errorf("%s run: agent = %+v, want %s %q", kind, got, kind, agents.names[kind])
 		}
 	}
 
@@ -92,16 +116,96 @@ func TestTheAgentOfARunIsReadByKind(t *testing.T) {
 		actors = append(actors, &actor.Actor{RunID: run.String()})
 	}
 	person, badRun := &actor.Actor{Name: "Ada"}, &actor.Actor{RunID: "not-a-run"}
-	if err := actor.Resolve(t.Context(), w.d.Queries(), append(actors, person, badRun)...); err != nil {
+	if err := actor.Resolve(t.Context(), w.d.Queries(), admin(), append(actors, person, badRun)...); err != nil {
 		t.Fatal(err)
 	}
 	for _, a := range actors {
-		if a.Agent != found[mustParse(t, a.RunID)] {
-			t.Errorf("resolved %+v, want %+v", a.Agent, found[mustParse(t, a.RunID)])
+		if got, want := a.Agent, found[mustParse(t, a.RunID)]; got != want {
+			t.Errorf("resolved %+v, want %+v", got, want)
 		}
 	}
 	if person.Agent != (actor.Agent{}) || badRun.Agent != (actor.Agent{}) {
 		t.Errorf("an actor with no run got an agent: %+v %+v", person.Agent, badRun.Agent)
+	}
+}
+
+func TestARunKeepsItsAgentsKindAndNameWhenTheAgentIsDeleted(t *testing.T) {
+	t.Parallel()
+	w := newAgentWorld(t)
+	agents := w.agentsOfEachKind(t)
+	runs := map[string]pgtype.UUID{}
+	for kind, id := range agents.byKind {
+		runs[kind] = w.startedRun(t, id)
+	}
+	for _, id := range agents.byKind {
+		w.d.Exec(t, `DELETE FROM agents WHERE id = $1`, id)
+	}
+	for kind, run := range runs {
+		a := actor.Actor{RunID: run.String()}
+		if err := actor.Resolve(t.Context(), w.d.Queries(), admin(), &a); err != nil {
+			t.Fatal(err)
+		}
+		if a.Agent.Kind != kind || a.Agent.Name != agents.names[kind] {
+			t.Errorf("%s run after the agent was deleted: %+v, want %s %q", kind, a.Agent, kind, agents.names[kind])
+		}
+	}
+}
+
+func TestARunRenamedAgentReadsLiveAndARunWithNoAgentIsTheObserver(t *testing.T) {
+	t.Parallel()
+	w := newAgentWorld(t)
+	agents := w.agentsOfEachKind(t)
+	saved := w.startedRun(t, agents.byKind["saved"])
+	w.d.Exec(t, `UPDATE agents SET name = 'Renamed' WHERE id = $1`, agents.byKind["saved"])
+	older := w.runOf(t, nil)
+	w.d.Exec(t, `UPDATE runs SET agent_id = NULL WHERE id = $1`, older)
+	found, err := actor.LoadAgents(t.Context(), w.d.Queries(), saved, older)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := found[saved]; got.Kind != "saved" || got.Name != "Renamed" {
+		t.Errorf("a renamed agent = %+v", got)
+	}
+	if got := found[older]; got.Kind != "builtin" || got.Name != "Observer" {
+		t.Errorf("a run recording no agent = %+v", got)
+	}
+}
+
+func TestAPrivateAgentIsNamedOnlyToItsOwnerAdminsAndReadersOfItsObservationsFolder(t *testing.T) {
+	t.Parallel()
+	w := newAgentWorld(t)
+	agents := w.agentsOfEachKind(t)
+	outsider, err := w.d.Queries().UpsertUser(t.Context(), dbsqlc.UpsertUserParams{OidcIssuer: "https://idp.example.com", OidcSubject: "bo", Email: "bo@example.com", Name: "bo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := w.uuid(t, `SELECT general_folder_id()`)
+	observation := w.uuid(t, `INSERT INTO observations (workspace_id, folder_id, title, created_by_kind, created_by_id, created_by_name) VALUES (`+workspace+`, $1, 'Watched', 'user', $2, 'ed') RETURNING id`, folder, w.owner)
+	watching := w.uuid(t, `INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd, observation_id) VALUES (`+workspace+`, 'Folder watcher', 'user', $1, 'x', 1, $2) RETURNING id`, w.owner, observation)
+
+	cases := []struct {
+		name   string
+		reader actor.Reader
+		agent  pgtype.UUID
+		want   string
+	}{
+		{"the owner", actor.Reader{Kind: "user", ID: w.owner}, agents.byKind["saved"], "Checkout watcher"},
+		{"an outsider", actor.Reader{Kind: "user", ID: outsider.ID}, agents.byKind["saved"], "Saved agent"},
+		{"an outsider of an A2A agent", actor.Reader{Kind: "user", ID: outsider.ID}, agents.byKind["a2a"], "A2A agent"},
+		{"an admin", actor.Reader{Kind: "user", ID: outsider.ID, Admin: true}, agents.byKind["a2a"], "Incident bot"},
+		{"a reader of the observation's folder", actor.Reader{Kind: "user", ID: outsider.ID, Folders: []pgtype.UUID{folder}}, watching, "Folder watcher"},
+		{"an outsider of the observation's folder", actor.Reader{Kind: "user", ID: outsider.ID}, watching, "Saved agent"},
+		{"an outsider of a service account agent", actor.Reader{Kind: "user", ID: outsider.ID}, agents.byKind["service_account"], "pager"},
+	}
+	for _, c := range cases {
+		a := actor.Actor{RunID: w.startedRun(t, c.agent).String()}
+		reader := c.reader
+		if err := actor.Resolve(t.Context(), w.d.Queries(), actor.NewSight(func(context.Context) (actor.Reader, error) { return reader, nil }), &a); err != nil {
+			t.Fatal(err)
+		}
+		if a.Agent.Name != c.want || a.Label() != c.want {
+			t.Errorf("%s reads %q (label %q), want %q", c.name, a.Agent.Name, a.Label(), c.want)
+		}
 	}
 }
 
@@ -126,7 +230,7 @@ func TestReadingNoRunsAsksNothingAndAFailedReadIsReported(t *testing.T) {
 	if _, err := actor.LoadAgents(gone, w.d.Queries(), run); err == nil {
 		t.Error("a read on a cancelled context succeeded")
 	}
-	if err := actor.Resolve(gone, w.d.Queries(), &actor.Actor{RunID: run.String()}); err == nil {
+	if err := actor.Resolve(gone, w.d.Queries(), admin(), &actor.Actor{RunID: run.String()}); err == nil {
 		t.Error("Resolve on a cancelled context succeeded")
 	}
 }

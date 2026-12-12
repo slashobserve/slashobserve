@@ -235,7 +235,7 @@ func layoutArrays(placed []placedBlock) dbsqlc.ArrangeBlocksParams {
 	return params
 }
 
-func shownBlocks(ctx context.Context, q *dbsqlc.Queries, rows []dbsqlc.ObservationBlock, abilities folders.Abilities, viewer actor.Actor) ([]Block, error) {
+func shownBlocks(ctx context.Context, q *dbsqlc.Queries, sight *actor.Sight, rows []dbsqlc.ObservationBlock, abilities folders.Abilities, viewer actor.Actor) ([]Block, error) {
 	shown := make([]Block, 0, len(rows))
 	authors := make([]*actor.Actor, 0, len(rows))
 	for _, row := range rows {
@@ -249,7 +249,7 @@ func shownBlocks(ctx context.Context, q *dbsqlc.Queries, rows []dbsqlc.Observati
 	for i := range shown {
 		authors = append(authors, &shown[i].Actor)
 	}
-	return shown, actor.Resolve(ctx, q, authors...)
+	return shown, actor.Resolve(ctx, q, sight, authors...)
 }
 
 func (s *Service) Arrange(ctx context.Context, by auth.Principal, observationID pgtype.UUID, items []BlockLayout, runID pgtype.UUID) ([]Block, error) {
@@ -258,6 +258,7 @@ func (s *Service) Arrange(ctx context.Context, by auth.Principal, observationID 
 	}
 	var shown []Block
 	var unchanged *audit.Result
+	sight := s.access.Sight(by)
 	err := s.write(ctx, by, observationID, runID, func(q *dbsqlc.Queries, parent dbsqlc.Observation, abilities folders.Abilities, who actor.Actor) error {
 		if err := permit(BlockMachine, BlockLive, BlockUpdate, can(abilities, false)); err != nil {
 			return err
@@ -306,7 +307,7 @@ func (s *Service) Arrange(ctx context.Context, by auth.Principal, observationID 
 				return fmt.Errorf("list observation blocks: %w", err)
 			}
 		}
-		shown, err = shownBlocks(ctx, q, rows, abilities, who)
+		shown, err = shownBlocks(ctx, q, sight, rows, abilities, who)
 		return err
 	})
 	if err == nil && unchanged != nil {
