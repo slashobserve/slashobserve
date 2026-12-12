@@ -175,11 +175,13 @@ describe("Models settings", () => {
     expect(screen.getByText("No key")).toBeInTheDocument()
   })
 
-  it("explains an unconfigured server and blocks adding", async () => {
+  it("marks an unconfigured server and blocks adding", async () => {
     modelsPage({
       "GET /model-providers": { environment: null, providers: [] },
     })
-    expect(await screen.findByText(/Not configured/)).toBeInTheDocument()
+    expect(await screen.findByText("Not configured")).toBeInTheDocument()
+    expect(screen.getByText("SLASHOBSERVE_LLM_PROVIDER")).toBeInTheDocument()
+    expect(screen.queryByText(/No providers added/)).toBeNull()
     expect(
       screen.getByRole("button", { name: "Add a provider" })
     ).toHaveAttribute("aria-disabled", "true")

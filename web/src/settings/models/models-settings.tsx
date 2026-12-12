@@ -125,7 +125,6 @@ function AgentsAndModels({ panelOpen, onPanel }: Props) {
             <ServerProvider environment={query.data.environment} />
             <AddedProviders
               providers={query.data.providers}
-              addable={addable}
               onEdit={(provider, trigger) => {
                 editTrigger.current = trigger
                 setEditingId(provider.id)
@@ -222,10 +221,16 @@ function ServerProvider({
 }) {
   if (environment === null) {
     return (
-      <p className="border-t px-4 py-3 text-13 text-muted-foreground">
-        Not configured. Set SLASHOBSERVE_LLM_PROVIDER and restart. Providers can
-        be added once it is set.
-      </p>
+      <SettingsRow
+        label="Provider"
+        note={
+          <span className="font-mono text-xs text-muted-foreground">
+            SLASHOBSERVE_LLM_PROVIDER
+          </span>
+        }
+      >
+        Not configured
+      </SettingsRow>
     )
   }
   return (
@@ -306,11 +311,9 @@ function AgentRows() {
 
 function AddedProviders({
   providers,
-  addable,
   onEdit,
 }: {
   providers: ModelProvider[]
-  addable: boolean
   onEdit: (provider: ModelProvider, trigger: HTMLElement | null) => void
 }) {
   const remove = useDeleteProvider()
@@ -337,13 +340,7 @@ function AddedProviders({
 
   return (
     <>
-      {providers.length === 0 ? (
-        <p className="border-t px-4 py-3 text-13 text-muted-foreground">
-          {addable
-            ? "No providers added yet."
-            : "No providers added. The server needs a provider of its own first."}
-        </p>
-      ) : (
+      {providers.length === 0 ? null : (
         <ul className="divide-y border-t">
           {providers.map((provider) => (
             <li
