@@ -98,6 +98,16 @@ type Agent struct {
 	Secret           []byte
 }
 
+type AgentIdentity struct {
+	AgentID     pgtype.UUID
+	WorkspaceID pgtype.UUID
+	Kind        string
+	Name        string
+	OwnerKind   string
+	OwnerID     pgtype.UUID
+	FolderID    pgtype.UUID
+}
+
 type AgentRequest struct {
 	ID                     pgtype.UUID
 	DashboardID            pgtype.UUID
@@ -1270,6 +1280,19 @@ type Run struct {
 	FinishedAt          pgtype.Timestamptz
 	LastOutputSeq       int32
 	ThreadID            pgtype.UUID
+	AgentKind           pgtype.Text
+	AgentName           pgtype.Text
+}
+
+type RunAgent struct {
+	RunID       pgtype.UUID
+	WorkspaceID pgtype.UUID
+	AgentID     pgtype.UUID
+	Kind        string
+	Name        string
+	OwnerKind   pgtype.Text
+	OwnerID     pgtype.UUID
+	FolderID    pgtype.UUID
 }
 
 type RunAnswer struct {

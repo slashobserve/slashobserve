@@ -656,3 +656,8 @@ export const signalKeys = {
 export const evidencePinKeys = {
   chat: (chatId: string) => ["evidence-pins", chatId] as const,
 }
+
+export const objectKeys = {
+  card: (kind: "chat" | "thread", id: string) =>
+    ["objects", kind, id, "card"] as const,
+}

@@ -98,15 +98,11 @@ SELECT m.id, m.kind, m.author_kind, m.author_id, m.author_name, m.origin, m.orig
   (m.run_id IS NOT NULL)::boolean AS written_by_run,
   (SELECT count(*) FROM messages x WHERE x.thread_id = m.id AND x.state = 'sent')::integer AS replies,
   (SELECT count(*) FROM messages t WHERE t.conversation_id = m.conversation_id AND t.thread_id IS NULL AND t.state = 'sent')::integer AS total,
-  run.id AS run_id, COALESCE(run.kind, '')::text AS run_kind, COALESCE(run.state, '')::text AS run_state,
-  COALESCE(run.assigned_kind, '')::text AS run_assigned_kind
+  run.id AS run_id, COALESCE(run.kind, '')::text AS run_kind, COALESCE(run.state, '')::text AS run_state
 FROM messages m
 LEFT JOIN LATERAL (
-  SELECT r.id, r.kind, r.state,
-    CASE WHEN a.grant_id IS NOT NULL THEN 'grant' WHEN a.service_account_id IS NOT NULL THEN 'service_account'
-      WHEN r.agent_id IS NULL OR a.builtin OR a.owner_id IS NOT NULL THEN 'builtin' ELSE '' END AS assigned_kind
+  SELECT r.id, r.kind, r.state
   FROM runs r
-  LEFT JOIN agents a ON a.id = r.agent_id
   WHERE r.id = m.run_id OR (m.run_id IS NULL AND r.message_id = m.id)
   ORDER BY r.created_at DESC, r.id DESC
   LIMIT 1
@@ -125,27 +121,26 @@ type ListChatMessagesParams struct {
 }
 
 type ListChatMessagesRow struct {
-	ID              pgtype.UUID
-	Kind            string
-	AuthorKind      string
-	AuthorID        pgtype.UUID
-	AuthorName      string
-	Origin          pgtype.Text
-	OriginClient    pgtype.Text
-	Body            string
-	Refs            []byte
-	CreatedAt       pgtype.Timestamptz
-	EditedAt        pgtype.Timestamptz
-	Digest          []byte
-	ResolvedAt      pgtype.Timestamptz
-	LastReplyAt     pgtype.Timestamptz
-	WrittenByRun    bool
-	Replies         int32
-	Total           int32
-	RunID           pgtype.UUID
-	RunKind         string
-	RunState        string
-	RunAssignedKind string
+	ID           pgtype.UUID
+	Kind         string
+	AuthorKind   string
+	AuthorID     pgtype.UUID
+	AuthorName   string
+	Origin       pgtype.Text
+	OriginClient pgtype.Text
+	Body         string
+	Refs         []byte
+	CreatedAt    pgtype.Timestamptz
+	EditedAt     pgtype.Timestamptz
+	Digest       []byte
+	ResolvedAt   pgtype.Timestamptz
+	LastReplyAt  pgtype.Timestamptz
+	WrittenByRun bool
+	Replies      int32
+	Total        int32
+	RunID        pgtype.UUID
+	RunKind      string
+	RunState     string
 }
 
 func (q *Queries) ListChatMessages(ctx context.Context, arg ListChatMessagesParams) ([]ListChatMessagesRow, error) {
@@ -183,7 +178,6 @@ func (q *Queries) ListChatMessages(ctx context.Context, arg ListChatMessagesPara
 			&i.RunID,
 			&i.RunKind,
 			&i.RunState,
-			&i.RunAssignedKind,
 		); err != nil {
 			return nil, err
 		}

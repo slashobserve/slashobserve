@@ -178,10 +178,18 @@ func (s *Store) Inbox(ctx context.Context, by auth.Principal, view View, triage 
 		rows = rows[:limit]
 		page.Next = encodeCursor(positionOf(rows[limit-1].Activity))
 	}
+	activities := make([]dbsqlc.Activity, len(rows))
+	for i, r := range rows {
+		activities[i] = r.Activity
+	}
+	events, err := s.eventsOf(ctx, a, activities)
+	if err != nil {
+		return InboxPage{}, err
+	}
 	page.Items = make([]InboxItem, 0, len(rows))
-	for _, r := range rows {
+	for i, r := range rows {
 		page.Items = append(page.Items, InboxItem{
-			Event:  eventsOf([]dbsqlc.Activity{r.Activity})[0],
+			Event:  events[i],
 			Reason: Reason(r.Reason),
 			Unread: r.Unread,
 			Done:   r.Done,

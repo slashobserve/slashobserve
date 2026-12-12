@@ -273,6 +273,29 @@ describe("adding a discussion message to the page", () => {
     expect(
       blocksOfMessage(message({ actor: { ...actor, run_id: "r1" } }))
     ).toBeNull()
+    for (const agent of [
+      { kind: "saved" as const, name: "Checkout watcher", client: null },
+      { kind: "a2a" as const, name: "Incident bot", client: null },
+      { kind: "service_account" as const, name: "pager", client: null },
+      { kind: "mcp" as const, name: "Cursor", client: "Cursor" },
+    ]) {
+      expect(
+        blocksOfMessage(message({ actor: { ...actor, run_id: "r1", agent } }))
+      ).toEqual([
+        { kind: "text", body: { markdown: "Checkout got slow at noon" } },
+      ])
+    }
+    expect(
+      blocksOfMessage(
+        message({
+          actor: {
+            ...actor,
+            run_id: "r1",
+            agent: { kind: "builtin", name: "Observer", client: null },
+          },
+        })
+      )
+    ).toBeNull()
     expect(blocksOfMessage(answered)).toEqual([
       {
         kind: "text",
