@@ -55,6 +55,7 @@ func TestAReplyInACommentThreadWhileItsA2AAgentAsksResumesTheSameRun(t *testing.
 			gate.active.Store(true)
 			gate.only.Store(ada.ID)
 			w.svc.A2AAgentsWith(gate)
+			w.queue.A2ARunnersWith(gate)
 			asked := w.parkedInThread(t, "ada", target, triage.String())
 
 			bobs := w.reply(t, "bob", asked.thread, `{"body":"eu-west"}`)
@@ -102,6 +103,7 @@ func TestTwoRepliesInACommentThreadWhileItsA2AAgentAsksResumeItOnce(t *testing.T
 	gate.may.Store(true)
 	gate.active.Store(true)
 	w.svc.A2AAgentsWith(gate)
+	w.queue.A2ARunnersWith(gate)
 	triage := w.a2aAgent(t, ada, "Triage")
 	asked := w.parkedInThread(t, "ada", `"target":"dashboard:`+w.dashboard(t, ada, w.general, "Checkout").String()+`"`, triage.String())
 
@@ -143,6 +145,7 @@ func TestAReplyAndACancelOfAWaitingRunInACommentThreadEndTheRunOnce(t *testing.T
 	gate.may.Store(true)
 	gate.active.Store(true)
 	w.svc.A2AAgentsWith(gate)
+	w.queue.A2ARunnersWith(gate)
 	triage := w.a2aAgent(t, ada, "Triage")
 	held := &heldCancels{}
 	w.queue.HeldTasksWith(held)

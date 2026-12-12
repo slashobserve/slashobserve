@@ -290,7 +290,7 @@ func TestARunInAPageDiscussionFailsWhenItsAgentAsksForInputAndPostsNoQuestion(t 
 	t.Parallel()
 	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking, a2a.StateInputRequired}, Question: question})
 	run, chat := w.askInThread(w.owner, "Why is checkout slow?")
-	w.d.Exec(t, `INSERT INTO thread_id_map (thread_id, conversation_id, message_id) VALUES (gen_random_uuid(), $1, NULL)`, chat)
+	w.d.Exec(t, `INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id, message_id) VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), $1, NULL)`, chat)
 
 	got := w.settled(run.ID)
 	if got.State != string(revisions.StateFailed) || got.FailureCode.String != string(revisions.FailureAgentFailed) || got.Error.String != messageInputRequired {

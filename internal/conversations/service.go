@@ -246,11 +246,6 @@ func (s *Service) open(ctx context.Context, by auth.Principal, sc scope, in Open
 			return written{}, threadLookup(err)
 		}
 		thread = threadOf(row, at.latestPanels, sc.rights(true))
-		asking, err := s.askingAmong(ctx, s.db.Queries(), []pgtype.UUID{row.ID})
-		if err != nil {
-			return written{}, err
-		}
-		thread.Asking = asking[row.ID]
 	}
 	err = s.withAgents(ctx, s.db.Queries(), by, authorsOf(&message)...)
 	return written{thread: thread, message: message}, err

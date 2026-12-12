@@ -323,11 +323,14 @@ func (r *ask) startOrRefuse(q *dbsqlc.Queries, thread Thread, message Message) e
 		r.refusal = denied
 		return err
 	}
-	prompt := promptOf(message.Body, mentions.Agents(), rows)
-	if answered, err := r.answerAsked(q, thread, message, *recipient.Agent, prompt); answered || err != nil {
+	return r.answerOrEnqueue(q, thread, message, *recipient.Agent, promptOf(message.Body, mentions.Agents(), rows))
+}
+
+func (r *ask) answerOrEnqueue(q *dbsqlc.Queries, thread Thread, message Message, agent revisions.Assignee, prompt string) error {
+	if answered, err := r.answerAsked(q, thread, message, agent, prompt); answered || err != nil {
 		return err
 	}
-	row, err := r.enqueue(q, thread, message, *recipient.Agent, prompt)
+	row, err := r.enqueue(q, thread, message, agent, prompt)
 	if refusal := startRefusal(err); refusal != nil {
 		r.refusal = refusal
 		return nil
