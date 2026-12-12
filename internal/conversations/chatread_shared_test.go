@@ -129,3 +129,28 @@ func TestReadingASharedChatIsRecordedAsAViewOfThatChatOnlyWhenItIsRead(t *testin
 		t.Errorf("recorded views = %v, want the chat %v once", gate.viewed, chat)
 	}
 }
+
+func TestASharedChatCarriesNoQueuedTurnOnAThread(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	w.readAgentChatsAsTheirOwnersAdminsAndObservationReaders(t)
+	ada := w.user(t, "Ada", auth.RoleEditor)
+	w.user(t, "Root", auth.RoleAdmin)
+	board := w.dashboard(t, ada, w.general, "Checkout")
+	first := w.open(t, "Ada", `{"target":"dashboard:`+board.String()+`","body":"Looks off"}`)
+	root := w.uuid(t, `SELECT message_id FROM thread_homes WHERE thread_id = $1`, id(t, first.Thread.ID))
+	chat := w.uuid(t, `SELECT conversation_id FROM messages WHERE id = $1`, root)
+	w.exec(t, `INSERT INTO messages (workspace_id, conversation_id, thread_id, state, author_kind, author_id, author_name, body) VALUES (`+workspaceLiteral+`, $1, $2, 'queued', 'user', $3, 'Ada', 'Held back')`,
+		chat, root, id(t, ada.ID))
+	path := "/api/v1/chats/" + chat.String() + "/messages"
+
+	for _, reader := range []string{"Ada", "Root"} {
+		read := decode[chatMessagesBody](t, w.api.do(t, reader, http.MethodGet, path, ""))
+		if len(read.Messages) != 1 {
+			t.Fatalf("%s reads %+v", reader, read)
+		}
+		if thread := read.Messages[0].Thread; thread != nil && thread.QueuedTurn != nil {
+			t.Errorf("%s reads a queued turn %+v in a shared chat", reader, thread.QueuedTurn)
+		}
+	}
+}

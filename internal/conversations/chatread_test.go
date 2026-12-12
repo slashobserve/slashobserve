@@ -119,3 +119,28 @@ func TestChatMessagesNeedAChatGate(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestAnAdminReadsTheQueuedTurnOfAThreadInSomeoneElsesPrivateChatAsTheChatShowsItAndNobodyElseDoes(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	ada := w.user(t, "Ada", auth.RoleEditor)
+	w.user(t, "Grace", auth.RoleEditor)
+	w.user(t, "Root", auth.RoleAdmin)
+	first, err := w.queue.Start(ctxAs(t, ada), ada, revisions.StartRequest{Prompt: new("Why is checkout slow?"), NewChat: new(true)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := w.uuid(t, `SELECT message_id FROM runs WHERE id = $1`, first.ID)
+	w.exec(t, `INSERT INTO messages (workspace_id, conversation_id, thread_id, state, author_kind, author_id, author_name, body) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'queued', 'user', $3, 'Ada', 'Then check payments')`,
+		first.ChatID, root, id(t, ada.ID))
+	path := "/api/v1/chats/" + first.ChatID.String() + "/messages"
+
+	for _, reader := range []string{"Ada", "Root"} {
+		read := decode[chatMessagesBody](t, w.api.do(t, reader, http.MethodGet, path, ""))
+		thread := read.Messages[0].Thread
+		if thread == nil || thread.QueuedTurn == nil || thread.QueuedTurn.Prompt != "Then check payments" || thread.QueuedTurn.ThreadID != root.String() {
+			t.Errorf("%s reads the thread as %+v", reader, thread)
+		}
+	}
+	wantError(t, w.api.do(t, "Grace", http.MethodGet, path, ""), http.StatusNotFound, "not_found", "")
+}
