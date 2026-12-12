@@ -1516,13 +1516,15 @@ It needs an Editor, and a run cannot call it, because a run's cost is counted on
   A pick the caller cannot use is dropped and named in `left_out`, and the server checks the rest the way `create_saved_agent` does.
   Every draft has both budgets.
 - Send `previous`, the draft returned before, with the request as a change: the next draft has the next number and `changed` names what moved.
+- The answer holds `backtests`, one entry for each trigger of a new draft and each trigger a change adds, named by `trigger_index` into the draft's `triggers`.
+  Each replays the trigger over the last 7 days, or over `window_seconds` from 3600 to 2592000, no further back than a rule's datasource keeps data, and a trigger that cannot be replayed carries a `problem` instead.
 - When a saved agent the caller can view already has the same rule on the same datasources, the answer holds `existing` and `draft` is null.
   Send `build_new` true to draft a new one anyway.
   The draft then carries `build_new: true`, so a revision of it skips the check too, and drafting writes nothing to the audit trail.
   `create_saved_agent` takes `build_new` and records the choice once, in the `saved_agent.create` event.
   The check runs after the model has drafted, because only the draft shows the rule, so it costs one model call.
 - Send `agent_id` to draft a change to a saved agent you may edit, with the request as the change.
-  The first draft starts from the agent, skips the check for agents that watch the same rule, and has a `change`: the `agent_id`, the `base_version` it starts from, the `fields` that move, the `add_triggers` and the ids in `remove_triggers`.
+  The first draft starts from the agent, skips the check for agents that watch the same rule, and has a `change`: the `agent_id`, the `base_version` it starts from, the `fields` that move, the `add_triggers` and the ids in `remove_triggers`, and `from_version`, `to_version` and `rows`, one for each field or trigger it adds, removes or changes with its value before and after.
   A revision sends that draft as `previous`, which carries the agent and its version.
   When the agent has moved past `base_version`, the tool answers `version_conflict`.
   A trigger whose filter or cooldown changes is removed and added again, so it starts over, and a request that changes nothing answers `cannot_draft`.

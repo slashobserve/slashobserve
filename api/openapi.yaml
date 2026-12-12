@@ -369,6 +369,8 @@ paths:
     $ref: "./paths/saved-agents.yaml#/saved-agents"
   /saved-agent-tools:
     $ref: "./paths/saved-agents.yaml#/saved-agent-tools"
+  /saved-agents/a2a-card:
+    $ref: "./paths/saved-agents.yaml#/saved-agents-a2a-card"
   /saved-agents/backtest:
     $ref: "./paths/saved-agent-triggers.yaml#/saved-agents-backtest"
   /saved-agents/pause-all:
@@ -8944,6 +8946,49 @@ components:
           description: How the agent connects. `mcp` is a saved agent the Observer runs; `a2a` is an outside agent reached over A2A, which takes no instructions, tools, model, effort or budget.
         a2a:
           $ref: "#/components/schemas/SavedAgentA2A"
+    PreviewA2ACardRequest:
+      type: object
+      additionalProperties: false
+      required: [card_url]
+      properties:
+        card_url:
+          type: string
+          minLength: 1
+          maxLength: 2048
+        allow_private:
+          type: boolean
+          default: false
+    A2ACardPreview:
+      type: object
+      additionalProperties: false
+      required: [name, description, binding, endpoint_url, streaming, skills]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        binding:
+          type: string
+          enum: [JSONRPC, HTTP+JSON]
+          description: The first interface on the card with a binding the server speaks.
+        endpoint_url:
+          type: string
+        streaming:
+          type: boolean
+          description: Whether the card says the agent streams.
+        skills:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, description]
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+              description:
+                type: string
     SavedAgentA2A:
       type: object
       nullable: true
@@ -11962,6 +12007,11 @@ components:
           type: integer
           minimum: 1
           description: With `agent_id`, the agent's version the change starts from.
+        window_seconds:
+          type: integer
+          minimum: 3600
+          maximum: 2592000
+          description: How far back to backtest the draft's triggers, from 3600 (1 hour) to 2592000 (30 days). Default 604800 (7 days).
     ApplySavedAgentDraftRequest:
       type: object
       additionalProperties: false
@@ -11982,6 +12032,11 @@ components:
       additionalProperties: false
       description: The fields of the draft to change; a field that is sent replaces the draft's value whole, and a field left out keeps it. An empty `model` or `effort` clears it.
       properties:
+        window_seconds:
+          type: integer
+          minimum: 3600
+          maximum: 2592000
+          description: With `triggers`, how far back to backtest them, from 3600 (1 hour) to 2592000 (30 days). Default 604800 (7 days). It does not count as a field of the draft.
         name:
           type: string
         instructions:
@@ -12021,10 +12076,38 @@ components:
           type: number
         monthly_cap_usd:
           type: number
+    SavedAgentChangeRow:
+      type: object
+      additionalProperties: false
+      required: [field, state, before, after, trigger_id, trigger_index]
+      properties:
+        field:
+          type: string
+          enum: [name, instructions, reads, tools, tell, model, budget, trigger]
+        state:
+          type: string
+          enum: [added, removed, changed]
+          description: A field that had no value and now has one is added, one that had a value and now has none is removed, and any other move is changed; a trigger is added or removed, and a trigger whose filter or cooldown moves is a removed row and an added row.
+        before:
+          nullable: true
+          description: The value on the agent now, null for an added row. `name` and `instructions` are strings, `reads` is `{datasource_uids, folder_ids}`, `tools` a list of tool names, `tell` is `{user_ids, team_ids}`, `model` is `{model, effort}` (each a string or null), `budget` is `{cost_cap_usd, monthly_cap_usd}` and `trigger` is a trigger request.
+        after:
+          nullable: true
+          description: The value the change gives it, in the same shape as `before`; null for a removed row.
+        trigger_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: For a removed trigger row, the id of the agent's trigger.
+        trigger_index:
+          type: integer
+          minimum: 0
+          nullable: true
+          description: For an added trigger row, its position in the draft's `triggers`, which is where `backtests` names it.
     SavedAgentChange:
       type: object
       additionalProperties: false
-      required: [agent_id, base_version, fields, add_triggers, remove_triggers]
+      required: [agent_id, base_version, from_version, to_version, fields, rows, add_triggers, remove_triggers]
       properties:
         agent_id:
           type: string
@@ -12033,6 +12116,19 @@ components:
           type: integer
           minimum: 1
           description: The agent's version the change was drafted from; applying it to a later version answers `version_conflict`.
+        from_version:
+          type: integer
+          minimum: 1
+          description: The same version as `base_version`.
+        to_version:
+          type: integer
+          minimum: 2
+          description: The version applying the change makes, `from_version` plus one.
+        rows:
+          type: array
+          description: One row for each field the change adds, removes or changes and one for each trigger it adds or removes, with the value before and after; kept in step with the draft when it is edited.
+          items:
+            $ref: "#/components/schemas/SavedAgentChangeRow"
         fields:
           type: array
           items:
@@ -12054,6 +12150,16 @@ components:
       additionalProperties: false
       required: [run_id, number, name, instructions, datasource_uids, folder_ids, tools, tell_user_ids, tell_team_ids, model, effort, triggers, cost_cap_usd, monthly_cap_usd, acts_as, writes_to, changed, left_out, build_new]
       properties:
+        window_seconds:
+          type: integer
+          description: >-
+            Only on the answer to `PATCH /saved-agents/drafts/{run_id}`, the window `backtests` was made over. It is never stored, and a draft sent back as `previous` may carry it.
+        backtests:
+          type: array
+          description: >-
+            Only on the answer to `PATCH /saved-agents/drafts/{run_id}`, and only when the edit sent `triggers`, the backtest of each trigger of a new draft, or of each trigger a change adds, by its position in the edited `triggers`, so they replace the ones read before. Never stored.
+          items:
+            $ref: "#/components/schemas/SavedAgentDraftBacktest"
         run_id:
           type: string
           description: The hidden run the draft is kept on; send it to `PATCH /saved-agents/drafts/{run_id}` to edit the draft and, for a change, to `POST /saved-agents/{id}/apply-draft` to apply it.
@@ -12168,11 +12274,37 @@ components:
         trigger_kind:
           type: string
           enum: [event, rule]
+    SavedAgentDraftBacktest:
+      type: object
+      additionalProperties: false
+      required: [trigger_index, backtest, problem]
+      properties:
+        trigger_index:
+          type: integer
+          minimum: 0
+          description: The trigger's position in the draft's `triggers`.
+        backtest:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SavedAgentTriggerBacktest"
+          description: Null when the trigger could not be replayed.
+        problem:
+          type: string
+          nullable: true
+          description: Why the trigger could not be replayed.
     SavedAgentDraftResult:
       type: object
       additionalProperties: false
-      required: [draft, existing]
+      required: [draft, existing, window_seconds, backtests]
       properties:
+        window_seconds:
+          type: integer
+          description: The window the triggers were backtested over.
+        backtests:
+          type: array
+          description: The backtest of each trigger of a new draft and of each trigger a change adds, over `window_seconds`; empty when `draft` is null. A change over an existing agent also carries `estimated_spend_usd` from the agent's past runs.
+          items:
+            $ref: "#/components/schemas/SavedAgentDraftBacktest"
         draft:
           nullable: true
           allOf:

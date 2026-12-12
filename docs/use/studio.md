@@ -128,6 +128,7 @@ The empty Studio has the same composer, and sending from it opens **New agent** 
 Once another agent is listed, Agent Studio shows the list and has no composer.
 
 Over the API, the request is `POST /api/v1/saved-agents/draft`, over MCP the `draft_agent` tool, and over the CLI `observe agents draft`.
+The answer backtests each trigger of a new draft, and each trigger a change adds, over the last 7 days, or over `window_seconds` from 1 hour to 30 days, no further back than a rule's datasource keeps data.
 A server with no model answers `agent_unavailable`.
 A request that can't become an agent answers `cannot_draft` with the reason.
 
@@ -140,6 +141,8 @@ The draft is kept on a hidden run that no run list, the Runs tab or the Inbox sh
 A draft also has rows for who the agent tells and which model it uses, which you set by hand.
 A trigger whose filter or cooldown changes is taken away and added again, so it starts over, with no rule state or wake history.
 A request that would change nothing answers `cannot_draft`.
+
+The `change` also carries `from_version`, `to_version` and `rows`, one for each field or trigger it adds, removes or changes with its value before and after, so the card can read "Version 3 to 4"; an edit to the draft keeps the rows in step.
 A change is drafted from one version of the agent, so when the agent changes after that, the server answers `version_conflict` and you draft it again.
 
 Over the API, send `agent_id` with `POST /api/v1/saved-agents/draft`, and over MCP with `draft_agent`.
@@ -318,6 +321,9 @@ When you edit it, a secret field that reads "Stored" keeps the stored secret whi
 From the API, send `protocol: a2a` and `card_url` to `POST /api/v1/saved-agents`, or run `observe agents add --a2a <card url>`.
 The card URL can be the card itself or the agent's base URL, where the server reads `/.well-known/agent-card.json`.
 
+To read a card before adding the agent, an Admin sends `card_url`, and `allow_private` for an agent on a private network, to `POST /api/v1/saved-agents/a2a-card`.
+It answers the card's name, description, binding, endpoint, whether it streams and its skills, under the same allowlist and address rules as adding the agent, and saves nothing.
+
 The server fetches the card through the outbound domain allowlist and keeps the first interface over `JSONRPC` or `HTTP+JSON`.
 The agent's name defaults to the name on its card.
 An A2A agent takes these settings:
@@ -425,6 +431,7 @@ The trigger routes are:
 - `GET` and `POST /api/v1/saved-agents/{id}/triggers`.
 - `POST .../triggers/backtest`.
 - `POST /api/v1/saved-agents/backtest`, for an agent that isn't saved yet.
+- `POST /api/v1/saved-agents/a2a-card`, which reads an A2A agent's card without adding it.
 - `PATCH` and `DELETE .../triggers/{trigger_id}`.
 - `GET .../wakes`.
 - `GET .../threads`, the runs as threads of the agent's chat.

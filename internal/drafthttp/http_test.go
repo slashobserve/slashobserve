@@ -280,6 +280,28 @@ func TestAChangeDraftPassesItsAgentAndAnswersWhatTheAgentRefuses(t *testing.T) {
 	}
 }
 
+func TestADraftPassesTheBacktestWindowAndAnswersItsBacktests(t *testing.T) {
+	t.Parallel()
+	index := 0
+	d := &drafter{agent: tools.AgentDraftResult{
+		Draft: &tools.AgentDraft{Number: 1, Name: "Checkout"}, WindowSeconds: 86400,
+		Backtests: []tools.DraftBacktest{{TriggerIndex: index, Backtest: &studio.BacktestJSON{Kind: "schedule", WouldWake: 24}}},
+	}}
+	w, _ := serveAt(t.Context(), t, d, auth.RoleEditor, draftAgentPath, `{"request":"watch checkout","window_seconds":86400}`)
+	seconds := int64(86400)
+	if w.Code != http.StatusOK || !reflect.DeepEqual(d.agentGot, []tools.AgentDraftInput{{Request: "watch checkout", WindowSeconds: &seconds}}) {
+		t.Errorf("got %d %s, drafter got %+v", w.Code, w.Body, d.agentGot)
+	}
+	for _, want := range []string{`"window_seconds":86400`, `"trigger_index":0`, `"would_wake":24`, `"problem":null`} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("%s does not contain %s", w.Body, want)
+		}
+	}
+	if w, _ := serveAt(t.Context(), t, d, auth.RoleEditor, draftAgentPath, `{"request":"watch checkout","window_seconds":"a week"}`); w.Code != http.StatusBadRequest {
+		t.Errorf("a window that is not a number answered %d %s", w.Code, w.Body)
+	}
+}
+
 const editDraftPath = "/api/v1/saved-agents/drafts/00000000-0000-0000-0000-0000000000d1"
 
 func TestEditingADraftPassesTheFieldsAndAnswersTheDraft(t *testing.T) {
