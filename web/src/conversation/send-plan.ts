@@ -72,6 +72,7 @@ export type Send =
   | {
       via: "chat.queue"
       chatId: string
+      threadId?: string
       prompt: string
       kind: RunKind
       context?: ContextRef[]
@@ -79,6 +80,7 @@ export type Send =
   | {
       via: "chat.post"
       target: ChatTarget
+      threadId?: string
       prompt: string
       kind: "ask" | "investigate"
       clientId: string
@@ -136,9 +138,17 @@ function chatOf(place: Place): string | null {
   return null
 }
 
+function threadOf(place: Place): string | undefined {
+  return place.kind === "chat" ? place.threadId : undefined
+}
+
 function turnInput(place: Place, subject: Subject | null, draft: Draft): Send {
   const chatId = chatOf(place)
-  const chat = chatId === null ? {} : { chatId }
+  const threadId = threadOf(place)
+  const chat = {
+    ...(chatId === null ? {} : { chatId }),
+    ...(threadId === undefined ? {} : { threadId }),
+  }
   const opens: Opens = chatId === null && subject === null ? "chat" : "same"
   const base = { prompt: draft.body, clientId: draft.clientId }
   const scope = chatId === null ? (draft.scope ?? {}) : {}
@@ -200,6 +210,10 @@ function asRevise(send: Send): Send {
   return { via: "chat.turn", input: revise, opens: send.opens }
 }
 
+function threadFields(threadId: string | undefined): { threadId?: string } {
+  return threadId === undefined ? {} : { threadId }
+}
+
 function postedKind(send: Send): "ask" | "investigate" | null {
   if (send.via !== "chat.turn") return null
   const { kind } = send.input
@@ -239,6 +253,7 @@ function chatTurn(place: Place, subject: Subject | null, draft: Draft): Send {
     return {
       via: "chat.post",
       target,
+      ...threadFields(threadOf(place)),
       prompt: draft.body,
       kind,
       clientId: draft.clientId,
@@ -258,6 +273,7 @@ function chatTurn(place: Place, subject: Subject | null, draft: Draft): Send {
   return {
     via: "chat.queue",
     chatId,
+    ...threadFields(threadOf(place)),
     prompt: draft.body,
     kind: send.input.kind,
     ...withContext(draft.context),

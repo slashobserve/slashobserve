@@ -147,6 +147,7 @@ export function refOf(responder: Responder): AgentRef | null {
 export function landingLabel(place: Place): string {
   switch (place.kind) {
     case "chat":
+      if (place.threadId !== undefined) return "In this thread"
       return place.chatId === null ? "In a new chat" : "In this chat"
     case "thread":
       return place.threadId === null ? "In a new thread" : "In this thread"

@@ -147,6 +147,7 @@ describe("landingLabel", () => {
   it.each([
     [{ kind: "chat", chatId: null }, "In a new chat"],
     [{ kind: "chat", chatId: "c1" }, "In this chat"],
+    [{ kind: "chat", chatId: "c1", threadId: "t1" }, "In this thread"],
     [
       { kind: "thread", threadId: null, agent: null, agentOff: false },
       "In a new thread",
@@ -249,6 +250,24 @@ describe("where a send goes", () => {
     expect(about).toMatchObject({
       via: "chat.post",
       target: { subject: { kind: "dashboard", id: "d1" } },
+    })
+  })
+
+  it("answers in the thread of a chat on every route", () => {
+    const place = { kind: "chat", chatId: "c1", threadId: "t1" } as const
+    expect(planSend(place, null, delivery, draft)).toMatchObject({
+      via: "chat.turn",
+      input: { chatId: "c1", threadId: "t1" },
+    })
+    expect(
+      planSend(place, null, delivery, { ...draft, queues: true })
+    ).toMatchObject({ via: "chat.queue", chatId: "c1", threadId: "t1" })
+    expect(
+      planSend(place, null, delivery, { ...draft, outside: true })
+    ).toMatchObject({
+      via: "chat.post",
+      target: { chatId: "c1" },
+      threadId: "t1",
     })
   })
 

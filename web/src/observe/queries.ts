@@ -293,6 +293,7 @@ export type ObserveTurn = {
   effort?: string
   buildNew?: boolean
   agent?: components["schemas"]["AgentRef"]
+  threadId?: string
 }
 
 type AppliedChange = {
@@ -337,6 +338,7 @@ function postObserve({
   effort,
   buildNew,
   agent,
+  threadId,
   ...asked
 }: ObserveInput) {
   return resendOnceOffline(clientId, () =>
@@ -370,6 +372,7 @@ function postObserve({
         ...(effort === undefined ? {} : { effort }),
         ...(buildNew === true ? { build_new: true } : {}),
         ...(agent === undefined ? {} : { agent }),
+        ...(threadId === undefined ? {} : { thread_id: threadId }),
       },
     })
   ).then(unwrap)

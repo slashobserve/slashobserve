@@ -311,7 +311,7 @@ export function chosenDelivery(
 export function placeKey(place: Place): string {
   switch (place.kind) {
     case "chat":
-      return `chat:${place.chatId ?? ""}`
+      return `chat:${place.chatId ?? ""}:${place.threadId ?? ""}`
     case "thread":
       return `thread:${place.threadId ?? ""}`
     case "canvas":
@@ -436,6 +436,7 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
           via: "posted",
           posted: await postChat.mutateAsync({
             target: send.target,
+            threadId: send.threadId,
             body: send.prompt,
             kind: send.kind,
             clientId: send.clientId,
@@ -448,6 +449,9 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
           withModelChoice(
             {
               chatId: send.chatId,
+              ...(send.threadId === undefined
+                ? {}
+                : { threadId: send.threadId }),
               prompt: send.prompt,
               kind: send.kind,
               ...withContext(send.context),
