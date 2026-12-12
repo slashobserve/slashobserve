@@ -262,7 +262,9 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (O
 			return Observation{}, err
 		}
 	}
-	o.Blocks = shownBlocks(blocks, abilities, viewer)
+	if o.Blocks, err = shownBlocks(ctx, s.store.db.Queries(), blocks, abilities, viewer); err != nil {
+		return Observation{}, err
+	}
 	fields, err := s.store.findingFields(ctx, id)
 	if err != nil {
 		return Observation{}, err

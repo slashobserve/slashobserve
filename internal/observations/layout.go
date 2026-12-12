@@ -235,8 +235,9 @@ func layoutArrays(placed []placedBlock) dbsqlc.ArrangeBlocksParams {
 	return params
 }
 
-func shownBlocks(rows []dbsqlc.ObservationBlock, abilities folders.Abilities, viewer actor.Actor) []Block {
+func shownBlocks(ctx context.Context, q *dbsqlc.Queries, rows []dbsqlc.ObservationBlock, abilities folders.Abilities, viewer actor.Actor) ([]Block, error) {
 	shown := make([]Block, 0, len(rows))
+	authors := make([]*actor.Actor, 0, len(rows))
 	for _, row := range rows {
 		if !visibleTo(row, abilities, viewer) {
 			continue
@@ -245,7 +246,13 @@ func shownBlocks(rows []dbsqlc.ObservationBlock, abilities folders.Abilities, vi
 		block.Position = len(shown)
 		shown = append(shown, block)
 	}
-	return shown
+	for i := range shown {
+		authors = append(authors, &shown[i].Actor)
+	}
+	if err := actor.Resolve(ctx, q, authors...); err != nil {
+		return nil, err
+	}
+	return shown, nil
 }
 
 func (s *Service) Arrange(ctx context.Context, by auth.Principal, observationID pgtype.UUID, items []BlockLayout, runID pgtype.UUID) ([]Block, error) {
@@ -302,8 +309,8 @@ func (s *Service) Arrange(ctx context.Context, by auth.Principal, observationID 
 				return fmt.Errorf("list observation blocks: %w", err)
 			}
 		}
-		shown = shownBlocks(rows, abilities, who)
-		return nil
+		shown, err = shownBlocks(ctx, q, rows, abilities, who)
+		return err
 	})
 	if err == nil && unchanged != nil {
 		audit.Conclude(ctx, *unchanged)
