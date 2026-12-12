@@ -188,7 +188,7 @@ func TestPurgingAWorkspaceInBatchesDeletesTheThreadsOfItsAnswers(t *testing.T) {
 	}
 
 	for {
-		n, err := a.raw.DB.DeleteWorkspaceRows(t.Context(), "run_outputs", uuid.MustParse(w.bID), 3)
+		n, err := a.raw.DeleteWorkspaceRows(t.Context(), "run_outputs", uuid.MustParse(w.bID), 3)
 		if err != nil {
 			t.Fatal(err)
 		}
