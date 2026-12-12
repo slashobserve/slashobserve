@@ -137,6 +137,8 @@ type AgentDraft struct {
 	BuildNew       bool                    `json:"build_new"`
 	EditedBy       *AgentActsAs            `json:"edited_by,omitempty"`
 	Change         *AgentChange            `json:"change,omitempty"`
+	WindowSeconds  int                     `json:"window_seconds,omitempty"`
+	Backtests      []DraftBacktest         `json:"backtests,omitempty"`
 }
 
 type ExistingAgent struct {
@@ -256,9 +258,9 @@ func (r *Registry) DraftAgent(ctx context.Context, in AgentDraftInput) (AgentDra
 	result.WindowSeconds = int(window / time.Second)
 	result.Backtests = []DraftBacktest{}
 	if result.Draft != nil {
-		result.Backtests, err = r.backtestDraft(ctx, principal, *result.Draft, window)
+		result.Backtests = r.backtestDraft(ctx, principal, *result.Draft, window)
 	}
-	return result, err
+	return result, nil
 }
 
 func (r *Registry) agentDraftRequest(ctx context.Context, principal auth.Principal, in AgentDraftInput) (string, *AgentDraft, error) {
@@ -273,6 +275,9 @@ func (r *Registry) agentDraftRequest(ctx context.Context, principal auth.Princip
 		return "", nil, invalidDraftf("request must be at most %d characters; shorten it", maxAgentRequestRunes)
 	}
 	if in.Previous != nil {
+		previous := *in.Previous
+		previous.WindowSeconds, previous.Backtests = 0, nil
+		in.Previous = &previous
 		raw, err := json.Marshal(in.Previous)
 		if err != nil || len(raw) > MaxPreviousBytes {
 			return "", nil, invalidDraftf("previous must be a draft returned by draft_agent, at most %d bytes", MaxPreviousBytes)

@@ -1,7 +1,11 @@
 package tools_test
 
 import (
+	"encoding/json"
 	"testing"
+
+	"github.com/slashobserve/slashobserve/internal/agent/tools"
+	"github.com/slashobserve/slashobserve/internal/studio"
 )
 
 func backtestsOf(t *testing.T, o out) []map[string]any {
@@ -106,7 +110,7 @@ func TestDraftAgentChangeListsARowForEachMoveAndBacktestsOnlyTheAddedTriggers(t 
 	if row := rowFor(rows, "instructions", "changed"); row == nil || row["before"] != "Watch checkout for errors." || row["after"] != "Watch checkout and the cart." {
 		t.Errorf("instructions row = %v", row)
 	}
-	if row := rowFor(rows, "tools", "changed"); row == nil || len(row["after"].([]any)) != 1 || len(row["before"].([]any)) != 2 {
+	if row := rowFor(rows, "tools", "removed"); row == nil || len(row["after"].([]any)) != 1 || len(row["before"].([]any)) != 2 {
 		t.Errorf("tools row = %v", row)
 	}
 	if row := rowFor(rows, "budget", "changed"); row == nil || row["before"].(map[string]any)["cost_cap_usd"] != 0.5 || row["after"].(map[string]any)["cost_cap_usd"] != 0.25 {
@@ -150,5 +154,43 @@ func TestDraftAgentChangeMarksWhatItAddsAndTakesAway(t *testing.T) {
 	}
 	if len(backtestsOf(t, o)) != 0 {
 		t.Errorf("a change that adds no trigger backtested %s", o.raw)
+	}
+}
+
+func TestEditingATriggerOfADraftAnswersItsBacktestsAndAnEditOfAnotherFieldDoesNot(t *testing.T) {
+	t.Parallel()
+	model := &scriptedModel{}
+	w := newWorld(t, nil, model.option)
+	draft := draftOf(t, w.agentDraft(model, map[string]any{"request": "watch checkout"}, called("submit_agent", agentSubmission(map[string]any{"triggers": []any{onNewObservations}}))))
+	runID := runIDOf(t, draft)
+	ctx := as(t.Context(), w.editor)
+
+	var triggers []studio.TriggerRequest
+	if err := json.Unmarshal([]byte(`[{"kind":"schedule","schedule":{"interval_seconds":3600}},{"kind":"schedule","schedule":{"interval_seconds":7200}}]`), &triggers); err != nil {
+		t.Fatal(err)
+	}
+	window := int64(86400)
+	edited, err := w.reg.EditAgentDraft(ctx, runID, tools.AgentDraftEdit{Triggers: &triggers, WindowSeconds: &window})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if edited.WindowSeconds != 86400 || len(edited.Backtests) != 2 || edited.Backtests[0].TriggerIndex != 0 || edited.Backtests[1].Backtest == nil || edited.Backtests[1].Backtest.WouldWake != 12 {
+		t.Errorf("backtests = %+v over %d seconds", edited.Backtests, edited.WindowSeconds)
+	}
+
+	renamed, err := w.reg.EditAgentDraft(ctx, runID, tools.AgentDraftEdit{Name: pointerTo("Renamed")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(renamed.Backtests) != 0 {
+		t.Errorf("an edit that leaves the triggers alone answered backtests %+v", renamed.Backtests)
+	}
+
+	bad := int64(60)
+	if _, err := w.reg.EditAgentDraft(ctx, runID, tools.AgentDraftEdit{Triggers: &triggers, WindowSeconds: &bad}); err == nil {
+		t.Error("a window under an hour was taken")
+	}
+	if n := w.count(`SELECT count(*) FROM run_outputs WHERE run_id = $1 AND body::text LIKE '%backtests%'`, runID); n != 0 {
+		t.Errorf("%d stored drafts hold backtests", n)
 	}
 }

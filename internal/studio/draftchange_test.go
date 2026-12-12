@@ -178,14 +178,14 @@ func TestAProposalListsOneRowForEachFieldAndTriggerThatMoves(t *testing.T) {
 	if row := rowOf(p.Rows, RowInstructions, RowChanged); row == nil || row.After != "Watch the cart." {
 		t.Errorf("instructions row %+v", row)
 	}
-	reads := rowOf(p.Rows, RowReads, RowChanged)
+	reads := rowOf(p.Rows, RowReads, RowAdded)
 	if reads == nil || !slices.Equal(reads.Before.(ReadsValue).DatasourceUIDs, []string{"prom"}) || !slices.Equal(reads.After.(ReadsValue).DatasourceUIDs, []string{"prom", "loki"}) || len(reads.After.(ReadsValue).FolderIDs) != 1 {
 		t.Errorf("reads row %+v", reads)
 	}
 	if row := rowOf(p.Rows, RowTools, RowRemoved); row == nil || len(row.After.([]string)) != 0 || len(row.Before.([]string)) != 1 {
 		t.Errorf("tools row %+v", row)
 	}
-	tell := rowOf(p.Rows, RowTell, RowChanged)
+	tell := rowOf(p.Rows, RowTell, RowAdded)
 	if tell == nil || !slices.Equal(tell.Before.(TellValue).TeamIDs, []string{"team-1"}) || !slices.Equal(tell.After.(TellValue).TeamIDs, []string{"team-1"}) || len(tell.After.(TellValue).UserIDs) != 1 {
 		t.Errorf("tell row %+v", tell)
 	}
@@ -203,6 +203,27 @@ func TestAProposalListsOneRowForEachFieldAndTriggerThatMoves(t *testing.T) {
 	added := rowOf(p.Rows, RowTrigger, RowAdded)
 	if added == nil || *added.TriggerIndex != 1 || added.Before != nil || added.After.(TriggerRequest).Kind != KindRule || added.After.(TriggerRequest).Rule.Service != "cart" {
 		t.Errorf("added trigger row %+v", added)
+	}
+}
+
+func TestAListRowIsAddedWhenItOnlyGainsItemsRemovedWhenItOnlyLosesThemAndChangedWhenBoth(t *testing.T) {
+	base := Base{Agent: Agent{Name: "Checkout", Instructions: "Watch checkout.", DatasourceUIDs: []string{"prom", "loki"}, Tools: []string{"a", "b"}, Version: 1}}
+	for _, c := range []struct {
+		name  string
+		tools []string
+		reads []string
+		want  string
+	}{
+		{"gains", []string{"a", "b", "c"}, []string{"prom", "loki", "tempo"}, RowAdded},
+		{"loses", []string{"a"}, []string{"prom"}, RowRemoved},
+		{"swaps", []string{"a", "c"}, []string{"prom", "tempo"}, RowChanged},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := base.Propose(Input{Name: "Checkout", Instructions: "Watch checkout.", DatasourceUIDs: c.reads, Tools: c.tools})
+			if rowOf(p.Rows, RowTools, c.want) == nil || rowOf(p.Rows, RowReads, c.want) == nil {
+				t.Errorf("rows %+v, want tools and reads %s", p.Rows, c.want)
+			}
+		})
 	}
 }
 

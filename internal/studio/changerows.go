@@ -80,14 +80,14 @@ func (b Base) readsRow(patch Patch) *ChangeRow {
 	if patch.FolderIDs != nil {
 		after.FolderIDs = uuidStrings(*patch.FolderIDs)
 	}
-	return &ChangeRow{Field: RowReads, State: stateOf(len(before.DatasourceUIDs)+len(before.FolderIDs) == 0, len(after.DatasourceUIDs)+len(after.FolderIDs) == 0), Before: before, After: after}
+	return &ChangeRow{Field: RowReads, State: itemState(before.items(), after.items()), Before: before, After: after}
 }
 
 func (b Base) toolsRow(patch Patch) *ChangeRow {
 	if patch.Tools == nil {
 		return nil
 	}
-	return &ChangeRow{Field: RowTools, State: stateOf(len(b.Agent.Tools) == 0, len(*patch.Tools) == 0), Before: nonNil(b.Agent.Tools), After: nonNil(*patch.Tools)}
+	return &ChangeRow{Field: RowTools, State: itemState(b.Agent.Tools, *patch.Tools), Before: nonNil(b.Agent.Tools), After: nonNil(*patch.Tools)}
 }
 
 func (b Base) tellRow(patch Patch) *ChangeRow {
@@ -102,7 +102,7 @@ func (b Base) tellRow(patch Patch) *ChangeRow {
 	if patch.TellTeamIDs != nil {
 		after.TeamIDs = uuidStrings(*patch.TellTeamIDs)
 	}
-	return &ChangeRow{Field: RowTell, State: stateOf(len(before.UserIDs)+len(before.TeamIDs) == 0, len(after.UserIDs)+len(after.TeamIDs) == 0), Before: before, After: after}
+	return &ChangeRow{Field: RowTell, State: itemState(before.items(), after.items()), Before: before, After: after}
 }
 
 func (b Base) modelRow(patch Patch) *ChangeRow {
@@ -146,6 +146,34 @@ func (b Base) triggerRows(p Proposal) []ChangeRow {
 		rows = append(rows, ChangeRow{Field: RowTrigger, State: RowAdded, After: requestOfInput(in), TriggerIndex: &index})
 	}
 	return rows
+}
+
+func (v ReadsValue) items() []string {
+	return append(prefixed("datasource:", v.DatasourceUIDs), prefixed("folder:", v.FolderIDs)...)
+}
+
+func (v TellValue) items() []string {
+	return append(prefixed("user:", v.UserIDs), prefixed("team:", v.TeamIDs)...)
+}
+
+func prefixed(prefix string, items []string) []string {
+	out := make([]string, len(items))
+	for i, item := range items {
+		out[i] = prefix + item
+	}
+	return out
+}
+
+func itemState(before, after []string) string {
+	gained := slices.ContainsFunc(after, func(item string) bool { return !slices.Contains(before, item) })
+	lost := slices.ContainsFunc(before, func(item string) bool { return !slices.Contains(after, item) })
+	switch {
+	case gained && !lost:
+		return RowAdded
+	case lost && !gained:
+		return RowRemoved
+	}
+	return RowChanged
 }
 
 func stateOf(beforeEmpty, afterEmpty bool) string {

@@ -327,7 +327,7 @@ func (h *Handler) Register(api auth.Routes) {
 	api.POST("/saved-agents", auth.RoleEditor, h.create)
 	api.POST("/saved-agents/pause-all", auth.RoleAdmin, h.pauseAll)
 	api.POST("/saved-agents/resume-all", auth.RoleAdmin, h.resumeAll)
-	api.POST("/saved-agents/a2a-card", auth.RoleEditor, h.previewA2ACard)
+	api.POST("/saved-agents/a2a-card", auth.RoleAdmin, h.previewA2ACard)
 	api.GET("/saved-agent-tools", auth.RoleViewer, h.catalogue)
 	api.GET("/saved-agents/:id", auth.RoleViewer, h.get)
 	api.PATCH("/saved-agents/:id", auth.RoleViewer, h.update)

@@ -106,7 +106,7 @@ saved-agents-a2a-card:
     description: >-
       Takes the card's `card_url` in the body, not the query string, and fetches it as `POST /saved-agents` does for an A2A agent, under the same rules: the host must be on the outbound domain allowlist, the card and the agent must be at https URLs, and a private address is refused unless `allow_private` is true.
       Answers the card's name, description, binding, endpoint and skills, and saves nothing and sends the agent no credential.
-      Only an Admin may ask, as only an Admin may add an A2A agent.
+      Only an Admin may ask (403 `forbidden_role` for anyone else), as only an Admin may add an A2A agent.
       A card the server cannot use answers 422 with the code of a failed connect: `a2a_card_unreachable`, `a2a_card_refused`, `a2a_card_invalid` or `a2a_no_supported_binding`.
     requestBody:
       required: true

@@ -12,7 +12,12 @@ import (
 	"github.com/slashobserve/slashobserve/internal/studio"
 )
 
-const problemBacktestFailed = "this trigger could not be replayed"
+const (
+	BacktestDeadline = 30 * time.Second
+
+	problemBacktestFailed   = "this trigger could not be replayed"
+	problemBacktestTimedOut = "this trigger was not replayed in time"
+)
 
 func draftWindow(seconds *int64) (time.Duration, error) {
 	if seconds == nil {
@@ -42,41 +47,47 @@ func backtestTargets(draft AgentDraft) []int {
 	return targets
 }
 
-func (r *Registry) backtestDraft(ctx context.Context, principal auth.Principal, draft AgentDraft, window time.Duration) ([]DraftBacktest, error) {
+func (r *Registry) backtestDraft(ctx context.Context, principal auth.Principal, draft AgentDraft, window time.Duration) []DraftBacktest {
 	out := []DraftBacktest{}
 	var agent studio.DraftBacktestInput
 	if draft.Change != nil {
 		agent.AgentID, _ = db.ParseUUID(draft.Change.AgentID)
 	}
+	phase, cancel := context.WithTimeout(ctx, BacktestDeadline)
+	defer cancel()
 	for _, i := range backtestTargets(draft) {
 		if i < 0 || i >= len(draft.Triggers) {
 			continue
 		}
+		if phase.Err() != nil {
+			out = append(out, problemEntry(i, problemBacktestTimedOut))
+			continue
+		}
 		in := agent
 		in.Trigger, in.DatasourceUIDs, in.CostCapUSD, in.Window = draft.Triggers[i].Input(), draft.DatasourceUIDs, &draft.CostCapUSD, window
-		result, err := r.deps.SavedAgents.BacktestDraft(ctx, principal, in)
+		result, err := r.deps.SavedAgents.BacktestDraft(phase, principal, in)
 		if err != nil {
-			problem, ok := r.backtestProblem(ctx, err)
-			if !ok {
-				return nil, err
-			}
-			out = append(out, DraftBacktest{TriggerIndex: i, Problem: &problem})
+			out = append(out, problemEntry(i, r.backtestProblem(phase, err)))
 			continue
 		}
 		body := studio.BacktestJSONOf(result)
 		out = append(out, DraftBacktest{TriggerIndex: i, Backtest: &body})
 	}
-	return out, nil
+	return out
 }
 
-func (r *Registry) backtestProblem(ctx context.Context, err error) (string, bool) {
+func problemEntry(index int, problem string) DraftBacktest {
+	return DraftBacktest{TriggerIndex: index, Problem: &problem}
+}
+
+func (r *Registry) backtestProblem(ctx context.Context, err error) string {
 	var invalid *studio.InvalidInputError
 	switch {
 	case ctx.Err() != nil:
-		return "", false
+		return problemBacktestTimedOut
 	case errors.As(err, &invalid):
-		return invalid.Message, true
+		return invalid.Message
 	}
 	r.deps.Logger.WarnContext(ctx, "draft_agent backtest failed", logattrs.Failure("backtest_failed", err)...)
-	return problemBacktestFailed, true
+	return problemBacktestFailed
 }
