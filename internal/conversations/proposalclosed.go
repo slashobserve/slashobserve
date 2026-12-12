@@ -24,11 +24,11 @@ func closureBody(c proposals.Closure, withReason bool) string {
 
 func (s *Service) Closed(ctx context.Context, by auth.Principal, c proposals.Closure) error {
 	in := OpenInput{Target: Target{Kind: KindProposal, ID: c.ProposalID}, Body: closureBody(c, true)}
-	_, _, err := s.Open(ctx, by, in, nil)
+	_, _, err := s.OpenThread(ctx, by, in, nil)
 	var invalid *InvalidInputError
 	if errors.As(err, &invalid) && c.Reason != "" {
 		in.Body = closureBody(c, false)
-		_, _, err = s.Open(ctx, by, in, nil)
+		_, _, err = s.OpenThread(ctx, by, in, nil)
 	}
 	return err
 }

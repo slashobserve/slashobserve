@@ -566,7 +566,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	threadsService := conversations.NewService(database, folderAccess, dashboardsService, annotationsService, observationsService, proposalsService)
 	proposalsService.OnClosed(threadsService)
 	findingsService.ReadThreadsWith(func(ctx context.Context, by auth.Principal, messageID pgtype.UUID) error {
-		_, err := threadsService.ReadMessage(ctx, by, messageID)
+		_, err := threadsService.Get(ctx, by, messageID)
 		return err
 	})
 	findingsService.NameDatasourcesWith(readableDatasourceNames(registry))
@@ -640,7 +640,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	threadsService.ReadChatsWith(revisionsService)
 	threadsService.ReadAnswersWith(revisionsService, threadAnswers{findings: findingsService, runs: revisionsService, url: findingURL})
 	revisionsService.ReadThreadsWith(func(ctx context.Context, by auth.Principal, messageID pgtype.UUID) error {
-		_, err := threadsService.ReadMessage(ctx, by, messageID)
+		_, err := threadsService.Get(ctx, by, messageID)
 		return err
 	})
 	asks := conversations.NewAsks(threadsService, revisionsService)

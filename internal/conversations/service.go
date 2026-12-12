@@ -176,7 +176,7 @@ func (s *Service) placementOf(ctx context.Context, in OpenInput) (placement, err
 	return at, nil
 }
 
-func (s *Service) Open(ctx context.Context, by auth.Principal, in OpenInput, hook MessageHook) (Thread, Message, error) {
+func (s *Service) OpenThread(ctx context.Context, by auth.Principal, in OpenInput, hook MessageHook) (Thread, Message, error) {
 	sc, err := s.scopeOf(ctx, by, in.Target)
 	if err != nil {
 		return Thread{}, Message{}, err
@@ -738,7 +738,7 @@ func (s *Service) latestRevisions(ctx context.Context, commentIDs []string) (map
 	return byComment, nil
 }
 
-func (s *Service) ReadMessage(ctx context.Context, by auth.Principal, id pgtype.UUID) (Message, error) {
+func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (Message, error) {
 	row, err := readMessage(ctx, s.db.Queries(), id)
 	if err != nil {
 		return Message{}, threadLookup(err)

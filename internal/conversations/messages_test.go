@@ -552,7 +552,7 @@ func TestTheServiceAnswersAbilitiesAndReadsMessagesOnlyForThoseWhoSeeThem(t *tes
 		t.Error("a finding target was accepted")
 	}
 
-	th, first, err := w.svc.Open(ctxAs(t, co), co, conversations.OpenInput{Target: conversations.Target{Kind: conversations.KindDashboard, ID: board}, Body: "Look"}, nil)
+	th, first, err := w.svc.OpenThread(ctxAs(t, co), co, conversations.OpenInput{Target: conversations.Target{Kind: conversations.KindDashboard, ID: board}, Body: "Look"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -560,15 +560,15 @@ func TestTheServiceAnswersAbilitiesAndReadsMessagesOnlyForThoseWhoSeeThem(t *tes
 	if err != nil || second.ThreadID != th.ID {
 		t.Fatalf("reply = %+v %v", second, err)
 	}
-	read, err := w.svc.ReadMessage(ctxAs(t, co), co, id(t, second.ID))
+	read, err := w.svc.Get(ctxAs(t, co), co, id(t, second.ID))
 	if err != nil || read.Body != "Seen" || read.CanEdit || read.CanDelete {
 		t.Errorf("read = %+v %v", read, err)
 	}
-	if _, err := w.svc.ReadMessage(ctxAs(t, co), co, id(t, unknownID)); !errors.Is(err, conversations.ErrNotFound) {
+	if _, err := w.svc.Get(ctxAs(t, co), co, id(t, unknownID)); !errors.Is(err, conversations.ErrNotFound) {
 		t.Errorf("unknown message = %v", err)
 	}
 	w.exec(t, `UPDATE dashboards SET folder_id = $1 WHERE id = $2`, w.uuid(t, `SELECT folder_id FROM dashboards WHERE id = $1`, hidden), board)
-	if _, err := w.svc.ReadMessage(ctxAs(t, co), co, id(t, first.ID)); !errors.Is(err, conversations.ErrNotFound) {
+	if _, err := w.svc.Get(ctxAs(t, co), co, id(t, first.ID)); !errors.Is(err, conversations.ErrNotFound) {
 		t.Errorf("a message on a dashboard moved out of sight = %v", err)
 	}
 }
