@@ -209,3 +209,15 @@ func TestLineSaysWhatTheThreadHoldsOnOneLine(t *testing.T) {
 		t.Errorf("a restricted answer showed in %q", got)
 	}
 }
+
+func TestAPersonTintIsTheIdsCharacterSumModuloSixPlusOneAndOnlyForAPerson(t *testing.T) {
+	got := PersonTint("user", "00000000-0000-0000-0000-000000000001")
+	if got == nil || *got != 2 {
+		t.Errorf("PersonTint(user) = %v, want 2", got)
+	}
+	for _, kind := range []string{"service_account", "agent"} {
+		if got := PersonTint(kind, "00000000-0000-0000-0000-000000000001"); got != nil {
+			t.Errorf("PersonTint(%s) = %d, want none", kind, *got)
+		}
+	}
+}
