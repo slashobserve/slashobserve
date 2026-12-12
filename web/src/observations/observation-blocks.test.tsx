@@ -101,7 +101,6 @@ function page() {
       <ObservationPage
         observationId="o1"
         rca={{ open: false, onOpenChange: vi.fn() }}
-        onClearThread={vi.fn()}
       />
     </ActionsHost>
   )

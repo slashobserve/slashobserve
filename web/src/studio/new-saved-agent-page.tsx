@@ -4,14 +4,13 @@ import { Link, useNavigate } from "@tanstack/react-router"
 
 import { problemText } from "@/api/errors"
 import { savedAgentKeys } from "@/api/keys"
-import { AgentMark } from "@/components/agent-mark"
 import { ComposerDock } from "@/components/composer-dock"
 import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 
 import { DescribeComposer } from "./describe-composer"
 import { DescribeStarters } from "./describe-starters"
-import { changedLine } from "./describe-state"
+import { ObserverSays, Request, replyText } from "./describe-transcript"
 import { DraftPanel } from "./draft-panel"
 import { createBody, extrasOfDraft, formOfDraft } from "./form-state"
 import {
@@ -73,34 +72,6 @@ function ExistingAgents({
       </div>
     </section>
   )
-}
-
-function Request({ text }: { text: string }) {
-  return (
-    <p className="max-w-[60ch] self-end rounded-card bg-muted px-3 py-2 text-13 whitespace-pre-wrap">
-      {text}
-    </p>
-  )
-}
-
-function ObserverSays({ children }: { children: string }) {
-  return (
-    <div className="flex items-start gap-2.5">
-      <AgentMark variant="tile" />
-      <div className="flex min-w-0 flex-col gap-0.5 text-13">
-        <span className="font-semibold">Observer</span>
-        <p className="wrap-anywhere">{children}</p>
-      </div>
-    </div>
-  )
-}
-
-function replyText(draft: SavedAgentDraft, first: boolean): string {
-  if (first) return `Drafted ${draft.name}.`
-  const changed = changedLine(draft)
-  return changed === ""
-    ? `Made draft ${draft.number}.`
-    : `Made draft ${draft.number}. ${changed}.`
 }
 
 export function NewSavedAgentPage() {

@@ -95,23 +95,21 @@ function titleOf(item: InboxItem): string | null {
     : plainTitle(item.target_title)
 }
 
-const builtInAgentName = "Observer"
-
-function answeringActor(item: InboxItem): string {
-  return item.actor.run_id === null ? item.actor.label : builtInAgentName
+function answeredByRun(actor: InboxItem["actor"]): boolean {
+  return actor.run_id !== null && actor.agent?.kind !== "mcp"
 }
 
 function repliedText(item: InboxItem): ItemText {
   if (item.question !== null) {
     return {
-      actor: answeringActor(item),
+      actor: item.actor.label,
       verb: "answered",
       object: item.question,
     }
   }
-  if (item.actor.run_id !== null) {
+  if (answeredByRun(item.actor)) {
     return {
-      actor: builtInAgentName,
+      actor: item.actor.label,
       verb: "answered on",
       object: threadObject(item),
     }

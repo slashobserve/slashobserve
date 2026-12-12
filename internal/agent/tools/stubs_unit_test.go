@@ -103,6 +103,8 @@ func (f failingClaims) Brief(context.Context, revisions.Request, string) (BriefA
 	return BriefAnswer{}, f.err
 }
 
+func (f failingClaims) Input(context.Context, revisions.Request) *transcript.RunInput { return nil }
+
 func (f failingClaims) NoteUsage(context.Context, revisions.Request, revisions.Usage) (bool, error) {
 	return false, f.err
 }

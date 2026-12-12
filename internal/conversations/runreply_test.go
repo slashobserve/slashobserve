@@ -121,8 +121,8 @@ func TestARunReplyIsWrittenByItsAgentAndNeverReopensAResolvedThread(t *testing.T
 		t.Errorf("service account reply author = %q", got)
 	}
 	p2 := w2.list(t, "ed", "target=dashboard:"+board2.String())
-	if p2.Messages[1].Actor.RunID != nil {
-		t.Errorf("an outside agent's reply exposes its run: %+v", p2.Messages[1].Actor)
+	if got := p2.Messages[1].Actor; got.RunID == nil || *got.RunID != run2.String() || got.Agent == nil || got.Agent.Kind != "service_account" || got.Agent.Name != "pager" {
+		t.Errorf("a service account's reply = %+v", got)
 	}
 }
 

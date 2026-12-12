@@ -12,17 +12,21 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { isObserverActor } from "@/lib/author"
 import { cn } from "@/lib/utils"
 
 import { chatAnswerLink } from "./chat-answer-link"
 import { DeleteMessageDialog } from "./delete-message-dialog"
 import { EditMessageForm } from "./edit-message-form"
 import { MessageBody } from "./message-body"
+import { ThreadLinkCards } from "./thread-link-card"
 import type { MentionPerson } from "./mentions"
 
 type Mention = components["schemas"]["Mention"]
 
-function writtenByPerson(actor: components["schemas"]["Actor"]): boolean {
+export function writtenByPerson(
+  actor: components["schemas"]["Actor"]
+): boolean {
   return (
     actor.kind === "user" && actor.run_id === null && actor.origin !== "mcp"
   )
@@ -79,9 +83,10 @@ export function MessageText({
   }
   const markdown = !folded && writtenByPerson(message.actor)
   const codeSpans = !folded && !markdown
-  const chat = folded
-    ? null
-    : chatAnswerLink(message.body, message.actor.run_id)
+  const chat =
+    folded || !isObserverActor(message.actor)
+      ? null
+      : chatAnswerLink(message.body, message.actor.run_id)
   const menu = (message.can_edit || message.can_delete) && !folded
   if (bodyHidden && !menu) return null
   return (
@@ -102,6 +107,7 @@ export function MessageText({
             markdown={markdown}
             codeSpans={codeSpans}
           />
+          {markdown ? <ThreadLinkCards body={message.body} /> : null}
           {chat === null ? null : (
             <Link
               to="/c/$requestId"

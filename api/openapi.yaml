@@ -3201,11 +3201,11 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: The agent request when the built-in agent made the change for this person or key; else null.
+          description: The agent request that made the change for this person or key, whatever kind of agent ran it; else null.
         label:
           type: string
           minLength: 1
-          description: "The one display text: `Observer` when the built-in agent acted, else the name of the person or key, over MCP too."
+          description: "The one display text: `Observer` when the built-in agent acted, the agent's name when a saved agent, an A2A agent or a service account acted through a run, else the name of the person or key, over MCP too."
         acting_for:
           type: object
           nullable: true
@@ -3231,9 +3231,10 @@ components:
             kind:
               type: string
               enum: [builtin, saved, mcp, service_account, a2a]
-              description: "The kinds of `GET /agents`: `builtin` is Observer, `saved` a saved agent, `mcp` a connected agent or MCP client, `service_account` a service account that takes runs and `a2a` an A2A agent. The server sends only `builtin` and `mcp` until runs record their agent."
+              description: "The kinds of `GET /agents`: `builtin` is Observer, `saved` a saved agent, `mcp` a connected agent or MCP client, `service_account` a service account that takes runs, also one acting over MCP with no run, and `a2a` an A2A agent. A run reports the kind of the agent that took it, kept on the run if the agent is later deleted."
             name:
               type: string
+              description: The agent's name. A saved or A2A agent the reader may not see is named `Saved agent` or `A2A agent`.
             client:
               type: string
               nullable: true
@@ -8754,7 +8755,7 @@ components:
     SavedAgent:
       type: object
       additionalProperties: false
-      required: [id, name, owner, instructions, datasource_uids, folder_ids, tools, tell, model, effort, activation, cost_cap_usd, monthly_cap_usd, spent_this_month_usd, state, state_reason, state_changed_at, observation_id, version, allowed_actions, runs, created_at, updated_at, protocol, a2a]
+      required: [id, name, owner, instructions, datasource_uids, folder_ids, tools, tell, model, effort, activation, cost_cap_usd, monthly_cap_usd, spent_this_month_usd, state, state_reason, state_changed_at, observation_id, chat_id, version, allowed_actions, runs, created_at, updated_at, protocol, a2a]
       properties:
         id:
           type: string
@@ -8843,6 +8844,11 @@ components:
           format: uuid
           nullable: true
           description: The agent's observation, where its findings land; null after it was deleted until the next Run now.
+        chat_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The agent's one shared chat, where its wakes and run threads are and where a question at the top level is asked of Observer; null until the agent has one. Read it with `GET /chats/{id}/messages` and post in it with `POST /chats/{id}/messages`.
         version:
           type: integer
           minimum: 1

@@ -414,6 +414,7 @@ The loop of an agent that takes runs:
    - `session`, with a `url`, a `token` (starting `sot_`) and `expires_at`.
      On a server with several workspaces, `url` is the run's workspace's `/w/<slug>/mcp`, and the token is accepted there and at `/mcp`, never under another workspace's base.
    - `system_prompt`, the prompt to read with the run's `kind`: its `name` (`observe`) and `arguments`.
+   - `run_input`, the same `run_input.v1` that `get_run_brief` returns (step 3), or `null` in the same cases.
    - Only in a claim of SlashObserve's own agent, `model`, its model provider settings, and `agent`, the settings its run loop reads: `investigation_calls` (`SLASHOBSERVE_AGENT_INVESTIGATION_CALLS`, 0 when unset), `investigation_calls_max`, `default_calls`, `task_calls` (each task type's call limit), `chat_calls`, `save_calls`, `suggest_calls`, `loop` (`SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`), `grounding` (`SLASHOBSERVE_AGENT_FINDING_GROUNDING`), `brief_sweep` (`SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF`), `code_mode` (`SLASHOBSERVE_AGENT_CODE_MODE`), `session_renew_bytes` (0 for the default) and `max_model_calls` (`SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS`, 0 for no limit).
      No other claimer's answer has either.
 
@@ -433,8 +434,8 @@ The loop of an agent that takes runs:
    The server answers in the thread when the run ends, so do not reply there yourself.
 3. Read the `observe` prompt with that `kind`; it is the system text SlashObserve's own agent works from for that kind of run.
    `get_run_brief` returns the run's request, dashboard version, build and datasources as fields, and is optional.
-   For a run that answers in a chat it also returns `run_input` (`run_input.v1`): who the agent is, what started the run, its subject, the thread and chat around it, the chat's other threads, the objects it refers to, and what changed in the folders it reads.
-   Changes start where an earlier brief of the same agent stopped reading, or of the same private chat for SlashObserve's own agent, once that run succeeded or failed through `finish_run`.
+   For a run that answers in a chat both `claim_run` and `get_run_brief` return `run_input` (`run_input.v1`): who the agent is, what started the run, its subject, the thread and chat around it, the chat's other threads, the objects it refers to, and what changed in the folders it reads.
+   Changes start where an earlier claim or brief of the same agent stopped reading, or of the same private chat for SlashObserve's own agent, once that run succeeded or failed through `finish_run`.
    A run for someone other than the agent's owner, or in a shared chat, reads the last 7 days and moves nothing.
    Each layer is cut to fit, `left_out` counts what was cut, and `finish` names the tool that ends the run.
    `run_input` is `null` for a suggestion, a run that answers in no chat, or a run whose input could not be built, so work from the request fields then.
@@ -2025,6 +2026,7 @@ When the turns do not all fit it answers `truncated: true` and a `next_offset` t
 Reads one chat as its messages, newest first, as `GET /api/v1/chats/{id}/messages` does.
 
 - The same people read it as `get_chat`: its owner, or an Admin read only, when `read_only` is true.
+- It also reads the shared chat of a dashboard, observation, proposal or saved agent for whoever can read that subject, with `read_only` false.
 - A page has 50 messages by default and at most 200, and pages back with `next_cursor`; `total_count` counts every top-level message.
 - A thread's replies are left out; a message's `thread` gives how many replies it has, when the last came, whether it was resolved and its digest.
 - `run` is the run that wrote the message, else the latest run the message started, with its `kind` and `state`.

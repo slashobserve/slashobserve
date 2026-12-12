@@ -2985,7 +2985,7 @@ export interface paths {
         };
         /**
          * Read one of your chats as messages, newest first, with each thread's reply count and digest.
-         * @description Lists the chat's top-level messages, newest first, so a client shows the latest and pages back with `next_cursor`. A thread's replies are not listed; `thread` gives how many there are, when the last came, whether it was resolved and its digest. `run` is the run that wrote the message, else the latest run the message started, with its kind and state. `limit` is 50 by default and at most 200; `total_count` counts every top-level message in the chat. The same people read it as `GET /chats/{id}`: the owner, or an Admin read only, when `read_only` is true. A chat of someone else's for anyone but an Admin, an archived chat or an unknown id answers 404. Every read is recorded in the audit trail as one `chat.view`, once per reader and chat in 10 minutes, as `GET /chats/{id}` records it.
+         * @description Lists the chat's top-level messages, newest first, so a client shows the latest and pages back with `next_cursor`. A thread's replies are not listed; `thread` gives how many there are, when the last came, whether it was resolved and its digest. `run` is the run that wrote the message, else the latest run the message started, with its kind and state. `limit` is 50 by default and at most 200; `total_count` counts every top-level message in the chat. The same people read it as `GET /chats/{id}`: the owner, or an Admin read only, when `read_only` is true. A dashboard's, observation's, proposal's or saved agent's shared chat reads for whoever can read that subject, with `read_only` false; a saved agent's chat is read by its owner, Admins and readers of the agent's observation, and anyone else, or an unknown id, answers 404. A chat of someone else's for anyone but an Admin, an archived chat or an unknown id answers 404. Every read is recorded in the audit trail as one `chat.view`, once per reader and chat in 10 minutes, as `GET /chats/{id}` records it.
          */
         get: operations["listChatMessages"];
         put?: never;
@@ -7261,10 +7261,10 @@ export interface components {
             client: string | null;
             /**
              * Format: uuid
-             * @description The agent request when the built-in agent made the change for this person or key; else null.
+             * @description The agent request that made the change for this person or key, whatever kind of agent ran it; else null.
              */
             run_id: string | null;
-            /** @description The one display text: `Observer` when the built-in agent acted, else the name of the person or key, over MCP too. */
+            /** @description The one display text: `Observer` when the built-in agent acted, the agent's name when a saved agent, an A2A agent or a service account acted through a run, else the name of the person or key, over MCP too. */
             label: string;
             /** @description The person or key an agent acted for; null when they acted themselves. */
             acting_for: {
@@ -7277,10 +7277,11 @@ export interface components {
             /** @description The agent that acted for `acting_for`; null when a person or key acted themselves. */
             agent: {
                 /**
-                 * @description The kinds of `GET /agents`: `builtin` is Observer, `saved` a saved agent, `mcp` a connected agent or MCP client, `service_account` a service account that takes runs and `a2a` an A2A agent. The server sends only `builtin` and `mcp` until runs record their agent.
+                 * @description The kinds of `GET /agents`: `builtin` is Observer, `saved` a saved agent, `mcp` a connected agent or MCP client, `service_account` a service account that takes runs, also one acting over MCP with no run, and `a2a` an A2A agent. A run reports the kind of the agent that took it, kept on the run if the agent is later deleted.
                  * @enum {string}
                  */
                 kind: "builtin" | "saved" | "mcp" | "service_account" | "a2a";
+                /** @description The agent's name. A saved or A2A agent the reader may not see is named `Saved agent` or `A2A agent`. */
                 name: string;
                 /** @description The MCP client's display name, when the client named itself; else null. */
                 client: string | null;
@@ -10271,6 +10272,11 @@ export interface components {
              * @description The agent's observation, where its findings land; null after it was deleted until the next Run now.
              */
             observation_id: string | null;
+            /**
+             * Format: uuid
+             * @description The agent's one shared chat, where its wakes and run threads are and where a question at the top level is asked of Observer; null until the agent has one. Read it with `GET /chats/{id}/messages` and post in it with `POST /chats/{id}/messages`.
+             */
+            chat_id: string | null;
             /** @description Starts at 1 and rises by one for each change to the definition; see `GET /saved-agents/{id}/versions`. Pausing, resuming and switching a trigger do not change it. */
             version: number;
             /** @description What the caller may do with the agent in its state. */

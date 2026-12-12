@@ -1,8 +1,11 @@
 package folders
 
 import (
+	"context"
+
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
 )
@@ -12,6 +15,11 @@ type Audience struct {
 	Admin      bool
 	ReaderKind string
 	ReaderID   pgtype.UUID
+}
+
+func (a Audience) Sight() *actor.Sight {
+	reader := actor.Reader{Kind: a.ReaderKind, ID: a.ReaderID, Admin: a.Admin, Folders: a.Folders}
+	return actor.NewSight(func(context.Context) (actor.Reader, error) { return reader, nil })
 }
 
 func AudienceOf(p auth.Principal, levels Levels) (Audience, error) {

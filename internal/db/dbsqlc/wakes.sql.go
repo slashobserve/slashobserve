@@ -210,6 +210,36 @@ func (q *Queries) RunReportedFinding(ctx context.Context, runID pgtype.UUID) (st
 	return title, err
 }
 
+const savedAgentChatIDs = `-- name: SavedAgentChatIDs :many
+SELECT c.agent_id::uuid AS agent_id, c.id FROM conversations c
+WHERE c.subject_kind = 'agent' AND c.visibility = 'shared' AND c.agent_id = ANY($1::uuid[])
+`
+
+type SavedAgentChatIDsRow struct {
+	AgentID pgtype.UUID
+	ID      pgtype.UUID
+}
+
+func (q *Queries) SavedAgentChatIDs(ctx context.Context, agentIds []pgtype.UUID) ([]SavedAgentChatIDsRow, error) {
+	rows, err := q.db.Query(ctx, savedAgentChatIDs, agentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SavedAgentChatIDsRow
+	for rows.Next() {
+		var i SavedAgentChatIDsRow
+		if err := rows.Scan(&i.AgentID, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const touchConversation = `-- name: TouchConversation :exec
 UPDATE conversations SET last_message_at = greatest(last_message_at, clock_timestamp()) WHERE id = $1::uuid
 `

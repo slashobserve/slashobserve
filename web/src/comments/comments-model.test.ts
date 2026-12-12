@@ -525,6 +525,7 @@ describe("ask spots", () => {
 
   it.each([
     ["activity", "c1", undefined, "switch"],
+    ["discussion", "c1", undefined, "switch"],
     ["chat", "c1", "c2", "show"],
     ["chat", "c1", "c1", null],
     [null, "c1", undefined, null],

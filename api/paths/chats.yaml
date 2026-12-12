@@ -215,6 +215,7 @@ chats-id-messages:
       `run` is the run that wrote the message, else the latest run the message started, with its kind and state.
       `limit` is 50 by default and at most 200; `total_count` counts every top-level message in the chat.
       The same people read it as `GET /chats/{id}`: the owner, or an Admin read only, when `read_only` is true.
+      A dashboard's, observation's, proposal's or saved agent's shared chat reads for whoever can read that subject, with `read_only` false; a saved agent's chat is read by its owner, Admins and readers of the agent's observation, and anyone else, or an unknown id, answers 404.
       A chat of someone else's for anyone but an Admin, an archived chat or an unknown id answers 404.
       Every read is recorded in the audit trail as one `chat.view`, once per reader and chat in 10 minutes, as `GET /chats/{id}` records it.
     parameters:
