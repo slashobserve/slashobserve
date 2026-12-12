@@ -815,7 +815,22 @@ describe("Settings with the built-in agent off", () => {
       })),
     })
 
-  it("names the environment that allows the built-in agent and keeps the switch open", async () => {
+  it("names the environment that sets the built-in agent on", async () => {
+    settings("/settings#agents-and-models", {
+      "GET /model-providers": modelProviders,
+      "GET /grants": { grants: [], next_cursor: null, total_count: 0 },
+      "GET /workspace/settings": switchEntries([
+        ["builtin_agent", "on", "environment", "SLASHOBSERVE_BUILTIN_AGENT"],
+      ]),
+    })
+    const card = await screen.findByRole("region", { name: "Built-in agent" })
+    expect(
+      await within(card).findByText("SLASHOBSERVE_BUILTIN_AGENT=on")
+    ).toBeInTheDocument()
+    expect(card).toHaveTextContent("Allowed by")
+  })
+
+  it("shows no chip while the built-in agent comes from the default", async () => {
     settings("/settings#agents-and-models", {
       "GET /model-providers": modelProviders,
       "GET /grants": { grants: [], next_cursor: null, total_count: 0 },
@@ -824,13 +839,46 @@ describe("Settings with the built-in agent off", () => {
       ]),
     })
     const card = await screen.findByRole("region", { name: "Built-in agent" })
+    const toggle = within(card).getByRole("switch", {
+      name: "Observer and saved agents",
+    })
+    await waitFor(() => expect(toggle).toBeChecked())
+    expect(card).not.toHaveTextContent("SLASHOBSERVE_BUILTIN_AGENT")
+    expect(toggle).not.toHaveAttribute("aria-disabled", "true")
+  })
+
+  it("flips a switch at once and puts it back with the server's reason when the save fails", async () => {
+    const { user } = settings("/settings#agents-and-models", {
+      "GET /model-providers": modelProviders,
+      "GET /grants": { grants: [], next_cursor: null, total_count: 0 },
+      "GET /workspace/settings": switchEntries([
+        ["builtin_agent", "on", "default", "SLASHOBSERVE_BUILTIN_AGENT"],
+      ]),
+      "PATCH /workspace/settings": problem(500, "internal", "Down"),
+    })
+    const card = await screen.findByRole("region", { name: "Built-in agent" })
+    const toggle = within(card).getByRole("switch", {
+      name: "Observer and saved agents",
+    })
+    await waitFor(() => expect(toggle).toBeChecked())
+    await user.click(toggle)
+    expect(toggle).not.toBeChecked()
+    await waitFor(() => expect(toggle).toBeChecked())
+  })
+
+  it("says when the settings cannot be loaded instead of showing switches", async () => {
+    settings("/settings#agents-and-models", {
+      "GET /model-providers": modelProviders,
+      "GET /grants": { grants: [], next_cursor: null, total_count: 0 },
+      "GET /workspace/settings": problem(500, "internal", "Down"),
+    })
+    const card = await screen.findByRole("region", {
+      name: "Who may answer a private chat",
+    })
     expect(
-      await within(card).findByText("SLASHOBSERVE_BUILTIN_AGENT=on")
+      await within(card).findByText("Could not load settings")
     ).toBeInTheDocument()
-    expect(card).toHaveTextContent("Allowed by")
-    expect(
-      within(card).getByRole("switch", { name: "Observer and saved agents" })
-    ).not.toHaveAttribute("aria-disabled", "true")
+    expect(within(card).queryByRole("switch")).not.toBeInTheDocument()
   })
 
   it("says the environment turned the built-in agent off", async () => {
