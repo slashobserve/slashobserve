@@ -90,7 +90,7 @@ describe("ChatsPage", () => {
     expect(screen.getByText("Home")).toBeInTheDocument()
     expect(screen.getAllByText("Only you")).toHaveLength(2)
     expect(screen.getByText("1-2 of 2 chats")).toBeInTheDocument()
-    expect(screen.queryByRole("group", { name: "Whose chats" })).toBeNull()
+    expect(screen.queryByRole("tablist", { name: "Whose chats" })).toBeNull()
     expect(Object.fromEntries(api.requests[0]?.search ?? [])).toEqual({
       limit: "50",
       offset: "0",
@@ -105,8 +105,8 @@ describe("ChatsPage", () => {
     })
 
     expect(await screen.findByText("Grace")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Everyone" })).toHaveAttribute(
-      "aria-pressed",
+    expect(screen.getByRole("tab", { name: "Everyone" })).toHaveAttribute(
+      "aria-selected",
       "true"
     )
     expect(Object.fromEntries(api.requests[0]?.search ?? [])).toEqual({
@@ -116,17 +116,29 @@ describe("ChatsPage", () => {
       limit: "50",
       offset: "0",
     })
-    await user.click(screen.getByRole("button", { name: "Mine" }))
+    await user.click(screen.getByRole("tab", { name: "Mine" }))
     expect(onSearch).toHaveBeenLastCalledWith({
       q: "slow",
       dashboard: uuid,
       scope: undefined,
       page: undefined,
     })
-    await user.click(screen.getByRole("button", { name: "Everyone" }))
+  })
+
+  it("lets an admin switch to everyone's chats", async () => {
+    fakeApi({ "GET /chats": list([chat()]) })
+    const { ui, onSearch } = page({ q: "slow" })
+    const { user } = await renderSignedIn(ui, {
+      principal: { ...editor, role: "admin" },
+    })
+    await screen.findByRole("link", { name: "Slow checkout" })
+    expect(screen.getByRole("tab", { name: "Mine" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    )
+    await user.click(screen.getByRole("tab", { name: "Everyone" }))
     expect(onSearch).toHaveBeenLastCalledWith({
       q: "slow",
-      dashboard: uuid,
       scope: "all",
       page: undefined,
     })

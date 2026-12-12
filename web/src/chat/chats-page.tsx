@@ -79,6 +79,8 @@ const anything = "any"
 const kindPrefix = "kind:"
 const dashboardPrefix = "dashboard:"
 const allVisibilities = "all"
+const scopeMine = "mine"
+const scopeAll = "all"
 
 const aboutIcons: Record<Chat["subject"]["kind"], LucideIcon> = {
   home: HouseIcon,
@@ -87,9 +89,6 @@ const aboutIcons: Record<Chat["subject"]["kind"], LucideIcon> = {
   proposal: GitPullRequestArrowIcon,
   agent: BotIcon,
 }
-
-const scopeButtonClass =
-  "h-6 rounded-[4px] border border-transparent px-2.5 text-13 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-border aria-pressed:bg-card aria-pressed:font-medium aria-pressed:text-foreground narrow:h-11"
 
 export function ChatsPage({ search, onSearch }: Props) {
   const { principal } = useRouteContext({ from: "/_authed" })
@@ -145,28 +144,20 @@ export function ChatsPage({ search, onSearch }: Props) {
           onCommit={(q) => changeFilter({ ...search, q })}
         />
         {admin ? (
-          <div
-            role="group"
-            aria-label="Whose chats"
-            className="inline-flex gap-0.5 rounded-control bg-muted p-0.5"
+          <Tabs
+            value={everyone ? scopeAll : scopeMine}
+            onValueChange={(next) =>
+              changeFilter({
+                ...search,
+                scope: next === scopeAll ? "all" : undefined,
+              })
+            }
           >
-            <button
-              type="button"
-              aria-pressed={!everyone}
-              className={scopeButtonClass}
-              onClick={() => changeFilter({ ...search, scope: undefined })}
-            >
-              Mine
-            </button>
-            <button
-              type="button"
-              aria-pressed={everyone}
-              className={scopeButtonClass}
-              onClick={() => changeFilter({ ...search, scope: "all" })}
-            >
-              Everyone
-            </button>
-          </div>
+            <TabsList aria-label="Whose chats">
+              <TabsTrigger value={scopeMine}>Mine</TabsTrigger>
+              <TabsTrigger value={scopeAll}>Everyone</TabsTrigger>
+            </TabsList>
+          </Tabs>
         ) : null}
         <VisibilityTabs
           value={search.visibility}
