@@ -191,7 +191,7 @@ describe("the saved prompt picker", () => {
     fakeApi({ "GET /prompts": { prompts: many } })
     const { user } = await renderSignedIn(<Box />)
     await user.type(await screen.findByRole("textbox", { name: "Ask" }), "/")
-    expect(await screen.findByText(/Showing 50 of 52\./)).toBeInTheDocument()
+    expect(await screen.findByText(/Showing 50 of 52/)).toBeInTheDocument()
   })
 
   it("does nothing and loads nothing while disabled", async () => {

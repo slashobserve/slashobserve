@@ -323,18 +323,13 @@ describe("audit log", () => {
     })
     await (await rows()).findByText("action.50")
     expect(screen.getByRole("switch")).toHaveAttribute("aria-disabled", "true")
-    expect(
-      screen.getByText(
-        "Live follows the first page. Go to page 1 to turn it on."
-      )
-    ).toBeInTheDocument()
     await app.user.click(screen.getByRole("link", { name: "Page 1" }))
     await waitFor(() => expect(search(app).page).toBeUndefined())
     await app.user.click(screen.getByRole("switch"))
     act(() => stream.frame("ready", {}))
-    expect(
-      await screen.findByText(/New events appear at the top/)
-    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.queryByText("Connecting...")).not.toBeInTheDocument()
+    )
     await app.user.click(screen.getByRole("link", { name: "Page 2" }))
     expect(
       await screen.findByText(/Live stopped because you left the first page/)
@@ -507,9 +502,6 @@ describe("audit log", () => {
       await screen.findByText("The time range ends before it starts.")
     ).toBeInTheDocument()
     expect(screen.getByRole("switch")).toHaveAttribute("aria-disabled", "true")
-    expect(
-      screen.getByText("Live follows a time range that ends now.")
-    ).toBeInTheDocument()
   })
 
   it("reports a list that could not load and retries", async () => {
@@ -618,14 +610,13 @@ describe("audit log", () => {
     const app = open("/audit", { "GET /audit/stream": () => stream.response })
     const table = await rows()
     await table.findByText("dashboard.update")
-    expect(screen.getByText(/Turn on to add new events/)).toBeInTheDocument()
     await app.user.click(screen.getByRole("switch"))
     expect(await screen.findByText("Connecting...")).toBeInTheDocument()
 
     act(() => stream.frame("ready", {}))
-    expect(
-      await screen.findByText(/New events appear at the top/)
-    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.queryByText("Connecting...")).not.toBeInTheDocument()
+    )
     act(() =>
       stream.frame(
         "audit",

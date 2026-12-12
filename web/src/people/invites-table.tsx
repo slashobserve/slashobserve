@@ -136,10 +136,7 @@ function WithdrawButton({ invite }: { invite: Invite }) {
         <AlertDialogContent finalFocus={trigger}>
           <AlertDialogHeader>
             <AlertDialogTitle>Withdraw this invite?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {invite.email} will no longer be able to join with this invite.
-              You can invite them again later.
-            </AlertDialogDescription>
+            <AlertDialogDescription>{invite.email}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>

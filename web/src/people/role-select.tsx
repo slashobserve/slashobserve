@@ -10,7 +10,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -165,9 +164,6 @@ export function PersonRole({ person }: { person: User }) {
             <AlertDialogTitle>
               Change your own role to {confirming && roleLabels[confirming]}?
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              You will lose access to this page if it is lower than Admin.
-            </AlertDialogDescription>
           </AlertDialogHeader>
           {problem !== null ? (
             <Alert variant="destructive">

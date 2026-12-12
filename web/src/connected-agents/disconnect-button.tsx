@@ -9,7 +9,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -85,10 +84,6 @@ export function DisconnectButton({
             <AlertDialogTitle className="wrap-anywhere">
               {disconnectTitle(grant.client.name)}
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              It stops working at once. Connect it again from the agent to use
-              it.
-            </AlertDialogDescription>
           </AlertDialogHeader>
           {problem !== null ? (
             <Alert variant="destructive">

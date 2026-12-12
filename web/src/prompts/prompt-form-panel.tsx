@@ -42,8 +42,6 @@ type Props = {
 
 type Scope = "private" | "shared"
 
-const panelDescription = "Run it again from the chat home."
-
 function FieldError({ id, text }: { id: string; text: string | null }) {
   if (text === null) return null
   return (
@@ -51,10 +49,6 @@ function FieldError({ id, text }: { id: string; text: string | null }) {
       {text}
     </p>
   )
-}
-
-function ObserveRun() {
-  return <code className="font-mono text-xs">observe run</code>
 }
 
 function Spinner() {
@@ -115,7 +109,6 @@ function EditPromptPanel({
     return (
       <SidePanel
         title="Edit prompt"
-        description={panelDescription}
         trigger={trigger}
         onClose={onClose}
         footer={
@@ -142,7 +135,6 @@ function EditPromptPanel({
   return (
     <SidePanel
       title="Edit prompt"
-      description={panelDescription}
       trigger={trigger}
       onClose={onClose}
       footer={
@@ -260,32 +252,17 @@ function PromptForm({
 
   const formId = `${ids}-form`
   const nameId = `${ids}-name`
-  const nameHintId = `${ids}-name-hint`
   const nameErrorId = `${ids}-name-error`
   const bodyId = `${ids}-body`
-  const bodyHintId = `${ids}-body-hint`
   const bodyErrorId = `${ids}-body-error`
-  const sharedHintId = `${ids}-shared-hint`
 
-  function describedBy(
-    hintId: string | null,
-    errorId: string,
-    text: string | null
-  ) {
-    return (
-      [hintId, text === null ? null : errorId].filter(Boolean).join(" ") ||
-      undefined
-    )
+  function describedBy(errorId: string, text: string | null) {
+    return text === null ? undefined : errorId
   }
-
-  const bodyHint = creating
-    ? "Copied from the chat you saved it from. Edit it freely."
-    : null
 
   return (
     <SidePanel
       title={creating ? "Save prompt" : "Edit prompt"}
-      description={panelDescription}
       initialFocus={nameInput}
       trigger={trigger}
       closeDisabled={pending}
@@ -329,7 +306,7 @@ function PromptForm({
             spellCheck={false}
             readOnly={pending}
             aria-invalid={nameText !== null}
-            aria-describedby={describedBy(nameHintId, nameErrorId, nameText)}
+            aria-describedby={describedBy(nameErrorId, nameText)}
             onChange={(event) => {
               setName(event.target.value)
               setProblem((current) =>
@@ -337,10 +314,6 @@ function PromptForm({
               )
             }}
           />
-          <p id={nameHintId} className="text-xs text-muted-foreground">
-            Shown in the picker and used by <ObserveRun />. Letters, numbers,
-            spaces, - and _, up to 64 characters.
-          </p>
           <FieldError id={nameErrorId} text={nameText} />
         </div>
         <div className="flex flex-col gap-1.5">
@@ -353,11 +326,7 @@ function PromptForm({
             value={body}
             readOnly={pending}
             aria-invalid={bodyText !== null}
-            aria-describedby={describedBy(
-              bodyHint === null ? null : bodyHintId,
-              bodyErrorId,
-              bodyText
-            )}
+            aria-describedby={describedBy(bodyErrorId, bodyText)}
             onChange={(event) => {
               setBody(event.target.value)
               setProblem((current) =>
@@ -365,11 +334,6 @@ function PromptForm({
               )
             }}
           />
-          {bodyHint === null ? null : (
-            <p id={bodyHintId} className="text-xs text-muted-foreground">
-              {bodyHint}
-            </p>
-          )}
           <FieldError id={bodyErrorId} text={bodyText} />
         </div>
         <fieldset className="flex flex-col gap-2">
@@ -385,22 +349,10 @@ function PromptForm({
               <RadioGroupItem value="private" />
               Only me
             </label>
-            <div className="flex flex-col gap-0.5">
-              <label className="flex items-center gap-2 text-13">
-                <RadioGroupItem
-                  value="shared"
-                  aria-describedby={sharedHintId}
-                />
-                Everyone on this server
-              </label>
-              <p
-                id={sharedHintId}
-                className="pl-6 text-xs text-muted-foreground"
-              >
-                They can run it here and with <ObserveRun />. Only you and
-                admins can edit it.
-              </p>
-            </div>
+            <label className="flex items-center gap-2 text-13">
+              <RadioGroupItem value="shared" />
+              Everyone on this server
+            </label>
           </RadioGroup>
         </fieldset>
       </form>

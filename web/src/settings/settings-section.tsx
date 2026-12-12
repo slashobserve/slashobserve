@@ -7,7 +7,7 @@ export function SettingsSection({
   children,
 }: {
   title: string
-  description: string
+  description?: string
   action?: ReactNode
   children: ReactNode
 }) {
@@ -19,9 +19,11 @@ export function SettingsSection({
           <h2 id={headingId} className="text-xl leading-7 font-semibold">
             {title}
           </h2>
-          <p className="mt-1 max-w-[600px] text-13 text-muted-foreground">
-            {description}
-          </p>
+          {description === undefined ? null : (
+            <p className="mt-1 max-w-[600px] text-13 text-muted-foreground">
+              {description}
+            </p>
+          )}
         </div>
         {action}
       </div>

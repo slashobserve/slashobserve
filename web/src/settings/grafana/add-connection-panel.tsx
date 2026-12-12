@@ -9,9 +9,6 @@ import { grafanaProblemText, type ConnectionInput } from "./connection-problems"
 import { testOutcome } from "./connection-test"
 import { useCreateConnection } from "./queries"
 
-export const connectionsHint =
-  "A Grafana URL and a service account token with the Viewer role on the folders to import."
-
 export function AddConnectionPanel({
   onClose,
   trigger,
@@ -36,7 +33,6 @@ export function AddConnectionPanel({
   return (
     <SidePanel
       title="Add a connection"
-      description="Connect a Grafana server to import its dashboards."
       onClose={onClose}
       closeDisabled={create.isPending}
       initialFocus={nameInput}

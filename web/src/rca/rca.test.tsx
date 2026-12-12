@@ -341,9 +341,6 @@ describe("RcaPanel", () => {
     await user.click(await screen.findByRole("button", { name: /^Revision 1/ }))
     const held = screen.getByRole("button", { name: "Withdraw" })
     expect(held).toHaveAttribute("aria-disabled", "true")
-    expect(held).toHaveAccessibleDescription(
-      "Revoke its public links below to withdraw it."
-    )
     expect(
       screen.getByText("Only Admins can read this folder.")
     ).toBeInTheDocument()

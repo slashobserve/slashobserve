@@ -15,7 +15,6 @@ import {
   filterLines,
   initialFilter,
   reportFilters,
-  reportHint,
   statusLabel,
   type ImportReport,
   type ReportFilter,
@@ -45,7 +44,6 @@ export function ReportCard({ report, imported, busy }: Props) {
   )
   const waitsInRepairQueue =
     imported && (report.counts.placeholder > 0 || report.counts.unverified > 0)
-  const hint = reportHint(report, imported)
 
   return (
     <section
@@ -83,11 +81,6 @@ export function ReportCard({ report, imported, busy }: Props) {
             ))}
           </TabsList>
         </div>
-        {imported ? null : (
-          <p className="border-b px-3.5 py-2.5 text-xs text-muted-foreground">
-            {hint}
-          </p>
-        )}
         <TabsContent value={filter}>
           {lines.length === 0 ? (
             <p className="border-b px-3.5 py-3 text-xs text-muted-foreground">
@@ -165,13 +158,8 @@ export function ReportCard({ report, imported, busy }: Props) {
           ) : null}
         </div>
       ) : null}
-      {imported && hint ? (
-        <p className="px-3.5 py-3 text-xs text-muted-foreground">{hint}</p>
-      ) : null}
       {waitsInRepairQueue ? (
-        <p className="flex flex-wrap items-baseline gap-x-2 border-t px-3.5 py-3 text-xs text-muted-foreground">
-          Placeholders and unverified panels wait in the repair queue on
-          Dashboards.
+        <p className="border-t px-3.5 py-3">
           <Link
             to="/dashboards"
             search={{ kind: importedFilter }}

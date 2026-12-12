@@ -1,4 +1,4 @@
-import { useId, useState } from "react"
+import { useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { toast } from "sonner"
 
@@ -7,7 +7,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -25,8 +24,6 @@ type Props = {
   onWithdrawn: () => void
 }
 
-const sharedWithdrawText = "Revoke its public links below to withdraw it."
-
 const withdrawProblems: ProblemTexts = {
   codes: {
     rca_shared: (error) =>
@@ -41,7 +38,6 @@ export function RevisionActions({
   canPublish,
   onWithdrawn,
 }: Props) {
-  const hintId = useId()
   const [confirming, setConfirming] = useState(false)
   const withdraw = useWithdrawRca(observationId)
   const { revision } = rca
@@ -74,28 +70,16 @@ export function RevisionActions({
             size="sm"
             disabled={heldByLinks || withdraw.isPending}
             focusableWhenDisabled
-            aria-describedby={heldByLinks ? hintId : undefined}
             onClick={() => setConfirming(true)}
           >
             Withdraw
           </Button>
         ) : null}
       </div>
-      {heldByLinks ? (
-        <p id={hintId} className="text-xs text-muted-foreground">
-          {sharedWithdrawText}
-        </p>
-      ) : null}
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Withdraw revision {revision}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This deletes the revision and its frozen panels for everyone, and
-              it cannot be brought back. The activity log keeps a line that you
-              withdrew it. A revision with an active public link cannot be
-              withdrawn until the link is revoked.
-            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>

@@ -7,7 +7,6 @@ import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { useDisabledReason } from "@/components/ui/disabled-reason"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import {
   Select,
@@ -67,16 +66,12 @@ export function ImportLauncher({ connection, onCancel, onStarted }: Props) {
     [datasources.data, changes]
   )
   const nothingChosen = scope === "some" && chosen.size === 0
-  const chooseReason = useDisabledReason(
-    nothingChosen ? "Tick at least one folder." : null
-  )
   const title = `Import from ${connection.name}`
-  const hint = "Choose what to bring over and check the datasource matches."
 
   if (folders.isError || datasources.isError) {
     const failed = folders.isError ? folders : datasources
     return (
-      <SettingsCard title={title} hint={hint}>
+      <SettingsCard title={title}>
         <SettingsProblem
           title="Could not read this Grafana"
           detail={grafanaProblemText(failed.error)}
@@ -88,7 +83,7 @@ export function ImportLauncher({ connection, onCancel, onStarted }: Props) {
   }
   if (folders.data === undefined || datasources.data === undefined) {
     return (
-      <SettingsCard title={title} hint={hint}>
+      <SettingsCard title={title}>
         <div className="flex flex-col gap-2 p-4" aria-busy="true">
           <Skeleton className="h-4 w-48" />
           <Skeleton className="h-4 w-64" />
@@ -125,7 +120,7 @@ export function ImportLauncher({ connection, onCancel, onStarted }: Props) {
   }
 
   return (
-    <SettingsCard title={title} hint={hint}>
+    <SettingsCard title={title}>
       <FolderChoice
         folders={folders.data}
         scope={scope}
@@ -160,7 +155,6 @@ export function ImportLauncher({ connection, onCancel, onStarted }: Props) {
             focusableWhenDisabled
             aria-busy={start.isPending}
             onClick={begin}
-            {...chooseReason.props}
           >
             {start.isPending ? (
               <LoaderCircleIcon
@@ -173,7 +167,6 @@ export function ImportLauncher({ connection, onCancel, onStarted }: Props) {
           <Button variant="outline" onClick={onCancel}>
             Cancel
           </Button>
-          {chooseReason.hint}
         </div>
       </div>
     </SettingsCard>

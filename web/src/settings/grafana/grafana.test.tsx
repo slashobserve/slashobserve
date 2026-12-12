@@ -874,7 +874,7 @@ describe("Grafana import", () => {
     expect(screen.queryByText(/0 failed, 0 skipped/)).not.toBeInTheDocument()
   })
 
-  it("says why Start import is dimmed until a folder is ticked", async () => {
+  it("keeps Start import dimmed until a folder is ticked", async () => {
     const { user } = importPage()
     await user.click(
       await screen.findByRole("button", { name: "Import from Production" })
@@ -883,10 +883,9 @@ describe("Grafana import", () => {
       await screen.findByRole("radio", { name: "Choose folders" })
     )
     const start = screen.getByRole("button", { name: "Start import" })
-    expect(start).toHaveAccessibleDescription("Tick at least one folder.")
+    expect(start).toHaveAttribute("aria-disabled", "true")
     await user.click(screen.getByRole("checkbox", { name: /Payments/ }))
-    expect(start).not.toHaveAccessibleDescription("Tick at least one folder.")
-    expect(screen.queryByText("Tick at least one folder.")).toBeNull()
+    expect(start).not.toHaveAttribute("aria-disabled", "true")
   })
 
   it("says why an import could not be stopped", async () => {

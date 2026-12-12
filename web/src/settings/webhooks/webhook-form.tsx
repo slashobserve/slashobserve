@@ -51,22 +51,10 @@ const empty: WebhookInput = {
   events: [],
 }
 
-const formats: { value: WebhookFormat; label: string; hint: string }[] = [
-  {
-    value: "generic",
-    label: "Signed JSON",
-    hint: "The whole event and a signature header, for a receiver you run.",
-  },
-  {
-    value: "slack",
-    label: "Slack",
-    hint: "One line of text for a Slack incoming webhook address.",
-  },
-  {
-    value: "teams",
-    label: "Microsoft Teams",
-    hint: "One line in an Adaptive Card for a Teams workflow address.",
-  },
+const formats: { value: WebhookFormat; label: string }[] = [
+  { value: "generic", label: "Signed JSON" },
+  { value: "slack", label: "Slack" },
+  { value: "teams", label: "Microsoft Teams" },
 ]
 
 function ServerProblem({
@@ -80,8 +68,8 @@ function ServerProblem({
     return (
       <Alert ref={alertRef} variant="destructive" tabIndex={-1}>
         <AlertDescription>
-          This domain is not on the outbound allowlist, and a webhook never adds
-          it. An Admin can allow it in the{" "}
+          This domain is not on the outbound allowlist. An Admin can allow it in
+          the{" "}
           <Link
             to="/settings"
             search={(prev) => ({
@@ -220,22 +208,13 @@ export function WebhookForm({
           {formats.map((format) => (
             <label
               key={format.value}
-              className="flex items-start gap-2 narrow:min-h-11"
+              className="flex items-center gap-2 narrow:min-h-11"
             >
-              <RadioGroupItem value={format.value} className="mt-0.5" />
-              <span className="flex flex-col">
-                <span className="text-13">{format.label}</span>
-                <span className="text-xs text-muted-foreground">
-                  {format.hint}
-                </span>
-              </span>
+              <RadioGroupItem value={format.value} />
+              <span className="text-13">{format.label}</span>
             </label>
           ))}
         </RadioGroup>
-        <p className="text-xs text-muted-foreground">
-          Slack and Teams addresses must be on the outbound allowlist too, for
-          example hooks.slack.com.
-        </p>
       </fieldset>
       <fieldset
         aria-describedby={

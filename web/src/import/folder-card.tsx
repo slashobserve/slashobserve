@@ -38,11 +38,6 @@ export function FolderCard({
         <h2 id={headingId} className="text-sm font-semibold">
           Folder
         </h2>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          Automatic uses the folder named in the Grafana export, else your My
-          Dashboards. The page starts on the shared folder you imported into
-          last.
-        </p>
       </div>
       <div className="flex flex-col gap-2 p-3.5">
         <Select

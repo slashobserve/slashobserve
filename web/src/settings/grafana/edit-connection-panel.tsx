@@ -47,7 +47,6 @@ export function EditConnectionPanel({
   return (
     <SidePanel
       title={`Edit ${connection.name}`}
-      description="Change the name, or point it at another URL with its token."
       onClose={onClose}
       closeDisabled={update.isPending}
       initialFocus={nameInput}

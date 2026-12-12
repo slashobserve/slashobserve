@@ -105,37 +105,32 @@ export function SourceCard({
     )
   } else if (source) {
     body = (
-      <>
-        <div className="flex flex-wrap items-center gap-3 p-3.5">
-          <FileTile />
-          <span className="flex min-w-[180px] flex-1 flex-col gap-0.5">
-            <span
-              className={cn(
-                "break-all",
-                source.pasted ? "text-13" : "font-mono text-13"
-              )}
-            >
-              {source.name}
-            </span>
-            {hint === "" ? null : (
-              <span className="text-xs text-muted-foreground">{hint}</span>
+      <div className="flex flex-wrap items-center gap-3 p-3.5">
+        <FileTile />
+        <span className="flex min-w-[180px] flex-1 flex-col gap-0.5">
+          <span
+            className={cn(
+              "break-all",
+              source.pasted ? "text-13" : "font-mono text-13"
             )}
-          </span>
-          <Button
-            variant="outline"
-            className="font-normal"
-            onClick={() => setPasteOver(sourceId)}
           >
-            {pasteLabel}
-          </Button>
-          <Button variant="outline" className="font-normal" onClick={choose}>
-            Choose another file
-          </Button>
-        </div>
-        <p className="px-3.5 pb-3.5 text-xs text-muted-foreground">
-          You can also drop a file anywhere on this page.
-        </p>
-      </>
+            {source.name}
+          </span>
+          {hint === "" ? null : (
+            <span className="text-xs text-muted-foreground">{hint}</span>
+          )}
+        </span>
+        <Button
+          variant="outline"
+          className="font-normal"
+          onClick={() => setPasteOver(sourceId)}
+        >
+          {pasteLabel}
+        </Button>
+        <Button variant="outline" className="font-normal" onClick={choose}>
+          Choose another file
+        </Button>
+      </div>
     )
   } else {
     body = (

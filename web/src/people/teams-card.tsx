@@ -13,7 +13,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -31,7 +30,6 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -117,10 +115,6 @@ function NewTeamButton() {
           <form noValidate onSubmit={submit} className="grid gap-4">
             <DialogHeader>
               <DialogTitle>New team</DialogTitle>
-              <DialogDescription>
-                Share a folder with the team by adding its name as a group in
-                the folder&apos;s access list.
-              </DialogDescription>
             </DialogHeader>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={inputId}>Name</Label>
@@ -296,11 +290,6 @@ function DeleteTeamButton({ team }: { team: Team }) {
             <AlertDialogTitle className="wrap-anywhere">
               Delete team {team.name}?
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              Its members lose the folder access the name {team.name} gave them.
-              Folder entries for the group stay and match no one unless your
-              identity provider sends a group with that name.
-            </AlertDialogDescription>
           </AlertDialogHeader>
           {remove.isError ? (
             <Alert variant="destructive">
@@ -403,8 +392,7 @@ function TeamsBody() {
   if (teams.data.total_count === 0) {
     return (
       <p className="rounded-card border px-4 py-6 text-center text-sm text-muted-foreground">
-        No teams yet. A team gives its members the folder access granted to its
-        name.
+        No teams yet
       </p>
     )
   }
@@ -432,15 +420,9 @@ export function TeamsCard() {
   return (
     <section aria-labelledby={headingId} className="mt-8 flex flex-col gap-2">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-col">
-          <h2 id={headingId} className="text-sm font-semibold">
-            Teams
-          </h2>
-          <p className="text-13 text-muted-foreground">
-            Add a team&apos;s name as a group in a folder&apos;s access list to
-            share the folder with its members. Teams never change a role.
-          </p>
-        </div>
+        <h2 id={headingId} className="text-sm font-semibold">
+          Teams
+        </h2>
         <NewTeamButton />
       </div>
       <TeamsBody />

@@ -219,7 +219,7 @@ export function sourceStatus(source: MCPSource): SourceStatus {
       return {
         tone: "none",
         label: "Unchecked",
-        detail: "Discover the tools to check the server.",
+        detail: toolSummary(source.tools),
       }
     case "unreachable":
       return {
@@ -241,41 +241,27 @@ export function toolSummary(counts: MCPSource["tools"]): string {
   return parts.join(", ")
 }
 
-export type ToolStatus = { tone: StatusTone; label: string; detail: string }
+export type ToolStatus = {
+  tone: StatusTone
+  label: string
+  detail: string | null
+}
 
 export function toolStatus(tool: MCPTool): ToolStatus {
   switch (tool.state) {
     case "approved":
-      return {
-        tone: "ok",
-        label: "Approved",
-        detail: "The agent may call this tool as pinned.",
-      }
+      return { tone: "ok", label: "Approved", detail: null }
     case "offered":
-      return {
-        tone: "none",
-        label: "Offered",
-        detail: "You have not approved it. The agent cannot call it yet.",
-      }
+      return { tone: "none", label: "Offered", detail: null }
     case "changed":
-      return {
-        tone: "warning",
-        label: "Changed",
-        detail:
-          "The server describes it differently from what you approved. It is not served until you approve it again.",
-      }
+      return { tone: "warning", label: "Changed", detail: null }
     case "gone":
-      return {
-        tone: "warning",
-        label: "Gone",
-        detail:
-          "The server no longer lists it. It returns when the server lists it unchanged.",
-      }
+      return { tone: "warning", label: "Gone", detail: null }
     case "refused":
       return {
         tone: "critical",
         label: "Refused",
-        detail: tool.refusal ?? "It cannot be approved.",
+        detail: tool.refusal,
       }
   }
 }

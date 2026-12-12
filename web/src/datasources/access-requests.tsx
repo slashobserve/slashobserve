@@ -53,13 +53,9 @@ export function AccessRequestsSection({
   if (rows.length === 0 && decided === null) return null
   return (
     <section aria-labelledby="access-requests-heading" className="mb-10">
-      <h2 id="access-requests-heading" className="mb-1 text-base font-semibold">
+      <h2 id="access-requests-heading" className="mb-3 text-base font-semibold">
         Access requests
       </h2>
-      <p className="mb-3 text-xs text-muted-foreground">
-        People asking to read a datasource only Admins can read. Granting opens
-        the datasource to everyone.
-      </p>
       {rows.length === 0 ? null : (
         <ul className="flex flex-col divide-y rounded-card border">
           {rows.map((row) => (

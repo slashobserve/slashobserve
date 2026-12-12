@@ -278,7 +278,6 @@ describe("the version history page", () => {
     const dialog = await screen.findByRole("alertdialog", {
       name: "Restore version 1?",
     })
-    expect(dialog).toHaveTextContent("This saves a new version 4")
     await user.click(within(dialog).getByRole("button", { name: "Restore" }))
     await waitFor(() =>
       expect(router.state.location.pathname).toMatch(/^\/d\/dash1\//)

@@ -13,7 +13,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -33,8 +32,6 @@ import {
 } from "./queries"
 import { SourcePanel, type SourcePanelMode } from "./source-panel"
 import { ToolsList } from "./tools-list"
-
-const mcpSourcesCaption = "MCP servers the agent may read from"
 
 function sourceId(source: MCPSource): string {
   return source.uid
@@ -217,7 +214,6 @@ export function McpSourcesSection({
         >
           MCP sources
         </h2>
-        <p className="text-13 text-muted-foreground">{mcpSourcesCaption}</p>
       </div>
       {query.isError && query.data === undefined ? (
         <LoadProblem
@@ -290,11 +286,6 @@ export function McpSourcesSection({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Remove {deleting?.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The source, its approved tools and its stored secret are removed.
-              The agent can no longer use its tools. Its domain stays on the
-              outbound allowlist unless nothing else uses it.
-            </AlertDialogDescription>
           </AlertDialogHeader>
           {remove.isError ? (
             <p role="alert" className="text-13 text-destructive">

@@ -64,69 +64,30 @@ function destructive(action: PersonAction): boolean {
 }
 
 function keysNote(count: number): string {
-  const keys = count === 1 ? "1 API key" : `${count} API keys`
-  return `They created ${keys}, which keep working because a key acts as its service account. Revoke them on the API keys page if they should stop.`
+  return count === 1
+    ? "They created 1 API key."
+    : `They created ${count} API keys.`
 }
 
-function Description({
-  user,
-  action,
-  workspace,
-}: {
-  user: User
-  action: PersonAction
-  workspace: string | null
-}) {
-  if (action === "remove_from_workspace") {
-    const here = workspace ?? "this workspace"
+function Description({ user, action }: { user: User; action: PersonAction }) {
+  if (action === "remove" && user.personal_items !== null) {
     return (
       <AlertDialogDescription>
-        Their team memberships and folder grants in {here} go, and the agents
-        they connected to it are disconnected. What they made stays. They keep
-        their sign-in and their other workspaces.
+        {removalText(user.personal_items)}
       </AlertDialogDescription>
     )
   }
-  if (action === "remove") {
+  if (action === "deactivate" && user.key_count > 0) {
     return (
       <AlertDialogDescription>
-        This deletes <span className="wrap-anywhere">{user.email}</span> for
-        good.{" "}
-        {user.personal_items === null ? null : removalText(user.personal_items)}{" "}
-        Their saved prompts, stars, inbox and folder grants go too. Dashboards,
-        observations and comments they made in shared folders stay under their
-        name, and API keys they created keep working. If they sign in again they
-        join as a new person.
+        {keysNote(user.key_count)}{" "}
+        <Link to="/keys" className="underline underline-offset-2">
+          Open API keys
+        </Link>
       </AlertDialogDescription>
     )
   }
-  if (action === "reactivate") {
-    return (
-      <AlertDialogDescription>
-        <span className="wrap-anywhere">{user.email}</span> can sign in again
-        with the role the sign-in rules give them. Agents they had connected
-        stay disconnected until they connect them again.
-      </AlertDialogDescription>
-    )
-  }
-  return (
-    <AlertDialogDescription>
-      This ends every session of{" "}
-      <span className="wrap-anywhere">{user.email}</span>, disconnects every
-      agent they connected and stops them from signing in until an Admin
-      reactivates them. Their dashboards, observations and comments stay where
-      they are.
-      {user.key_count > 0 ? (
-        <>
-          {" "}
-          {keysNote(user.key_count)}{" "}
-          <Link to="/keys" className="underline underline-offset-2">
-            Open API keys
-          </Link>
-        </>
-      ) : null}
-    </AlertDialogDescription>
-  )
+  return null
 }
 
 export function PersonMenu({ user }: { user: User }) {
@@ -194,11 +155,7 @@ export function PersonMenu({ user }: { user: User }) {
                 <AlertDialogTitle className="wrap-anywhere">
                   {title(confirming, user, scope.workspace)}
                 </AlertDialogTitle>
-                <Description
-                  user={user}
-                  action={confirming}
-                  workspace={scope.workspace}
-                />
+                <Description user={user} action={confirming} />
               </AlertDialogHeader>
               {change.isError ? (
                 <Alert variant="destructive">

@@ -211,7 +211,6 @@ function Consent({
         <p>
           {`${start} will act as you, ${person.name} (${person.email}), with ${person.role ? `your role (${roleLabels[person.role]}) and ` : ""}your folder access. It can read and change everything you can, and what it changes shows as "${labelText(person.name, client.name)}".`}
         </p>
-        <p>If your role or folder access changes, so does what it can do.</p>
         <p>{`After you approve, your browser returns to ${client.redirect_host}.`}</p>
       </div>
       {client.local ? (
@@ -286,7 +285,7 @@ function WorkspaceLine({ workspace }: { workspace: WorkspaceChoice }) {
   }
   return (
     <div className="flex flex-col gap-2 text-sm">
-      <p>Choose the workspace this agent connects to.</p>
+      <p>Workspace</p>
       <Select
         items={workspace.choices.map((each) => ({
           value: each.slug,

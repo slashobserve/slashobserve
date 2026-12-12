@@ -9,12 +9,9 @@ import { dashboardLink } from "@/lib/links"
 import { SettingsCard, SettingsProblem, SettingsRow } from "./settings-card"
 import { SettingsSection } from "./settings-section"
 
-const hint =
-  "Opens after you sign in, in place of Home. Choose it from a dashboard's More menu."
-
 const unusable: Record<string, string> = {
-  gone: "The dashboard was deleted, so Home opens instead.",
-  unreadable: "You can no longer view the dashboard, so Home opens instead.",
+  gone: "The dashboard was deleted",
+  unreadable: "You can no longer view the dashboard",
 } as const
 
 function HomeDashboardCard() {
@@ -23,7 +20,7 @@ function HomeDashboardCard() {
   const home = query.data
   if (query.isError && home === undefined) {
     return (
-      <SettingsCard title="Opens after sign-in" hint={hint}>
+      <SettingsCard title="Opens after sign-in">
         <SettingsProblem
           title="Could not load your home dashboard"
           detail={loadProblemText(query.error)}
@@ -35,7 +32,7 @@ function HomeDashboardCard() {
   }
   if (home === undefined) {
     return (
-      <SettingsCard title="Opens after sign-in" hint={hint}>
+      <SettingsCard title="Opens after sign-in">
         <SettingsRow label="Dashboard">
           <Skeleton className="h-4 w-32" />
         </SettingsRow>
@@ -45,7 +42,6 @@ function HomeDashboardCard() {
   return (
     <SettingsCard
       title="Opens after sign-in"
-      hint={hint}
       action={
         home.status === "none" ? null : (
           <Button
@@ -62,7 +58,7 @@ function HomeDashboardCard() {
       <SettingsRow label="Dashboard">
         {home.status === "none" ? (
           <span className="text-muted-foreground">
-            None chosen, Home opens after sign-in.
+            None chosen
           </span>
         ) : home.dashboard ? (
           <>
@@ -87,10 +83,7 @@ function HomeDashboardCard() {
 
 export function HomeDashboardSection() {
   return (
-    <SettingsSection
-      title="Home dashboard"
-      description="Pick a dashboard to open straight after you sign in, such as the one your team watches."
-    >
+    <SettingsSection title="Home dashboard">
       <HomeDashboardCard />
     </SettingsSection>
   )

@@ -280,11 +280,6 @@ function Editor({
     <SidePanel
       title={mode === "create" ? createTitle(values.type) : `Edit ${label}`}
       panelKey={panelKeyOf(mode === "edit" ? uid : "")}
-      description={
-        mode === "create"
-          ? "The server connects to it with the address and credentials you give, and only an Admin can change them."
-          : undefined
-      }
       onClose={onClose}
       closeDisabled={save.isPending}
       initialFocus={firstInput}

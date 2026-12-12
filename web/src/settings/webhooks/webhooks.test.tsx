@@ -833,9 +833,6 @@ describe("Webhooks settings", () => {
     const dialog = await screen.findByRole("alertdialog", {
       name: "Make yourself the owner of Failed runs?",
     })
-    expect(
-      within(dialog).getByText(/Grace Hopper owns this webhook now/)
-    ).toBeInTheDocument()
     await user.click(
       within(dialog).getByRole("button", { name: "Make me the owner" })
     )

@@ -27,10 +27,7 @@ export function SignInSection() {
   const { principal } = useRouteContext({ from: "/_authed" })
   const isAdmin = roleAtLeast(principal.role, "admin")
   return (
-    <SettingsSection
-      title="Sign-in"
-      description="Who can sign in, through your identity provider."
-    >
+    <SettingsSection title="Sign-in">
       <SignInBanner
         action={
           isAdmin ? (
@@ -53,11 +50,10 @@ export function SignInSection() {
 
 function SignInCard() {
   const query = useQuery(instanceQuery())
-  const hint = "Set once for the whole server."
 
   if (query.isError && query.data === undefined) {
     return (
-      <SettingsCard title="Sign-in" hint={hint}>
+      <SettingsCard title="Sign-in">
         <SettingsProblem
           title="Could not load the sign-in settings"
           detail={loadProblemText(query.error)}
@@ -70,7 +66,7 @@ function SignInCard() {
 
   const instance = query.data
   return (
-    <SettingsCard title="Sign-in" hint={hint}>
+    <SettingsCard title="Sign-in">
       <SettingsRow
         label="Provider name"
         note={<EnvChip name="SLASHOBSERVE_AUTH_PROVIDER_NAME" />}

@@ -10,7 +10,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -88,13 +87,6 @@ export function SignOutEverywhereButton({ user }: { user: User }) {
             <AlertDialogTitle className="wrap-anywhere">
               Sign out {user.name} everywhere?
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              This ends every session of{" "}
-              <span className="wrap-anywhere">{user.email}</span> on this server
-              and disconnects every agent they connected. They can sign in
-              again.
-              {isMe ? " This includes this browser." : null}
-            </AlertDialogDescription>
           </AlertDialogHeader>
           {problem !== null ? (
             <Alert variant="destructive">

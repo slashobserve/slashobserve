@@ -22,14 +22,8 @@ export function AppearanceSection() {
   const { timeZone, setTimeZone } = usePreferences()
   const zones = zoneChoices()
   return (
-    <SettingsSection
-      title="Appearance"
-      description="How the app looks and reads times in this browser. The choices stay on this device."
-    >
-      <SettingsCard
-        title="Theme"
-        hint="Kept in this browser only, nothing is saved on the server."
-      >
+    <SettingsSection title="Appearance">
+      <SettingsCard title="Theme">
         <RadioGroup
           aria-label="Theme"
           className="gap-0 divide-y"
@@ -46,10 +40,7 @@ export function AppearanceSection() {
           ))}
         </RadioGroup>
       </SettingsCard>
-      <SettingsCard
-        title="Time zone"
-        hint="The zone a dashboard shows times in when it does not set one, and the zone typed times in the time range box are read in. Kept in this browser only."
-      >
+      <SettingsCard title="Time zone">
         <div className="px-4 py-3">
           <Combobox
             items={zones}

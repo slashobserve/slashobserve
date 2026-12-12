@@ -134,9 +134,6 @@ export function DatasourcesCard({
     >
       <div className="border-b px-3.5 py-3">
         <h2 className="text-sm font-semibold">Datasources</h2>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          Match each Grafana datasource to one of yours.
-        </p>
       </div>
       <DataGrid
         label="Datasources"

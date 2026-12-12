@@ -239,31 +239,24 @@ function CreateRcaLink({
 
 function CreatedLink({ url }: { url: string }) {
   const inputId = useId()
-  const hintId = useId()
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => input.current?.focus(), [url])
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex gap-1.5">
-        <label htmlFor={inputId} className="sr-only">
-          Public link
-        </label>
-        <Input
-          ref={input}
-          id={inputId}
-          readOnly
-          value={url}
-          aria-describedby={hintId}
-          onFocus={(event) => event.currentTarget.select()}
-          className="flex-1 font-mono text-xs"
-        />
-        <CopyButton text={url} label="Copy public link" icon={false}>
-          Copy
-        </CopyButton>
-      </div>
-      <p id={hintId} className="text-xs text-muted-foreground">
-        Copy it now. It is not shown again.
-      </p>
+    <div className="flex gap-1.5">
+      <label htmlFor={inputId} className="sr-only">
+        Public link
+      </label>
+      <Input
+        ref={input}
+        id={inputId}
+        readOnly
+        value={url}
+        onFocus={(event) => event.currentTarget.select()}
+        className="flex-1 font-mono text-xs"
+      />
+      <CopyButton text={url} label="Copy public link" icon={false}>
+        Copy
+      </CopyButton>
     </div>
   )
 }
@@ -371,9 +364,7 @@ function RevokeRcaLink({
           <AlertDialogHeader>
             <AlertDialogTitle>Revoke this public link?</AlertDialogTitle>
             <AlertDialogDescription>
-              Anyone opening the link that starts with{" "}
-              <span className="font-mono text-xs">{link.prefix}</span> sees that
-              it no longer works. This cannot be undone.
+              <span className="font-mono text-xs">{link.prefix}</span>
             </AlertDialogDescription>
           </AlertDialogHeader>
           {problem !== null ? (

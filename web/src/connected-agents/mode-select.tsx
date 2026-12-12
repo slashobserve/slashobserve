@@ -35,12 +35,7 @@ export function ModeSelect({ grantId, mode, name }: Props) {
       <SelectContent alignItemWithTrigger={false} align="start">
         {modeChoices.map((choice) => (
           <SelectItem key={choice.value} value={choice.value}>
-            <span className="flex flex-col gap-0.5">
-              <span>{choice.label}</span>
-              <span className="text-xs text-muted-foreground">
-                {choice.description}
-              </span>
-            </span>
+            {choice.label}
           </SelectItem>
         ))}
       </SelectContent>

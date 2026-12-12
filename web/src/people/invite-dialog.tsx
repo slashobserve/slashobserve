@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -120,11 +119,6 @@ export function InviteButton() {
                     ? "Invite people"
                     : `Invite to ${workspace}`}
                 </DialogTitle>
-                <DialogDescription>
-                  No email is sent. Share the sign-in link; the role applies
-                  when they first sign in with this email, verified by your
-                  identity provider.
-                </DialogDescription>
               </DialogHeader>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor={emailId}>Email</Label>
@@ -183,10 +177,6 @@ export function InviteButton() {
                 <DialogTitle className="pr-8 leading-snug wrap-anywhere">
                   {saved.email} is invited as {roleLabels[saved.role]}
                 </DialogTitle>
-                <DialogDescription>
-                  Send them this link. The invite stays under Pending invites
-                  until they sign in.
-                </DialogDescription>
               </DialogHeader>
               <SignInLink invite={saved} />
               <DialogFooter>

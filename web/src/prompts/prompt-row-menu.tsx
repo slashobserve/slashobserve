@@ -8,7 +8,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -159,11 +158,6 @@ export function PromptRowMenu({ prompt, headingRef }: Props) {
             <AlertDialogTitle className="wrap-anywhere">
               Delete &quot;{prompt.name}&quot;?
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              {prompt.shared
-                ? "Everyone on this server loses it, and observe run stops finding it. This cannot be undone."
-                : "This cannot be undone."}
-            </AlertDialogDescription>
           </AlertDialogHeader>
           {problem !== null ? (
             <Alert variant="destructive">

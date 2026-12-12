@@ -27,12 +27,6 @@ type Props = {
   onPickNative?: (type: DatasourceType) => void
 }
 
-const addNote =
-  "Each tool you approve is pinned by a hash, and the agent may then call it. A tool the server does not mark read-only can change what it reaches, so approve one only where that is acceptable. If the server later describes an approved tool differently, the agent stops using it until you approve it again."
-
-const editNote =
-  "A new address drops the approved tools, so approvals never carry over to another server. A new host needs the secret again, or removes it."
-
 function submitLabel(adding: boolean, pending: boolean) {
   if (adding) return pending ? "Adding source..." : "Add source"
   return pending ? "Saving..." : "Save changes"
@@ -75,11 +69,6 @@ export function SourcePanel({
   return (
     <SidePanel
       title={adding ? "Add an MCP server" : `Edit ${mode.source.name}`}
-      description={
-        adding
-          ? "Register an MCP server the agent can use for outside context."
-          : "Change where this source is and who can use its tools."
-      }
       onClose={onClose}
       closeDisabled={active.isPending}
       initialFocus={firstInput}
@@ -133,9 +122,6 @@ export function SourcePanel({
         onSubmit={submit}
         firstInputRef={firstInput}
       />
-      <p className="text-xs text-muted-foreground">
-        {adding ? addNote : editNote}
-      </p>
     </SidePanel>
   )
 }
