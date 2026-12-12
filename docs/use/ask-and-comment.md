@@ -27,8 +27,7 @@ The following table compares the three ways to ask and the one way to comment.
 | Ask about the dashboard in a conversation of your own | The **Chat** tab of the side pane. | You and Admins. |
 | Ask about one part of one panel | Ask mode, the **Ask** button of a panel or the `a` key. | You and Admins. |
 
-A comment thread asks the agent when its message mentions `@observer` or its "To:" chip reads "To: Observer".
-A reply in a thread that already has an agent asks the agent again, unless the reply mentions a person or goes to everyone.
+A comment on a spot asks the agent when its **Ask** box is ticked, or when its message mentions `@observer`.
 [Ask the agent from a comment](review.md#ask-the-agent-from-a-comment) describes the rule in full, the answer card, and **Revise the dashboard**.
 
 A private chat starts from the **Chat** tab, or from **New chat** in it.
@@ -44,12 +43,16 @@ To comment on a spot, follow these steps:
 2. Move the pointer over a panel.
    The part under the pointer is outlined: the point, series, bar, row, cell, or value that the click would name, or the whole panel when the panel type can't name one.
 3. Click.
-   A small composer opens at that spot, with chips naming the panel and the part that you clicked.
+   A small box opens at that spot, with one line above the text that names the panel and the part that you clicked.
 4. Write the comment and post it.
    The server saves it as a thread on that part of the panel, and a pin marks the spot.
 
-The composer sends like the Discussion box, and its "To:" chip decides whether the agent reads the comment.
-A comment that mentions no agent goes to the team and starts nothing.
+The box has an **Ask** tick, ticked at the start, and a menu of the agents that you can ask on this dashboard.
+The round button reads **Ask** while the tick is on and **Comment** while it is off.
+With the tick on, the comment goes to the agent in the menu, which answers in the thread without an `@`.
+With the tick off, the comment goes to the team and starts nothing, and an `@` of a person still notifies them.
+The menu remembers your pick for the next comment on the same dashboard.
+A reply in a pinned thread has the same footer and no line above the text.
 Comment mode stays on for the next comment until you select **Select**, press `Esc`, or press `c` again.
 
 You can also comment in these ways:

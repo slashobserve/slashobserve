@@ -138,7 +138,6 @@ export function ProposalPage({
             <Discussion
               className="h-full max-h-[480px] @min-[1100px]:max-h-none"
               target={`proposal:${proposal.id}`}
-              hint="Discuss this change with its author"
               emptyText="No messages yet."
               focusedThreadId={focusedThreadId}
             />

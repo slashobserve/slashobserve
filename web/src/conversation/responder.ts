@@ -84,16 +84,30 @@ function detailOf(agent: AgentListItem, isDefault: boolean): string {
   }
 }
 
+export function commentDetailOf(
+  viewerId: string
+): (agent: AgentListItem, isDefault: boolean) => string {
+  return (agent, isDefault) => {
+    if (isDefault) return "Default"
+    if (agent.kind === "saved" && agent.owner?.id === viewerId) return "Yours"
+    if (agent.kind === "a2a" && agent.write_mode === "propose") {
+      return "Proposes only"
+    }
+    return detailOf(agent, isDefault)
+  }
+}
+
 export function responderGroups(
   agents: readonly AgentListItem[],
-  defaultId: string | null
+  defaultId: string | null,
+  detail: (agent: AgentListItem, isDefault: boolean) => string = detailOf
 ): ResponderGroup[] {
   return groupOrder.flatMap((kind) => {
     const options = agents
       .filter((agent) => agent.kind === kind)
       .map((agent) => {
         const isDefault = agent.id === defaultId
-        return { agent, isDefault, detail: detailOf(agent, isDefault) }
+        return { agent, isDefault, detail: detail(agent, isDefault) }
       })
     return options.length === 0
       ? []

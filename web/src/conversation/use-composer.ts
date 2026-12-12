@@ -86,6 +86,7 @@ import {
   type GateInput,
   type Place,
 } from "./delivery"
+import type { CommentAsk } from "./comment-ask"
 import { contextRefs, leftOutText, withContext } from "./context-refs"
 import { useSentChoice, withModelChoice } from "./model-choice"
 import { usePostChatMessage, type ChatPosted } from "./post-chat-message"
@@ -164,6 +165,7 @@ export type ComposerInput = {
   runningRequestId?: string | undefined
   defaultKind?: RunKind | undefined
   queues?: boolean
+  ask?: CommentAsk | undefined
 }
 
 function droppedBy(result: SentResult): number {
@@ -212,6 +214,7 @@ export type ComposerModel = {
   flips: { to: boolean; visibleTo: boolean }
   recipient: string
   responder: ResponderState
+  ask: CommentAsk | null
   landing: string
   messagePlaceholder: string | null
   takesModel: boolean
@@ -292,6 +295,11 @@ export function recipientName(
     return found?.name ?? "the thread's agent"
   }
   return "Observer"
+}
+
+export function askedBody(typed: string, ask: CommentAsk | undefined): string {
+  if (ask?.on !== true || ask.token === null || typed === "") return typed
+  return agentMentionsIn(typed) > 0 ? typed : `${typed} ${ask.token}`
 }
 
 export function chosenDelivery(
@@ -585,8 +593,14 @@ export function useComposer(input: ComposerInput): ComposerModel {
     tokenState.tokens,
     useReadability(tokenState.tokens)
   )
-  const wire = picks.wire(cleanText(text))
-  const delivery = chosenDelivery(place, wire, chosen)
+  const typed = picks.wire(cleanText(text))
+  const wire = askedBody(typed, input.ask)
+  const unasked = input.ask?.on === false && agentMentionsIn(wire) === 0
+  const delivery = chosenDelivery(
+    place,
+    wire,
+    unasked ? { ...chosen, to: "everyone" } : chosen
+  )
   const gate = deliveryGate(input.gate, delivery)
   const sendBlock = sendBlockOf(
     wire,
@@ -804,7 +818,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
 
   function sent() {
     if (delivery.to === "agent") {
-      history.record(withCommand(effectiveCommand, wire))
+      history.record(withCommand(effectiveCommand, typed))
     }
     writeText("")
     setCommand(null)
@@ -877,7 +891,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
               mentions: turn.body,
             })
           : [],
-      toChosen: chosen.to !== undefined,
+      toChosen: chosen.to !== undefined || input.ask !== undefined,
       outside,
       unrun:
         responder.active && builtinOff && !outside && responder.pick === null,
@@ -890,6 +904,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
     if (delivering(sendNow()) || responder.resolving || responder.failed) {
       return
     }
+    if (input.ask?.waiting === true) return
     if (wire === "") {
       if (place.kind === "chat") {
         fail({
@@ -1022,6 +1037,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
     flips: flips(place),
     recipient: delivery.to === "agent" ? shownRecipient(wire) : everyoneHere,
     responder,
+    ask: input.ask ?? null,
     landing: landingLabel(place),
     messagePlaceholder: responder.active
       ? placeholderFor(responder.current)

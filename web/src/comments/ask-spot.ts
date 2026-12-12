@@ -108,7 +108,7 @@ export function spotTurnIds(
   return ids
 }
 
-function panelName(panelTitle: string): string {
+export function panelName(panelTitle: string): string {
   return panelTitle === "" ? "Untitled panel" : panelTitle
 }
 
@@ -134,6 +134,17 @@ export function askChips(
       ? []
       : [{ id: "window", label: parts.window, time: true }]),
   ]
+}
+
+export function commentContext(
+  panelTitle: string,
+  anchor: Anchor | null,
+  zone: string | undefined
+): string {
+  return askChips(panelTitle, anchor, zone)
+    .filter((chip) => chip.time !== true)
+    .map((chip) => chip.label)
+    .join(" · ")
 }
 
 export function spotLabel(

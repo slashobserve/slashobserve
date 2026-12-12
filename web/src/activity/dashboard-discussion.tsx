@@ -101,7 +101,6 @@ export function DashboardDiscussion({
   return (
     <DiscussionFeed
       target={`dashboard:${dashboardId}`}
-      placeholder="Message everyone, or @ an agent"
       emptyText="No messages yet"
       focusedThreadId={focusedThreadId}
       composerRef={composerRef}

@@ -335,7 +335,6 @@ describe("Discussion", () => {
     const { user } = renderAuthed(
       <DiscussionFeed
         target={target}
-        hint="Visible to everyone"
         emptyText="Nothing yet"
         changes={{ entries: [change({})], onSelect }}
         blocks={{
@@ -365,21 +364,64 @@ describe("Discussion", () => {
       can_comment: true,
     })
     renderAuthed(
-      <DiscussionFeed
-        layout="page"
-        target={target}
-        hint=""
-        emptyText="Nothing yet"
-      />
+      <DiscussionFeed layout="page" target={target} emptyText="Nothing yet" />
     )
     const list = await screen.findByRole("list", { name: "Discussion" })
     expect(within(list).getByText("First")).toBeInTheDocument()
-    const field = screen.getByPlaceholderText(
-      "Comment, or type @ to ask an agent"
-    )
+    const field = screen.getByPlaceholderText("Write a comment")
     expect(
       list.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING
     ).not.toBe(0)
+  })
+
+  it("asks the picked agent from a new comment and names the block it is on", async () => {
+    const api = serveApi({
+      "GET /threads": {
+        threads: [],
+        messages: [],
+        next_cursor: null,
+        can_comment: true,
+      },
+      "GET /mentionables": { people: [], agents: [] },
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {
+        default_agent_id: "o1",
+        agents: [
+          fixture(componentSchemas.AgentListItem, {
+            id: "o1",
+            kind: "builtin",
+            name: "Observer",
+          }),
+        ],
+      }),
+      "POST /threads": fixture(componentSchemas.ThreadSent, {
+        thread: { id: "t9" },
+        to: "everyone",
+        replayed: false,
+      }),
+    })
+    const { user } = renderAuthed(
+      <DiscussionFeed
+        target={target}
+        emptyText="Nothing yet"
+        blocks={{
+          items: [{ id: "b1", title: "Latency" }],
+          anchor: "b1",
+          onAnchorChange: () => {},
+          onShow: () => {},
+        }}
+      />
+    )
+    expect(await screen.findByText("Latency")).toBeVisible()
+    await screen.findByRole("button", { name: /^Agent: Observer/ })
+    const field = screen.getByPlaceholderText("Write a comment")
+    await user.type(field, "Why?{Enter}")
+    await waitFor(() => expect(api.calls("POST", "/threads")).toHaveLength(1))
+    expect(api.calls("POST", "/threads")[0]?.body).toMatchObject({
+      target,
+      body: "Why? @observer",
+      to: "agent",
+      block_id: "b1",
+    })
   })
 
   it("lets a reader reply to a message and stop replying", async () => {
@@ -391,7 +433,6 @@ describe("Discussion", () => {
     const { user } = renderAuthed(
       <DiscussionFeed
         target={target}
-        hint=""
         emptyText="Nothing yet"
         messageActions={(_, { reply }) =>
           reply === null ? null : (
@@ -417,7 +458,6 @@ describe("Discussion", () => {
     const { user } = renderAuthed(
       <DiscussionFeed
         target="dashboard:d1"
-        hint=""
         emptyText="Nothing yet"
         blocks={{
           items: [{ id: "p1", title: "Errors" }],
@@ -506,7 +546,7 @@ describe("Discussion", () => {
           : graceThumb
       )
       const { user } = renderAuthed(
-        <DiscussionFeed target={target} hint="" emptyText="Nothing yet" />
+        <DiscussionFeed target={target} emptyText="Nothing yet" />
       )
       const chip = await screen.findByRole("button", {
         name: "1 reacted 👍, Grace",
@@ -536,7 +576,7 @@ describe("Discussion", () => {
         false
       )
       const { user } = renderAuthed(
-        <DiscussionFeed target={target} hint="" emptyText="Nothing yet" />
+        <DiscussionFeed target={target} emptyText="Nothing yet" />
       )
       await user.click(
         await screen.findByRole("button", { name: "Add a reaction" })
@@ -559,7 +599,7 @@ describe("Discussion", () => {
         () => []
       )
       const { user } = renderAuthed(
-        <DiscussionFeed target={target} hint="" emptyText="Nothing yet" />
+        <DiscussionFeed target={target} emptyText="Nothing yet" />
       )
       await user.click(
         await screen.findByRole("button", { name: "1 reacted 👍, Ada" })
@@ -576,7 +616,7 @@ describe("Discussion", () => {
         { emoji: "👍", count: 2, mine: true, actors: [grace, ada] },
       ])
       const { user, queryClient } = renderAuthed(
-        <DiscussionFeed target={target} hint="" emptyText="Nothing yet" />
+        <DiscussionFeed target={target} emptyText="Nothing yet" />
       )
       const chip = await screen.findByRole("button", {
         name: "1 reacted 👍, Grace",
@@ -612,7 +652,7 @@ describe("Discussion", () => {
       can_comment: true,
     })
     const { user } = renderAuthed(
-      <DiscussionFeed target={target} hint="" emptyText="Nothing yet" />
+      <DiscussionFeed target={target} emptyText="Nothing yet" />
     )
     expect(await screen.findByText("Still open")).toBeInTheDocument()
     expect(screen.queryByText("Settled one")).not.toBeInTheDocument()
@@ -643,7 +683,6 @@ describe("Discussion", () => {
     renderAuthed(
       <DiscussionFeed
         target={target}
-        hint=""
         emptyText="Nothing yet"
         focusedThreadId="m2"
       />
@@ -677,7 +716,6 @@ describe("Discussion", () => {
     renderAuthed(
       <DiscussionFeed
         target={target}
-        hint=""
         emptyText="Nothing yet"
         focusedThreadId="legacy"
       />
@@ -698,7 +736,7 @@ describe("Discussion", () => {
       can_comment: true,
     })
     renderAuthed(
-      <DiscussionFeed target={target} hint="" emptyText="Nothing yet" />
+      <DiscussionFeed target={target} emptyText="Nothing yet" />
     )
     expect(
       await screen.findByText("Every thread here is resolved.")
@@ -714,7 +752,7 @@ describe("Discussion", () => {
       can_comment: true,
     })
     renderAuthed(
-      <DiscussionFeed target={target} hint="" emptyText="Nothing yet" />
+      <DiscussionFeed target={target} emptyText="Nothing yet" />
     )
     expect(await screen.findByText("Open")).toBeInTheDocument()
     expect(screen.queryByText(/resolved thread/)).not.toBeInTheDocument()
@@ -725,10 +763,9 @@ describe("Discussion", () => {
     const onClear = vi.fn()
     const { user } = renderAuthed(
       <>
-        <DiscussionFeed target={target} hint="" emptyText="No messages yet" />
+        <DiscussionFeed target={target} emptyText="No messages yet" />
         <DiscussionFeed
           target={target}
-          hint=""
           emptyText="unused"
           view={{ filter: { show: "changes", blockId: null }, onClear }}
         />
@@ -751,7 +788,6 @@ describe("Discussion", () => {
     renderAuthed(
       <DiscussionFeed
         target={target}
-        hint=""
         emptyText="Nothing"
         readOnlyAction={<button type="button">Ask for access</button>}
       />
@@ -770,7 +806,7 @@ describe("Discussion", () => {
           : { threads: [], messages: [], next_cursor: null, can_comment: true },
     })
     const { user } = renderAuthed(
-      <DiscussionFeed target={target} hint="" emptyText="Nothing here" />
+      <DiscussionFeed target={target} emptyText="Nothing here" />
     )
     expect(
       await screen.findByText("Could not load the discussion")
@@ -792,7 +828,7 @@ describe("Discussion", () => {
       }),
     })
     const { queryClient } = renderAuthed(
-      <Discussion target={target} hint="" emptyText="Nothing" />
+      <Discussion target={target} emptyText="Nothing" />
     )
     expect(
       await screen.findByRole("complementary", { name: "Discussion" })

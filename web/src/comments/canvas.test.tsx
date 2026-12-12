@@ -75,7 +75,17 @@ function threadPage(
   }
 }
 
+const observer = fixture(componentSchemas.AgentListItem, {
+  id: "o1",
+  kind: "builtin",
+  name: "Observer",
+})
+
 const baseRoutes: Routes = {
+  "GET /agents": fixture(componentSchemas.AgentsOverview, {
+    default_agent_id: "o1",
+    agents: [observer],
+  }),
   "GET /agent": fixture(componentSchemas.AgentInfo, { available: true }),
   "GET /agents/connected": pageOf("connected", []),
   "GET /agents/service-accounts": pageOf("service_accounts", []),
@@ -139,13 +149,15 @@ describe("CanvasPins", () => {
     expect(useCanvasTool.getState().openThreadId).toBe("t1")
     const popup = await screen.findByRole("dialog", { name: "Thread on CPU" })
     expect(within(popup).getByText("Note t1")).toBeInTheDocument()
+    await within(popup).findByRole("button", { name: /^Agent: Observer/ })
     await user.type(
       within(popup).getByPlaceholderText("Reply in this thread"),
       "On it{Enter}"
     )
     await waitFor(() =>
       expect(calls("POST", "/threads/t1/messages")[0]?.body).toMatchObject({
-        body: "On it",
+        body: "On it @observer",
+        to: "agent",
       })
     )
     await user.keyboard("{Escape}")
@@ -356,9 +368,10 @@ describe("CanvasSpots", () => {
     const { user } = renderOnDashboard(<Spots value={host} />)
     draft("comment")
     const popup = await screen.findByRole("dialog", {
-      name: "Comment on the canvas",
+      name: "Comment on CPU",
     })
-    expect(within(popup).getByText("CPU")).toBeInTheDocument()
+    expect(within(popup).getByText(/^CPU · /)).toBeInTheDocument()
+    await within(popup).findByRole("button", { name: /^Agent: Observer/ })
     await user.type(
       within(popup).getByPlaceholderText("Write a comment"),
       "Spike here{Enter}"
@@ -366,7 +379,8 @@ describe("CanvasSpots", () => {
     await waitFor(() =>
       expect(calls("POST", "/threads")[0]?.body).toMatchObject({
         target: "dashboard:d1",
-        body: "Spike here",
+        body: "Spike here @observer",
+        to: "agent",
         panel_id: "p1",
         anchor: at(0.5, 0.5),
       })
@@ -382,7 +396,7 @@ describe("CanvasSpots", () => {
     const { user } = renderOnDashboard(<Spots value={host} />)
     draft("comment")
     const popup = await screen.findByRole("dialog", {
-      name: "Comment on the canvas",
+      name: "Comment on CPU",
     })
     const grip = within(popup).getByRole("button", { name: "Resize this box" })
     fireEvent.keyDown(grip, { key: "ArrowRight" })

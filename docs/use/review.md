@@ -161,25 +161,25 @@ The card lists the 50 newest annotations of the dashboard.
 
 ## Comment on a panel or the dashboard
 
-At the bottom of the Discussion tab, the form has a **Write on** menu with "On the whole dashboard" and "On `<panel>`" for every panel, and a box labelled "Message".
+At the bottom of the Discussion tab, the form has a **Write on** menu with "On the whole dashboard" and "On `<panel>`" for every panel, and a box labelled "Write a comment".
 The box keeps the text that you have not sent, and the panel you chose, while you move between tabs.
 Write the comment and press Enter, or select **Send** (the up arrow).
 Shift+Enter adds a line, and Cmd+Enter (Ctrl+Enter elsewhere) also sends.
 On a touch device, Enter adds a line and **Send** sends.
-Every comment box says how to send under it: "Enter to send, Shift+Enter for a new line.", or "Tap the arrow to send." on a touch screen.
 The same keys work in an observation's discussion, in the Inbox, in replies, and in the edit box.
 
-At the top of the box, a "To:" chip says who reads the message, and a "Visible to:" chip says who sees it.
-A comment that mentions no agent reads "To: everyone here", goes to the team, and starts nothing.
-To send the comment to the agent instead, select the chip, and select it again to go back.
-A mention of an agent changes the chip to that agent's name.
+Under the text, an **Ask** tick, ticked at the start, and a menu of the agents that you can ask on this page sit beside the round button, which reads **Ask** while the tick is on and **Comment** while it is off.
+With the tick on, the comment goes to the agent in the menu, which answers in the thread without an `@`.
+With the tick off, the comment goes to the team and starts nothing, and an `@` of a person still notifies them.
+While the agents load the button stays off until you untick **Ask**, and if they fail to load the box says so and only posts a comment.
+A reply in a thread that an agent follows starts with that agent in the menu.
 
 A comment is 1 to 4000 characters, counted without the spaces around it.
 From 3600 characters, a counter such as "3650 of 4000" appears under the box.
 Past 4000 characters, the counter turns red with "too long", and sending then says "Use at most 4000 characters."
 
 The server attaches a comment to the latest version when you write it.
-A comment that mentions no agent never asks an agent to do anything.
+A comment with the **Ask** tick off and no mention of an agent never asks an agent to do anything.
 
 ### Start from a panel
 
@@ -316,7 +316,7 @@ The agent that you asked becomes the thread's agent, so a later reply in the thr
 
 A reply that mentions a person goes to the team and starts nothing, and the thread keeps its agent for the next reply.
 A message that someone sent to everyone turns the thread's agent off until a message asks an agent again.
-Someone sends a message to everyone by changing the "To:" chip, or through the API, MCP, or the CLI.
+Someone sends a message to everyone by unticking **Ask**, or through the API, MCP, or the CLI.
 
 ### What you see while it runs
 

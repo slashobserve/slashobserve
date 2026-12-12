@@ -11,8 +11,8 @@ import {
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import { useSearch } from "@tanstack/react-router"
 
-import type { ContextChip } from "@/chat/context-chips"
 import { Composer } from "@/conversation/composer"
+import { useCommentAsk } from "@/conversation/comment-ask"
 import type { GateInput } from "@/conversation/delivery"
 import { useComposer, type ComposerModel } from "@/conversation/use-composer"
 import {
@@ -27,7 +27,7 @@ import type { Anchor, Point, Rect } from "@/panels/anchors"
 import { useAnchorsModule, usePublished } from "@/panels/anchor-layout"
 import type { AnchorLayoutStore } from "@/panels/anchor-layout"
 
-import { askChips } from "./ask-spot"
+import { commentContext, panelName } from "./ask-spot"
 import { SizedPopup, useBoxSized } from "./canvas-box-grip"
 import type { CanvasBox } from "./canvas-box-size"
 import { spotTarget, usePanelZone, type CanvasSubject } from "./canvas-host"
@@ -168,25 +168,24 @@ export function panelTitleOf(element: HTMLElement | null): HTMLElement | null {
   return panel?.querySelector<HTMLElement>("[data-panel-title]") ?? null
 }
 
-const commentLabel = "Comment on the canvas"
-const commentPlaceholder = "Write a comment"
+const commentLabel = "Write a comment"
 
 function CommentForm({
   model,
-  contextChips,
+  context,
 }: {
   model: ComposerModel
-  contextChips: ContextChip[]
+  context: string
 }) {
   return (
     <Composer
       model={model}
-      size="line"
+      size="comment"
       fill={useBoxSized()}
-      label={commentPlaceholder}
+      label={commentLabel}
       formLabel={commentLabel}
-      placeholder={commentPlaceholder}
-      contextChips={contextChips}
+      placeholder={commentLabel}
+      context={context}
     />
   )
 }
@@ -210,7 +209,9 @@ export function CanvasComposer({
   const posted = useCanvasTool((state) => state.posted)
   const text = useCanvasTool((state) => state.text)
   const setText = useCanvasTool((state) => state.setText)
+  const ask = useCommentAsk(subject, gate)
   const model = useComposer({
+    ask,
     draft: { value: text, onChange: setText },
     subject,
     place: { kind: "canvas", tool: "comment" },
@@ -227,7 +228,7 @@ export function CanvasComposer({
       box="comment"
       surfaceRef={surfaceRef}
       at={draft.at}
-      label={commentLabel}
+      label={`Comment on ${panelName(panelTitle)}`}
       initialFocus={model.field}
       finalFocus={() => panelTitleOf(surfaceRef.current) ?? true}
       className="p-2"
@@ -242,7 +243,7 @@ export function CanvasComposer({
     >
       <CommentForm
         model={model}
-        contextChips={askChips(panelTitle, draft.anchor, zone)}
+        context={commentContext(panelTitle, draft.anchor, zone)}
       />
     </CanvasPopover>
   )
