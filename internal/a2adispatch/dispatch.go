@@ -133,6 +133,7 @@ type record struct {
 	SentAt    time.Time `json:"sent_at,omitzero"`
 	Follow    string    `json:"follow,omitempty"`
 	PushHash  []byte    `json:"push_hash,omitempty"`
+	Answered  string    `json:"answered,omitempty"`
 }
 
 func (r record) unanswered() bool { return r.TaskID == "" && !r.SentAt.IsZero() }
@@ -475,6 +476,24 @@ func cut(err error) bool {
 
 func timedOut(ctx context.Context, err error) bool {
 	return errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil
+}
+
+func (d *Dispatcher) CancelHeldTask(ctx context.Context, run revisions.Run) {
+	ctx = cleanup(ctx)
+	row, found, err := d.agentOf(ctx, run)
+	if err != nil || !found {
+		return
+	}
+	rec, err := d.taskOf(ctx, run)
+	if err != nil || rec.TaskID == "" {
+		return
+	}
+	agent, _, err := d.dial(ctx, row)
+	if err != nil {
+		d.logger.DebugContext(ctx, "dial an A2A agent to cancel the task of a canceled run", logattrs.Failure("a2a_dial_failed", err, slog.String("saved_agent_id", row.ID.String()))...)
+		return
+	}
+	d.cancelTask(ctx, run, agent, rec.TaskID)
 }
 
 func (d *Dispatcher) CancelTasks(ctx context.Context, row dbsqlc.Agent, runs []revisions.Run) {

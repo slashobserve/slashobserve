@@ -437,7 +437,6 @@ func TestEachTaskStateMovesAStreamedOrPushedRunAsAPolledOne(t *testing.T) {
 			error    string
 			canceled bool
 		}{
-			{name: "input required", states: []a2a.State{a2a.StateWorking, a2a.StateInputRequired}, state: revisions.StateFailed, failure: revisions.FailureAgentFailed, error: messageInputRequired, canceled: true},
 			{name: "auth required", states: []a2a.State{a2a.StateWorking, a2a.StateAuthRequired}, state: revisions.StateFailed, failure: revisions.FailureA2AAuthRequired, error: messageAuthRequired, canceled: true},
 			{name: "completed with nothing saved", states: []a2a.State{a2a.StateWorking, a2a.StateCompleted}, state: revisions.StateFailed, failure: revisions.FailureNoToolCall},
 			{name: "failed", states: []a2a.State{a2a.StateWorking, a2a.StateFailed}, message: "the database is down", state: revisions.StateFailed, failure: revisions.FailureAgentFailed, error: "the database is down"},

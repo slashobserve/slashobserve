@@ -17,7 +17,7 @@ import (
 
 var (
 	requestScopes = []string{"mine", "all"}
-	requestStates = []string{"queued", "running", "canceling", "succeeded", "failed", "canceled"}
+	requestStates = []string{"queued", "running", "canceling", "input_required", "succeeded", "failed", "canceled"}
 )
 
 type requestRow struct {
@@ -108,7 +108,7 @@ func (a *app) requestsListCommand() *cobra.Command {
 	addPageFlags(cmd, &page, maxRequestPage)
 	flags := cmd.Flags()
 	flags.StringVar(&opts.scope, "scope", "", "mine (default) or all, which needs the Admin role")
-	flags.StringSliceVar(&opts.states, "state", nil, "keep these states: queued, running, canceling, succeeded, failed or canceled")
+	flags.StringSliceVar(&opts.states, "state", nil, "keep these states: queued, running, canceling, input_required, succeeded, failed or canceled")
 	flags.StringVar(&opts.query, "q", "", "keep requests whose title or prompt contains this text")
 	flags.BoolVar(&opts.pinned, "pinned", false, "keep only pinned requests, or only unpinned ones with --pinned=false")
 	flags.StringVar(&opts.dashboard, "dashboard", "", "keep only the requests about this dashboard id")

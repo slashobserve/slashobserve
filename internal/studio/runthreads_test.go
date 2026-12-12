@@ -279,3 +279,26 @@ func TestRunThreadsPageAcrossAThreadAndARefusedWakeAtTheSameTime(t *testing.T) {
 		t.Errorf("pages %v", got)
 	}
 }
+
+func TestARunThreadCarriesTheAgentsQuestionOnlyWhileItsRunWaitsForAnAnswer(t *testing.T) {
+	e := newThreadsEnv(t)
+	asking := e.root("system", "Run now by Ed", "2026-12-01T10:00:00Z")
+	waiting := e.run(asking, "input_required", "2026-12-01T10:00:01Z")
+	e.scalar(`INSERT INTO messages (workspace_id, conversation_id, thread_id, kind, author_kind, author_id, author_name, body, created_at)
+VALUES ($1, $2, $3, 'message', 'agent', $4, 'Latency watcher', 'Which region?', '2026-12-01T10:01:00Z') RETURNING id::text`, workspace.DefaultID, e.chat, asking, e.agent)
+	answered := e.root("system", "Run now by Ed", "2026-12-01T11:00:00Z")
+	e.run(answered, "running", "2026-12-01T11:00:01Z")
+	e.scalar(`INSERT INTO messages (workspace_id, conversation_id, thread_id, kind, author_kind, author_id, author_name, body, created_at)
+VALUES ($1, $2, $3, 'message', 'agent', $4, 'Latency watcher', 'Which service?', '2026-12-01T11:01:00Z') RETURNING id::text`, workspace.DefaultID, e.chat, answered, e.agent)
+
+	got, _ := e.threads("Ed", ShowAll, "", 20)
+	if len(got) != 2 || got[0].ThreadID != answered || got[1].ThreadID != asking {
+		t.Fatalf("threads: %+v", got)
+	}
+	if got[0].Question != "" {
+		t.Errorf("a run that is working carries the question %q", got[0].Question)
+	}
+	if got[1].Question != "Which region?" || got[1].RunID != waiting {
+		t.Errorf("a run waiting for an answer: %+v", got[1])
+	}
+}

@@ -22,6 +22,7 @@ import {
   type RunThread,
   type RunThreadShow,
 } from "./queries"
+import { AgentQuestion } from "./agent-question"
 import { Muted } from "./section"
 
 const filters: readonly { value: RunThreadShow; label: string }[] = [
@@ -58,6 +59,8 @@ function status(run: Run, finding: Finding): [StatusTone, string] {
       return ["running", "Running"]
     case "canceling":
       return ["running", "Stopping"]
+    case "input_required":
+      return ["running", "Waiting for input"]
     case "failed":
       return ["critical", "Failed"]
     case "canceled":
@@ -74,6 +77,8 @@ function headline(run: Run, finding: Finding): string {
       return "Waiting for a worker to pick it up"
     case "running":
       return "Working on it"
+    case "input_required":
+      return "Waiting for an answer to its question"
     case "failed":
       return "The run stopped before it found an answer"
     case "canceling":
@@ -108,7 +113,19 @@ function ThreadStatus({ run, finding }: { run: Run; finding: Finding }) {
   return <StatusLabel tone={tone}>{text}</StatusLabel>
 }
 
-function ThreadEntry({ thread }: { thread: RunThread }) {
+type Asking = {
+  chatId: string | null
+  agentName: string
+  mayAnswer: boolean
+}
+
+function ThreadEntry({
+  thread,
+  asking,
+}: {
+  thread: RunThread
+  asking: Asking
+}) {
   const woke = thread.root_kind === "wake"
   const by = thread.by ?? "Someone"
   return (
@@ -143,6 +160,15 @@ function ThreadEntry({ thread }: { thread: RunThread }) {
             ) : null}
           </Link>
         )}
+        {thread.question === null || thread.thread_id === null ? null : (
+          <AgentQuestion
+            chatId={asking.chatId}
+            threadId={thread.thread_id}
+            agentName={asking.agentName}
+            question={thread.question}
+            mayAnswer={asking.mayAnswer}
+          />
+        )}
       </div>
     </li>
   )
@@ -172,9 +198,11 @@ function threadKey(thread: RunThread): string {
 function ThreadList({
   agentId,
   show,
+  asking,
 }: {
   agentId: string
   show: RunThreadShow
+  asking: Asking
 }) {
   const today = useToday()
   const query = useInfiniteQuery(savedAgentRunThreadsQuery(agentId, show))
@@ -215,7 +243,11 @@ function ThreadList({
             return <DayBreakRow key={row.key} label={row.label} />
           }
           return row.entry.kind === "thread" ? (
-            <ThreadEntry key={row.entry.key} thread={row.entry} />
+            <ThreadEntry
+              key={row.entry.key}
+              thread={row.entry}
+              asking={asking}
+            />
           ) : (
             <NotWokenEntry key={row.entry.key} thread={row.entry} />
           )
@@ -245,7 +277,13 @@ function ThreadList({
   )
 }
 
-export function RunThreads({ agentId }: { agentId: string }) {
+export function RunThreads({
+  agentId,
+  asking,
+}: {
+  agentId: string
+  asking: Asking
+}) {
   const [show, setShow] = useState<RunThreadShow>("all")
   return (
     <div className="flex flex-col gap-3">
@@ -263,7 +301,7 @@ export function RunThreads({ agentId }: { agentId: string }) {
           ))}
         </TabsList>
       </Tabs>
-      <ThreadList agentId={agentId} show={show} />
+      <ThreadList agentId={agentId} show={show} asking={asking} />
     </div>
   )
 }

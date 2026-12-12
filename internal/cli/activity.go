@@ -472,6 +472,8 @@ func describeRun(e activityEvent) (string, bool) {
 		return "run canceling", true
 	case "run.released":
 		return "run released back to the queue", true
+	case "run.input_requested":
+		return "run waiting for an answer to its agent's question", true
 	case "run.kept":
 		if d.ResultVersion > 0 {
 			return fmt.Sprintf("kept the build of a stopped run as version %d", d.ResultVersion), true

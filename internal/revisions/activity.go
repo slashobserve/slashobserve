@@ -67,7 +67,7 @@ func AssignedAgent(row Run, assigneeName string) audit.Agent {
 
 func takenByAgent(row Run, typ string) bool {
 	switch typ {
-	case activity.TypeRunStarted, activity.TypeRunSucceeded, activity.TypeRunFailed, activity.TypeRunCanceled, activity.TypeRunReleased:
+	case activity.TypeRunStarted, activity.TypeRunSucceeded, activity.TypeRunFailed, activity.TypeRunCanceled, activity.TypeRunReleased, activity.TypeRunInputRequested:
 		return row.StartedAt.Valid
 	}
 	return false
@@ -92,7 +92,7 @@ func runActivityWith(row Run, typ string, assigneeName string, extra map[string]
 		if row.ContinuesID.Valid {
 			data["continues_id"] = row.ContinuesID.String()
 		}
-	case activity.TypeRunStarted:
+	case activity.TypeRunStarted, activity.TypeRunInputRequested:
 		columns.RunID = row.ID
 		data["attempt"] = row.Attempts
 	case activity.TypeRunSucceeded:

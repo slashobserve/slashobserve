@@ -305,6 +305,7 @@ const workingStates: readonly RunVersion["state"][] = [
   "queued",
   "running",
   "canceling",
+  "input_required",
 ]
 
 type VersionState = Pick<RunVersion, "id" | "state">

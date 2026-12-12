@@ -265,6 +265,30 @@ WITH released AS (
 )
 SELECT id FROM released;
 
+-- name: ParkRun :one
+UPDATE runs
+SET state = 'input_required', lease_until = NULL
+WHERE id = @id AND state = ANY(@from_states::text[]) AND claim_epoch = @claim_epoch AND cancel_requested_at IS NULL AND NOT run_saved(id)
+RETURNING id;
+
+-- name: LockParkedRunInThread :one
+SELECT r.id FROM runs r
+WHERE r.state = 'input_required' AND r.agent_id = @agent_id::uuid AND r.conversation_id = @conversation_id::uuid AND r.thread_id = @thread_id::uuid
+ORDER BY r.created_at DESC, r.id DESC
+LIMIT 1
+FOR NO KEY UPDATE OF r;
+
+-- name: ResumeRun :one
+UPDATE runs
+SET state = 'queued', attempt = attempt - 1,
+  session = coalesce(session, '{}'::jsonb) || jsonb_build_object('reply', jsonb_build_object('message_id', @message_id::uuid, 'text', @reply::text))
+WHERE id = @id AND state = ANY(@from_states::text[]) AND cancel_requested_at IS NULL
+RETURNING id;
+
+-- name: GetRunReply :one
+SELECT coalesce(session -> 'reply', 'null'::jsonb)::jsonb AS reply FROM runs
+WHERE id = @id AND claim_epoch = @claim_epoch;
+
 -- name: GetDashboardRun :one
 SELECT * FROM run_rows WHERE id = @id AND dashboard_id = @dashboard_id AND intent = 'apply';
 
@@ -775,7 +799,7 @@ WHERE id = @id AND claim_epoch = @claim_epoch AND state IN ('running', 'cancelin
 
 -- name: LockUnfinishedRunsOfAgent :many
 SELECT r.id, r.state, (r.cancel_requested_at IS NOT NULL)::boolean AS cancel_requested FROM runs r
-WHERE r.agent_id = @agent_id AND r.state IN ('queued', 'running', 'canceling')
+WHERE r.agent_id = @agent_id AND r.state IN ('queued', 'running', 'canceling', 'input_required')
 ORDER BY r.id
 FOR NO KEY UPDATE OF r;
 

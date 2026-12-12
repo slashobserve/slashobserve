@@ -54,6 +54,7 @@ function runThread(patch: Record<string, unknown> = {}) {
       no_incident: false,
     },
     replies: 2,
+    question: null,
     ...patch,
   })
 }
@@ -535,6 +536,103 @@ describe("Saved agent chat", () => {
     await screen.findByRole("tab", { name: /Runs/ })
     await screen.findByText("It has not run yet.")
     expect(screen.queryByRole("region", { name: "Chat" })).toBeNull()
+  })
+})
+
+describe("An A2A agent's question", () => {
+  const chatId = "0a1b2c3d-0000-4000-8000-0000000000c9"
+  const threadId = "0a1b2c3d-0000-4000-8000-0000000000a7"
+  const messagesPath = `/chats/${chatId}/messages`
+
+  function asking(actions: string[]) {
+    const emptyChat = fixture(componentSchemas.ChatMessages, {
+      chat_id: chatId,
+      read_only: false,
+      messages: [],
+      next_cursor: null,
+      total_count: 0,
+    })
+    return {
+      [`GET /saved-agents/${agentId}`]: savedAgent({
+        runs: [],
+        chat_id: chatId,
+        protocol: "a2a",
+        allowed_actions: actions,
+      }),
+      [`GET /saved-agents/${agentId}/threads`]: {
+        threads: [
+          runThread({
+            thread_id: threadId,
+            root_kind: "system",
+            text: "Run now by Priya",
+            by: "Priya",
+            trigger_id: null,
+            trigger_kind: null,
+            run: { id: runId, state: "input_required" },
+            finding: null,
+            replies: 1,
+            question: "Which region should I look at?",
+          }),
+        ],
+        next_cursor: null,
+      },
+      [`GET ${messagesPath}`]: emptyChat,
+    }
+  }
+
+  it("shows the question and takes the answer in its thread from someone who may run the agent", async () => {
+    const { user, calls } = app(`/agents/saved/${agentId}`, {
+      ...asking(["update", "pause", "run", "delete"]),
+      [`POST ${messagesPath}`]: fixture(componentSchemas.ChatPosted, {
+        chat_id: chatId,
+        thread_id: threadId,
+        to: "agent",
+        run: null,
+        run_refusal: null,
+      }),
+    })
+    expect(
+      await screen.findByText("Which region should I look at?")
+    ).toBeInTheDocument()
+    const link = screen.getByRole("link", { name: /Waiting for/ })
+    expect(link).toHaveTextContent("Waiting for input")
+    const box = await screen.findByRole("textbox", {
+      name: "Answer Checkout watcher's question",
+    })
+    const send = screen.getByRole("button", { name: "Send answer" })
+    expect(send).toHaveAttribute("aria-disabled", "true")
+    await user.type(box, "eu-west")
+    await user.click(send)
+    await waitFor(() => expect(calls("POST", messagesPath)).toHaveLength(1))
+    const [sent] = calls("POST", messagesPath)
+    expect(sent?.body).toMatchObject({ body: "eu-west", thread_id: threadId })
+    await waitFor(() => expect(box).toHaveValue(""))
+  })
+
+  it("shows the question without a box to someone who may not run the agent", async () => {
+    app(`/agents/saved/${agentId}`, asking(["update"]))
+    expect(
+      await screen.findByText("Which region should I look at?")
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole("textbox", { name: /Answer .* question/ })
+    ).toBeNull()
+    expect(screen.queryByRole("button", { name: "Send answer" })).toBeNull()
+  })
+
+  it("shows no question once the run is no longer waiting", async () => {
+    app(`/agents/saved/${agentId}`, {
+      ...asking(["update", "run"]),
+      [`GET /saved-agents/${agentId}/threads`]: {
+        threads: [runThread({ question: null })],
+        next_cursor: null,
+      },
+    })
+    await screen.findByRole("list", { name: "Runs" })
+    expect(screen.queryByText(/asked$/)).toBeNull()
+    expect(
+      screen.queryByRole("textbox", { name: /Answer .* question/ })
+    ).toBeNull()
   })
 })
 

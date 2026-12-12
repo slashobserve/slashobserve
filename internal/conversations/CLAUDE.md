@@ -140,6 +140,8 @@ Chats, queued turns, evidence pins and the chat stream are written by `revisions
 
 ## Run replies
 
+- `Runs.AgentAsked` writes the question of an A2A agent in the run's thread of its saved agent's chat, authored by the agent, with a `client_id` of the run and its claim epoch so one park writes one question.
+  A reply in that thread goes through `Asks.Post` (`answerAgent`): one transaction locks the parked run, checks the replier may run the agent, writes the reply and queues the run again; anything else in a run thread is still refused `chat_not_postable`.
 - `Runs.RunEnded` is the one answer to a terminal run: a run asked in a thread posts one server-written reply there and never resolves it; a run placed in a thread (`runs.conversation_id` and `thread_id`) without a `thread_message_id` writes only a `run` message in `messages` (`placedrun.go`), and every placed run gets the thread's digest; other runs answer nowhere.
 - The digest is `digest.Build` over plain facts read in `digestFacts`: the root's text and `refs.objects`, the run's state and result kind, the saved answer's title and `root_cause_summary` or the proposal title, and links; it is written to the root's `messages.digest` (`writeDigest`, `SetMessageDigest`), and `SyncThreadRoot` moves its `resolved` flag with the thread when it is resolved or reopened (`TestResolvingAndReopeningAThreadKeepsItsDigestInStep`).
   An answer kept with Admins gives an empty answer in the digest wherever it is read, because the digest is stored on a shared row; model text never enters it (`TestADigestHoldsOnlyWhatTheRunSavedAndNeverModelText`).

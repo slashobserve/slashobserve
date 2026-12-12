@@ -409,6 +409,7 @@ type runThreadJSON struct {
 	Run         *threadRunJSON     `json:"run"`
 	Finding     *threadFindingJSON `json:"finding"`
 	Replies     int                `json:"replies"`
+	Question    *string            `json:"question"`
 }
 
 type threadRunJSON struct {
@@ -430,7 +431,7 @@ func runThreadJSONOf(t RunThread) runThreadJSON {
 	out := runThreadJSON{
 		Kind: t.Kind, ThreadID: httpapi.OptionalString(t.ThreadID), FiringID: httpapi.OptionalString(t.FiringID), RootKind: t.RootKind,
 		At: httpapi.FormatTime(t.At), Text: t.Text, By: httpapi.OptionalString(t.By),
-		TriggerID: httpapi.OptionalString(t.TriggerID), TriggerKind: httpapi.OptionalString(t.TriggerKind), Replies: t.Replies,
+		TriggerID: httpapi.OptionalString(t.TriggerID), TriggerKind: httpapi.OptionalString(t.TriggerKind), Replies: t.Replies, Question: httpapi.OptionalString(t.Question),
 	}
 	if t.Reason != "" {
 		text := ReasonText(t.Reason)

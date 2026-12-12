@@ -471,7 +471,6 @@ func TestEachTaskStateMovesTheRun(t *testing.T) {
 		canceled bool
 	}{
 		{name: "working", script: a2atest.Script{States: []a2a.State{a2a.StateWorking}}, state: revisions.StateRunning},
-		{name: "input required", script: a2atest.Script{States: []a2a.State{a2a.StateInputRequired}}, state: revisions.StateFailed, failure: revisions.FailureAgentFailed, message: messageInputRequired, canceled: true},
 		{name: "auth required", script: a2atest.Script{States: []a2a.State{a2a.StateAuthRequired}}, state: revisions.StateFailed, failure: revisions.FailureA2AAuthRequired, canceled: true},
 		{name: "completed with a finding", script: a2atest.Script{States: []a2a.State{a2a.StateWorking, a2a.StateCompleted}}, saved: true, state: revisions.StateSucceeded},
 		{name: "completed with a finding through the run session", script: a2atest.Script{States: []a2a.State{a2a.StateWorking, a2a.StateCompleted}}, saved: true, sessions: true, state: revisions.StateSucceeded},

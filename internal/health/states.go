@@ -57,7 +57,7 @@ func repairOutcome(runState string, resultKind revisions.ResultKind, version, ch
 	switch revisions.State(runState) {
 	case revisions.StateQueued:
 		return OutcomeQueued
-	case revisions.StateRunning, revisions.StateCanceling:
+	case revisions.StateRunning, revisions.StateCanceling, revisions.StateInputRequired:
 		return OutcomeRunning
 	case revisions.StateSucceeded:
 		switch {

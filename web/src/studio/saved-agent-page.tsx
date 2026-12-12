@@ -265,7 +265,14 @@ function ScopedBody({ agent, tab, onTab }: { agent: SavedAgent } & TabProps) {
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
         <TabsContent value="runs">
-          <RunThreads agentId={agent.id} />
+          <RunThreads
+            agentId={agent.id}
+            asking={{
+              chatId: agent.chat_id,
+              agentName: agent.name,
+              mayAnswer: mayDo(agent, "run"),
+            }}
+          />
           <AgentChat
             chatId={agent.chat_id}
             agentName={agent.name}

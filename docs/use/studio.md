@@ -166,6 +166,7 @@ Deleting an agent keeps its observation and answers, and deletes its chat with t
 `GET /api/v1/saved-agents/{id}/threads` lists the agent's runs as the threads of its shared chat, newest first, for anyone who can view the agent.
 Each wake and each **Run now** is one thread, with its root message, its latest run and state, the run's answer, and the number of replies.
 A retry answers in the same thread, so the thread shows the retry's state, while a question someone asks in the thread doesn't change it.
+While an A2A agent's run waits for an answer, the thread's `question` holds the agent's latest message in it; it is null otherwise.
 A thread shows an answer only when it is in the agent's observation, and a run whose answer is kept with Admins shows only to its requester and Admins.
 A refused wake has no thread, so it is listed as `not_woken`, with its summary and reason.
 `show` narrows the list:
@@ -362,7 +363,13 @@ For pushes to arrive, the agent must reach `SLASHOBSERVE_PUBLIC_URL`.
 A run with a time limit ends with `run_timeout` when the limit passes, whatever its task's state.
 When the task completes, the run ends as `finish_run` ends it: it succeeds only if the agent saved a finding, a proposal or a version.
 A task that fails, is rejected or is canceled by the agent fails the run with `agent_failed` and the agent's message, and a task that asks for credentials fails it with `a2a_auth_required`.
-A task that asks for input fails the run with `agent_failed` and says so, because the server does not pass a person's input on to the agent yet, and the server cancels the task.
+
+A task that asks for input parks the run in `input_required`, which reads as running, releases its lease and slot, and posts the agent's question in the run's thread of the agent's chat.
+Someone who may run the agent answers in that thread, on the Runs tab or with `POST /api/v1/chats/{id}/messages` and the thread's `thread_id`.
+The answer queues the same run again and goes to the agent as a reply to the same task, then the run is followed as before.
+Cancelling a parked run, or deleting the agent, cancels the agent's task.
+A parked run does not expire, and a run with no thread of its own to ask in still fails with `agent_failed` when its task asks for input.
+
 When the agent does not answer the handoff within a few seconds, the run fails with `agent_failed` rather than being sent again, since the agent may have taken it.
 When the agent no longer knows the task, the run fails with `agent_failed`; any other error from the agent leaves the run to the next check.
 

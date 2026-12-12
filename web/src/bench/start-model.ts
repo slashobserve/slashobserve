@@ -227,6 +227,7 @@ export function benchState(
     case "queued":
     case "running":
     case "canceling":
+    case "input_required":
       return { word: "Running", tone: "running" }
     case "succeeded":
       return { word: kind === "dashboard" ? "Done" : "Answered", tone: "ok" }

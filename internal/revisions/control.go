@@ -266,6 +266,7 @@ func (s *Service) Cancel(ctx context.Context, id pgtype.UUID, by auth.Principal)
 		return Run{}, fmt.Errorf("requester id: %w", err)
 	}
 	var out Run
+	var endedWithNoWorker bool
 	err = s.db.InTxWithSavepoints(ctx, func(q *dbsqlc.Queries, savepoint db.Savepoint) error {
 		locked, err := q.LockRunToCancel(ctx, dbsqlc.LockRunToCancelParams{ID: row.ID, FromStates: RunMachine.From(ActionCancel)})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -296,6 +297,7 @@ func (s *Service) Cancel(ctx context.Context, id pgtype.UUID, by auth.Principal)
 		if out.State == locked.PriorState {
 			return nil
 		}
+		endedWithNoWorker = endedHeldByNoWorker(locked.PriorState, out)
 		return s.recordEnded(ctx, q, savepoint, out, ActionCancel)
 	})
 	if errors.Is(err, ErrRequestFinished) {
@@ -303,6 +305,9 @@ func (s *Service) Cancel(ctx context.Context, id pgtype.UUID, by auth.Principal)
 	}
 	if err != nil {
 		return Run{}, err
+	}
+	if endedWithNoWorker && s.heldTasks != nil {
+		s.heldTasks.CancelHeldTask(ctx, out)
 	}
 	return out, nil
 }

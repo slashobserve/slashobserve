@@ -3242,7 +3242,7 @@ components:
               description: The MCP client's display name, when the client named itself; else null.
     ActivityType:
       type: string
-      enum: [dashboard.created, dashboard.version_created, dashboard.restored, dashboard.moved, dashboard.deleted, annotation.created, annotation.updated, annotation.deleted, finding.created, finding.pinned, finding.moved, saved_search.created, saved_search.updated, saved_search.moved, saved_search.deleted, observation.created, observation.updated, observation.moved, observation.deleted, observation.resolved, observation.reopened, observation.published, observation.rca_withdrawn, observation.block_added, observation.block_updated, observation.block_kept, observation.block_discarded, observation.block_removed, proposal.opened, proposal.updated, proposal.merged, proposal.discarded, thread.opened, thread.replied, thread.edited, thread.deleted, thread.resolved, thread.reopened, thread.mentioned, run.queued, run.started, run.succeeded, run.failed, run.canceled, run.canceling, run.released, run.kept, public_link.created, public_link.revoked, access_request.opened, access_request.granted, datasource_access.requested, datasource_access.granted, datasource_access.declined, saved_agent.woke, saved_agent.wake_refused, saved_agent.found, user.role_changed, user.signed_out_everywhere, user.invited, user.invite_updated, user.invite_withdrawn, user.deactivated, user.reactivated, user.removed, service_account.created, service_account.updated, service_account.deleted, service_account.key_created, service_account.key_revoked, webhook.created, webhook.updated, webhook.secret_rotated, webhook.deleted, mcp_client.connected, mcp_client.disconnected, outbound_domain.added, outbound_domain.removed, grafana_connection.created, grafana_connection.updated, grafana_connection.deleted, datasource.created, datasource.updated, datasource.audience_changed, datasource.deleted]
+      enum: [dashboard.created, dashboard.version_created, dashboard.restored, dashboard.moved, dashboard.deleted, annotation.created, annotation.updated, annotation.deleted, finding.created, finding.pinned, finding.moved, saved_search.created, saved_search.updated, saved_search.moved, saved_search.deleted, observation.created, observation.updated, observation.moved, observation.deleted, observation.resolved, observation.reopened, observation.published, observation.rca_withdrawn, observation.block_added, observation.block_updated, observation.block_kept, observation.block_discarded, observation.block_removed, proposal.opened, proposal.updated, proposal.merged, proposal.discarded, thread.opened, thread.replied, thread.edited, thread.deleted, thread.resolved, thread.reopened, thread.mentioned, run.queued, run.started, run.succeeded, run.failed, run.canceled, run.canceling, run.released, run.kept, run.input_requested, public_link.created, public_link.revoked, access_request.opened, access_request.granted, datasource_access.requested, datasource_access.granted, datasource_access.declined, saved_agent.woke, saved_agent.wake_refused, saved_agent.found, user.role_changed, user.signed_out_everywhere, user.invited, user.invite_updated, user.invite_withdrawn, user.deactivated, user.reactivated, user.removed, service_account.created, service_account.updated, service_account.deleted, service_account.key_created, service_account.key_revoked, webhook.created, webhook.updated, webhook.secret_rotated, webhook.deleted, mcp_client.connected, mcp_client.disconnected, outbound_domain.added, outbound_domain.removed, grafana_connection.created, grafana_connection.updated, grafana_connection.deleted, datasource.created, datasource.updated, datasource.audience_changed, datasource.deleted]
     ActivityEvent:
       type: object
       additionalProperties: false
@@ -6100,8 +6100,8 @@ components:
           description: What the built-in agent's runs cost since midnight UTC in US dollars, each finished run's `usage.cost_usd` plus what each built-in run still running has cost so far. Runs of connected agents are not counted. Always null for anyone but an Admin.
     RunState:
       type: string
-      enum: [queued, running, canceling, succeeded, failed, canceled]
-      description: "Where the request is in its life: `queued`, `running`, `canceling` (the requester canceled it and its worker is stopping), `succeeded`, `failed` or `canceled`. `status` keeps its four values; a `canceling` request has status `running`, and a `canceled` one has status `failed` with the failure code `canceled`. The moves between states are in `docs/reference/states.md`."
+      enum: [queued, running, canceling, input_required, succeeded, failed, canceled]
+      description: "Where the request is in its life: `queued`, `running`, `canceling` (the requester canceled it and its worker is stopping), `input_required` (an A2A agent asked a question in the run's thread and no worker holds the run until someone answers there), `succeeded`, `failed` or `canceled`. `status` keeps its four values; a `canceling` or `input_required` request has status `running`, and a `canceled` one has status `failed` with the failure code `canceled`. The moves between states are in `docs/reference/states.md`."
     RunStatus:
       type: string
       enum: [queued, running, succeeded, failed]
@@ -8740,7 +8740,7 @@ components:
           description: The id of the run, as `GET /observe/{id}` takes it.
         state:
           type: string
-          enum: [queued, running, canceling, succeeded, failed, canceled]
+          enum: [queued, running, canceling, input_required, succeeded, failed, canceled]
         created_at:
           type: string
           format: date-time
@@ -9275,7 +9275,7 @@ components:
           description: The id of the queued run, as `GET /observe/{id}` takes it.
         state:
           type: string
-          enum: [queued, running, canceling, succeeded, failed, canceled]
+          enum: [queued, running, canceling, input_required, succeeded, failed, canceled]
         chat_id:
           type: string
           format: uuid
@@ -9444,7 +9444,7 @@ components:
     SavedAgentRunThread:
       type: object
       additionalProperties: false
-      required: [kind, thread_id, firing_id, root_kind, at, text, by, trigger_id, trigger_kind, reason, reason_text, run, finding, replies]
+      required: [kind, thread_id, firing_id, root_kind, at, text, by, trigger_id, trigger_kind, reason, reason_text, run, finding, replies, question]
       properties:
         kind:
           type: string
@@ -9515,6 +9515,10 @@ components:
         replies:
           type: integer
           description: Messages in the thread under its root.
+        question:
+          type: string
+          nullable: true
+          description: The latest message the agent posted in the thread while its run is `input_required`, which a person who may run the agent answers with `POST /chats/{id}/messages` and this thread's `thread_id`. Null otherwise.
     SavedAgentRunThreads:
       type: object
       additionalProperties: false

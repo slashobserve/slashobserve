@@ -91,7 +91,10 @@ WITH chat AS (
          coalesce(m.refs #>> '{wake,trigger_id}', '')::text AS trigger_id, coalesce(m.refs #>> '{wake,trigger_kind}', '')::text AS trigger_kind,
          ''::text AS reason, r.id AS run_id, coalesce(r.state, '')::text AS run_state,
          coalesce(f.title, '')::text AS finding_title, (f.title IS NOT NULL)::boolean AS has_finding, coalesce(f.no_incident, false)::boolean AS no_incident,
-         (SELECT count(*) FROM messages x WHERE x.thread_id = m.id AND x.state = 'sent')::int AS replies
+         (SELECT count(*) FROM messages x WHERE x.thread_id = m.id AND x.state = 'sent')::int AS replies,
+         coalesce((SELECT x.body FROM messages x
+           WHERE r.state = 'input_required' AND x.thread_id = m.id AND x.state = 'sent' AND x.author_kind = 'agent'
+           ORDER BY x.created_at DESC, x.id DESC LIMIT 1), '')::text AS question
   FROM messages m
   JOIN chat ON m.conversation_id = chat.id
   LEFT JOIN LATERAL (
@@ -106,13 +109,13 @@ WITH chat AS (
     AND m.thread_id IS NULL AND m.kind IN ('wake', 'system') AND m.state = 'sent'
   UNION ALL
   SELECT f.id, f.fired_at, 'not_woken', 'wake', coalesce(nullif(f.summary, ''), f.reason, '')::text, '', f.trigger_id::text, f.trigger_kind, coalesce(f.reason, '')::text,
-         NULL::uuid, '', '', false, false, 0
+         NULL::uuid, '', '', false, false, 0, ''
   FROM agent_trigger_firings f
   WHERE ($1::text IS NULL OR $1::text = 'not_woken')
     AND f.agent_id = $5::uuid AND f.outcome <> 'woke'
 )
 SELECT i.id, i.at, i.item_kind, i.root_kind, i.text, i.author_name, i.trigger_id, i.trigger_kind, i.reason,
-       i.run_id, i.run_state, i.finding_title, i.has_finding, i.no_incident, i.replies
+       i.run_id, i.run_state, i.finding_title, i.has_finding, i.no_incident, i.replies, i.question
 FROM items i
 WHERE ($1::text IS NULL OR $1::text = 'not_woken'
     OR ($1::text = 'findings' AND i.has_finding AND NOT i.no_incident)
@@ -149,6 +152,7 @@ type ListSavedAgentRunThreadsRow struct {
 	HasFinding   bool
 	NoIncident   bool
 	Replies      int32
+	Question     string
 }
 
 func (q *Queries) ListSavedAgentRunThreads(ctx context.Context, arg ListSavedAgentRunThreadsParams) ([]ListSavedAgentRunThreadsRow, error) {
@@ -185,6 +189,7 @@ func (q *Queries) ListSavedAgentRunThreads(ctx context.Context, arg ListSavedAge
 			&i.HasFinding,
 			&i.NoIncident,
 			&i.Replies,
+			&i.Question,
 		); err != nil {
 			return nil, err
 		}

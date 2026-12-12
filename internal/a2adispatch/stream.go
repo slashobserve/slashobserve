@@ -146,10 +146,10 @@ func taskOfEvent(ev a2a.Event) a2a.Task {
 	return a2a.Task{ID: ev.TaskID, ContextID: ev.ContextID, State: ev.State, At: ev.At, Message: ev.Message}
 }
 
-func (d *Dispatcher) streamHandOff(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent, run revisions.Run, rec record, msg a2a.Message) bool {
+func (d *Dispatcher) streamHandOff(ctx context.Context, row dbsqlc.Agent, agent a2a.Agent, run revisions.Run, rec record, msg a2a.Message, answeredID string) bool {
 	sctx, stop, started := d.streams.start(ctx, row.ID, run)
 	if !started {
-		d.unsent(ctx, row, run)
+		d.unsent(ctx, row, run, rec)
 		return false
 	}
 	first := make(chan firstAnswer, 1)
@@ -174,6 +174,9 @@ func (d *Dispatcher) streamHandOff(ctx context.Context, row dbsqlc.Agent, agent 
 		got = <-first
 	}
 	timer.Stop()
+	if got.err == nil && answeredID != "" {
+		rec.Answered = answeredID
+	}
 	taking, following := d.answered(ctx, row, agent, run, rec, got.task, got.err)
 	keep <- following
 	return taking
