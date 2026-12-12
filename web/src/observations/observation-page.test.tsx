@@ -135,9 +135,7 @@ describe("ObservationPage", () => {
       screen.getByPlaceholderText("Comment, or type @ to ask an agent")
     ).toBeVisible()
     expect(
-      within(panel).queryByPlaceholderText(
-        "Comment, or type @ to ask an agent"
-      )
+      within(panel).queryByPlaceholderText("Comment, or type @ to ask an agent")
     ).toBeNull()
   })
 
@@ -652,7 +650,7 @@ describe("ObservationPage", () => {
         <ObservationPage
           observationId="o1"
           rca={{ open: false, onOpenChange }}
-          />
+        />
       </ActionsHost>,
       { url: "/o/o1" }
     )

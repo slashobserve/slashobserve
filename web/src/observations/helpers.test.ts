@@ -45,10 +45,7 @@ import {
   snapshotIdOf,
 } from "./blocks/block-data"
 import { confinedNote } from "./confined"
-import {
-  blockSubject,
-  observationChanges,
-} from "./discussion-changes"
+import { blockSubject, observationChanges } from "./discussion-changes"
 import {
   BlockVersionConflict,
   blockWriteProblem,
