@@ -69,6 +69,13 @@ export function markOfAuthor(
   }
 }
 
+export function isObserverActor(
+  actor: Pick<Actor, "run_id"> & Partial<Pick<Actor, "agent">>
+): boolean {
+  const kind = actor.agent?.kind
+  return kind === undefined ? actor.run_id !== null : kind === "builtin"
+}
+
 export function markOf(
   actor: Pick<Actor, "kind" | "id" | "name" | "origin" | "client" | "run_id"> &
     Partial<Pick<Actor, "agent">>

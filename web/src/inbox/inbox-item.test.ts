@@ -26,6 +26,12 @@ const ada = {
   run_id: null,
 }
 
+const observer = { kind: "builtin" as const, name: "Observer", client: null }
+const saved = { kind: "saved" as const, name: "Checkout watcher", client: null }
+const a2a = { kind: "a2a" as const, name: "Incident bot", client: null }
+const pager = { kind: "service_account" as const, name: "pager", client: null }
+const connected = { kind: "mcp" as const, name: "Cursor", client: "Cursor" }
+
 function inboxItem(partial: Partially<InboxItem>): InboxItem {
   return fixture(componentSchemas.InboxItem, {
     seq: 1,
@@ -114,13 +120,50 @@ describe("itemText", () => {
       {
         type: "thread.replied",
         question: "Why slow?",
-        actor: { ...ada, run_id: "r1" },
+        actor: { ...ada, run_id: "r1", label: "Observer", agent: observer },
       },
       "Observer answered Why slow?",
     ],
     [
-      { type: "thread.replied", actor: { ...ada, run_id: "r1" } },
+      {
+        type: "thread.replied",
+        actor: { ...ada, run_id: "r1", label: "Observer", agent: observer },
+      },
       "Observer answered on a thread",
+    ],
+    [
+      {
+        type: "thread.replied",
+        question: "Why slow?",
+        actor: {
+          ...ada,
+          run_id: "r1",
+          label: "Checkout watcher",
+          agent: saved,
+        },
+      },
+      "Checkout watcher answered Why slow?",
+    ],
+    [
+      {
+        type: "thread.replied",
+        actor: { ...ada, run_id: "r1", label: "Incident bot", agent: a2a },
+      },
+      "Incident bot answered on a thread",
+    ],
+    [
+      {
+        type: "thread.replied",
+        actor: { ...ada, run_id: "r1", label: "pager", agent: pager },
+      },
+      "pager answered on a thread",
+    ],
+    [
+      {
+        type: "thread.replied",
+        actor: { ...ada, run_id: "r1", agent: connected },
+      },
+      "Ada, via Cursor replied on a thread",
     ],
     [
       { type: "thread.replied", target_title: "Latency" },

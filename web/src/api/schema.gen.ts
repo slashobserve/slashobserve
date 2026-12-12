@@ -7277,10 +7277,11 @@ export interface components {
             /** @description The agent that acted for `acting_for`; null when a person or key acted themselves. */
             agent: {
                 /**
-                 * @description The kinds of `GET /agents`: `builtin` is Observer, `saved` a saved agent, `mcp` a connected agent or MCP client, `service_account` a service account that takes runs and `a2a` an A2A agent. A run reports the kind of the agent that took it, and a service account over MCP reports `service_account`.
+                 * @description The kinds of `GET /agents`: `builtin` is Observer, `saved` a saved agent, `mcp` a connected agent or MCP client, `service_account` a service account that takes runs, also one acting over MCP with no run, and `a2a` an A2A agent. A run reports the kind of the agent that took it, kept on the run if the agent is later deleted.
                  * @enum {string}
                  */
                 kind: "builtin" | "saved" | "mcp" | "service_account" | "a2a";
+                /** @description The agent's name. A saved or A2A agent the reader may not see is named `Saved agent` or `A2A agent`. */
                 name: string;
                 /** @description The MCP client's display name, when the client named itself; else null. */
                 client: string | null;

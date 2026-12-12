@@ -12,6 +12,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { isObserverActor } from "@/lib/author"
 import { cn } from "@/lib/utils"
 
 import { chatAnswerLink } from "./chat-answer-link"
@@ -79,9 +80,10 @@ export function MessageText({
   }
   const markdown = !folded && writtenByPerson(message.actor)
   const codeSpans = !folded && !markdown
-  const chat = folded
-    ? null
-    : chatAnswerLink(message.body, message.actor.run_id)
+  const chat =
+    folded || !isObserverActor(message.actor)
+      ? null
+      : chatAnswerLink(message.body, message.actor.run_id)
   const menu = (message.can_edit || message.can_delete) && !folded
   if (bodyHidden && !menu) return null
   return (

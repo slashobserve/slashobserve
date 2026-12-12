@@ -103,6 +103,20 @@ describe("touchesObservation", () => {
     expect(touchesObservation(event, observation)).toBe(expected)
   })
 
+  it.each([
+    { kind: "builtin" as const, name: "Observer", client: null },
+    { kind: "saved" as const, name: "Checkout watcher", client: null },
+    { kind: "a2a" as const, name: "Incident bot", client: null },
+    { kind: "service_account" as const, name: "pager", client: null },
+    { kind: "mcp" as const, name: "Cursor", client: "Cursor" },
+  ])("reports its thread's reply by a run of the %j agent as both", (kind) => {
+    const event = activity({
+      target: { kind: "thread", id: "t1" },
+      actor: { ...person, run_id: "r9", agent: kind },
+    })
+    expect(touchesObservation(event, observation)).toBe("both")
+  })
+
   it("treats an observation with no blocks loaded as having no runs", () => {
     const event = activity({ target: { kind: "run", id: "r1" } })
     expect(touchesObservation(event, { id: "o1", thread_id: "t1" })).toBeNull()

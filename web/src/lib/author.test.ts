@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { actingLine, actorText, markOf } from "./author"
+import { actingLine, actorText, isObserverActor, markOf } from "./author"
 
 const priya = { kind: "user" as const, id: "u1", name: "Priya" }
 
@@ -115,5 +115,22 @@ describe("markOf", () => {
       kind: "person",
       text: "PR",
     })
+  })
+})
+
+describe("isObserverActor", () => {
+  it.each([
+    [{ kind: "builtin" as const, name: "Observer", client: null }, true],
+    [{ kind: "saved" as const, name: "Checkout watcher", client: null }, false],
+    [{ kind: "a2a" as const, name: "Incident bot", client: null }, false],
+    [{ kind: "service_account" as const, name: "pager", client: null }, false],
+    [{ kind: "mcp" as const, name: "Cursor", client: "Cursor" }, false],
+  ])("reads a run of the %j agent as the Observer: %s", (agent, observer) => {
+    expect(isObserverActor({ run_id: "r1", agent })).toBe(observer)
+  })
+
+  it("falls back to the run when no agent is sent", () => {
+    expect(isObserverActor({ run_id: "r1" })).toBe(true)
+    expect(isObserverActor({ run_id: null })).toBe(false)
   })
 })
