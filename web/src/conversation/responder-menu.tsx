@@ -1,0 +1,132 @@
+import { Link } from "@tanstack/react-router"
+import { ChevronDownIcon } from "lucide-react"
+
+import { AuthorMark } from "@/components/author-mark"
+import { Badge } from "@/components/ui/badge"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { cn } from "@/lib/utils"
+
+import { markOfResponder, responderOf, type Responder } from "./responder"
+import type { ResponderState } from "./use-responder"
+
+const connectAgentText = "Connect an agent"
+const chooseAgentText = "Choose who answers"
+
+function ResponderMark({ responder }: { responder: Responder }) {
+  return <AuthorMark mark={markOfResponder(responder)} size={20} />
+}
+
+function ConnectLink() {
+  return (
+    <Link
+      to="/agents"
+      search={{ connect: "1" }}
+      className="rounded-chip px-1.5 text-xs text-foreground underline underline-offset-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {connectAgentText}
+    </Link>
+  )
+}
+
+function ResponderItems({ state }: { state: ResponderState }) {
+  const { current, groups, choose } = state
+  const value = current?.id ?? ""
+  return (
+    <DropdownMenuContent
+      side="top"
+      align="start"
+      aria-label="Who answers this chat"
+      className="w-72"
+    >
+      <DropdownMenuRadioGroup
+        value={value}
+        onValueChange={(id) => {
+          for (const group of groups) {
+            const option = group.options.find((one) => one.agent.id === id)
+            if (option !== undefined) choose(option.agent)
+          }
+        }}
+      >
+        {groups.map((group) => (
+          <DropdownMenuGroup key={group.kind}>
+            <DropdownMenuLabel>{group.label}</DropdownMenuLabel>
+            {group.options.map((option) => (
+              <DropdownMenuRadioItem
+                key={option.agent.id}
+                value={option.agent.id}
+                className="rounded-control text-13"
+              >
+                <ResponderMark responder={responderOf(option.agent)} />
+                <span className="flex-1 truncate">{option.agent.name}</span>
+                {option.detail === "" ? null : (
+                  <span className="text-xs text-muted-foreground">
+                    {option.detail}
+                  </span>
+                )}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuGroup>
+        ))}
+      </DropdownMenuRadioGroup>
+    </DropdownMenuContent>
+  )
+}
+
+export function ResponderPicker({
+  state,
+  variant,
+}: {
+  state: ResponderState
+  variant: "line" | "chip"
+}) {
+  const { current, groups } = state
+  const chip = variant === "chip"
+  if (state.resolving) return null
+  if (groups.length === 0 || state.locked) {
+    if (current === null) return <ConnectLink />
+    return chip ? (
+      <Badge variant="outline" className="max-w-full text-muted-foreground">
+        {`To: ${current.name}`}
+      </Badge>
+    ) : (
+      <span className="flex items-center gap-1.5">
+        <ResponderMark responder={current} />
+        {current.name}
+      </span>
+    )
+  }
+  const name = current?.name ?? null
+  const label =
+    name === null
+      ? chooseAgentText
+      : chip
+        ? `To: ${name}. Choose who answers`
+        : `Who answers: ${name}`
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={label}
+        className={cn(
+          "flex min-w-0 items-center gap-1.5 rounded-chip text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          chip
+            ? "h-6 border border-input px-1.5 text-foreground"
+            : "h-7 px-1.5 text-muted-foreground hover:text-foreground"
+        )}
+      >
+        {current === null ? null : <ResponderMark responder={current} />}
+        {chip ? <span className="text-muted-foreground">To:</span> : null}
+        <span className="truncate">{name ?? chooseAgentText}</span>
+        <ChevronDownIcon aria-hidden="true" className="size-3 flex-none" />
+      </DropdownMenuTrigger>
+      <ResponderItems state={state} />
+    </DropdownMenu>
+  )
+}

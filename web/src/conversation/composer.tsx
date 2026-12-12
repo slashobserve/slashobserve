@@ -19,7 +19,6 @@ import {
 } from "@/chat/slash-commands"
 import { MentionButton } from "@/comments/mention-button"
 import { RunStarted } from "@/comments/run-started"
-import { SendHint } from "@/comments/send-hint"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { useCoarsePointer } from "@/lib/coarse-pointer"
@@ -27,6 +26,7 @@ import { liveRegionText } from "@/lib/live-region"
 import { isEditableTarget, isModEnter, sendsOnEnter } from "@/lib/shortcuts"
 import { useNarrow } from "@/lib/use-narrow"
 import { cn } from "@/lib/utils"
+import { useServerOffers } from "@/api/me"
 import { useAgentInfo } from "@/observe/queries"
 import { StopRequestButton } from "@/observe/request-actions"
 import { PromptPicker } from "@/prompts/prompt-picker"
@@ -44,6 +44,8 @@ import {
   RecipientLine,
   RunKindChip,
 } from "./composer-parts"
+import { DeliveryNote } from "./delivery-note"
+import { ResponderPicker } from "./responder-menu"
 import { ThingPicker } from "./thing-picker"
 import { followScroll, TokenMirror } from "./token-mirror"
 import {
@@ -131,20 +133,28 @@ function DeliveryChips({
 }) {
   const toAgent = model.delivery.to === "agent"
   const onlyMe = model.delivery.visibleTo === "me"
+  const picks = model.responder.active
   return (
     <>
-      <DeliveryChip
-        text={`To: ${model.recipient}`}
-        turnLabel={toAgent ? `Send to ${everyoneHere}` : "Ask the agent"}
-        onTurn={model.flips.to ? model.turnTo : null}
-      />
-      {showVisibility ? (
+      {picks ? (
+        <ResponderPicker state={model.responder} variant="chip" />
+      ) : (
+        <DeliveryChip
+          text={`To: ${model.recipient}`}
+          turnLabel={toAgent ? `Send to ${everyoneHere}` : "Ask the agent"}
+          onTurn={model.flips.to ? model.turnTo : null}
+        />
+      )}
+      {showVisibility && !picks ? (
         <DeliveryChip
           text={`Visible to: ${onlyMe ? "only you" : everyoneHere}`}
           turnLabel={onlyMe ? `Show to ${everyoneHere}` : "Keep it to yourself"}
           onTurn={model.flips.visibleTo ? model.turnVisibleTo : null}
         />
       ) : null}
+      <Badge variant="outline" className="max-w-full text-muted-foreground">
+        {model.landing}
+      </Badge>
     </>
   )
 }
@@ -322,6 +332,12 @@ function Feedback({
           {model.leftOut}
         </p>
       )}
+      {model.outcome === null ? null : (
+        <DeliveryNote
+          outcome={model.outcome}
+          onCancelled={model.dismissOutcome}
+        />
+      )}
       {model.started === null || startedShown ? null : (
         <RunStarted
           run={model.started.sent.run}
@@ -413,7 +429,10 @@ export function Composer(props: ComposerProps) {
 
 function FullComposer(props: ComposerProps) {
   const agent = useAgentInfo()
-  if (agent.data?.available !== false) return <ComposerBox {...props} />
+  const builtinOff = !useServerOffers().builtin_agent
+  if (agent.data?.available !== false || builtinOff) {
+    return <ComposerBox {...props} />
+  }
   const { failure } = props.model
   return (
     <div className="flex w-full flex-col gap-1.5">
@@ -546,6 +565,7 @@ function ComposerBox({
       .join(" ") || undefined
   const sendDisabled =
     model.pending ||
+    model.responder.resolving ||
     model.holding ||
     unavailable ||
     model.sendBlock !== null ||
@@ -577,7 +597,7 @@ function ComposerBox({
       aria-label={label}
       value={model.text}
       rows={full && !narrow ? rows : 1}
-      placeholder={placeholder}
+      placeholder={model.messagePlaceholder ?? placeholder}
       readOnly={model.pending}
       disabled={unavailable}
       aria-invalid={
@@ -669,9 +689,21 @@ function ComposerBox({
                   />
                 ) : null}
                 <div className="flex min-w-0 flex-auto flex-wrap items-center gap-x-3 gap-y-1">
-                  {narrow ? null : (
+                  {narrow ? null : model.responder.active &&
+                    model.responder.current === null ? (
+                    <ResponderPicker state={model.responder} variant="line" />
+                  ) : (
                     <RecipientLine
                       recipient={model.recipient}
+                      picker={
+                        model.responder.active ? (
+                          <ResponderPicker
+                            state={model.responder}
+                            variant="line"
+                          />
+                        ) : undefined
+                      }
+                      landing={model.landing}
                       onlyYou={model.delivery.visibleTo === "me"}
                       runHint={run?.hint ?? null}
                     />
@@ -679,7 +711,7 @@ function ComposerBox({
                   <Counter id={counterId} model={model} />
                 </div>
                 {importLink && !narrow ? <ImportLink /> : null}
-                <ModelControl compact={narrow} />
+                {model.takesModel ? <ModelControl compact={narrow} /> : null}
                 {sendOrStop}
               </div>
             </>
@@ -761,12 +793,9 @@ function ComposerBox({
           {disabledReason !== null ? (
             <p>{disabledReason}</p>
           ) : (
-            <>
-              {hint === undefined ? null : <p>{hint}</p>}
-              <SendHint />
-            </>
+            <>{hint === undefined ? null : <p>{hint}</p>}</>
           )}
-          {model.delivery.to === "agent" ? (
+          {model.delivery.to === "agent" && model.takesModel ? (
             <ModelControl compact={false} />
           ) : null}
           <Counter id={counterId} model={model} />
