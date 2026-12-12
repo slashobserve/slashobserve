@@ -126,6 +126,7 @@ func (a *Asks) postShared(ctx context.Context, by auth.Principal, chat dbsqlc.Ge
 	if in.Kind != nil {
 		return Posted{}, fieldNotAllowed("kind applies only to a private chat; in a shared chat, mention the agent that should answer")
 	}
+	var replyTo pgtype.UUID
 	if in.ThreadID.Valid {
 		root, err := a.service.db.Queries().GetThreadRootInChat(ctx, dbsqlc.GetThreadRootInChatParams{MessageID: in.ThreadID, ConversationID: chat.ID})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -135,6 +136,12 @@ func (a *Asks) postShared(ctx context.Context, by auth.Principal, chat dbsqlc.Ge
 			return Posted{}, &InvalidInputError{Code: CodeWrongThread, Message: "thread_id is not a thread of this chat"}
 		}
 		in.ThreadID = root
+		replyTo = root
+		if threadID, err := a.service.db.Queries().GetThreadIDOfRoot(ctx, root); err == nil {
+			replyTo = threadID
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return Posted{}, fmt.Errorf("read the thread's id: %w", err)
+		}
 	}
 	ctx, err := a.withChoice(ctx, by, target, in)
 	if err != nil {
@@ -142,7 +149,7 @@ func (a *Asks) postShared(ctx context.Context, by auth.Principal, chat dbsqlc.Ge
 	}
 	var sent Sent
 	if in.ThreadID.Valid {
-		sent, err = a.Reply(ctx, by, in.ThreadID, ReplyInput{Body: in.Body, BlockID: in.BlockID, ReplyToID: in.ReplyToID, ClientID: in.ClientID}, in.To)
+		sent, err = a.Reply(ctx, by, replyTo, ReplyInput{Body: in.Body, BlockID: in.BlockID, ReplyToID: in.ReplyToID, ClientID: in.ClientID}, in.To)
 	} else {
 		sent, err = a.Open(ctx, by, OpenInput{Target: target, BlockID: in.BlockID, ClientID: in.ClientID, Body: in.Body}, in.To)
 	}
