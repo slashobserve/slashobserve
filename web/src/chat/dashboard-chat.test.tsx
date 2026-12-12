@@ -39,12 +39,12 @@ function serve(chats: Chat[]) {
   })
 }
 
-function renderChat(onOpenChat = vi.fn(), chatId: string | undefined = "c1") {
+function renderChat(onOpenChat = vi.fn(), chatId: string | null = "c1") {
   return renderSignedIn(
     <DashboardChat
       dashboardId="d1"
       dashboardTitle="Checkout"
-      chatId={chatId}
+      chatId={chatId ?? undefined}
       onOpenChat={onOpenChat}
     />
   )
@@ -90,7 +90,7 @@ describe("DashboardChat", () => {
       chat({ id: "c2", last_turn_at: "2026-11-25T09:00:00Z" }),
     ])
     const onOpenChat = vi.fn()
-    await renderChat(onOpenChat, undefined)
+    await renderChat(onOpenChat, null)
 
     await waitFor(() =>
       expect(onOpenChat).toHaveBeenCalledWith("c2", { replace: true })

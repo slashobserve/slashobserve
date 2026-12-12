@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest"
 
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
-import { fakeApi } from "@/test/signed-in"
+import { fakeApi, type SentRequest } from "@/test/signed-in"
 import { testQueryClient } from "@/test/render"
 
 import { useChats, type Chat } from "./chats-queries"
@@ -40,7 +40,7 @@ describe("useChats", () => {
       release = resolve
     })
     fakeApi({
-      "GET /chats": async (request) => {
+      "GET /chats": async (request: SentRequest) => {
         if (request.search.get("offset") === "0")
           return list([chat("first", "d1")])
         await gate
@@ -66,7 +66,7 @@ describe("useChats", () => {
       release = resolve
     })
     fakeApi({
-      "GET /chats": async (request) => {
+      "GET /chats": async (request: SentRequest) => {
         if (request.search.get("dashboard_id") === "d1")
           return list([chat("one", "d1")])
         await gate
