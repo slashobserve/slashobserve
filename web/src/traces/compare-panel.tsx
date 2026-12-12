@@ -13,7 +13,6 @@ import { exploreErrorText } from "@/logs/explore"
 import {
   attributeKey,
   compareBody,
-  compareDescription,
   compareNote,
   compareRows,
   percentText,
@@ -22,7 +21,7 @@ import {
   type TraceCompare,
   type TraceDifference,
 } from "./compare"
-import { selectedRows, type Selection } from "./scatter"
+import type { Selection } from "./scatter"
 import type { TraceSearch } from "./search"
 import type { TraceRow } from "./trace-rows"
 
@@ -152,6 +151,7 @@ function Differences({
   const [showWeak, setShowWeak] = useState(false)
   const { strong, weak } = compareRows(result)
   const listed = showWeak ? [...strong, ...weak] : strong
+  const note = compareNote(result)
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs">
@@ -186,7 +186,7 @@ function Differences({
         </ul>
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        <p>{compareNote(result)}</p>
+        {note === null ? null : <p>{note}</p>}
         {weak.length > 0 && !showWeak ? (
           <Button
             type="button"
@@ -227,7 +227,6 @@ export function ComparePanel({
     ...traceCompareQuery(datasource.uid, body),
     enabled: comparable,
   })
-  const selectedCount = selectedRows(rows, selection).length
 
   let content
   if (!comparable) {
@@ -277,20 +276,9 @@ export function ComparePanel({
       aria-labelledby={headingId}
       className="flex min-w-0 flex-col gap-2 rounded-card border bg-card px-4 py-3"
     >
-      <div className="flex flex-col gap-0.5">
-        <h2 id={headingId} className="text-13 font-semibold">
-          {heading}
-        </h2>
-        {compare.data !== undefined && comparable ? (
-          <p className="text-xs text-muted-foreground">
-            {compareDescription(
-              compare.data,
-              selectedCount,
-              rows.length - selectedCount
-            )}
-          </p>
-        ) : null}
-      </div>
+      <h2 id={headingId} className="text-13 font-semibold">
+        {heading}
+      </h2>
       {content}
     </section>
   )

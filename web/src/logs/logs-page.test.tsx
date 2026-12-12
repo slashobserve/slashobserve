@@ -419,11 +419,6 @@ describe("logs page tables", () => {
       }
     )
     expect(
-      await screen.findByText(
-        "This query selects no Timestamp, so the rows show as a table."
-      )
-    ).toBeInTheDocument()
-    expect(
       await screen.findByRole("gridcell", { name: "42" })
     ).toBeInTheDocument()
   })

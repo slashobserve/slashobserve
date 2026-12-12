@@ -3,7 +3,6 @@ import { Fragment } from "react"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
@@ -36,9 +35,6 @@ export function LogsShortcutsDialog({
       <DialogContent aria-label="Keyboard shortcuts" className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Keyboard shortcuts</DialogTitle>
-          <DialogDescription>
-            Letter keys work when the cursor is not in a text field.
-          </DialogDescription>
         </DialogHeader>
         <dl className="grid grid-cols-[max-content_1fr] items-center gap-x-4 gap-y-2 text-13">
           {logsShortcuts(navigator.userAgent).map((row) => (

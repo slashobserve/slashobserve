@@ -210,11 +210,8 @@ export function patternsHeading(result: LogPatterns): string {
     : result.source === "loki"
       ? `the ${counted} lines the pattern index covers`
       : `the ${counted} documents the aggregation covers`
-  return `${count} ${verb} ${percent}% of ${basis}. Numbers and ids become ${wildcard}.`
+  return `${count} ${verb} ${percent}% of ${basis}.`
 }
-
-export const patternsNote =
-  "Patterns come from Loki when its pattern ingester is on; otherwise they are grouped here from the sampled lines, and the counts are for the sample only."
 
 export function smallPatterns(
   patterns: readonly LogPattern[],

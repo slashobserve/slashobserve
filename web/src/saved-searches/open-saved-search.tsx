@@ -70,11 +70,7 @@ function OpenSaved({
       </span>
       {changedDraft === undefined ? null : (
         <>
-          <span>
-            {mayUpdate
-              ? "You changed it. Update saved search saves the change into it; Save search saves a new search."
-              : "You changed it. Save search saves a new search; this one stays as it was saved."}
-          </span>
+          <span>You changed it.</span>
           {mayUpdate ? (
             <Button
               type="button"

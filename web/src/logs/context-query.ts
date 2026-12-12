@@ -75,7 +75,6 @@ export const defaultContextWindowMs = 3_600_000
 
 const matchEveryDocument = "*"
 const nanosPerMilli = 1_000_000n
-const wholeMillisecondNanos = /^\d+000000$/
 
 export type LogContext = components["schemas"]["LogContext"]
 
@@ -147,23 +146,6 @@ export function contextFrames(
 
 export function moreLines(count: number): number {
   return Math.min(count + contextStep, maxContextLines)
-}
-
-export function dateFieldNote(
-  type: string,
-  frames: readonly WireFrame[]
-): boolean {
-  if (!isSearchFamily(type)) return false
-  return frames.some((frame) =>
-    frame.fields.some(
-      (field) =>
-        field.name === "TimeNs" &&
-        field.values.some(
-          (value) =>
-            typeof value === "string" && wholeMillisecondNanos.test(value)
-        )
-    )
-  )
 }
 
 function contextRequest(

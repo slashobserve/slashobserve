@@ -27,7 +27,6 @@ import {
   patternsErrorText,
   patternsFooter,
   patternsHeading,
-  patternsNote,
   shareText,
   smallPatterns,
   sortPatterns,
@@ -451,7 +450,6 @@ export function PatternsView() {
           </Button>
         ) : null}
       </div>
-      <p className="m-0 text-xs text-muted-foreground">{patternsNote}</p>
     </div>
   )
 }

@@ -166,9 +166,6 @@ describe("query mode switch", () => {
     expect(
       screen.queryByRole("region", { name: "Label browser" })
     ).not.toBeInTheDocument()
-    expect(
-      screen.getByText("Ctrl Space completes stream labels.")
-    ).toBeVisible()
   })
 
   it("offers no builder for ClickHouse", async () => {
@@ -177,9 +174,6 @@ describe("query mode switch", () => {
     expect(
       screen.queryByRole("radio", { name: "Builder" })
     ).not.toBeInTheDocument()
-    expect(
-      await screen.findByText("Ctrl Space completes keywords and columns.")
-    ).toBeInTheDocument()
   })
 })
 

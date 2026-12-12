@@ -71,11 +71,6 @@ export function MetricsResultActions({
         <AddPanelToDashboard
           idBase="metrics"
           defaultTitle="Metrics"
-          description={
-            mode === "table"
-              ? "Adds a full-width table panel with this instant query under the dashboard's last row."
-              : "Adds a full-width time series panel with this query under the dashboard's last row."
-          }
           summary="Add a metrics panel from the metrics page"
           panelFor={panelFor}
           onClose={() => setOpen(null)}

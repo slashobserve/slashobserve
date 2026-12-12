@@ -9,7 +9,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -63,10 +62,6 @@ export function DeleteSavedSearchDialog({
           <AlertDialogTitle className="wrap-anywhere">
             Delete {saved.title}?
           </AlertDialogTitle>
-          <AlertDialogDescription>
-            Everyone who can view {saved.folder.title} loses this saved search.
-            The deletion stays in the activity log.
-          </AlertDialogDescription>
         </AlertDialogHeader>
         {problem !== null ? (
           <Alert variant="destructive">

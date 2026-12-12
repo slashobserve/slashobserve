@@ -101,11 +101,6 @@ import { decodeSort, encodeSort, listOrder } from "./trace-rows"
 import { TraceTable, type TraceSortControl } from "./trace-table"
 
 const skeletonRows = [0, 1, 2, 3, 4]
-const askPlaceholder =
-  "Ask in plain language, like: checkout requests slower than 2s with errors"
-
-const tempoPagingNote =
-  "Tempo pages by start time from the last trace shown, so there is no page count."
 
 type FocusRequest = { target: InputMode; count: number }
 
@@ -372,7 +367,7 @@ function TraceSearchWorkspace({
                 onAsk={ask.ask}
                 pending={ask.asking}
                 onCancel={ask.cancel}
-                placeholder={askPlaceholder}
+                placeholder=""
               />
             </div>
           ) : null}
@@ -469,14 +464,10 @@ function TraceSearchWorkspace({
                 form={formId}
                 size="sm"
                 className="narrow:h-11"
-                title="Search traces (Ctrl+Enter or Cmd+Enter)"
                 aria-keyshortcuts="Control+Enter Meta+Enter"
               >
                 Search traces
               </Button>
-              <span className="text-xs text-muted-foreground">
-                or press Ctrl+Enter or Cmd+Enter
-              </span>
               <AskedFrom
                 question={search.ask}
                 onWriteAgain={
@@ -661,7 +652,6 @@ function TraceResults({
       state={state}
       noun="traces"
       qualifier=" in range"
-      {...(datasource.type === "tempo" ? { note: tempoPagingNote } : {})}
       busy={results.isFetching}
       navigation={{
         kind: "buttons",
@@ -685,11 +675,7 @@ function TraceResults({
               meta.partial,
               rangePhrase(range.from, range.to)
             )}
-          >
-            {meta.partial
-              ? null
-              : "Widen the time range or loosen the filters."}
-          </EmptyState>
+          />
         </div>
         {state.hasPrev ? pager : null}
       </div>
@@ -864,7 +850,7 @@ function SelectableTraceTable({
       footerNote={
         p95 === undefined || p95 === null
           ? undefined
-          : `The tick on each bar is the ${durationText(p95)} ${label} in this range.`
+          : `${durationText(p95)} ${label}`
       }
       selection={selection}
       onSelectionChange={setSelection}

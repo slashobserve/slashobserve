@@ -10,7 +10,6 @@ import { traceSearchFromAnswer } from "./ask-answer"
 import {
   attributeKey,
   compareBody,
-  compareDescription,
   compareNote,
   compareRows,
   percentText,
@@ -68,7 +67,6 @@ import { traceFilterChips } from "./trace-filters"
 import {
   logsBodyHeight,
   logsDatasourceFor,
-  matchNote,
   opensLogsPage,
   previewTime,
   traceLogLines,
@@ -103,7 +101,7 @@ import {
   pageSortParam,
   percentile,
   rowDurationText,
-  sortHint,
+  sortText,
   sortTraceRows,
   traceRows,
   type TraceRow,
@@ -598,9 +596,9 @@ describe("trace rows", () => {
   })
 
   it("describes the order", () => {
-    expect(sortHint(null, "page")).toBe("Click a column to sort this page.")
-    expect(sortHint({ key: "span", direction: "descending" }, "all")).toBe(
-      "Root span Z to A. Click a column to sort all matching traces."
+    expect(sortText(null)).toBeNull()
+    expect(sortText({ key: "span", direction: "descending" })).toBe(
+      "Root span Z to A."
     )
     expect(listOrder(null)).toEqual({ text: "newest first", newest: true })
     expect(listOrder({ key: "duration", direction: "ascending" })).toEqual({
@@ -784,23 +782,8 @@ describe("comparing selected traces", () => {
     expect(attributeKey("resource.service.name")).toBe("service.name")
   })
 
-  it.each([
-    [{}, 2, 3, "the 2 selected traces than in the other 3"],
-    [
-      { selected: { requested: 50, read: 50 } },
-      80,
-      3,
-      "the 50 newest of the 80 selected traces",
-    ],
-    [{ baseline: { requested: 150, read: 90 } }, 2, 400, "90 of the other 400"],
-  ])("describes a comparison of %j", (patch, selected, others, text) => {
-    expect(compareDescription(result(patch), selected, others)).toContain(text)
-  })
-
   it("notes traces left unread at the time limit", () => {
-    expect(compareNote(result({}))).toBe(
-      "Compared 1,200 attributes across the spans of each trace. Attributes with one value everywhere are left out."
-    )
+    expect(compareNote(result({}))).toBeNull()
     expect(
       compareNote(
         result({
@@ -1055,38 +1038,6 @@ describe("logs of a trace", () => {
       { time: 10, body: "first" },
       { time: 20, body: "second" },
     ])
-  })
-
-  it.each([
-    [
-      "elasticsearch",
-      { service: "api" },
-      "Matched on the trace id and span id fields of the datasource.",
-    ],
-    [
-      "opensearch",
-      undefined,
-      "Matched on the trace id field of the datasource.",
-    ],
-    [
-      "clickhouse",
-      { service: "" },
-      "Matched on TraceId and SpanId in otel_logs.",
-    ],
-    ["clickhouse", undefined, "Matched on TraceId in otel_logs."],
-    ["loki", undefined, "Matched on trace_id in every stream."],
-    [
-      "loki",
-      { service: "" },
-      "Matched on trace_id and span_id in every stream.",
-    ],
-    [
-      "loki",
-      { service: "api" },
-      "Matched on trace_id and span_id in the api stream.",
-    ],
-  ])("says how %s logs were matched for span %j", (type, span, note) => {
-    expect(matchNote(type, span)).toBe(note)
   })
 
   it("words counts, times and sizes", () => {

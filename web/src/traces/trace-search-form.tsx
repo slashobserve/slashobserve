@@ -304,25 +304,26 @@ export function TraceSearchForm({
             value={q}
             rows={2}
             maxLength={maxQueryLength}
-            aria-describedby={`${ids}-q-help`}
             className="font-mono"
             onChange={(event) => edited(setQ)(event.target.value)}
           />
-          <p id={`${ids}-q-help`} className="text-xs text-muted-foreground">
-            {queryReplacesFields
-              ? "This query replaces the fields above; clear it to use them again."
-              : "Leave empty to search with the fields above."}{" "}
-            {reference === null ? null : (
-              <a
-                href={reference.url}
-                target="_blank"
-                rel="noreferrer"
-                className="underline underline-offset-3"
-              >
-                {reference.label}
-              </a>
-            )}
-          </p>
+          {queryReplacesFields || reference !== null ? (
+            <p className="text-xs text-muted-foreground">
+              {queryReplacesFields
+                ? "This query replaces the fields above."
+                : null}{" "}
+              {reference === null ? null : (
+                <a
+                  href={reference.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline underline-offset-3"
+                >
+                  {reference.label}
+                </a>
+              )}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </form>

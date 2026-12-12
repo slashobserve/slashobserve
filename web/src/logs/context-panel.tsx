@@ -23,7 +23,6 @@ import {
   contextQueryFor,
   contextStep,
   contextWindows,
-  dateFieldNote,
   defaultContextLines,
   defaultContextWindowMs,
   maxContextLines,
@@ -58,8 +57,6 @@ const windowItems = contextWindows.map(({ ms, label }) => ({
   value: String(ms),
   label,
 }))
-
-const dateFieldText = "On a date field, context is exact to the millisecond."
 
 export function ContextTab(props: Props) {
   const { entry } = props.anchor
@@ -222,9 +219,6 @@ function ContextLines({ datasource, anchor, indexedLabels }: Props) {
         <>
           {emptyNote(data.before, "before")}
           {emptyNote(data.after, "after")}
-          {dateFieldNote(datasource.type, frames) ? (
-            <p className="text-13 text-muted-foreground">{dateFieldText}</p>
-          ) : null}
         </>
       ) : null}
       {unavailable === null ? (

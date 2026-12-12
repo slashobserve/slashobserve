@@ -36,7 +36,6 @@ import {
   anchorNs,
   contextFrames,
   contextQueryFor,
-  dateFieldNote,
   moreLines,
   openingQuery,
 } from "./context-query"
@@ -449,9 +448,7 @@ describe("patterns", () => {
   it("describes coverage, shares, trends and order", () => {
     expect(
       patternsHeading(result({ patterns: [pattern({ count: 100 })] }))
-    ).toBe(
-      "1 pattern covers 100% of the 100 documents the aggregation covers. Numbers and ids become <*>."
-    )
+    ).toBe("1 pattern covers 100% of the 100 documents the aggregation covers.")
     expect(
       patternsHeading(
         result({
@@ -850,16 +847,6 @@ describe("surrounding lines", () => {
       "a1",
     ])
     expect([moreLines(50), moreLines(495)]).toEqual([60, 500])
-  })
-
-  it("notes a search date field that only keeps milliseconds", () => {
-    const ns = (value: string): WireFrame => ({
-      ref: "A",
-      fields: [{ name: "TimeNs", type: "string", values: [value] }],
-    })
-    expect(dateFieldNote("elasticsearch", [ns("1000000000")])).toBe(true)
-    expect(dateFieldNote("elasticsearch", [ns("1000000001")])).toBe(false)
-    expect(dateFieldNote("loki", [ns("1000000000")])).toBe(false)
   })
 })
 

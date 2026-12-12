@@ -243,26 +243,6 @@ export function opensLogsPage(type: string): boolean {
   return !isSearchFamily(type)
 }
 
-export function matchNote(
-  type: string,
-  span: { service: string } | undefined
-): string {
-  if (isSearchFamily(type)) {
-    return span
-      ? "Matched on the trace id and span id fields of the datasource."
-      : "Matched on the trace id field of the datasource."
-  }
-  if (type === "clickhouse") {
-    return span
-      ? "Matched on TraceId and SpanId in otel_logs."
-      : "Matched on TraceId in otel_logs."
-  }
-  if (!span) return "Matched on trace_id in every stream."
-  return span.service === ""
-    ? "Matched on trace_id and span_id in every stream."
-    : `Matched on trace_id and span_id in the ${span.service} stream.`
-}
-
 const minLogsBodyHeight = 320
 
 export function logsBodyHeight(measured: number): number {

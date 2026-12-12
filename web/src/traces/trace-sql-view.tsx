@@ -17,7 +17,7 @@ import type { DatasourceStatus } from "@/datasources/queries"
 import { languageReference } from "@/datasources/sources"
 import { defaultPageSize, pageStateOf, type PageSize } from "@/lib/paging"
 import { traceLink } from "@/lib/links"
-import { isModEnter, modChordLabel } from "@/lib/shortcuts"
+import { isModEnter } from "@/lib/shortcuts"
 import { EmptyState } from "@/components/empty-state"
 import { rangePhrase } from "@/lib/time"
 import { exploreErrorText, exploreQuery, offlineText } from "@/logs/explore"
@@ -41,8 +41,6 @@ import {
 
 const skeletonRows = [0, 1, 2, 3, 4]
 const sqlReference = languageReference("logs", "clickhouse")
-const linkedNote = "Each trace id opens its trace."
-const unlinkedNote = "Select TraceId to open each trace from its row."
 
 export function TraceSqlEditor({
   datasource,
@@ -89,24 +87,18 @@ export function TraceSqlEditor({
               : { completionNames: names.data.labels })}
           />
         </div>
-        <p className="text-xs text-muted-foreground">
-          Ctrl Space completes keywords and columns.{" "}
-          {sqlReference === null ? null : (
-            <a
-              href={sqlReference.url}
-              target="_blank"
-              rel="noreferrer"
-              className="underline underline-offset-3"
-            >
-              {sqlReference.label}
-            </a>
-          )}
-        </p>
+        {sqlReference === null ? null : (
+          <a
+            href={sqlReference.url}
+            target="_blank"
+            rel="noreferrer"
+            className="self-start text-xs underline underline-offset-3"
+          >
+            {sqlReference.label}
+          </a>
+        )}
       </div>
       <div className="flex flex-wrap items-center justify-end gap-3 border-t px-4 py-2.5">
-        <span className="text-xs text-muted-foreground">
-          or press {modChordLabel(navigator.userAgent, "")}Enter
-        </span>
         <Button
           type="button"
           size="sm"
@@ -166,14 +158,7 @@ function TraceSqlTable({
     },
     [idField, datasourceUid, from, to, observation]
   )
-  return (
-    <PlainTable
-      frame={frame}
-      note={idField === undefined ? unlinkedNote : linkedNote}
-      renderCell={renderCell}
-      pager={pager}
-    />
-  )
+  return <PlainTable frame={frame} renderCell={renderCell} pager={pager} />
 }
 
 export function TraceSqlResults({

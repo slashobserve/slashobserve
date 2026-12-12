@@ -26,19 +26,14 @@ export function cellText(value: unknown): string {
   return ""
 }
 
-const untimedNote =
-  "This query selects no Timestamp, so the rows show as a table."
-
 const rowId = (row: number) => String(row)
 
 export function PlainTable({
   frame,
-  note = untimedNote,
   renderCell,
   pager,
 }: {
   frame: WireFrame
-  note?: string
   renderCell?: (field: string, value: unknown, type: string) => ReactNode
   pager?: ReactElement
 }) {
@@ -77,7 +72,6 @@ export function PlainTable({
   )
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
-      <p className="text-xs text-muted-foreground">{note}</p>
       <DataGrid
         label="Query results"
         rows={rows}

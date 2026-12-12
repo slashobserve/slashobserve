@@ -90,12 +90,7 @@ export function ResultsSection({
 
   function body(): ReactNode {
     if (query === undefined) {
-      return (
-        <EmptyState title="Write a query and press Run">
-          Start from a metric name in the browser, or write an expression such
-          as rate(http_requests_total[5m]).
-        </EmptyState>
-      )
+      return <EmptyState title="Write a query and press Run" />
     }
     if (results.fetchStatus === "paused" && data === undefined) {
       return <p className="p-3 text-13 text-muted-foreground">{offlineText}</p>

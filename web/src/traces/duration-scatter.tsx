@@ -326,11 +326,11 @@ export function DurationScatter({
           </div>
         ) : null}
       </div>
-      <p className="text-xs text-muted-foreground">
-        {selection === null
-          ? "Each dot is a trace. Drag across the chart to select some and see what sets them apart."
-          : selectionText(selection, selectedCount, undefined)}
-      </p>
+      {selection === null ? null : (
+        <p className="text-xs text-muted-foreground">
+          {selectionText(selection, selectedCount, undefined)}
+        </p>
+      )}
       <div className="grid grid-cols-[44px_minmax(0,1fr)] gap-x-1.5">
         <div
           aria-hidden="true"

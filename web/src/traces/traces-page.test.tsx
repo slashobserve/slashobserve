@@ -193,11 +193,7 @@ describe("traces page", () => {
     expect(
       screen.getByRole("heading", { name: "3 traces" })
     ).toBeInTheDocument()
-    expect(
-      await screen.findByText(
-        "The tick on each bar is the 2 s p95 of all traces in this range."
-      )
-    ).toBeInTheDocument()
+    expect(await screen.findByText("2 s p95 of all traces")).toBeInTheDocument()
     expect(
       screen.getByRole("img", {
         name: "Duration of matching traces; the p95 of all traces is 2 s",
@@ -432,11 +428,6 @@ describe("traces page", () => {
     )
     expect(await compare.findByText("postgres")).toBeInTheDocument()
     expect(
-      compare.getByText(
-        /^Attribute values that appear far more often in the 1 selected traces than in the other 2/
-      )
-    ).toBeInTheDocument()
-    expect(
       sent("POST", "/datasources/tempo/trace-compare")[0]?.body
     ).toMatchObject({ selected: [must(traces[0]).id] })
     await user.click(
@@ -486,11 +477,7 @@ describe("traces page", () => {
     const { user, router, sent } = open("/traces/ch")
     const table = await grid()
     await table.findByText("checkout")
-    expect(
-      screen.getByText(
-        "Slowest first. Click a column to sort all matching traces."
-      )
-    ).toBeInTheDocument()
+    expect(screen.getByText("Slowest first.")).toBeInTheDocument()
     await user.click(table.getByRole("button", { name: "Spans" }))
     await waitFor(() =>
       expect(router.state.location.search).toMatchObject({ sort: "spans" })
@@ -509,9 +496,7 @@ describe("traces page", () => {
     const table = await grid()
     await table.findByText("checkout")
     await user.click(table.getByRole("button", { name: "Root service" }))
-    expect(
-      screen.getByText("Root service A to Z. Click a column to sort this page.")
-    ).toBeInTheDocument()
+    expect(screen.getByText("Root service A to Z.")).toBeInTheDocument()
     const services = table
       .getAllByText(/^(checkout|cart|ads)$/)
       .map((cell) => ({
@@ -567,9 +552,6 @@ describe("traces page", () => {
       await screen.findByRole("link", { name: must(traces[0]).id })
     ).toBeInTheDocument()
     expect(screen.getByText("not-an-id")).toBeInTheDocument()
-    expect(
-      screen.getByText("Each trace id opens its trace.")
-    ).toBeInTheDocument()
     expect(
       sent("POST", "/datasources/ch/query").some(
         (request) => body(request).as_written === true
