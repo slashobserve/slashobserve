@@ -24,7 +24,7 @@ import {
   type SavedAgent,
   type SavedAgentDraft,
 } from "./queries"
-import { carriedTurns } from "./modify-carry"
+import { carriedOf, carriedTurns } from "./modify-carry"
 import { mayDo, savedAgentLink } from "./state"
 import { useDescribe, type DescribeSession, type Outcome } from "./use-describe"
 
@@ -203,7 +203,7 @@ export function ModifyBody({ agent, session, variant, onApplied }: BodyProps) {
 function ModifyPage({ agent }: { agent: SavedAgent }) {
   const navigate = useNavigate()
   const state = useLocation({
-    select: (location) => location.state.modifyCarry,
+    select: (location) => carriedOf(location.state),
   })
   const [carried] = useState(() => carriedTurns(state, agent))
   const session = useDescribe(

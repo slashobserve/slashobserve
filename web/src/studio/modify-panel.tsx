@@ -7,6 +7,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { SidePanel } from "@/shell/side-panel"
 
+import { carryState } from "./modify-carry"
 import { ModifyBody } from "./modify-saved-agent-page"
 import type { SavedAgent } from "./queries"
 import { useDescribe } from "./use-describe"
@@ -32,7 +33,7 @@ function ModifyPanel({
         <Link
           to="/agents/saved/$savedAgentId/modify"
           params={{ savedAgentId: agent.id }}
-          state={{ modifyCarry: { turns: session.turns } }}
+          state={carryState(session.turns)}
           className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
         >
           <ExpandIcon aria-hidden="true" />
