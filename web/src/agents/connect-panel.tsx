@@ -197,6 +197,7 @@ export function ConnectPanel({ onClose, trigger, start = "mcp" }: Props) {
           formId={formId}
           initial={blankA2AForm}
           firstInputRef={firstInput}
+          readsCard
           serverError={add.isError ? problemText(add.error, a2aProblems) : null}
           onSubmit={(form) => {
             if (pending) return

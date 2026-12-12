@@ -11,7 +11,9 @@ import {
   a2aProblems,
   a2aSummary,
   blankA2AForm,
+  cardMeta,
   endpointHost,
+  readCardBody,
   type A2AForm,
 } from "./a2a"
 import type { SavedAgent } from "./queries"
@@ -178,7 +180,44 @@ describe("a2aSummary", () => {
   })
 })
 
+describe("cardMeta", () => {
+  const card = {
+    name: "Incident bot",
+    description: "",
+    binding: "JSONRPC" as const,
+    endpoint_url: "https://incidents.acme.internal/a2a",
+    streaming: true,
+    skills: [],
+  }
+
+  it("names the version, the binding and whether the agent streams", () => {
+    expect(cardMeta(card)).toBe("A2A 1.0 · JSON-RPC · streaming")
+    expect(cardMeta({ ...card, binding: "HTTP+JSON", streaming: false })).toBe(
+      "A2A 1.0 · HTTP+JSON"
+    )
+  })
+})
+
+describe("readCardBody", () => {
+  it("sends the trimmed address and whether private ones are allowed", () => {
+    expect(
+      readCardBody(form({ cardUrl: " https://a.example ", allowPrivate: true }))
+    ).toEqual({ card_url: "https://a.example", allow_private: true })
+  })
+})
+
 describe("a2aProblems", () => {
+  it("says in short words why a card cannot be used", () => {
+    const text = (code: string) =>
+      problemText(new ApiError(422, code, "x"), a2aProblems)
+    expect(text("a2a_card_unreachable")).toBe("The card could not be read.")
+    expect(text("a2a_card_refused")).toBe("This address is not allowed.")
+    expect(text("a2a_card_invalid")).toBe("Not an A2A agent card.")
+    expect(text("a2a_no_supported_binding")).toBe(
+      "The card has no supported interface."
+    )
+  })
+
   it("explains a card the server could not use", () => {
     const error = new ApiError(422, "a2a_secret_needed", "x")
     expect(problemText(error, a2aProblems)).toMatch(/secret again/)
