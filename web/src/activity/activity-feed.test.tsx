@@ -1,4 +1,3 @@
-import { createRef } from "react"
 import { screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -10,13 +9,11 @@ import type { VersionMeta } from "@/history/use-version-history"
 import type { ProposalSummary } from "@/proposals/queries"
 import type { RequestSummary } from "@/observe/queries"
 import type { Revision } from "@/revisions/queries"
-import type { Dashboard } from "@/spec"
 import { fixture, type Partially } from "@/test/api-fixtures"
 import { problem, serveApi, type Routes } from "@/test/api-routes"
 import { me, renderAuthed } from "@/test/authed-render"
 
 import { ActivityFeed } from "./activity-feed"
-import { useActivityStore } from "./activity-store"
 
 const today = new Date()
 const at = (minutes: number) =>
@@ -44,8 +41,6 @@ const specJson = {
     },
   ],
 }
-
-const spec = specJson as Dashboard
 
 const author = { kind: "user" as const, id: "u2", name: "Grace" }
 const mine = { kind: "user" as const, id: me.id, name: me.name }
@@ -242,30 +237,28 @@ type FeedProps = Partial<Parameters<typeof ActivityFeed>[0]>
 function renderFeed(props: FeedProps = {}) {
   const onScopeChange = vi.fn()
   const onSelectPanel = vi.fn()
-  const composerRef = createRef<HTMLTextAreaElement>()
+  const onOpenDiscussion = vi.fn()
+  const onAskToFix = vi.fn()
   const view = renderAuthed(
     <ActivityFeed
       dashboardId="d1"
-      apiId="d1"
-      spec={spec}
       pinned={false}
       layoutEditing={false}
-      madeBy={null}
       scopePanelId={null}
       onScopeChange={onScopeChange}
       onSelectPanel={onSelectPanel}
+      onOpenDiscussion={onOpenDiscussion}
+      onAskToFix={onAskToFix}
       back={undefined}
-      composerRef={composerRef}
       {...props}
     />,
     { path: "/d/$dashboardId/{-$slug}", url: "/d/d1" }
   )
-  return { ...view, onScopeChange, onSelectPanel, composerRef }
+  return { ...view, onScopeChange, onSelectPanel, onOpenDiscussion, onAskToFix }
 }
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  useActivityStore.setState({ drafts: {}, targets: {}, chats: {} })
 })
 
 describe("ActivityFeed", () => {
@@ -303,7 +296,7 @@ describe("ActivityFeed", () => {
     ).toBeInTheDocument()
   })
 
-  it("lists comments, requests, versions, proposals, annotations, findings and the import in time order", async () => {
+  it("lists requests, versions, proposals, annotations, findings and the import in time order", async () => {
     serveApi(
       routes({
         "GET /threads": {
@@ -385,7 +378,7 @@ describe("ActivityFeed", () => {
       .getAllByRole("listitem")
       .filter((item) => !item.hasAttribute("data-day"))
     expect(items[0]).toHaveTextContent("imported this dashboard from Grafana")
-    expect(within(list).getByText("Errors look high")).toBeInTheDocument()
+    expect(within(list).queryByText("Errors look high")).not.toBeInTheDocument()
     expect(within(list).getByText("Saved as version 4")).toBeInTheDocument()
     expect(
       within(list).getByText("asked the agent on a removed panel")
@@ -431,7 +424,7 @@ describe("ActivityFeed", () => {
     expect(within(list).queryByText("Old panel")).not.toBeInTheDocument()
   })
 
-  it("drafts a fix for an unverified panel aimed at that panel", async () => {
+  it("asks to fix an unverified panel", async () => {
     serveApi(
       routes({
         "GET /imports": {
@@ -441,21 +434,12 @@ describe("ActivityFeed", () => {
         "GET /dashboards/d1/import": importRecord,
       })
     )
-    const { user, onScopeChange } = renderFeed()
+    const { user, onAskToFix } = renderFeed()
     const fix = await screen.findAllByRole("button", {
       name: "Ask the agent to fix",
     })
     await user.click(fix[0]!)
-    expect(useActivityStore.getState().drafts.d1).toContain(
-      'Fix the unverified panel "Errors" (p1).'
-    )
-    expect(useActivityStore.getState().targets.d1).toBe("p1")
-    expect(onScopeChange).toHaveBeenCalledWith(null)
-    await waitFor(() =>
-      expect(screen.getByRole("combobox", { name: "On" })).toHaveTextContent(
-        "Errors"
-      )
-    )
+    expect(onAskToFix).toHaveBeenCalledWith("p1", "Errors")
   })
 
   it("shows only the unverified panels of the panel in scope", async () => {
@@ -487,42 +471,10 @@ describe("ActivityFeed", () => {
     ).toBeInTheDocument()
   })
 
-  it("filters what it shows and scopes to a panel", async () => {
-    serveApi(
-      routes({
-        "GET /threads": {
-          threads: [
-            thread({}),
-            thread({ id: "t2", status: "resolved", created_at: at(45) }),
-          ],
-          messages: [
-            message({}),
-            message({ id: "m2", thread_id: "t2", body: "Already fixed" }),
-          ],
-          next_cursor: null,
-          can_comment: true,
-        },
-      })
-    )
+  it("scopes to a panel", async () => {
+    serveApi(routes())
     const { user, onScopeChange } = renderFeed()
-    await screen.findByText("Already fixed")
-    await user.click(screen.getByRole("combobox", { name: "Show" }))
-    await user.click(
-      await screen.findByRole("option", { name: "Open comments" })
-    )
-    await waitFor(() =>
-      expect(screen.queryByText("Already fixed")).not.toBeInTheDocument()
-    )
-    expect(screen.getByText("Errors look high")).toBeInTheDocument()
-    await user.click(screen.getByRole("combobox", { name: "Show" }))
-    await user.click(
-      await screen.findByRole("option", { name: "Changes only" })
-    )
-    expect(
-      await screen.findByText("No activity matches these filters.")
-    ).toBeInTheDocument()
-
-    await user.click(screen.getByRole("combobox", { name: "Panel" }))
+    await user.click(await screen.findByRole("combobox", { name: "Panel" }))
     await user.click(
       await screen.findByRole("option", { name: "Untitled panel" })
     )
@@ -532,113 +484,66 @@ describe("ActivityFeed", () => {
     expect(onScopeChange).toHaveBeenLastCalledWith(null)
   })
 
-  it("aims the composer at a panel and back at the whole dashboard", async () => {
+  it("has no comment filter and no composer", async () => {
     serveApi(routes())
-    const { user } = renderFeed()
-    expect(await screen.findByText("No activity yet.")).toBeInTheDocument()
-    const on = await screen.findByRole("combobox", { name: "On" })
-    await user.click(on)
-    await user.click(await screen.findByRole("option", { name: "Errors" }))
-    expect(useActivityStore.getState().targets.d1).toBe("p1")
-    await user.click(on)
-    await user.click(
-      await screen.findByRole("option", { name: "The whole dashboard" })
-    )
-    expect(useActivityStore.getState().targets.d1).toBeNull()
-  })
-
-  it("forgets a stored target whose panel is gone", async () => {
-    serveApi(routes())
-    useActivityStore.getState().setTarget("d1", "removed")
     renderFeed()
-    await waitFor(() =>
-      expect(useActivityStore.getState().targets.d1).toBeNull()
-    )
+    expect(await screen.findByText("No activity yet.")).toBeInTheDocument()
+    expect(
+      screen.queryByRole("combobox", { name: "Show" })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
   })
 
-  it("replies in a thread and leaves it again", async () => {
+  it("leaves comment threads to the Discussion tab and links to the unread ones", async () => {
     serveApi(
       routes({
         "GET /threads": {
-          threads: [thread({ panel_id: "p1" })],
+          threads: [
+            thread({ unread: true }),
+            thread({ id: "t2", unread: true, created_at: at(45) }),
+            thread({ id: "t3", unread: false, created_at: at(44) }),
+          ],
+          messages: [
+            message({}),
+            message({ id: "m2", thread_id: "t2", body: "Also this" }),
+          ],
+          next_cursor: null,
+          can_comment: true,
+        },
+      })
+    )
+    const { user, onOpenDiscussion } = renderFeed()
+    const link = await screen.findByRole("button", {
+      name: "2 new in Discussion",
+    })
+    expect(screen.queryByText("Errors look high")).not.toBeInTheDocument()
+    expect(screen.queryByText("Also this")).not.toBeInTheDocument()
+    await user.click(link)
+    expect(onOpenDiscussion).toHaveBeenCalledOnce()
+  })
+
+  it("shows no Discussion link when no thread is unread", async () => {
+    serveApi(
+      routes({
+        "GET /threads": {
+          threads: [thread({})],
           messages: [message({})],
           next_cursor: null,
           can_comment: true,
         },
       })
     )
-    const { user, composerRef } = renderFeed()
-    await user.click(await screen.findByRole("button", { name: "Reply" }))
-    expect(
-      await screen.findByPlaceholderText("Reply in this thread")
-    ).toBeInTheDocument()
-    expect(screen.getByText("Replying in Errors")).toBeInTheDocument()
-    await waitFor(() => expect(composerRef.current).toHaveFocus())
-    await user.click(screen.getByRole("button", { name: /Remove Replying in/ }))
-    expect(
-      screen.getByPlaceholderText("Comment, or type @ to ask the agent")
-    ).toBeInTheDocument()
-  })
-
-  it.each([
-    [
-      { comment: false, edit: false },
-      {},
-      "To comment, ask the people who manage this folder",
-    ],
-    [
-      { comment: true, edit: false },
-      {},
-      "You can view and comment in Payments.",
-    ],
-    [
-      { comment: true, edit: false },
-      { provisioned: true },
-      "Duplicate it from the dashboard menu",
-    ],
-    [
-      { comment: true, edit: true },
-      { managed_by: "file" as const },
-      "comes from a file on the server",
-    ],
-  ])("explains what %j may do", async (permissions, extra, note) => {
-    serveApi(routes({ "GET /dashboards/d1": dashboard(permissions, extra) }))
     renderFeed()
-    expect(await screen.findByText(note, { exact: false })).toBeInTheDocument()
+    expect(await screen.findByText("No activity yet.")).toBeInTheDocument()
+    expect(screen.queryByText(/new in Discussion/)).not.toBeInTheDocument()
   })
 
-  it("hands open comments to an outside agent when no model is connected", async () => {
-    serveApi(
-      routes({
-        "GET /agent": fixture(componentSchemas.AgentInfo, { available: false }),
-      })
-    )
-    renderFeed({ madeBy: "made by Cursor" })
-    const note = await screen.findByRole("region", {
-      name: "Waiting for Cursor",
-    })
-    expect(note).toHaveTextContent("observe comments list d1")
-    expect(
-      within(note).getByRole("button", { name: "Copy prompt" })
-    ).toBeInTheDocument()
-    expect(
-      screen.getByPlaceholderText("Comment for team and Claude Code")
-    ).toBeInTheDocument()
-  })
-
-  it("retries when the comments cannot load", async () => {
+  it("retries when the history cannot load", async () => {
     let fail = true
     serveApi(
       routes({
-        "GET /threads": () =>
-          fail
-            ? problem(500, "internal")
-            : {
-                threads: [],
-                messages: [],
-                next_cursor: null,
-                can_comment: true,
-              },
+        "GET /dashboards/d1/versions": () =>
+          fail ? problem(500, "internal") : { versions: [], next_cursor: null },
       })
     )
     const { user } = renderFeed()

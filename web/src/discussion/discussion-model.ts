@@ -59,7 +59,10 @@ function postingOf(
     if (quoted !== undefined) return { thread: quoted, canWrite: true }
   }
   const page = threads.find(
-    ({ thread }) => thread.anchor === null && thread.block_id === null
+    ({ thread }) =>
+      thread.anchor === null &&
+      thread.block_id === null &&
+      thread.panel_id === null
   )
   if (page === undefined) return { thread: null, canWrite: canComment }
   return page.thread.allowed_actions.includes("reply")

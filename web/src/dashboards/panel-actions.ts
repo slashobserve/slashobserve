@@ -12,8 +12,8 @@ type SetSearch = ReturnType<typeof useSetDashboardSearch>
 
 const focusFrames = 10
 
-function onActivityTab(state: DashboardSearch): DashboardSearch {
-  return state.tab === "activity" ? state : { ...state, tab: "activity" }
+function onDiscussionTab(state: DashboardSearch): DashboardSearch {
+  return state.tab === "discussion" ? state : { ...state, tab: "discussion" }
 }
 
 type Composer = RefObject<HTMLTextAreaElement | null>
@@ -39,10 +39,12 @@ export function useConversationActions(
   return conversationActionsFor(panel, canComment, agentAvailable)
 }
 
-function focusWhenMounted(field: Composer) {
+export function focusWhenMounted(field: Composer) {
   function attempt(framesLeft: number) {
     if (field.current !== null) {
       field.current.focus()
+      const end = field.current.value.length
+      field.current.setSelectionRange(end, end)
       return
     }
     if (framesLeft > 0) requestAnimationFrame(() => attempt(framesLeft - 1))
@@ -52,14 +54,14 @@ function focusWhenMounted(field: Composer) {
 
 export function focusComment(setSearch: SetSearch, field: Composer) {
   useActivityStore.getState().setOpen(true)
-  setSearch(onActivityTab)
+  setSearch(onDiscussionTab)
   focusWhenMounted(field)
 }
 
 function commentOnPanel(setSearch: SetSearch, panelId: string) {
   useActivityStore.getState().setOpen(true)
   setSearch((state) => ({
-    ...onActivityTab(state),
+    ...onDiscussionTab(state),
     panel: panelId,
     edit: undefined,
   }))

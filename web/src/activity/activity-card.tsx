@@ -16,12 +16,14 @@ import { DockHeader } from "@/components/dock/dock-header"
 import { DockPanel } from "@/components/dock/dock-panel"
 import { useDockFocus } from "@/components/dock/dock-focus"
 import { activityCardId, paneOpener } from "@/dashboards/pane-openers"
+import { focusWhenMounted } from "@/dashboards/panel-actions"
 import {
   useDashboardSearch,
   useSetDashboardSearch,
   type SidePanelTab,
 } from "@/dashboards/search"
 import type { EditorView } from "@/panel-editor/panel-editor"
+import { fixPrompt } from "@/import/record-summary"
 import { SharePane } from "@/share/share-pane"
 import { findPanel, type Dashboard } from "@/spec"
 import type { SidePanelCard } from "@/dashboards/dock"
@@ -170,6 +172,22 @@ export function ActivityCard({
     [setOpen, setSearch]
   )
 
+  const setDraft = useActivityStore((state) => state.setDraft)
+  const setTarget = useActivityStore((state) => state.setTarget)
+  const askToFix = useCallback(
+    (fixPanelId: string, title: string) => {
+      setDraft(dashboardId, fixPrompt(title, fixPanelId))
+      setTarget(dashboardId, fixPanelId)
+      setOpen(true)
+      setSearch((state) => ({
+        ...withoutKeys(state, ["panel", "edit"]),
+        tab: "discussion",
+      }))
+      focusWhenMounted(composerRef)
+    },
+    [setDraft, setTarget, dashboardId, setOpen, setSearch, composerRef]
+  )
+
   const onOpenChat = useCallback<OpenChat>(
     (chat, options) =>
       setSearch((state) => ({ ...state, tab: "chat", chat }), options),
@@ -253,22 +271,26 @@ export function ActivityCard({
             <DashboardDiscussion
               dashboardId={dashboardId}
               apiId={apiId}
+              title={spec.title}
+              pinned={pinned}
+              madeBy={madeBy}
+              panelId={panelId ?? null}
+              onScopeChange={onScopeChange}
+              onSelectPanel={onSelectPanel}
+              composerRef={composerRef}
               focusedThreadId={search.thread}
             />
           ) : (
             <ActivityFeed
               dashboardId={dashboardId}
-              apiId={apiId}
-              spec={spec}
               pinned={pinned}
               layoutEditing={false}
-              madeBy={madeBy}
               scopePanelId={panelId ?? null}
               onScopeChange={onScopeChange}
               onSelectPanel={onSelectPanel}
+              onOpenDiscussion={() => onTabChange("discussion")}
+              onAskToFix={askToFix}
               back={back}
-              composerRef={composerRef}
-              focusedThreadId={search.thread}
             />
           )}
         </SidePanelTabs>

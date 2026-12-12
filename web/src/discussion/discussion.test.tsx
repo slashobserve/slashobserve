@@ -156,6 +156,23 @@ describe("discussion model", () => {
     expect(model.posting.canWrite).toBe(true)
   })
 
+  it("leaves a thread on a panel out of the page thread", () => {
+    const onPanel = thread({ id: "t4", panel_id: "p1" })
+    expect(
+      discussionModel([{ thread: onPanel, messages: [] }], true, null).posting
+    ).toEqual({ thread: null, canWrite: true })
+    expect(
+      discussionModel(
+        [
+          { thread: onPanel, messages: [] },
+          { thread: page, messages: [] },
+        ],
+        true,
+        null
+      ).posting.thread?.thread
+    ).toBe(page)
+  })
+
   it("posts into the quoted thread when replying, if it allows replies", () => {
     const threads = [
       { thread: block, messages: [] },
@@ -236,6 +253,17 @@ describe("filterEntries", () => {
   )
   const keys = (filter: typeof noFilter) =>
     filterEntries(entries, filter).map((entry) => entry.key)
+
+  it("matches a message to a block through the given lookup", () => {
+    const onPanel = message({ id: "m4", thread_id: "m4" })
+    expect(
+      filterEntries(
+        discussionEntries([onPanel, other], []),
+        { show: "everything", blockId: "p1" },
+        (item) => (item.id === "m4" ? "p1" : null)
+      ).map((entry) => entry.key)
+    ).toEqual(["message:m4"])
+  })
 
   it.each([
     [

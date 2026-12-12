@@ -188,7 +188,7 @@ function renderCard(url: string, props: Partial<CardProps> = {}) {
 afterEach(() => {
   vi.unstubAllGlobals()
   toast.success.mockReset()
-  useActivityStore.setState({ open: false })
+  useActivityStore.setState({ open: false, drafts: {}, targets: {} })
 })
 
 describe("ActivityCard", () => {
@@ -220,6 +220,8 @@ describe("ActivityCard", () => {
   it("shows the discussion of the dashboard with the open threads counted", async () => {
     serveApi({
       "GET /dashboards/d1": envelope,
+      "GET /dashboards/d1/revisions": { revisions: [], next_cursor: null },
+      "GET /observe": { requests: [], next_cursor: null, summary: null },
       "GET /agent": fixture(componentSchemas.AgentInfo, { available: true }),
       "GET /mentionables": { people: [], agents: [] },
       "GET /threads": {
@@ -268,6 +270,65 @@ describe("ActivityCard", () => {
     await waitFor(() =>
       expect(router.state.location.search).toMatchObject({ tab: "activity" })
     )
+  })
+
+  it("sends an ask to fix to the composer of the Discussion tab", async () => {
+    serveApi({
+      "GET /dashboards/d1": {
+        ...envelope,
+        version: {
+          ...envelope.version,
+          unverified: {
+            panels: [{ panel_id: "p1", issues: [{ message: "no data" }] }],
+            variables: [],
+          },
+        },
+      },
+      "GET /dashboards/d1/revisions": { revisions: [], next_cursor: null },
+      "GET /dashboards/d1/versions": { versions: [], next_cursor: null },
+      "GET /agent": fixture(componentSchemas.AgentInfo, { available: true }),
+      "GET /imports": {
+        imports: [fixture(componentSchemas.ImportMeta, {})],
+        next_cursor: null,
+      },
+      "GET /dashboards/d1/import": fixture(componentSchemas.ImportRecord, {
+        dashboard_id: "d1",
+        report: {
+          counts: {
+            total: 1,
+            imported: 0,
+            partial: 0,
+            placeholder: 0,
+            unverified: 1,
+          },
+          panels: [],
+          notes: [],
+        },
+      }),
+      "GET /activity": { activity: [], next_cursor: null },
+      "GET /annotations": { annotations: [], next_cursor: null },
+      "GET /dashboards/d1/proposals": { proposals: [], next_cursor: null },
+      "GET /observe": { requests: [], next_cursor: null, summary: null },
+      "GET /threads": {
+        threads: [],
+        messages: [],
+        next_cursor: null,
+        can_comment: true,
+      },
+      "GET /mentionables": { people: [], agents: [] },
+    })
+    const { user, router } = renderCard("/d/d1?panel=p1")
+    await user.click(
+      await screen.findByRole("button", { name: "Ask the agent to fix" })
+    )
+    await waitFor(() =>
+      expect(router.state.location.search).toMatchObject({ tab: "discussion" })
+    )
+    expect(router.state.location.search).not.toHaveProperty("panel")
+    expect(useActivityStore.getState().drafts.d1).toContain(
+      'Fix the unverified panel "Errors" (p1).'
+    )
+    expect(useActivityStore.getState().targets.d1).toBe("p1")
   })
 
   it("shows the share pane", async () => {

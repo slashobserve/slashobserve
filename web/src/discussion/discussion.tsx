@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import {
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react"
 import { useRouteContext } from "@tanstack/react-router"
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react"
 
@@ -29,7 +37,7 @@ import { MessageText } from "@/comments/message-text"
 import { useThreads, type Message } from "@/comments/thread-queries"
 import { Composer } from "@/conversation/composer"
 import { composerChipSelectClass } from "@/conversation/composer-parts"
-import { threadPlace, ungated } from "@/conversation/delivery"
+import { threadPlace, ungated, type GateInput } from "@/conversation/delivery"
 import {
   answerCoversBody,
   RunAnswer,
@@ -74,6 +82,7 @@ type DiscussionFeedProps = {
   }
   blocks?: {
     items: readonly BlockRef[]
+    noneLabel?: string
     anchor: string | null
     onAnchorChange: (blockId: string | null) => void
     onShow: (blockId: string) => void
@@ -85,6 +94,11 @@ type DiscussionFeedProps = {
   ) => ReactNode
   readOnlyAction?: ReactNode
   focusedThreadId?: string | undefined
+  composerRef?: Ref<HTMLTextAreaElement | null>
+  draft?: { value: string; onChange: (text: string) => void }
+  gate?: Partial<GateInput>
+  notice?: ReactNode
+  runningRequestId?: string | undefined
 }
 
 type DiscussionProps = Omit<
@@ -171,6 +185,11 @@ export function DiscussionFeed({
   messageActions,
   readOnlyAction,
   focusedThreadId,
+  composerRef,
+  draft,
+  gate,
+  notice,
+  runningRequestId,
 }: DiscussionFeedProps) {
   const { principal } = useRouteContext({ from: "/_authed" })
   const {
@@ -203,13 +222,22 @@ export function DiscussionFeed({
     () => threadParticipants(messages.map((message) => message.actor)),
     [messages]
   )
+  const panelOfThread = useMemo(
+    () =>
+      new Map(
+        threads.map(({ thread }) => [thread.id, thread.panel_id] as const)
+      ),
+    [threads]
+  )
   const entries = useMemo(
     () =>
       filterEntries(
         discussionEntries(messages, changes?.entries ?? []),
-        filter
+        filter,
+        (message) =>
+          message.block_id ?? panelOfThread.get(message.thread_id) ?? null
       ),
-    [messages, changes, filter]
+    [messages, changes, filter, panelOfThread]
   )
   const [resolvedShown, setResolvedShown] = useState(false)
   const foldedThreads = useMemo(
@@ -263,15 +291,34 @@ export function DiscussionFeed({
     }))
   }, [isPending, isError, messages, principal.id])
 
+  const subject = subjectOf(target)
+  const opensOnPanel =
+    replying === null && subject?.kind === "dashboard" && anchor !== null
   const model = useComposer({
-    subject: subjectOf(target),
-    place: threadPlace(posting?.thread.id ?? null, posting?.thread),
-    target: anchor === null ? undefined : { blockId: anchor },
-    gate: { ...ungated, canComment: canWrite },
+    subject,
+    place: opensOnPanel
+      ? threadPlace(null)
+      : threadPlace(posting?.thread.id ?? null, posting?.thread),
+    target:
+      anchor === null
+        ? undefined
+        : subject?.kind === "dashboard"
+          ? opensOnPanel
+            ? { panelId: anchor }
+            : undefined
+          : { blockId: anchor },
+    gate: { ...ungated, ...gate, canComment: canWrite },
     people,
     replyToId: replying?.id,
+    ...(draft === undefined ? {} : { draft }),
+    runningRequestId,
     onSent: () => setReplyingTo(null),
   })
+  const { field } = model
+  useImperativeHandle<HTMLTextAreaElement | null, HTMLTextAreaElement | null>(
+    composerRef,
+    () => field.current
+  )
 
   let disabledReason: string | null = null
   if (isPending) disabledReason = "Loading the discussion"
@@ -338,10 +385,15 @@ export function DiscussionFeed({
               )?.thread
               const answer = shownAnswer(message, answerThread)
               const waitingOn = unansweredRun(message, messages)
+              const blockId =
+                message.block_id ??
+                (message.id === message.thread_id
+                  ? (answerThread?.panel_id ?? null)
+                  : null)
               const block =
-                message.block_id === null
+                blockId === null
                   ? undefined
-                  : blocks?.items.find((item) => item.id === message.block_id)
+                  : blocks?.items.find((item) => item.id === blockId)
               return (
                 <EntryFrame
                   key={entry.key}
@@ -480,6 +532,7 @@ export function DiscussionFeed({
           label="Message"
           placeholder={placeholder ?? "Comment, or type @ to ask an agent"}
           hint={hint}
+          notice={notice}
           contextChips={
             replying === null
               ? []
@@ -499,7 +552,7 @@ export function DiscussionFeed({
             blocks === undefined ? undefined : (
               <BlockSelect
                 label="Write on"
-                noneLabel="On the whole page"
+                noneLabel={blocks.noneLabel ?? "On the whole page"}
                 optionPrefix="On "
                 blocks={blocks.items}
                 value={anchor}
