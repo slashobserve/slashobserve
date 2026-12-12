@@ -149,6 +149,7 @@ FROM (SELECT x.id, x.workspace_id, x.name, x.owner_kind, x.owner_id, x.instructi
     AND ($9::text IS NULL OR strpos(lower(a.name), lower($9::text)) > 0)
     AND ($10::text[] IS NULL OR a.kind = ANY($10::text[]))
     AND ($10::text[] IS NULL OR a.kind <> 'a2a' OR a.state IN ('active', 'paused_admin'))
+    AND ($10::text[] IS NULL OR a.kind <> 'saved' OR a.state = 'active')
     AND ($11::uuid IS NULL OR a.id = $11::uuid)
 `
 
@@ -370,6 +371,7 @@ WITH listed AS (
     AND ($10::text IS NULL OR strpos(lower(a.name), lower($10::text)) > 0)
     AND ($11::text[] IS NULL OR a.kind = ANY($11::text[]))
     AND ($11::text[] IS NULL OR a.kind <> 'a2a' OR a.state IN ('active', 'paused_admin'))
+    AND ($11::text[] IS NULL OR a.kind <> 'saved' OR a.state = 'active')
     AND ($12::uuid IS NULL OR a.id = $12::uuid)
   ORDER BY (a.kind = 'builtin') DESC, a.updated_at DESC, a.id DESC
   LIMIT $14 OFFSET $13
@@ -422,10 +424,10 @@ LEFT JOIN LATERAL (
          (count(*) FILTER (WHERE (r.usage->>'cost_usd') IS NOT NULL)) AS priced
   FROM runs r
   WHERE (r.origin <> 'system' OR r.kind = 'draft')
-      AND ((l.kind = 'builtin' AND (r.agent_id IS NULL OR r.agent_id = l.id) AND (r.origin IN ('person', 'mention') OR r.kind = 'draft')
+      AND ((l.kind = 'builtin' AND (r.agent_id IS NULL OR r.agent_id = l.id OR r.input ? 'agent_id') AND (r.origin IN ('person', 'mention') OR r.kind = 'draft')
           AND ($1::boolean OR (r.requested_by_kind = $2::text AND r.requested_by_id = $3::uuid)))
         OR (l.kind = 'service_account' AND $1::boolean AND r.agent_id = l.id)
-        OR (l.kind IN ('saved', 'mcp', 'a2a') AND r.agent_id = l.id))
+        OR (l.kind IN ('saved', 'mcp', 'a2a') AND r.agent_id = l.id AND NOT (r.input ? 'agent_id')))
     AND coalesce(r.finished_at, r.created_at) >= $4::timestamptz
 ) sp ON true
 ORDER BY (l.kind = 'builtin') DESC, l.updated_at DESC, l.id DESC

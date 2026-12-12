@@ -93,7 +93,7 @@ SELECT a.id AS agent_id,
     THEN coalesce(((r.input #>> '{scope,agent,cost_cap_usd}'))::float8, a.cost_cap_usd)
     ELSE 0 END), 0)::float8 AS held_usd
 FROM agents a
-LEFT JOIN run_rows r ON r.agent_id = a.id AND r.created_at >= @created_since
+LEFT JOIN run_rows r ON r.agent_id = a.id AND NOT (r.input ? 'agent_id') AND r.created_at >= @created_since
 LEFT JOIN LATERAL (SELECT q.session AS state FROM runs q
   WHERE q.id = r.id AND (q.session ->> 'attempt')::integer = q.attempt AND q.usage IS NULL AND q.state IN ('running', 'canceling')) s ON true
 WHERE a.id = ANY(@agent_ids::uuid[])

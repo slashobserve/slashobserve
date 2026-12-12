@@ -327,3 +327,31 @@ func TestAnA2AAgentIsOfferedOnlyToWhoCouldStartItsRun(t *testing.T) {
 		t.Errorf("the plain list holds %v: it must keep every A2A agent", got)
 	}
 }
+
+func TestASavedAgentIsOfferedAndAcceptedOnlyWhileItIsActive(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ed := f.user("ed", auth.RoleEditor)
+	open := foldertest.Open(t, f.d, "Checkout")
+	ids := map[string]string{}
+	for _, state := range []string{"active", "paused", "paused_budget", "paused_admin", "stopped_lost_access", "unreachable"} {
+		ids[state] = f.savedAgentWatching(ed, "Agent "+state, open.String())
+		f.d.Exec(t, `UPDATE agents SET state = $2 WHERE id = $1`, ids[state], state)
+	}
+	r := roster{f: f}
+	h := newHandler(f.d, Observe{})
+	for _, purpose := range []Purpose{PurposePrivateResponder, PurposeSharedResponder, PurposeCommentAgent} {
+		if got := names(r.choose(ed, Observe{}, "?purpose="+string(purpose))); !slices.Equal(got, []string{"Agent active", "Observer"}) {
+			t.Errorf("%s offers %v, want only the active saved agent and Observer", purpose, got)
+		}
+		for state, id := range ids {
+			may, err := h.MayChoose(t.Context(), ed, nil, purpose, mustUUID(t, id))
+			if err != nil || may != (state == "active") {
+				t.Errorf("%s: choosing the %s saved agent = %v, %v", purpose, state, may, err)
+			}
+		}
+	}
+	if got := names(r.choose(ed, Observe{}, "")); len(got) != 7 {
+		t.Errorf("the plain list holds %v: it must keep every saved agent", got)
+	}
+}

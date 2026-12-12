@@ -41,6 +41,7 @@ WITH listed AS (
     AND (sqlc.narg('q')::text IS NULL OR strpos(lower(a.name), lower(sqlc.narg('q')::text)) > 0)
     AND (sqlc.narg('kinds')::text[] IS NULL OR a.kind = ANY(sqlc.narg('kinds')::text[]))
     AND (sqlc.narg('kinds')::text[] IS NULL OR a.kind <> 'a2a' OR a.state IN ('active', 'paused_admin'))
+    AND (sqlc.narg('kinds')::text[] IS NULL OR a.kind <> 'saved' OR a.state = 'active')
     AND (sqlc.narg('agent_id')::uuid IS NULL OR a.id = sqlc.narg('agent_id')::uuid)
   ORDER BY (a.kind = 'builtin') DESC, a.updated_at DESC, a.id DESC
   LIMIT @row_limit OFFSET @row_offset
@@ -93,10 +94,10 @@ LEFT JOIN LATERAL (
          (count(*) FILTER (WHERE (r.usage->>'cost_usd') IS NOT NULL)) AS priced
   FROM runs r
   WHERE (r.origin <> 'system' OR r.kind = 'draft')
-      AND ((l.kind = 'builtin' AND (r.agent_id IS NULL OR r.agent_id = l.id) AND (r.origin IN ('person', 'mention') OR r.kind = 'draft')
+      AND ((l.kind = 'builtin' AND (r.agent_id IS NULL OR r.agent_id = l.id OR r.input ? 'agent_id') AND (r.origin IN ('person', 'mention') OR r.kind = 'draft')
           AND (@sees_all::boolean OR (r.requested_by_kind = @caller_kind::text AND r.requested_by_id = @caller_id::uuid)))
         OR (l.kind = 'service_account' AND @sees_all::boolean AND r.agent_id = l.id)
-        OR (l.kind IN ('saved', 'mcp', 'a2a') AND r.agent_id = l.id))
+        OR (l.kind IN ('saved', 'mcp', 'a2a') AND r.agent_id = l.id AND NOT (r.input ? 'agent_id')))
     AND coalesce(r.finished_at, r.created_at) >= @month_start::timestamptz
 ) sp ON true
 ORDER BY (l.kind = 'builtin') DESC, l.updated_at DESC, l.id DESC;
@@ -125,6 +126,7 @@ FROM (SELECT x.*, CASE
     AND (sqlc.narg('q')::text IS NULL OR strpos(lower(a.name), lower(sqlc.narg('q')::text)) > 0)
     AND (sqlc.narg('kinds')::text[] IS NULL OR a.kind = ANY(sqlc.narg('kinds')::text[]))
     AND (sqlc.narg('kinds')::text[] IS NULL OR a.kind <> 'a2a' OR a.state IN ('active', 'paused_admin'))
+    AND (sqlc.narg('kinds')::text[] IS NULL OR a.kind <> 'saved' OR a.state = 'active')
     AND (sqlc.narg('agent_id')::uuid IS NULL OR a.id = sqlc.narg('agent_id')::uuid);
 
 -- name: ConnectedGrantsOf :many
