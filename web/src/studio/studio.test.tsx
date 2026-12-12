@@ -268,6 +268,7 @@ describe("Saved agent chat", () => {
       threads: [],
       next_cursor: null,
     },
+    "GET /agent": fixture(componentSchemas.AgentInfo, { available: true }),
     ...extra,
   })
 
@@ -386,6 +387,142 @@ describe("Saved agent chat", () => {
     await user.click(screen.getByRole("button", { name: "Send" }))
     expect(await screen.findByRole("alert")).toBeInTheDocument()
     expect(box).toHaveValue("Hello")
+  })
+
+  it("renders a person's message as Markdown and an agent's as plain text with code spans", async () => {
+    app(
+      `/agents/saved/${agentId}`,
+      routes({
+        [`GET ${messagesPath}`]: chatPage([
+          chatMessage({
+            id: "0a1b2c3d-0000-4000-8000-000000000002",
+            kind: "run",
+            body: "It was **the deploy** in `payment`",
+            actor: { ...person, id: "u9", name: "Observer", run_id: runId },
+            created_at: "2026-12-04T10:02:00Z",
+          }),
+          chatMessage({
+            id: "0a1b2c3d-0000-4000-8000-000000000001",
+            body: "Is it **the deploy**?",
+          }),
+        ]),
+      })
+    )
+    const list = await screen.findByRole("list", { name: "Chat" })
+    expect(within(list).getByText("the deploy").tagName).toBe("STRONG")
+    expect(within(list).getByText("payment").tagName).toBe("CODE")
+    expect(
+      within(list).getByText(/It was \*\*the deploy\*\* in/)
+    ).toBeInTheDocument()
+  })
+
+  it("explains why a question started no run and keeps one client id until it is sent", async () => {
+    let posts = 0
+    const { user, calls } = app(
+      `/agents/saved/${agentId}`,
+      routes({
+        [`GET ${messagesPath}`]: chatPage([]),
+        [`POST ${messagesPath}`]: () => {
+          posts += 1
+          if (posts === 1) return problem(500, "internal")
+          return fixture(componentSchemas.ChatPosted, {
+            chat_id: chatId,
+            thread_id: null,
+            to: "agent",
+            run: null,
+            run_refusal: {
+              code: "agent_paused",
+              message: "Checkout watcher is paused, so nothing will answer.",
+            },
+          })
+        },
+      })
+    )
+    const box = await screen.findByRole("textbox", {
+      name: "Ask about Checkout watcher's runs",
+    })
+    await user.type(box, "Why?")
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    await screen.findByRole("alert")
+    expect(box).toHaveValue("Why?")
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    expect(
+      await screen.findByText(
+        "Checkout watcher is paused, so nothing will answer."
+      )
+    ).toBeInTheDocument()
+    expect(box).toHaveValue("")
+    const sent = calls("POST", messagesPath).map(
+      (call) => (call.body as { client_id: string }).client_id
+    )
+    expect(sent).toHaveLength(2)
+    expect(sent[0]).toBe(sent[1])
+    await user.type(box, "Again")
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(calls("POST", messagesPath)).toHaveLength(3))
+    const third = calls("POST", messagesPath)[2]?.body as { client_id: string }
+    expect(third.client_id).not.toBe(sent[0])
+  })
+
+  it("keeps what was typed after the question was sent", async () => {
+    let release = () => {}
+    const { user, calls } = app(
+      `/agents/saved/${agentId}`,
+      routes({
+        [`GET ${messagesPath}`]: chatPage([]),
+        [`POST ${messagesPath}`]: async () => {
+          await new Promise<void>((resolve) => {
+            release = resolve
+          })
+          return fixture(componentSchemas.ChatPosted, {
+            chat_id: chatId,
+            thread_id: null,
+            to: "agent",
+            run: null,
+            run_refusal: null,
+          })
+        },
+      })
+    )
+    const box = await screen.findByRole("textbox", {
+      name: "Ask about Checkout watcher's runs",
+    })
+    await user.type(box, "First")
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(calls("POST", messagesPath)).toHaveLength(1))
+    await user.type(box, " and more")
+    release()
+    await waitFor(() => expect(box).toHaveValue("First and more"))
+  })
+
+  it("offers no box to a viewer or on an agent that answers through its own runs", async () => {
+    app(
+      `/agents/saved/${agentId}`,
+      routes({ [`GET ${messagesPath}`]: chatPage([]) }),
+      asRole("viewer")
+    )
+    await screen.findByText(
+      "No questions yet. Ask about what this agent has found."
+    )
+    expect(screen.queryByRole("textbox", { name: /Ask about/ })).toBeNull()
+  })
+
+  it("offers no box on an A2A agent", async () => {
+    app(
+      `/agents/saved/${agentId}`,
+      routes({
+        [`GET /saved-agents/${agentId}`]: savedAgent({
+          runs: [],
+          chat_id: chatId,
+          protocol: "a2a",
+        }),
+        [`GET ${messagesPath}`]: chatPage([]),
+      })
+    )
+    await screen.findByText(
+      "No questions yet. Ask about what this agent has found."
+    )
+    expect(screen.queryByRole("textbox", { name: /Ask about/ })).toBeNull()
   })
 
   it("shows no chat for an agent that has none", async () => {

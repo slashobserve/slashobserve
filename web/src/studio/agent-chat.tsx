@@ -1,6 +1,7 @@
-import { useState, type KeyboardEvent } from "react"
+import { useId, useRef, useState, type KeyboardEvent } from "react"
 import { useInfiniteQuery } from "@tanstack/react-query"
-import { ArrowUpIcon } from "lucide-react"
+import { useQueryClient } from "@tanstack/react-query"
+import { useRouteContext } from "@tanstack/react-router"
 
 import { withDayBreaks } from "@/activity/day-label"
 import { DayBreakRow, useToday } from "@/activity/timeline-list"
@@ -9,10 +10,31 @@ import { AuthorMark } from "@/components/author-mark"
 import { ComposerDock } from "@/components/composer-dock"
 import { LoadProblem } from "@/components/load-problem"
 import { RelativeTime } from "@/components/relative-time"
+import { NoAgentNote } from "@/chat/no-agent-note"
+import { holdingText } from "@/conversation/composer"
+import {
+  ComposerSendButton,
+  RecipientLine,
+  composerFrameClass,
+  composerFullTextClass,
+  composerTextareaClass,
+} from "@/conversation/composer-parts"
+import {
+  agentLoadOf,
+  deliveryGate,
+  ungated,
+  type Delivery,
+} from "@/conversation/delivery"
+import { agentFailedText } from "@/conversation/use-composer"
+import { useCoarsePointer } from "@/lib/coarse-pointer"
+import { roleAtLeast } from "@/lib/roles"
+import { sendsOnEnter } from "@/lib/shortcuts"
+import { agentInfoQuery, useAgentInfo } from "@/observe/queries"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Textarea } from "@/components/ui/textarea"
 import { MessageBody } from "@/comments/message-body"
+import { writtenByPerson } from "@/comments/message-text"
+import { cn } from "@/lib/utils"
 import { markOf } from "@/lib/author"
 import { uniqueById } from "@/lib/unique-by-id"
 
@@ -26,11 +48,13 @@ import { Muted } from "./section"
 const shownKinds: readonly string[] = ["message", "run"]
 const workingStates: readonly string[] = ["queued", "running", "canceling"]
 const noMentions: never[] = []
+const toObserver: Delivery = { to: "agent", visibleTo: "everyone" }
 
 function byCreation(a: AgentChatMessage, b: AgentChatMessage): number {
-  return a.created_at === b.created_at
-    ? a.id.localeCompare(b.id)
-    : a.created_at.localeCompare(b.created_at)
+  return (
+    Date.parse(a.created_at) - Date.parse(b.created_at) ||
+    a.id.localeCompare(b.id)
+  )
 }
 
 function ChatEntry({ message }: { message: AgentChatMessage }) {
@@ -46,11 +70,17 @@ function ChatEntry({ message }: { message: AgentChatMessage }) {
             <RelativeTime iso={message.created_at} />
           </span>
         </p>
-        <div className="text-13 wrap-anywhere whitespace-pre-wrap">
+        <div
+          className={cn(
+            "text-13 wrap-anywhere",
+            !person && "whitespace-pre-wrap"
+          )}
+        >
           <MessageBody
             body={message.body}
             mentions={noMentions}
-            markdown={message.kind === "run"}
+            markdown={person}
+            codeSpans={!person}
           />
         </div>
         {working ? (
@@ -134,89 +164,141 @@ function ChatMessages({ chatId }: { chatId: string }) {
 }
 
 function AskBox({ chatId, agentName }: { chatId: string; agentName: string }) {
+  const errorId = useId()
+  const field = useRef<HTMLTextAreaElement | null>(null)
+  const clientId = useRef(crypto.randomUUID())
+  const coarse = useCoarsePointer()
+  const queryClient = useQueryClient()
+  const agent = useAgentInfo()
   const [text, setText] = useState("")
+  const [unreachable, setUnreachable] = useState(false)
   const ask = useAskInAgentChat(chatId)
+  const gate = deliveryGate(
+    {
+      ...ungated,
+      agentAvailable: agent.data?.available,
+      agentLoad: agentLoadOf(agent),
+    },
+    toObserver
+  )
   const body = text.trim()
-  const send = () => {
-    if (body === "" || ask.isPending) return
+  const held = gate.kind === "hold"
+  const refusal = ask.data?.run_refusal?.message ?? null
+  const problem = unreachable
+    ? agentFailedText
+    : ask.isError
+      ? problemText(ask.error, {
+          notFound: "This chat is no longer available.",
+        })
+      : refusal
+
+  if (gate.kind === "no-model") return <NoAgentNote />
+
+  function send() {
+    if (body === "" || ask.isPending || held) return
+    if (gate.kind === "unreachable") {
+      setUnreachable(true)
+      void queryClient.invalidateQueries({
+        queryKey: agentInfoQuery().queryKey,
+      })
+      return
+    }
+    setUnreachable(false)
     ask.mutate(
       {
         body,
-        clientId: crypto.randomUUID(),
+        clientId: clientId.current,
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       },
-      { onSuccess: () => setText("") }
+      {
+        onSuccess: () => {
+          clientId.current = crypto.randomUUID()
+          setText((now) => (now.trim() === body ? "" : now))
+          field.current?.focus()
+        },
+      }
     )
   }
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (
-      event.key !== "Enter" ||
-      event.shiftKey ||
-      event.nativeEvent.isComposing
-    ) {
-      return
-    }
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (!sendsOnEnter(event, coarse)) return
     event.preventDefault()
     send()
   }
+
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault()
-        send()
-      }}
-      className="flex flex-col gap-1.5"
-    >
-      <div className="flex items-end gap-2 rounded-card border bg-card p-2">
-        <Textarea
+    <div className="flex w-full flex-col gap-1.5">
+      <form
+        aria-label={`Ask about ${agentName}'s runs`}
+        onSubmit={(event) => {
+          event.preventDefault()
+          send()
+        }}
+        className={composerFrameClass}
+      >
+        <textarea
+          ref={field}
           aria-label={`Ask about ${agentName}'s runs`}
-          placeholder={`Ask about ${agentName}'s runs`}
-          rows={1}
+          aria-describedby={problem === null ? undefined : errorId}
+          aria-invalid={problem !== null || undefined}
           value={text}
+          rows={1}
+          placeholder={`Ask about ${agentName}'s runs`}
+          enterKeyHint={coarse ? "enter" : "send"}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={onKeyDown}
-          className="max-h-40 min-h-0 flex-1 resize-none border-0 bg-transparent px-1 shadow-none focus-visible:ring-0"
+          className={cn(
+            composerTextareaClass,
+            composerFullTextClass,
+            "max-h-60"
+          )}
         />
-        <Button
-          type="submit"
-          size="icon-sm"
-          variant="default"
-          aria-label="Send"
-          disabled={body === "" || ask.isPending}
-          focusableWhenDisabled
-        >
-          <ArrowUpIcon aria-hidden="true" />
-        </Button>
+        <div className="flex items-center justify-between gap-2 pt-1 pr-2 pb-2 pl-3">
+          <RecipientLine recipient="Observer" onlyYou={false} runHint={null} />
+          <ComposerSendButton
+            label="Send"
+            empty={body === ""}
+            disabled={ask.isPending || held}
+            busy={ask.isPending}
+          />
+        </div>
+      </form>
+      <div className="flex flex-col gap-1 text-13">
+        {held ? (
+          <p role="status" className="text-xs text-muted-foreground">
+            {holdingText}
+          </p>
+        ) : null}
+        {problem === null ? null : (
+          <p id={errorId} role="alert" className="text-xs text-status-critical">
+            {problem}
+          </p>
+        )}
       </div>
-      <p className="text-xs text-muted-foreground">
-        Observer answers, and everyone who can read this agent sees the chat.
-      </p>
-      {ask.isError ? (
-        <p role="alert" className="text-13 text-destructive">
-          {problemText(ask.error, {
-            notFound: "This chat is no longer available.",
-          })}
-        </p>
-      ) : null}
-    </form>
+    </div>
   )
 }
 
 export function AgentChat({
   chatId,
   agentName,
+  answersQuestions,
 }: {
   chatId: string | null
   agentName: string
+  answersQuestions: boolean
 }) {
+  const { principal } = useRouteContext({ from: "/_authed" })
   if (chatId === null) return null
   return (
     <section aria-label="Chat" className="mt-6 flex flex-col gap-2">
       <h3 className="text-13 font-semibold">Chat</h3>
       <ChatMessages chatId={chatId} />
-      <ComposerDock>
-        <AskBox chatId={chatId} agentName={agentName} />
-      </ComposerDock>
+      {answersQuestions && roleAtLeast(principal.role, "editor") ? (
+        <ComposerDock>
+          <AskBox chatId={chatId} agentName={agentName} />
+        </ComposerDock>
+      ) : null}
     </section>
   )
 }

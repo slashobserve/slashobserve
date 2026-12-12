@@ -264,7 +264,11 @@ function ScopedBody({ agent, tab, onTab }: { agent: SavedAgent } & TabProps) {
         </TabsList>
         <TabsContent value="runs">
           <RunThreads agentId={agent.id} />
-          <AgentChat chatId={agent.chat_id} agentName={agent.name} />
+          <AgentChat
+            chatId={agent.chat_id}
+            agentName={agent.name}
+            answersQuestions={agent.protocol !== "a2a"}
+          />
         </TabsContent>
         <TabsContent value="setup">
           <Setup agent={agent} />
