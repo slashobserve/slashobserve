@@ -231,7 +231,7 @@ func TestOAuthOfAnOlderDatabaseLandsInTheOneWorkspace(t *testing.T) {
 		VALUES ($1, 'Board', $2, 1, 'user', $3, 'Ed', 'direct') RETURNING id::text`, workspace.DefaultID, general, user)
 	raw.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, spec, summary, author_kind, author_id, author_name) VALUES ($1, $2, 1, '{}', 's', 'user', $3, 'Ed')`, workspace.DefaultID, dash, user)
 	thread := rawScalar[string](t, raw, `INSERT INTO threads (workspace_id, dashboard_id, dashboard_version) VALUES ($1, $2, 1) RETURNING id::text`, workspace.DefaultID, dash)
-	message := rawScalar[string](t, raw, `INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name) VALUES ($1, $2, 'hi', 'user', $3, 'Ed') RETURNING id::text`, workspace.DefaultID, thread, user)
+	message := rawScalar[string](t, raw, `INSERT INTO thread_messages (id, workspace_id, thread_id, body, author_kind, author_id, author_name) VALUES ($2, $1, $2, 'hi', 'user', $3, 'Ed') RETURNING id::text`, workspace.DefaultID, thread, user)
 	raw.Exec(t, `INSERT INTO thread_mentions (workspace_id, message_id, agent_grant_id, name) VALUES ($1, $2, $3, 'agent')`, workspace.DefaultID, message, grant)
 
 	tables := []string{"oauth_requests", "oauth_codes", "oauth_grants", "oauth_tokens"}

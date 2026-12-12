@@ -70,6 +70,7 @@ func TestTheMigrationGivesEveryMentionedAgentARowAndTheMessageItsID(t *testing.T
 		`INSERT INTO messages (id, workspace_id, conversation_id, author_kind, author_id, author_name, body, refs)
 		 VALUES ($1, $2, $3, 'user', $1, 'Ada', 'hi', '{"mentions":[{"kind":"agent","name":"pager"}]}')`: {message, ws, conv},
 		`INSERT INTO thread_mentions (workspace_id, message_id, name, agent_service_account_id) VALUES ($1, $2, 'pager', $3)`: {ws, message, pager},
+		`INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id, message_id) VALUES ($1, $2, $3, $2)`:            {ws, message, conv},
 	})
 
 	if _, err := d.Migrate(t.Context()); err != nil {

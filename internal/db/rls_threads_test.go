@@ -305,7 +305,7 @@ func TestThreadsOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {
 	thread := rawScalar[string](t, raw, `INSERT INTO threads (dashboard_id, dashboard_version) VALUES ($1, 1) RETURNING id::text`, dash)
 	pageThread := rawScalar[string](t, raw, `INSERT INTO threads (observation_id, anchor, block_id) VALUES ($1, '{"kind":"text"}', $2) RETURNING id::text`, obs, block)
 	first := rawScalar[string](t, raw, `INSERT INTO thread_messages (id, thread_id, body, author_kind, author_id, author_name, client_id) VALUES ($1, $1, 'one', 'user', $2, 'Ed', gen_random_uuid()) RETURNING id::text`, thread, user)
-	raw.Exec(t, `INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name, reply_to_id, run_id, observation_block_id) VALUES ($1, 'two', 'user', $2, 'Ed', $3, $4, $5)`, pageThread, user, nil, nil, block)
+	raw.Exec(t, `INSERT INTO thread_messages (id, thread_id, body, author_kind, author_id, author_name, reply_to_id, run_id, observation_block_id) VALUES ($1, $1, 'two', 'user', $2, 'Ed', $3, $4, $5)`, pageThread, user, nil, nil, block)
 	raw.Exec(t, `INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name, reply_to_id, run_id) VALUES ($1, 'three', 'user', $2, 'Ed', $3, $4)`, thread, user, first, run)
 	raw.Exec(t, `INSERT INTO thread_mentions (message_id, user_id, name) VALUES ($1, $2, 'Ed')`, first, user)
 	account := rawScalar[string](t, raw, `INSERT INTO service_accounts (name, workspace_id) VALUES ('bot', $1) RETURNING id::text`, workspace.DefaultID)
