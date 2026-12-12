@@ -52,18 +52,19 @@ ORDER BY m.created_at, m.id
 LIMIT @row_limit::int;
 
 -- name: ListThreadParticipants :many
-SELECT p.root_id::uuid AS root_id, p.author_kind, p.author_id, p.author_name, p.origin, p.origin_client, p.run_id, p.written_by_run
+SELECT p.root_id::uuid AS root_id, p.author_kind, p.author_id::uuid AS author_id, p.author_name::text AS author_name
 FROM (
-  SELECT f.root_id, f.author_kind, f.author_id, f.author_name, f.origin, f.origin_client, f.run_id, f.written_by_run,
-    row_number() OVER (PARTITION BY f.root_id ORDER BY f.created_at, f.id) AS position
+  SELECT g.root_id, g.author_kind, g.author_id, g.author_name,
+    row_number() OVER (PARTITION BY g.root_id ORDER BY g.first_at, g.first_id) AS position
   FROM (
-    SELECT DISTINCT ON (COALESCE(m.thread_id, m.id), m.author_kind, m.author_id)
-      COALESCE(m.thread_id, m.id) AS root_id, m.id, m.created_at, m.author_kind, m.author_id, m.author_name, m.origin, m.origin_client,
-      m.run_id, (m.run_id IS NOT NULL)::boolean AS written_by_run
+    SELECT COALESCE(m.thread_id, m.id) AS root_id, m.author_kind, m.author_id,
+      (array_agg(m.author_name ORDER BY m.created_at DESC, m.id DESC))[1] AS author_name,
+      min(m.created_at) AS first_at,
+      (array_agg(m.id ORDER BY m.created_at, m.id))[1] AS first_id
     FROM messages m
     WHERE COALESCE(m.thread_id, m.id) = ANY(@root_ids::uuid[]) AND m.state = 'sent' AND m.kind <> 'system'
-    ORDER BY COALESCE(m.thread_id, m.id), m.author_kind, m.author_id, m.created_at, m.id
-  ) f
+    GROUP BY COALESCE(m.thread_id, m.id), m.author_kind, m.author_id
+  ) g
 ) p
 WHERE p.position <= @row_limit::int
 ORDER BY p.root_id, p.position;

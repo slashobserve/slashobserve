@@ -7276,6 +7276,27 @@ components:
           type: integer
           minimum: 1
           description: Present only in the answer to a request whose `context` held references the caller cannot read or that no longer exist; how many were left out, with the rest kept.
+    Participant:
+      type: object
+      additionalProperties: false
+      required: [kind, id, name, tint]
+      description: Who wrote in a chat, with what a mark needs.
+      properties:
+        kind:
+          type: string
+          enum: [user, service_account, agent]
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: The name the author last wrote under.
+        tint:
+          type: integer
+          minimum: 1
+          maximum: 6
+          nullable: true
+          description: The person's mark tint, the one the web derives from the id; null for a service account or an agent.
     QueuedTurn:
       type: object
       additionalProperties: false
@@ -7657,7 +7678,7 @@ components:
           maxItems: 5
           description: Up to five distinct authors of the thread's root message and replies, people and agents, in the order each first wrote; set on a chat's messages and left out elsewhere.
           items:
-            $ref: "#/components/schemas/Actor"
+            $ref: "#/components/schemas/Participant"
     ThreadDigestRef:
       type: object
       additionalProperties: false

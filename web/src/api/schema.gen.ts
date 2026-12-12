@@ -9474,6 +9474,17 @@ export interface components {
             /** @description Present only in the answer to a request whose `context` held references the caller cannot read or that no longer exist; how many were left out, with the rest kept. */
             context_dropped?: number;
         };
+        /** @description Who wrote in a chat, with what a mark needs. */
+        Participant: {
+            /** @enum {string} */
+            kind: "user" | "service_account" | "agent";
+            /** Format: uuid */
+            id: string;
+            /** @description The name the author last wrote under. */
+            name: string;
+            /** @description The person's mark tint, the one the web derives from the id; null for a service account or an agent. */
+            tint: number | null;
+        };
         /** @description A question held on the server for a chat with a queued or running turn, at most one per chat. When the chat's last queued or running turn ends, whether it succeeded, failed or was canceled, the server starts it as the chat's next turn, as the owner, with the checks `POST /observe` makes, and the chat then shows it as a turn instead. */
         QueuedTurn: {
             /** @description The trimmed question, 1 to 4000 characters. */
@@ -9682,7 +9693,7 @@ export interface components {
             links?: components["schemas"]["ThreadDigestRef"][];
             resolved?: boolean;
             /** @description Up to five distinct authors of the thread's root message and replies, people and agents, in the order each first wrote; set on a chat's messages and left out elsewhere. */
-            participants?: components["schemas"]["Actor"][];
+            participants?: components["schemas"]["Participant"][];
         };
         ThreadDigestRef: {
             kind: string;

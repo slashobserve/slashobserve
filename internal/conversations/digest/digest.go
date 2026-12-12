@@ -3,7 +3,6 @@ package digest
 import (
 	"strings"
 
-	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/objects"
 )
 
@@ -35,6 +34,27 @@ type Proposal struct {
 	Title string `json:"title"`
 }
 
+type Participant struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Tint *int   `json:"tint"`
+}
+
+const personTints = 6
+
+func PersonTint(kind, id string) *int {
+	if kind != "user" {
+		return nil
+	}
+	sum := 0
+	for i := 0; i < len(id); i++ {
+		sum += int(id[i])
+	}
+	tint := sum%personTints + 1
+	return &tint
+}
+
 type Digest struct {
 	V        int       `json:"v"`
 	Root     string    `json:"root"`
@@ -45,7 +65,7 @@ type Digest struct {
 	Links    []Ref     `json:"links,omitempty"`
 	Resolved bool      `json:"resolved,omitempty"`
 
-	Participants []actor.JSON `json:"participants,omitempty"`
+	Participants []Participant `json:"participants,omitempty"`
 }
 
 type AnswerFacts struct {

@@ -110,28 +110,19 @@ func (s *Service) ChatMessages(ctx context.Context, by auth.Principal, chatID pg
 	if err := s.addReactions(ctx, by, page.Messages); err != nil {
 		return ChatMessagesPage{}, err
 	}
-	authors := make([]*actor.Actor, 0, len(page.Messages))
-	for i := range page.Messages {
-		authors = append(authors, &page.Messages[i].Author)
-	}
-	participants, err := s.threadParticipants(ctx, by, page.Messages)
+	participants, err := s.threadParticipants(ctx, page.Messages)
 	if err != nil {
 		return ChatMessagesPage{}, err
 	}
-	for _, list := range participants {
-		for i := range list {
-			authors = append(authors, &list[i])
+	authors := make([]*actor.Actor, 0, len(page.Messages))
+	for i := range page.Messages {
+		authors = append(authors, &page.Messages[i].Author)
+		if thread := page.Messages[i].Thread; thread != nil && thread.Digest != nil {
+			thread.Digest.Participants = participants[page.Messages[i].ID]
 		}
 	}
 	if err := actor.Resolve(ctx, s.db.Queries(), s.access.Sight(by), authors...); err != nil {
 		return ChatMessagesPage{}, err
-	}
-	for i := range page.Messages {
-		if thread := page.Messages[i].Thread; thread != nil && thread.Digest != nil {
-			for _, p := range participants[page.Messages[i].ID] {
-				thread.Digest.Participants = append(thread.Digest.Participants, p.JSON())
-			}
-		}
 	}
 	return page, nil
 }
@@ -155,7 +146,7 @@ func (s *Service) addReactions(ctx context.Context, by auth.Principal, messages 
 	return nil
 }
 
-func (s *Service) threadParticipants(ctx context.Context, by auth.Principal, messages []ChatMessage) (map[string][]actor.Actor, error) {
+func (s *Service) threadParticipants(ctx context.Context, messages []ChatMessage) (map[string][]digest.Participant, error) {
 	var roots []pgtype.UUID
 	for _, m := range messages {
 		if m.Thread == nil || m.Thread.Digest == nil {
@@ -174,13 +165,10 @@ func (s *Service) threadParticipants(ctx context.Context, by auth.Principal, mes
 	if err != nil {
 		return nil, fmt.Errorf("list thread participants: %w", err)
 	}
-	out := map[string][]actor.Actor{}
+	out := map[string][]digest.Participant{}
 	for _, row := range rows {
-		columns := actor.Columns{Kind: row.AuthorKind, ID: row.AuthorID, Name: row.AuthorName, Origin: row.Origin, Client: row.OriginClient}
-		if row.WrittenByRun {
-			columns.RunID = row.RunID
-		}
-		out[row.RootID.String()] = append(out[row.RootID.String()], actor.FromColumns(columns))
+		id := row.AuthorID.String()
+		out[row.RootID.String()] = append(out[row.RootID.String()], digest.Participant{Kind: row.AuthorKind, ID: id, Name: row.AuthorName, Tint: digest.PersonTint(row.AuthorKind, id)})
 	}
 	return out, nil
 }
