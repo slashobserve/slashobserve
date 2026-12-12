@@ -214,3 +214,7 @@ func (s *Service) checkObservationVisible(ctx context.Context, observationID pgt
 	}
 	return err
 }
+
+func (s *Service) CheckChatAsk(ctx context.Context, by auth.Principal, dashboardID, observationID pgtype.UUID) error {
+	return s.checkRun(ctx, RunTarget{Intent: IntentAsk, DashboardID: dashboardID, ObservationID: observationID, Private: true}, by)
+}
