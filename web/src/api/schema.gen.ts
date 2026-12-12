@@ -9481,14 +9481,25 @@ export interface components {
         };
         /** @description Who wrote in a chat, with what a mark needs. */
         Participant: {
-            /** @enum {string} */
+            /**
+             * @description `agent` when a run wrote the message or an agent posted it, else the kind of the person or key that did.
+             * @enum {string}
+             */
             kind: "user" | "service_account" | "agent";
-            /** Format: uuid */
-            id: string;
-            /** @description The name the author last wrote under. */
+            /**
+             * Format: uuid
+             * @description The person, key or agent; null when a run's agent has no row.
+             */
+            id: string | null;
+            /** @description The name last written under, or the agent's name. */
             name: string;
-            /** @description The person's mark tint, the one the web derives from the id; null for a service account or an agent. */
-            tint: number | null;
+            /**
+             * @description The kind of agent, as `agent.kind` of `Actor`; null for a person, a key or an agent that no longer exists.
+             * @enum {string|null}
+             */
+            agent_kind: "builtin" | "saved" | "mcp" | "service_account" | "a2a" | null;
+            /** @description The MCP client's display name last seen on its messages; null when there is none. */
+            client: string | null;
         };
         /** @description A question held on the server for a chat with a queued or running turn, at most one per chat. When the chat's last queued or running turn ends, whether it succeeded, failed or was canceled, the server starts it as the chat's next turn, as the owner, with the checks `POST /observe` makes, and the chat then shows it as a turn instead. */
         QueuedTurn: {
@@ -20645,7 +20656,6 @@ export interface operations {
                      * @description A UUID the client picks once per message; resending it returns the request it started instead of queueing another.
                      */
                     client_id?: string;
-                    /** @description The agent that answers, one `GET /agents?purpose=private_responder` lists. It must be one the caller may choose (422 `invalid_responder`); a saved agent answers 422 `agent_not_supported`. */
                     agent?: components["schemas"]["AgentRef"];
                     anchor?: components["schemas"]["Anchor"];
                     /**
