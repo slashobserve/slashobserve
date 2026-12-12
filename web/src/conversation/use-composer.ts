@@ -311,7 +311,9 @@ export function chosenDelivery(
 export function placeKey(place: Place): string {
   switch (place.kind) {
     case "chat":
-      return `chat:${place.chatId ?? ""}:${place.threadId ?? ""}`
+      return place.threadId === undefined
+        ? `chat:${place.chatId ?? ""}`
+        : `chat:${place.chatId ?? ""}:${place.threadId}`
     case "thread":
       return `thread:${place.threadId ?? ""}`
     case "canvas":
