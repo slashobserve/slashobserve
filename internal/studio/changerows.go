@@ -60,49 +60,79 @@ func (b Base) rowsOf(p Proposal) []ChangeRow {
 	if patch.Instructions != nil {
 		rows = append(rows, ChangeRow{Field: RowInstructions, State: RowChanged, Before: b.Agent.Instructions, After: *patch.Instructions})
 	}
-	if patch.DatasourceUIDs != nil || patch.FolderIDs != nil {
-		before := ReadsValue{DatasourceUIDs: nonNil(b.Agent.DatasourceUIDs), FolderIDs: nonNil(b.Agent.FolderIDs)}
-		after := before
-		if patch.DatasourceUIDs != nil {
-			after.DatasourceUIDs = nonNil(*patch.DatasourceUIDs)
+	for _, row := range []*ChangeRow{b.readsRow(patch), b.toolsRow(patch), b.tellRow(patch), b.modelRow(patch), b.budgetRow(patch)} {
+		if row != nil {
+			rows = append(rows, *row)
 		}
-		if patch.FolderIDs != nil {
-			after.FolderIDs = uuidStrings(*patch.FolderIDs)
-		}
-		rows = append(rows, ChangeRow{Field: RowReads, State: stateOf(len(before.DatasourceUIDs)+len(before.FolderIDs) == 0, len(after.DatasourceUIDs)+len(after.FolderIDs) == 0), Before: before, After: after})
 	}
-	if patch.Tools != nil {
-		rows = append(rows, ChangeRow{Field: RowTools, State: stateOf(len(b.Agent.Tools) == 0, len(*patch.Tools) == 0), Before: nonNil(b.Agent.Tools), After: nonNil(*patch.Tools)})
+	return append(rows, b.triggerRows(p)...)
+}
+
+func (b Base) readsRow(patch Patch) *ChangeRow {
+	if patch.DatasourceUIDs == nil && patch.FolderIDs == nil {
+		return nil
 	}
-	if patch.TellUserIDs != nil || patch.TellTeamIDs != nil {
-		before := TellValue{UserIDs: personIDs(b.Agent.Tell.Users), TeamIDs: personIDs(b.Agent.Tell.Teams)}
-		after := before
-		if patch.TellUserIDs != nil {
-			after.UserIDs = uuidStrings(*patch.TellUserIDs)
-		}
-		if patch.TellTeamIDs != nil {
-			after.TeamIDs = uuidStrings(*patch.TellTeamIDs)
-		}
-		rows = append(rows, ChangeRow{Field: RowTell, State: stateOf(len(before.UserIDs)+len(before.TeamIDs) == 0, len(after.UserIDs)+len(after.TeamIDs) == 0), Before: before, After: after})
+	before := ReadsValue{DatasourceUIDs: nonNil(b.Agent.DatasourceUIDs), FolderIDs: nonNil(b.Agent.FolderIDs)}
+	after := before
+	if patch.DatasourceUIDs != nil {
+		after.DatasourceUIDs = nonNil(*patch.DatasourceUIDs)
 	}
-	if patch.Model != nil || patch.Effort != nil {
-		before := ModelValue{Model: choiceOf(b.Agent.Model), Effort: choiceOf(b.Agent.Effort)}
-		after := before
-		if patch.Model != nil {
-			after.Model = choiceOf(patch.Model)
-		}
-		if patch.Effort != nil {
-			after.Effort = choiceOf(patch.Effort)
-		}
-		rows = append(rows, ChangeRow{Field: RowModel, State: stateOf(before.Model == nil && before.Effort == nil, after.Model == nil && after.Effort == nil), Before: before, After: after})
+	if patch.FolderIDs != nil {
+		after.FolderIDs = uuidStrings(*patch.FolderIDs)
 	}
-	if patch.CostCapUSD != nil || patch.MonthlyCapUSD != nil {
-		rows = append(rows, ChangeRow{
-			Field: RowBudget, State: RowChanged,
-			Before: BudgetValue{CostCapUSD: b.Agent.CostCapUSD, MonthlyCapUSD: b.Agent.MonthlyCapUSD},
-			After:  BudgetValue{CostCapUSD: valueOr(patch.CostCapUSD, b.Agent.CostCapUSD), MonthlyCapUSD: valueOr(patch.MonthlyCapUSD, b.Agent.MonthlyCapUSD)},
-		})
+	return &ChangeRow{Field: RowReads, State: stateOf(len(before.DatasourceUIDs)+len(before.FolderIDs) == 0, len(after.DatasourceUIDs)+len(after.FolderIDs) == 0), Before: before, After: after}
+}
+
+func (b Base) toolsRow(patch Patch) *ChangeRow {
+	if patch.Tools == nil {
+		return nil
 	}
+	return &ChangeRow{Field: RowTools, State: stateOf(len(b.Agent.Tools) == 0, len(*patch.Tools) == 0), Before: nonNil(b.Agent.Tools), After: nonNil(*patch.Tools)}
+}
+
+func (b Base) tellRow(patch Patch) *ChangeRow {
+	if patch.TellUserIDs == nil && patch.TellTeamIDs == nil {
+		return nil
+	}
+	before := TellValue{UserIDs: personIDs(b.Agent.Tell.Users), TeamIDs: personIDs(b.Agent.Tell.Teams)}
+	after := before
+	if patch.TellUserIDs != nil {
+		after.UserIDs = uuidStrings(*patch.TellUserIDs)
+	}
+	if patch.TellTeamIDs != nil {
+		after.TeamIDs = uuidStrings(*patch.TellTeamIDs)
+	}
+	return &ChangeRow{Field: RowTell, State: stateOf(len(before.UserIDs)+len(before.TeamIDs) == 0, len(after.UserIDs)+len(after.TeamIDs) == 0), Before: before, After: after}
+}
+
+func (b Base) modelRow(patch Patch) *ChangeRow {
+	if patch.Model == nil && patch.Effort == nil {
+		return nil
+	}
+	before := ModelValue{Model: choiceOf(b.Agent.Model), Effort: choiceOf(b.Agent.Effort)}
+	after := before
+	if patch.Model != nil {
+		after.Model = choiceOf(patch.Model)
+	}
+	if patch.Effort != nil {
+		after.Effort = choiceOf(patch.Effort)
+	}
+	return &ChangeRow{Field: RowModel, State: stateOf(before.Model == nil && before.Effort == nil, after.Model == nil && after.Effort == nil), Before: before, After: after}
+}
+
+func (b Base) budgetRow(patch Patch) *ChangeRow {
+	if patch.CostCapUSD == nil && patch.MonthlyCapUSD == nil {
+		return nil
+	}
+	return &ChangeRow{
+		Field: RowBudget, State: RowChanged,
+		Before: BudgetValue{CostCapUSD: b.Agent.CostCapUSD, MonthlyCapUSD: b.Agent.MonthlyCapUSD},
+		After:  BudgetValue{CostCapUSD: valueOr(patch.CostCapUSD, b.Agent.CostCapUSD), MonthlyCapUSD: valueOr(patch.MonthlyCapUSD, b.Agent.MonthlyCapUSD)},
+	}
+}
+
+func (b Base) triggerRows(p Proposal) []ChangeRow {
+	var rows []ChangeRow
 	for _, id := range p.Change.RemoveTriggers {
 		i := slices.IndexFunc(b.Triggers, func(t Trigger) bool { return t.ID == id.String() })
 		if i < 0 {
