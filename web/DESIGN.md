@@ -795,6 +795,7 @@ No shadows, no bounce.
   - Where a label collapses to an icon the button becomes a 32px square like its neighbours and loses its border and fill the same way.
   - A copy button swaps its icon for a check with a short fade and scale. Only the send button keeps an accent fill, through `variant="default"`.
 - **Composer.** One composer everywhere. Plain text is a comment, typing @ picks an agent and starts a run. It always sends with `send-button`, a 28px square accent button with an arrow. When replying, the quoted message sits above the text.
+  - Every full page with a composer at the bottom (Home, a chat, an agent's page, empty Agent Studio) mounts it in `ComposerDock`: an 820px centred column, 20px from the bottom, so moving between these pages never moves it.
   - Chips, and the selects in the chip row, are all 24px high.
   - The one-line field, the @ button and the send button share one height and one centre line, so a one-line placeholder sits level with both.
   - Nothing in the footer breaks across lines. When the recipient, model and send button do not fit, the footer wraps and the model and send button take the next line.
@@ -804,7 +805,7 @@ No shadows, no bounce.
 - **Suggestions.** A change proposed by an agent or a person appears in place with a dashed border and two buttons, Keep (primary) and Discard (outline).
 - **Cards and panels.** `card` for content, `card-inset` for code and diffs, `side-panel` for the discussion or an editor beside the page.
 - **Tabs and toggles.** The active item takes `tab-active`. Tabs are never filled with the accent. A tab list that does not fit its column wraps onto a second line instead of scrolling out of sight. Logs, Traces and Metrics share one input-mode switch, `InputModeToggle`: icon and word for Builder, the query language and Write a query; a mode that cannot be used says why.
-  - `Tabs` (`src/components/ui/tabs.tsx`) has three looks: `segmented` (the default) for switching a view in place, `line` for a tab list that heads a panel, and `filled` for a row of page tabs with no track.
+  - `Tabs` (`src/components/ui/tabs.tsx`) has two looks: `segmented` (the default) for switching a view in place, and `line`, only for the outer group when tabs nest.
   - A segmented control is a `muted` track, 28px high (32px beside the query field, 44px on a phone), with 2px padding and `rounded-control`.
   - Its items fill the track's height exactly, so the gap above and below is equal, and are `rounded-segment`.
   - The active item is `background` (`input` at 30% in dark), and nothing in a segmented control transitions or moves.

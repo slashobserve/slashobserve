@@ -3,6 +3,7 @@ import { Link, useRouteContext } from "@tanstack/react-router"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { ApiError, sentence } from "@/api/errors"
+import { ComposerDock } from "@/components/composer-dock"
 import { ScrollPane } from "@/components/scroll-pane"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -473,6 +474,35 @@ function ConversationView({
     </>
   )
 
+  const composerBody = (
+    <>
+      {suggestsFollowUps ? (
+        <div className="pb-2">
+          <ExampleChips
+            questionsOnly
+            label="Suggested follow-ups"
+            scope={
+              scope === undefined
+                ? undefined
+                : draftOf(scope, agentZone(undefined))
+            }
+            disabled={followUp.pending}
+            onChoose={(example) => void followUp.ask(example.prompt)}
+          />
+        </div>
+      ) : null}
+      <ConversationComposer
+        chatId={chatId}
+        subject={subject}
+        dashboardTitle={dashboardTitle}
+        panel={panel}
+        state={composerState}
+        runningRequestId={runningRequestId}
+        onSent={openSent}
+      />
+    </>
+  )
+
   return (
     <EvidenceRail turns={turns} enabled={!pane}>
       <div
@@ -488,41 +518,15 @@ function ConversationView({
         ) : (
           transcript
         )}
-        {readOnly ? null : (
+        {readOnly ? null : pane ? (
           <div
             style={{ viewTransitionName: "chat-composer" }}
-            className={cn(
-              "w-full bg-background pt-2",
-              pane
-                ? "flex-none pb-1"
-                : "sticky -bottom-7 -mb-7 max-w-[820px] pb-2.5 narrow:-mx-4 narrow:w-[calc(100%+2rem)] narrow:max-w-none narrow:border-t narrow:px-4"
-            )}
+            className="w-full flex-none bg-background pt-2 pb-1"
           >
-            {suggestsFollowUps ? (
-              <div className="pb-2">
-                <ExampleChips
-                  questionsOnly
-                  label="Suggested follow-ups"
-                  scope={
-                    scope === undefined
-                      ? undefined
-                      : draftOf(scope, agentZone(undefined))
-                  }
-                  disabled={followUp.pending}
-                  onChoose={(example) => void followUp.ask(example.prompt)}
-                />
-              </div>
-            ) : null}
-            <ConversationComposer
-              chatId={chatId}
-              subject={subject}
-              dashboardTitle={dashboardTitle}
-              panel={panel}
-              state={composerState}
-              runningRequestId={runningRequestId}
-              onSent={openSent}
-            />
+            {composerBody}
           </div>
+        ) : (
+          <ComposerDock>{composerBody}</ComposerDock>
         )}
       </div>
     </EvidenceRail>
