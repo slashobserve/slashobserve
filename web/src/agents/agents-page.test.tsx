@@ -92,6 +92,7 @@ const rows = [
     kind: "service_account",
     name: "ci-bot",
     state: "active",
+    owner,
     service_account_id: accountId,
     role: "editor",
   }),
@@ -201,6 +202,11 @@ function cellOf(grid: HTMLElement, name: string) {
   )
 }
 
+function dotOf(row: HTMLElement, state: string) {
+  const label = within(row).getByText(state)
+  return label.previousElementSibling?.getAttribute("data-status")
+}
+
 afterEach(() => {
   vi.unstubAllGlobals()
 })
@@ -243,7 +249,10 @@ describe("Agent Studio list", () => {
     expect(within(watcher).getByText("Running")).toBeInTheDocument()
     expect(within(watcher).getByText("Investigating")).toBeInTheDocument()
     expect(within(watcher).getByText("$12.40")).toBeInTheDocument()
-    expect(within(watcher).getByText("of $40.00")).toBeInTheDocument()
+    expect(within(watcher).getByText("of $40")).toBeInTheDocument()
+    expect(within(watcher).getByText("Ada Lovelace")).toBeInTheDocument()
+    expect(dotOf(watcher, "Running")).toBe("running")
+    expect(dotOf(observer, "Active")).toBe("ok")
 
     expect(
       within(cellOf(grid, "Claude Code")).getByText("Connected 2 Dec")
@@ -251,11 +260,15 @@ describe("Agent Studio list", () => {
     expect(
       within(cellOf(grid, "ci-bot")).getByText("Takes runs, role Editor")
     ).toBeInTheDocument()
+    expect(
+      within(cellOf(grid, "ci-bot")).getByText("Ada Lovelace")
+    ).toBeInTheDocument()
     const triage = cellOf(grid, "Triage bot")
     expect(
       within(triage).getByText("agents.example.com · proposes")
     ).toBeInTheDocument()
     expect(within(triage).getByText("Unreachable")).toBeInTheDocument()
+    expect(dotOf(triage, "Unreachable")).toBe("warning")
 
     expect(
       within(grid).getAllByRole("button", { name: /Run .* now/ })
@@ -267,6 +280,40 @@ describe("Agent Studio list", () => {
       expect(calls("POST", `/saved-agents/${savedId}/run`)).toHaveLength(1)
     })
     expect(document.title).toBe("Agent Studio - SlashObserve")
+  })
+
+  it("fills a spent budget's bar in the warning color", async () => {
+    agentsApp("/agents", {
+      "GET /agents": listed([
+        row({
+          id: savedId,
+          kind: "saved",
+          name: "Nightly cart health",
+          state: "paused_budget",
+          owner,
+          monthly_cap_usd: 15,
+          month_cost_usd: 15,
+        }),
+        row({
+          id: a2aId,
+          kind: "saved",
+          name: "Payment latency",
+          state: "active",
+          owner,
+          monthly_cap_usd: 25,
+          month_cost_usd: 6.1,
+        }),
+      ]),
+    })
+    const grid = await screen.findByRole("grid", { name: "Agents" })
+    const spent = cellOf(grid, "Nightly cart health")
+    expect(within(spent).getByText("$15.00")).toBeInTheDocument()
+    expect(within(spent).getByText("of $15")).toBeInTheDocument()
+    expect(spent.querySelector(".block.bg-status-warning")).not.toBeNull()
+    const under = cellOf(grid, "Payment latency")
+    expect(within(under).getByText("$6.10")).toBeInTheDocument()
+    expect(under.querySelector(".block.bg-primary")).not.toBeNull()
+    expect(under.querySelector(".block.bg-status-warning")).toBeNull()
   })
 
   it("searches and filters the list through the address", async () => {
@@ -358,7 +405,7 @@ describe("Agent Studio list", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent)
-    ).toEqual(["Open", "Edit", "Pause"])
+    ).toEqual(["Open", "Pause"])
     await user.click(within(menu).getByRole("menuitem", { name: "Pause" }))
     await waitFor(() => {
       expect(calls("POST", `/saved-agents/${savedId}/pause`)).toHaveLength(1)

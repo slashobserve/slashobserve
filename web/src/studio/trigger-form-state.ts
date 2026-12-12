@@ -189,3 +189,29 @@ export function updateTriggerBody(
   if (typeof cooldown === "string") return { problem: cooldown }
   return { body: { ...filter, ...cooldown } }
 }
+
+export function triggerFormOfDraft(trigger: CreateTrigger): TriggerFormState {
+  return {
+    ...emptyTriggerForm,
+    kind: trigger.kind,
+    ...(trigger.cooldown_seconds === undefined
+      ? {}
+      : { cooldownMinutes: minutesText(trigger.cooldown_seconds) }),
+    ...(trigger.event === undefined
+      ? {}
+      : { eventTypes: trigger.event.types, ...scopeOf(trigger.event) }),
+    ...(trigger.rule === undefined
+      ? {}
+      : {
+          datasourceUid: trigger.rule.datasource_uid,
+          signal: trigger.rule.signal,
+          service: trigger.rule.service,
+          comparison: trigger.rule.comparison,
+          threshold: String(trigger.rule.threshold),
+          holdMinutes: minutesText(trigger.rule.hold_seconds ?? 0),
+        }),
+    ...(trigger.schedule === undefined
+      ? {}
+      : { everyMinutes: minutesText(trigger.schedule.interval_seconds) }),
+  }
+}

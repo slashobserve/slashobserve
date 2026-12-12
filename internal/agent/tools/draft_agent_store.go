@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
@@ -29,6 +30,7 @@ type AgentDraftEdit struct {
 	Triggers       *[]studio.TriggerRequest `json:"triggers"`
 	CostCapUSD     *float64                 `json:"cost_cap_usd"`
 	MonthlyCapUSD  *float64                 `json:"monthly_cap_usd"`
+	WindowSeconds  *int64                   `json:"window_seconds"`
 }
 
 func (e AgentDraftEdit) empty() bool {
@@ -140,6 +142,10 @@ func (r *Registry) EditAgentDraft(ctx context.Context, runID string, edit AgentD
 	if edit.empty() {
 		return AgentDraft{}, invalidDraftf("send at least one field of the draft to change")
 	}
+	window, err := draftWindow(edit.WindowSeconds)
+	if err != nil {
+		return AgentDraft{}, err
+	}
 	stored, before, err := r.storedDraft(ctx, principal, runID)
 	if err != nil {
 		return AgentDraft{}, err
@@ -175,6 +181,11 @@ func (r *Registry) EditAgentDraft(ctx context.Context, runID string, edit AgentD
 	}
 	if err := r.deps.SavedAgents.WriteDraft(ctx, stored, body); err != nil {
 		return AgentDraft{}, err
+	}
+	after.WindowSeconds = int(window / time.Second)
+	after.Backtests = []DraftBacktest{}
+	if edit.Triggers != nil {
+		after.Backtests = r.backtestDraft(ctx, principal, after, window)
 	}
 	return after, nil
 }
