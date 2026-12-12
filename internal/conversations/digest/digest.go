@@ -11,6 +11,7 @@ const (
 	MaxText         = 200
 	MaxRefs         = 20
 	MaxParticipants = 5
+	ParticipantScan = 200
 )
 
 type Ref struct {
