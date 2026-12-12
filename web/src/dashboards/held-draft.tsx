@@ -5,7 +5,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -67,9 +66,6 @@ export function HeldDraft() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Discard your draft?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The text you typed has not been sent.
-            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep editing</AlertDialogCancel>

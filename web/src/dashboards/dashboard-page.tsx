@@ -121,7 +121,6 @@ import {
   type LiveStatus,
 } from "./live/use-dashboard-events"
 import { downloadSpec } from "./export-spec"
-import { KioskHint } from "./kiosk/kiosk-hint"
 import { useKiosk } from "./kiosk/use-kiosk"
 import {
   requestFullscreen,
@@ -1248,7 +1247,6 @@ function DashboardView({
                 ) : null}
                 {kiosk ? <ShortcutsHost /> : null}
                 <UnsavedBar dashboardId={dashboardId} />
-                {kiosk ? <KioskHint offerFullscreen={offerFullscreen} /> : null}
                 <DetailsDialog
                   dashboardId={dashboardId}
                   spec={envelopeSpec}

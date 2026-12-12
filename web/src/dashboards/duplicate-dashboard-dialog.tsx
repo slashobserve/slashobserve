@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -123,9 +122,6 @@ export function DuplicateDashboardDialog({
         <form className="grid gap-4" onSubmit={submit} noValidate>
           <DialogHeader>
             <DialogTitle>Duplicate dashboard</DialogTitle>
-            <DialogDescription className="wrap-anywhere">
-              {`Saves version ${source.version} of "${source.title}" as a new dashboard. Its history, comments and import record stay with the original.`}
-            </DialogDescription>
           </DialogHeader>
           <div className="grid gap-2">
             <Label htmlFor={titleId}>Title</Label>

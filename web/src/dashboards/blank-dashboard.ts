@@ -3,13 +3,7 @@ import type { Dashboard } from "@/spec"
 
 import type { DuplicateTargets } from "./duplicate"
 
-const blankDashboardNote = [
-  "This dashboard has no data panels yet.",
-  "",
-  "To add one, open **More** in the top bar and choose **Add panel**, then pick a datasource, write the query and save.",
-  "",
-  "Remove this note from its panel menu when you no longer need it.",
-].join("\n")
+const blankDashboardNote = "No data panels yet."
 
 export function blankDashboardSpec(title: string): Dashboard {
   return {

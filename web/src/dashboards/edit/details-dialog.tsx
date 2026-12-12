@@ -267,10 +267,6 @@ export function DetailsDialog({
           <form className="grid gap-4" onSubmit={submit} noValidate>
             <DialogHeader>
               <DialogTitle>Edit details</DialogTitle>
-              <DialogDescription>
-                Saves a new version with this title, description and tags, and
-                moves the dashboard when you choose another folder.
-              </DialogDescription>
             </DialogHeader>
             <Field
               id={titleId}
@@ -315,12 +311,7 @@ export function DetailsDialog({
                 }
               />
             </Field>
-            <Field
-              id={tagsId}
-              label="Tags"
-              error={shown("tags", tagsProblem)}
-              hint="Separate tags with commas or spaces."
-            >
+            <Field id={tagsId} label="Tags" error={shown("tags", tagsProblem)}>
               <Input
                 id={tagsId}
                 autoComplete="off"
@@ -330,23 +321,14 @@ export function DetailsDialog({
                 aria-describedby={
                   shown("tags", tagsProblem) !== null
                     ? `${tagsId}-error`
-                    : `${tagsId}-hint`
+                    : undefined
                 }
                 onChange={(event) =>
                   setEdits({ ...edits, tags: event.target.value })
                 }
               />
             </Field>
-            <Field
-              id={folderId}
-              label="Folder"
-              error={null}
-              hint={
-                folderItems.length > 1
-                  ? undefined
-                  : "There is no other folder you can move it to."
-              }
-            >
+            <Field id={folderId} label="Folder" error={null}>
               <Select
                 items={folderItems}
                 value={folderChoice}
@@ -423,13 +405,11 @@ function Field({
   id,
   label,
   error,
-  hint,
   children,
 }: {
   id: string
   label: string
   error: string | null
-  hint?: string | undefined
   children: ReactNode
 }) {
   return (
@@ -439,10 +419,6 @@ function Field({
       {error !== null ? (
         <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
           {error}
-        </p>
-      ) : hint !== undefined ? (
-        <p id={`${id}-hint`} className="text-sm text-muted-foreground">
-          {hint}
         </p>
       ) : null}
     </div>

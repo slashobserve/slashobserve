@@ -8,7 +8,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -110,10 +109,6 @@ export function RemovePanelDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Remove "{title}"?</AlertDialogTitle>
-          <AlertDialogDescription>
-            This saves a new version without the panel. Restore the version
-            before it from History to bring it back.
-          </AlertDialogDescription>
         </AlertDialogHeader>
         {problem !== null ? (
           <Alert variant="destructive">

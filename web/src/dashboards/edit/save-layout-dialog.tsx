@@ -178,9 +178,6 @@ export function SaveLayoutDialog({ dashboardId, open, onOpenChange }: Props) {
           <form className="grid gap-4" onSubmit={submit} noValidate>
             <DialogHeader>
               <DialogTitle>Save layout</DialogTitle>
-              <DialogDescription>
-                This saves your panel positions as a new version.
-              </DialogDescription>
             </DialogHeader>
             <div className="grid gap-2">
               <Label htmlFor="layout-summary">Summary</Label>

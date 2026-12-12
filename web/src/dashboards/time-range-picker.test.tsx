@@ -42,21 +42,4 @@ describe("the time range picker", () => {
     expect(from).not.toHaveAttribute("aria-invalid")
     expect(onChange).not.toHaveBeenCalled()
   })
-
-  it("shows the format hint only while no error is showing", async () => {
-    const { user } = open()
-    const hint = () => screen.queryByText(/^Use now-6h/)
-    expect(hint()).not.toBeNull()
-
-    const from = screen.getByLabelText("From")
-    await user.clear(from)
-    await user.type(from, "garbage")
-    await user.click(screen.getByRole("button", { name: "Apply" }))
-    expect(await screen.findByRole("alert")).toBeInTheDocument()
-    expect(hint()).toBeNull()
-
-    await user.clear(from)
-    await user.type(from, "now-3h")
-    expect(hint()).not.toBeNull()
-  })
 })

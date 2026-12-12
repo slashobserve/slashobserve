@@ -10,7 +10,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -101,9 +100,6 @@ export function SpecJsonPane({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Discard your JSON edits?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Your changes to the dashboard JSON are not saved.
-            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep editing</AlertDialogCancel>

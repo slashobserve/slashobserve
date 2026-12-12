@@ -21,7 +21,6 @@ import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -176,10 +175,6 @@ function BlankDashboardDialog({
         <form className="grid gap-4" onSubmit={submit} noValidate>
           <DialogHeader>
             <DialogTitle>Blank dashboard</DialogTitle>
-            <DialogDescription>
-              Creates a dashboard with one note on how to add panels. Add panels
-              from its More menu.
-            </DialogDescription>
           </DialogHeader>
           <div className="grid gap-2">
             <Label htmlFor={titleId}>Title</Label>

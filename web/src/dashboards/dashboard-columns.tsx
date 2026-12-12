@@ -207,12 +207,7 @@ export const dashboardColumns: DataGridColumn<DashboardRow>[] = [
     width: widths.views,
     hideBelow: fitsFrom("views"),
     cell: cell("h-5 w-8", (dashboard) => (
-      <span
-        title="People who opened it, counted once for each day, over the last 30 days"
-        className="tabular-nums"
-      >
-        {countText(dashboard.view_count)}
-      </span>
+      <span className="tabular-nums">{countText(dashboard.view_count)}</span>
     )),
   },
   {
