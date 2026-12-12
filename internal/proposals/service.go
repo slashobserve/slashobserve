@@ -360,7 +360,21 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (P
 		}
 		p.Conflicts = append(p.Conflicts, merge.Conflicts...)
 	}
-	return p, nil
+	return p, s.withAgents(ctx, by, &p.Item)
+}
+
+func (s *Service) withAgents(ctx context.Context, by auth.Principal, items ...*Item) error {
+	actors := make([]actor.Actor, len(items))
+	pointers := make([]*actor.Actor, len(items))
+	for i, item := range items {
+		actors[i] = authorActor(*item)
+		pointers[i] = &actors[i]
+	}
+	err := actor.Resolve(ctx, s.db.Queries(), s.access.Sight(by), pointers...)
+	for i, item := range items {
+		item.Agent = actors[i].Agent
+	}
+	return err
 }
 
 func (s *Service) countComments(ctx context.Context, dashboardID pgtype.UUID, changes []PanelChange) error {
@@ -426,7 +440,15 @@ func (s *Service) List(ctx context.Context, by auth.Principal, q ListQuery) (Pag
 		h := head{row: r.Proposal, baseVersion: int(r.BaseVersion), summary: r.Summary, merged: r.MergedVersion}
 		page.Items = append(page.Items, s.itemFor(ctx, by, h, access.Abilities, latest))
 	}
-	return page, nil
+	return page, s.withAgents(ctx, by, itemPointers(page.Items)...)
+}
+
+func itemPointers(items []Item) []*Item {
+	out := make([]*Item, len(items))
+	for i := range items {
+		out[i] = &items[i]
+	}
+	return out
 }
 
 func checkChoices(choices []spec.Choice) error {

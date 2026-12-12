@@ -1,0 +1,74 @@
+package dashboards
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/slashobserve/slashobserve/internal/actor"
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+)
+
+func bylineOf(a actor.JSON) dbtest.Byline {
+	b := dbtest.Byline{Label: a.Label, HasAgent: a.Agent != nil, HasRunID: a.RunID != nil}
+	if a.Agent != nil {
+		b.Kind, b.Name = a.Agent.Kind, a.Agent.Name
+	}
+	return b
+}
+
+func TestADashboardAndItsVersionsNameTheAgentOfTheRunThatMadeThemToWhoMaySeeIt(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ed := e.person("Ed", auth.RoleEditor)
+	e.person("Ada", auth.RoleAdmin)
+	e.person("Vic", auth.RoleViewer)
+
+	for _, c := range dbtest.AgentCases {
+		run := e.scalar(`INSERT INTO runs (workspace_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin) VALUES ('00000000-0000-0000-0000-000000000001', 'build', 'ask', '{"prompt": "build"}', 'user', $1, 'Ed', 'person') RETURNING id::text`, ed.ID)
+		e.d.Exec(t, `UPDATE runs SET agent_id = COALESCE($2::uuid, agent_id) WHERE id = $1`, uid(t, run), e.d.AgentOfKind(t, ed.ID, c))
+		dash, _, _, err := e.svc.CreateRequestDashboard(e.ctx(ed), ed, e.general, []byte(board(c.Kind, "up")), "", uid(t, run))
+		if err != nil {
+			t.Fatalf("%s: %v", c.Kind, err)
+		}
+		if c.Origin != "" {
+			e.d.Exec(t, `UPDATE dashboards SET created_origin = $2, created_origin_client = $3 WHERE id = $1`, uid(t, dash.ID), c.Origin, c.Client)
+			e.d.Exec(t, `UPDATE dashboard_versions SET origin = $2, origin_client = $3 WHERE dashboard_id = $1`, uid(t, dash.ID), c.Origin, c.Client)
+		}
+		for as, sees := range map[string]bool{"Ed": true, "Ada": true, "Vic": false} {
+			one := decode[DashboardVersionJSON](t, e.do(as, http.MethodGet, "/"+dash.ID, ""), http.StatusOK)
+			if msg := c.Wrong("Ed", sees, bylineOf(one.Dashboard.Creator.Actor)); msg != "" {
+				t.Errorf("%s reads the creator of a dashboard made by a %s run: %s", as, c.Kind, msg)
+			}
+			if msg := c.Wrong("Ed", sees, bylineOf(one.Version.Actor)); msg != "" {
+				t.Errorf("%s reads the version of a dashboard made by a %s run: %s", as, c.Kind, msg)
+			}
+			numbered := decode[DashboardVersionJSON](t, e.do(as, http.MethodGet, "/"+dash.ID+"/versions/1", ""), http.StatusOK)
+			if msg := c.Wrong("Ed", sees, bylineOf(numbered.Version.Actor)); msg != "" {
+				t.Errorf("%s reads version 1 made by a %s run: %s", as, c.Kind, msg)
+			}
+			versions := decode[versionListJSON](t, e.do(as, http.MethodGet, "/"+dash.ID+"/versions", ""), http.StatusOK).Versions
+			if len(versions) != 1 {
+				t.Fatalf("%s lists %d versions", as, len(versions))
+			}
+			if msg := c.Wrong("Ed", sees, bylineOf(versions[0].Actor)); msg != "" {
+				t.Errorf("%s lists the version made by a %s run: %s", as, c.Kind, msg)
+			}
+		}
+		for as, sees := range map[string]bool{"Ed": true, "Vic": false} {
+			listed := decode[dashboardListJSON](t, e.do(as, http.MethodGet, "", ""), http.StatusOK).Dashboards
+			var found bool
+			for _, item := range listed {
+				if item.ID == dash.ID {
+					found = true
+					if msg := c.Wrong("Ed", sees, bylineOf(item.Creator.Actor)); msg != "" {
+						t.Errorf("%s lists the dashboard made by a %s run: %s", as, c.Kind, msg)
+					}
+				}
+			}
+			if !found {
+				t.Errorf("%s does not list the dashboard of the %s run", as, c.Kind)
+			}
+		}
+	}
+}

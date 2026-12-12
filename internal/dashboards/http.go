@@ -2,6 +2,7 @@ package dashboards
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -287,6 +288,7 @@ func (s *Service) getDashboard(c *gin.Context) {
 		return
 	}
 	dash, ver, err := s.Get(c.Request.Context(), id)
+	dash, ver, err = s.named(c.Request.Context(), httpapi.Caller(c), dash, ver, err)
 	if err != nil {
 		s.fail(c, "get dashboard", err)
 		return
@@ -347,6 +349,7 @@ func (s *Service) listVersions(c *gin.Context) {
 		return
 	}
 	page, err := s.ListVersions(c.Request.Context(), id, paging)
+	err = cmp.Or(err, s.withAgents(c.Request.Context(), httpapi.Caller(c), nil, pointersOf(page.Items)))
 	if err != nil {
 		s.fail(c, "list dashboard versions", err)
 		return
@@ -368,6 +371,7 @@ func (s *Service) getVersion(c *gin.Context) {
 		return
 	}
 	dash, ver, err := s.GetVersion(c.Request.Context(), id, number)
+	dash, ver, err = s.named(c.Request.Context(), httpapi.Caller(c), dash, ver, err)
 	if err != nil {
 		s.fail(c, "get dashboard version", err)
 		return
