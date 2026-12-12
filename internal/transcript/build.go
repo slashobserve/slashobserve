@@ -52,6 +52,7 @@ type Source struct {
 	ThreadID       pgtype.UUID
 	MessageID      pgtype.UUID
 	AgentID        pgtype.UUID
+	Picked         bool
 	TriggerID      pgtype.UUID
 	CreatedAt      time.Time
 	ObservationID  string
@@ -69,6 +70,9 @@ func SourceOf(run revisions.Run, req revisions.Request, writeFolders []pgtype.UU
 		ConversationID: run.ConversationID, ThreadID: run.ThreadID, MessageID: run.MessageID, AgentID: run.AgentID,
 		CreatedAt: run.CreatedAt.Time, ObservationID: req.ObservationID, ThreadAsk: req.ThreadAsk, ContinueNote: req.ContinueNote,
 		Requester: req.RequestedBy, WriteFolders: writeFolders, Access: access,
+	}
+	if picked := run.Input.AgentID; picked.Valid {
+		s.AgentID, s.Picked = picked, true
 	}
 	if agent := req.SavedAgent; agent != nil {
 		s.TriggerID, _ = db.ParseUUID(agent.TriggerID)
@@ -181,6 +185,11 @@ func (b *Builder) definition(ctx context.Context, q Reads, src Source, levels fo
 		names = append(names, FolderName{Name: f.Title, AdminsOnly: f.AdminsOnly})
 	}
 	in.Layers.Definition, in.LeftOut.Definition = BuildDefinition(DefinitionInput{Kind: KindObserver, Name: "Observer", Reads: src.Requester.Name, Folders: names}, reader)
+	if src.Picked {
+		var err error
+		in.Layers.Definition, in.LeftOut.Definition, err = ReadPickedDefinition(ctx, q, src.AgentID, src.Requester.Name, names, reader)
+		return KindObserver, err
+	}
 	if src.AgentID.Valid {
 		def, left, err := ReadDefinition(ctx, q, src.AgentID, src.Requester.Name, names, reader)
 		if err != nil || def.Kind != KindObserver {

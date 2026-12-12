@@ -149,6 +149,7 @@ FROM (SELECT x.id, x.workspace_id, x.name, x.owner_kind, x.owner_id, x.instructi
     AND ($9::text IS NULL OR strpos(lower(a.name), lower($9::text)) > 0)
     AND ($10::text[] IS NULL OR a.kind = ANY($10::text[]))
     AND ($10::text[] IS NULL OR a.kind <> 'a2a' OR a.state IN ('active', 'paused_admin'))
+    AND ($10::text[] IS NULL OR a.kind <> 'saved' OR a.state = 'active')
     AND ($11::uuid IS NULL OR a.id = $11::uuid)
 `
 
@@ -370,6 +371,7 @@ WITH listed AS (
     AND ($10::text IS NULL OR strpos(lower(a.name), lower($10::text)) > 0)
     AND ($11::text[] IS NULL OR a.kind = ANY($11::text[]))
     AND ($11::text[] IS NULL OR a.kind <> 'a2a' OR a.state IN ('active', 'paused_admin'))
+    AND ($11::text[] IS NULL OR a.kind <> 'saved' OR a.state = 'active')
     AND ($12::uuid IS NULL OR a.id = $12::uuid)
   ORDER BY (a.kind = 'builtin') DESC, a.updated_at DESC, a.id DESC
   LIMIT $14 OFFSET $13
