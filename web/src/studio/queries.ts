@@ -183,6 +183,20 @@ export function useDraftSavedAgent() {
   })
 }
 
+export function useApplySavedAgentDraft(id: string) {
+  const refresh = useRefresh()
+  return useMutation({
+    mutationFn: (draft: SavedAgentDraft) =>
+      api
+        .POST("/saved-agents/{id}/apply-draft", {
+          params: { path: { id } },
+          body: { draft },
+        })
+        .then(unwrap),
+    onSettled: refresh,
+  })
+}
+
 export function draftBacktestQuery(
   body: DraftBacktestRequest,
   windowSeconds: number
