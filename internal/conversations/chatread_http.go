@@ -31,6 +31,7 @@ type chatMessageJSON struct {
 	Context   any                    `json:"context"`
 	Run       *chatMessageRunJSON    `json:"run"`
 	Thread    *chatMessageThreadJSON `json:"thread"`
+	Reactions []reactionJSON         `json:"reactions"`
 }
 
 type chatMessageRunJSON struct {
@@ -76,7 +77,7 @@ func NewChatMessagesJSON(p ChatMessagesPage) any {
 	for _, m := range p.Messages {
 		j := chatMessageJSON{
 			ID: m.ID, Kind: m.Kind, Body: m.Body, Actor: m.Author.JSON(), CreatedAt: httpapi.FormatTime(m.CreatedAt),
-			EditedAt: formatOptional(m.EditedAt), Context: m.Context,
+			EditedAt: formatOptional(m.EditedAt), Context: m.Context, Reactions: newReactionsJSON(m.Reactions),
 		}
 		if m.Run != nil {
 			j.Run = &chatMessageRunJSON{ID: m.Run.ID, Kind: m.Run.Kind, State: m.Run.State}

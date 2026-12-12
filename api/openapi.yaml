@@ -289,6 +289,8 @@ paths:
     $ref: "./paths/events.yaml#/chats-id-events"
   /chats/{id}/queued-turn:
     $ref: "./paths/chats.yaml#/chats-id-queued-turn"
+  /chats/{id}/responder:
+    $ref: "./paths/chats.yaml#/chats-id-responder"
   /chats/{id}/scope:
     $ref: "./paths/chats.yaml#/chats-id-scope"
   /chats/{id}/state:
@@ -7461,10 +7463,60 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AgentRequest"
+    AgentRef:
+      type: object
+      additionalProperties: false
+      required: [kind, id]
+      properties:
+        kind:
+          type: string
+          enum: [builtin, saved, mcp, service_account, a2a]
+        id:
+          type: string
+          format: uuid
+          description: The agent's id as `GET /agents` lists it.
+    ChatResponderAgent:
+      type: object
+      additionalProperties: false
+      required: [kind, id, name]
+      properties:
+        kind:
+          type: string
+          enum: [builtin, saved, mcp, service_account, a2a]
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    ChatResponder:
+      type: object
+      additionalProperties: false
+      required: [chat_id, read_only, responder]
+      properties:
+        chat_id:
+          type: string
+          format: uuid
+        read_only:
+          type: boolean
+          description: True when the caller is an Admin reading a chat of someone else's.
+        responder:
+          allOf:
+            - $ref: "#/components/schemas/ChatResponderAgent"
+          nullable: true
+    ChatResponderInput:
+      type: object
+      additionalProperties: false
+      required: [responder]
+      properties:
+        responder:
+          allOf:
+            - $ref: "#/components/schemas/AgentRef"
+          nullable: true
+          description: The agent that answers, or null to clear the choice.
     ChatPosted:
       type: object
       additionalProperties: false
-      required: [chat_id, message_id, thread_id, to, run, run_refusal, replayed]
+      required: [chat_id, message_id, thread_id, to, run, run_refusal, replayed, delivery, agent]
       properties:
         chat_id:
           type: string
@@ -7510,6 +7562,16 @@ components:
         replayed:
           type: boolean
           description: True when `client_id` named a message already posted.
+        delivery:
+          type: string
+          enum: [run, waits_for_agent, no_run]
+          nullable: true
+          description: What became of a message that asked an agent. `run` is a run Observer works on, `waits_for_agent` a run assigned to an agent outside the server that claims it when it next looks, and `no_run` a message stored with no run, as the web app says "Saved without a run". Null when the message asked nobody.
+        agent:
+          allOf:
+            - $ref: "#/components/schemas/ChatResponderAgent"
+          nullable: true
+          description: The agent the message asked, from `agent` in the request or the chat's responder; null when neither named one.
         context_dropped:
           type: integer
           description: How many `context` references were left out because they could not be read or no longer exist; absent when none.
@@ -7536,7 +7598,7 @@ components:
     ChatMessage:
       type: object
       additionalProperties: false
-      required: [id, kind, body, actor, created_at, edited_at, context, run, thread]
+      required: [id, kind, body, actor, created_at, edited_at, context, run, thread, reactions]
       properties:
         id:
           type: string
@@ -7570,6 +7632,11 @@ components:
             - $ref: "#/components/schemas/ChatMessageThread"
           nullable: true
           description: The thread under the message, when it has replies, a digest or was resolved.
+        reactions:
+          type: array
+          description: The message's reactions, one per emoji, in the order each emoji was first used; empty when nobody reacted.
+          items:
+            $ref: "#/components/schemas/Reaction"
     ChatMessageRun:
       type: object
       additionalProperties: false
@@ -7647,6 +7714,12 @@ components:
             $ref: "#/components/schemas/ThreadDigestRef"
         resolved:
           type: boolean
+        participants:
+          type: array
+          maxItems: 5
+          description: Up to five distinct authors of the thread's root message and replies, people and agents, in the order each first wrote; set on a chat's messages and left out elsewhere.
+          items:
+            $ref: "#/components/schemas/Participant"
     ThreadDigestRef:
       type: object
       additionalProperties: false
@@ -7956,6 +8029,22 @@ components:
       properties:
         request:
           $ref: "#/components/schemas/AgentRequest"
+    AgentRequestStarted:
+      type: object
+      additionalProperties: false
+      required: [request, delivery, agent]
+      properties:
+        request:
+          $ref: "#/components/schemas/AgentRequest"
+        delivery:
+          type: string
+          enum: [run, waits_for_agent]
+          description: "`waits_for_agent` when the run is assigned to a connected agent, a service account or an A2A agent and waits for it to claim it; `run` when the built-in agent takes it."
+        agent:
+          nullable: true
+          description: The agent the request named, or null when it named none.
+          allOf:
+            - $ref: "#/components/schemas/ChatResponderAgent"
     FindingAuthor:
       type: object
       additionalProperties: false

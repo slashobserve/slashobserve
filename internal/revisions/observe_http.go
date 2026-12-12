@@ -299,11 +299,30 @@ func (h *ObserveHandler) getModels(c *gin.Context) {
 }
 
 func (h *ObserveHandler) createObserve(c *gin.Context) {
-	var req StartRequest
-	if !httpapi.DecodeBody(c, &req, maxRequestBytes) {
+	var body struct {
+		StartRequest
+		Agent *AgentPick `json:"agent"`
+	}
+	if !httpapi.DecodeBody(c, &body, maxRequestBytes) {
 		return
 	}
-	started, err := h.service.Start(c.Request.Context(), httpapi.Caller(c), req)
+	req := body.StartRequest
+	ctx := c.Request.Context()
+	var chosen *ChosenAgent
+	if body.Agent != nil {
+		var agent ChosenAgent
+		var err error
+		if ctx, agent, err = h.service.chooseResponder(ctx, httpapi.Caller(c), *body.Agent); err != nil {
+			if reply, refused := refusalReplyFor(err); refused {
+				httpapi.AbortError(c, reply.Status, reply.Code, reply.Message)
+				return
+			}
+			h.service.fail(c, "choose the agent of an agent request", err, principalAttrs(c)...)
+			return
+		}
+		chosen, req.Assignee = &agent, agent.Assignee
+	}
+	started, err := h.service.Start(ctx, httpapi.Caller(c), req)
 	var invalid *StartError
 	if errors.As(err, &invalid) {
 		httpapi.AbortText(c, http.StatusBadRequest, "invalid_request", invalid)
@@ -323,7 +342,7 @@ func (h *ObserveHandler) createObserve(c *gin.Context) {
 		status = http.StatusOK
 	}
 	c.Header("Location", "/api/v1/observe/"+started.ID.String())
-	c.JSON(status, agentRequestEnvelopeJSON{Request: view})
+	c.JSON(status, newStartedJSON(view, started, chosen))
 }
 
 func investigateWindow(from, to *string, now time.Time, asOf bool) (*time.Time, *time.Time, error) {
