@@ -189,10 +189,122 @@ afterEach(() => {
 
 describe("Modify agent", () => {
   it("is offered on the agent page to someone who may update a scoped agent", async () => {
-    const { router } = app(`/agents/saved/${agentId}`)
-    const link = await screen.findByRole("link", { name: "Modify agent" })
-    expect(link).toHaveAttribute("href", `/agents/saved/${agentId}/modify`)
+    app(`/agents/saved/${agentId}`)
+    expect(
+      await screen.findByRole("button", { name: "Modify agent" })
+    ).toBeInTheDocument()
+  })
+
+  it("opens as a panel on the agent page with a link to the full page", async () => {
+    const { user, router } = app(`/agents/saved/${agentId}`)
+    await user.click(
+      await screen.findByRole("button", { name: "Modify agent" })
+    )
+    const panel = await screen.findByRole("complementary", {
+      name: "Modify agent",
+    })
+    expect(
+      within(panel).getByRole("link", { name: "Open full page" })
+    ).toHaveAttribute("href", `/agents/saved/${agentId}/modify`)
+    expect(within(panel).getByLabelText("Describe the change")).toBeVisible()
+    await user.click(within(panel).getByRole("button", { name: "Close" }))
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("complementary", { name: "Modify agent" })
+      ).toBeNull()
+    })
     expect(router.state.location.pathname).toBe(`/agents/saved/${agentId}`)
+  })
+
+  it("drafts and applies inside the panel, then closes it on the agent page", async () => {
+    const made = draft()
+    const { user, calls, router } = app(`/agents/saved/${agentId}`, {
+      "POST /saved-agents/draft": answer(made),
+      [`POST /saved-agents/${agentId}/apply-draft`]: Response.json(
+        savedAgent({ version: 4 })
+      ),
+    })
+    await user.click(
+      await screen.findByRole("button", { name: "Modify agent" })
+    )
+    const panel = await screen.findByRole("complementary", {
+      name: "Modify agent",
+    })
+    await user.type(
+      within(panel).getByLabelText("Describe the change"),
+      "Add a p95 trigger"
+    )
+    await user.click(
+      within(panel).getByRole("button", { name: "Ask for the change" })
+    )
+    const drafted = await within(panel).findByRole("region", {
+      name: "Modify Checkout watcher",
+    })
+    expect(
+      within(drafted).getByText("Version 3 to 4 · not applied")
+    ).toBeInTheDocument()
+    expect(must(calls("POST", "/saved-agents/draft")[0]).body).toEqual({
+      request: "Add a p95 trigger",
+      agent_id: agentId,
+      base_version: 3,
+    })
+    await user.click(within(drafted).getByRole("button", { name: "Apply" }))
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("complementary", { name: "Modify agent" })
+      ).toBeNull()
+    })
+    expect(
+      must(calls("POST", `/saved-agents/${agentId}/apply-draft`)[0]).body
+    ).toEqual({
+      draft: made,
+    })
+    expect(router.state.location.pathname).toBe(`/agents/saved/${agentId}`)
+    expect(
+      await screen.findByText("Applied the change to Checkout watcher")
+    ).toBeInTheDocument()
+  })
+
+  it("offers to draft again inside the panel when the agent moved", async () => {
+    let version = 3
+    const replies = [
+      answer(draft()),
+      answer(draft({ change: change({ base_version: 4 }) })),
+    ]
+    const { user } = app(`/agents/saved/${agentId}`, {
+      [`GET /saved-agents/${agentId}`]: () =>
+        Response.json(savedAgent({ version })),
+      "POST /saved-agents/draft": () => replies.shift(),
+      [`POST /saved-agents/${agentId}/apply-draft`]: problem(
+        409,
+        "version_conflict",
+        "Moved from version 3 to 4"
+      ),
+    })
+    await user.click(
+      await screen.findByRole("button", { name: "Modify agent" })
+    )
+    const panel = await screen.findByRole("complementary", {
+      name: "Modify agent",
+    })
+    await user.type(
+      within(panel).getByLabelText("Describe the change"),
+      "Add a p95 trigger"
+    )
+    await user.click(
+      within(panel).getByRole("button", { name: "Ask for the change" })
+    )
+    await user.click(
+      await within(panel).findByRole("button", { name: "Apply" })
+    )
+    const draftAgain = await within(panel).findByRole("button", {
+      name: "Draft again",
+    })
+    version = 4
+    await user.click(draftAgain)
+    expect(
+      await within(panel).findByText("Version 4 to 5 · not applied")
+    ).toBeInTheDocument()
   })
 
   it("is not offered without the update action or on a connected agent", async () => {
@@ -200,7 +312,7 @@ describe("Modify agent", () => {
       [`GET /saved-agents/${agentId}`]: savedAgent({ allowed_actions: [] }),
     })
     await screen.findByRole("tab", { name: "Setup" })
-    expect(screen.queryByRole("link", { name: "Modify agent" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Modify agent" })).toBeNull()
   })
 
   it("drafts a change from the agent and its version, and names what moves", async () => {

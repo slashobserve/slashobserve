@@ -198,6 +198,7 @@ type Props = {
   saveLabel?: string
   saveDisabled?: boolean
   changes?: ReactNode
+  inline?: boolean
 }
 
 export function DraftPanel({
@@ -212,6 +213,7 @@ export function DraftPanel({
   saveLabel = "Save agent",
   saveDisabled = false,
   changes,
+  inline = false,
 }: Props) {
   const narrow = useNarrow()
   const titleId = useId()
@@ -334,7 +336,7 @@ export function DraftPanel({
     </>
   )
 
-  if (narrow) {
+  if (narrow || inline) {
     if (draft === null) return null
     return (
       <section
