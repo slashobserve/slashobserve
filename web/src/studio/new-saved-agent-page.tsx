@@ -12,10 +12,11 @@ import { DescribeComposer } from "./describe-composer"
 import { DescribeStarters } from "./describe-starters"
 import { ObserverSays, Request, replyText } from "./describe-transcript"
 import { DraftPanel } from "./draft-panel"
-import { createBody, extrasOfDraft, formOfDraft } from "./form-state"
 import {
   savedAgentProblems,
   useCreateSavedAgent,
+  useEditSavedAgentDraft,
+  type EditSavedAgentDraft,
   type SavedAgentDraft,
 } from "./queries"
 import { SavedAgentStatus, savedAgentLink } from "./state"
@@ -79,6 +80,7 @@ export function NewSavedAgentPage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const create = useCreateSavedAgent()
+  const editDraft = useEditSavedAgentDraft()
   const [saveProblem, setSaveProblem] = useState<string | null>(null)
   const [seed, setSeed] = useState({ text: "", count: 0 })
   const [handed, setHanded] = useState<string | null>(
@@ -101,16 +103,31 @@ export function NewSavedAgentPage() {
 
   function save(draft: SavedAgentDraft) {
     setSaveProblem(null)
-    create.mutate(createBody(formOfDraft(draft), extrasOfDraft(draft)), {
-      onSuccess: (saved) =>
-        void navigate({
-          to: "/agents/saved/$savedAgentId",
-          params: { savedAgentId: saved.id },
-          search: { tab: "setup" },
-        }),
-      onError: (error) =>
-        setSaveProblem(problemText(error, savedAgentProblems)),
-    })
+    create.mutate(
+      { draft_run_id: draft.run_id },
+      {
+        onSuccess: (saved) =>
+          void navigate({
+            to: "/agents/saved/$savedAgentId",
+            params: { savedAgentId: saved.id },
+            search: { tab: "setup" },
+          }),
+        onError: (error) =>
+          setSaveProblem(problemText(error, savedAgentProblems)),
+      }
+    )
+  }
+
+  function edit(patch: EditSavedAgentDraft): Promise<string | null> {
+    if (latest === null) return Promise.resolve(null)
+    setSaveProblem(null)
+    return editDraft.mutateAsync({ runId: latest.run_id, edit: patch }).then(
+      (made) => {
+        session.replaceLatest(made)
+        return null
+      },
+      (error: unknown) => problemText(error, savedAgentProblems)
+    )
   }
 
   const fresh =
@@ -158,6 +175,7 @@ export function NewSavedAgentPage() {
             drafting={session.pending}
             saving={create.isPending}
             problem={saveProblem}
+            onEdit={edit}
             onSave={() => {
               if (latest !== null) save(latest)
             }}
