@@ -4,10 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
 import { pageOf } from "@/test/paged"
-import { serveApi } from "@/test/api-routes"
+import { problem, serveApi } from "@/test/api-routes"
 import { renderAuthed } from "@/test/authed-render"
 
-import { useCommentAsk } from "./comment-ask"
+import { useCommentAsk, type ThreadSeed } from "./comment-ask"
 import { Composer } from "./composer"
 import { ungated, type Place } from "./delivery"
 import type { Subject } from "./send-plan"
@@ -62,12 +62,14 @@ function Harness({
   subject = dashboard,
   place,
   context,
+  thread = null,
 }: {
   subject?: Subject
   place: Place
   context?: string
+  thread?: ThreadSeed | null
 }) {
-  const ask = useCommentAsk(subject, ungated)
+  const ask = useCommentAsk(subject, ungated, thread)
   const model = useComposer({
     ask,
     subject,
@@ -110,6 +112,7 @@ describe("the comment box", () => {
     const { user } = renderAuthed(<Harness place={newComment} />)
     const tick = await screen.findByRole("checkbox", { name: "Ask" })
     expect(tick).toBeChecked()
+    await screen.findByRole("button", { name: /^Agent: Observer/ })
     await user.type(field(), "Why the dip?")
     await user.click(screen.getByRole("button", { name: "Ask" }))
     await waitFor(() => expect(api.calls("POST", "/threads")).toHaveLength(1))
@@ -282,6 +285,94 @@ describe("the comment box", () => {
     await screen.findByRole("checkbox", { name: "Ask" })
     expect(container.textContent).not.toMatch(/To:|Visible to|Enter to send/)
     expect(screen.queryByText(/In a new thread/)).toBeNull()
+  })
+
+  it("seeds a reply with the agent the thread follows", async () => {
+    const api = serveApi(routes())
+    const place: Place = {
+      kind: "thread",
+      threadId: "t1",
+      agent: { kind: "grant", id: grant },
+      agentOff: false,
+    }
+    const { user } = renderAuthed(
+      <Harness
+        place={place}
+        thread={{ agent: { kind: "grant", id: grant }, agentOff: false }}
+      />
+    )
+    await screen.findByRole("button", {
+      name: "Agent: Claude Code. Choose another agent",
+    })
+    await user.type(field(), "And now?{Enter}")
+    await waitFor(() =>
+      expect(api.calls("POST", "/threads/t1/messages")).toHaveLength(1)
+    )
+    expect(api.calls("POST", "/threads/t1/messages")[0]?.body).toMatchObject({
+      body: `And now? @[Claude Code](grant:${grant})`,
+      to: "agent",
+    })
+  })
+
+  it("leaves the pick alone for a thread whose agent is off or not offered", async () => {
+    serveApi(routes())
+    const place: Place = {
+      kind: "thread",
+      threadId: "t1",
+      agent: { kind: "grant", id: grant },
+      agentOff: true,
+    }
+    renderAuthed(
+      <Harness
+        place={place}
+        thread={{ agent: { kind: "grant", id: grant }, agentOff: true }}
+      />
+    )
+    expect(
+      await screen.findByRole("button", {
+        name: "Agent: Observer. Choose another agent",
+      })
+    ).toBeVisible()
+  })
+
+  it("keeps Ask off while the agents load and lets the person comment", async () => {
+    const api = serveApi({
+      ...routes(),
+      "GET /agents": () => new Promise(() => undefined),
+    })
+    const { user } = renderAuthed(<Harness place={newComment} />)
+    const tick = await screen.findByRole("checkbox", { name: "Ask" })
+    expect(tick).toBeChecked()
+    expect(screen.queryByRole("button", { name: /^Agent:/ })).toBeNull()
+    await user.type(field(), "Early{Enter}")
+    expect(screen.getByRole("button", { name: "Ask" })).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    )
+    expect(api.calls("POST", "/threads")).toHaveLength(0)
+    await user.click(tick)
+    await user.click(screen.getByRole("button", { name: "Comment" }))
+    await waitFor(() => expect(api.calls("POST", "/threads")).toHaveLength(1))
+    expect(api.calls("POST", "/threads")[0]?.body).toMatchObject({
+      body: "Early",
+      to: "everyone",
+    })
+  })
+
+  it("says the agents could not load and allows only a comment", async () => {
+    const api = serveApi({
+      ...routes(),
+      "GET /agents": () => problem(500, "internal"),
+    })
+    const { user } = renderAuthed(<Harness place={newComment} />)
+    expect(await screen.findByText("Could not load the agents")).toBeVisible()
+    expect(screen.queryByRole("checkbox", { name: "Ask" })).toBeNull()
+    await user.type(field(), "Plain{Enter}")
+    await waitFor(() => expect(api.calls("POST", "/threads")).toHaveLength(1))
+    expect(api.calls("POST", "/threads")[0]?.body).toMatchObject({
+      body: "Plain",
+      to: "everyone",
+    })
   })
 
   it("hides the tick when no agent can be asked", async () => {

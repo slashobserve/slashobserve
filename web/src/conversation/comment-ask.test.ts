@@ -7,6 +7,7 @@ import {
   asksBlocked,
   chosenCommentAgent,
   commentAgentToken,
+  threadAgentIn,
   type CommentAsk,
 } from "./comment-ask"
 import { ungated } from "./delivery"
@@ -32,10 +33,12 @@ function agent(
 
 function ask(on: boolean, token: string | null): CommentAsk {
   return {
+    state: "ready",
     shown: true,
     ticked: on,
     tickable: true,
     on,
+    waiting: false,
     setTicked: () => undefined,
     picker: {
       active: true,
@@ -72,13 +75,58 @@ describe("commentAgentToken", () => {
 })
 
 describe("chosenCommentAgent", () => {
-  const agents = [agent("o1", "builtin"), agent("c1", "mcp")]
+  type Ids = Parameters<typeof chosenCommentAgent>[2]
+  const agents = [
+    agent("o1", "builtin"),
+    agent("c1", "mcp"),
+    agent("a1", "a2a"),
+  ]
+  const none: Ids = { picked: null, seed: null, sticky: undefined }
 
-  it("takes the remembered agent, then the default, then the first", () => {
-    expect(chosenCommentAgent(agents, "o1", "c1")?.id).toBe("c1")
-    expect(chosenCommentAgent(agents, "o1", "gone")?.id).toBe("o1")
-    expect(chosenCommentAgent(agents, null, undefined)?.id).toBe("o1")
-    expect(chosenCommentAgent([], null, undefined)).toBeNull()
+  function chosen(defaultId: string | null, ids: Ids) {
+    return chosenCommentAgent(agents, defaultId, ids)?.id
+  }
+
+  it("takes the pick, the thread's agent, the remembered one, the default, then the first", () => {
+    expect(chosen("o1", { picked: "a1", seed: "c1", sticky: "o1" })).toBe("a1")
+    expect(chosen("o1", { picked: null, seed: "c1", sticky: "o1" })).toBe("c1")
+    expect(chosen("a1", { ...none, sticky: "c1" })).toBe("c1")
+    expect(chosen("o1", { ...none, sticky: "gone" })).toBe("o1")
+    expect(chosen(null, none)).toBe("o1")
+    expect(chosenCommentAgent([], null, none)).toBeNull()
+  })
+})
+
+describe("threadAgentIn", () => {
+  type FollowedKind = "builtin" | "grant" | "service_account" | "a2a"
+  const agents = [
+    agent("o1", "builtin"),
+    agent("c1", "mcp", { grant_id: "g1" }),
+    agent("b1", "service_account", { service_account_id: "k1" }),
+    agent("a1", "a2a"),
+  ]
+
+  it("finds the agent a thread follows by its kind and id", () => {
+    function follows(kind: FollowedKind, id: string | null) {
+      const thread = { agent: { kind, id }, agentOff: false }
+      return threadAgentIn(agents, thread)?.id
+    }
+    expect(follows("builtin", null)).toBe("o1")
+    expect(follows("grant", "g1")).toBe("c1")
+    expect(follows("service_account", "k1")).toBe("b1")
+    expect(follows("a2a", "a1")).toBe("a1")
+    expect(follows("grant", "other")).toBeUndefined()
+  })
+
+  it("follows nothing when the thread has no agent or it is off", () => {
+    expect(threadAgentIn(agents, null)).toBeNull()
+    expect(threadAgentIn(agents, { agent: null, agentOff: false })).toBeNull()
+    expect(
+      threadAgentIn(agents, {
+        agent: { kind: "builtin", id: null },
+        agentOff: true,
+      })
+    ).toBeNull()
   })
 })
 

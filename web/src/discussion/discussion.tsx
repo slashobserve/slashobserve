@@ -38,6 +38,7 @@ import { threadParticipants } from "@/comments/mentions"
 import { MessageReactions } from "@/comments/message-reactions"
 import { MessageText } from "@/comments/message-text"
 import { useThreads, type Message } from "@/comments/thread-queries"
+import { useCommentAsk } from "@/conversation/comment-ask"
 import { Composer } from "@/conversation/composer"
 import { composerChipSelectClass } from "@/conversation/composer-parts"
 import { threadPlace, ungated, type GateInput } from "@/conversation/delivery"
@@ -76,8 +77,6 @@ import {
 
 type DiscussionFeedProps = {
   target: string
-  hint: string
-  placeholder?: string
   emptyText: string
   changes?: {
     entries: readonly DiscussionChange[]
@@ -181,8 +180,6 @@ function LoadingRows() {
 
 export function DiscussionFeed({
   target,
-  hint,
-  placeholder,
   emptyText,
   changes,
   blocks,
@@ -306,7 +303,16 @@ export function DiscussionFeed({
   const subject = subjectOf(target)
   const opensOnPanel =
     replying === null && subject?.kind === "dashboard" && anchor !== null
+  const gateInput = { ...ungated, ...gate, canComment: canWrite }
+  const ask = useCommentAsk(
+    subject,
+    gateInput,
+    opensOnPanel || posting === undefined
+      ? null
+      : { agent: posting.thread.agent, agentOff: posting.thread.agent_off }
+  )
   const model = useComposer({
+    ask,
     subject,
     place: opensOnPanel
       ? threadPlace(null)
@@ -319,7 +325,7 @@ export function DiscussionFeed({
             ? { panelId: anchor }
             : undefined
           : { blockId: anchor },
-    gate: { ...ungated, ...gate, canComment: canWrite },
+    gate: gateInput,
     people,
     replyToId: replying?.id,
     ...(draft === undefined ? {} : { draft }),
@@ -535,6 +541,11 @@ export function DiscussionFeed({
     )
   }
 
+  const fieldLabel = replying === null ? "Write a comment" : "Reply in this thread"
+  const anchored =
+    replying === null
+      ? blocks?.items.find((block) => block.id === anchor)
+      : undefined
   const composer = (
     <>
       {isPending ||
@@ -545,10 +556,10 @@ export function DiscussionFeed({
       )}
       <Composer
         model={model}
-        size="line"
-        label="Message"
-        placeholder={placeholder ?? "Comment, or type @ to ask an agent"}
-        hint={hint}
+        size="comment"
+        label={fieldLabel}
+        placeholder={fieldLabel}
+        context={anchored?.title}
         notice={notice}
         contextChips={
           replying === null

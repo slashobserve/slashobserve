@@ -168,7 +168,7 @@ function sendLabel(
   run: { hint: string } | undefined
 ): string {
   if (run !== undefined) return "Queue a follow-up"
-  if (size === "comment") return model.ask?.on === true ? "Ask" : "Comment"
+  if (size === "comment") return model.ask?.ticked === true ? "Ask" : "Comment"
   if (model.answering) return "Send answer"
   if (size === "full" || model.delivery.to !== "agent") return "Send"
   return `Send and ask ${model.recipient}`
@@ -575,6 +575,7 @@ function ComposerBox({
     model.holding ||
     unavailable ||
     model.sendBlock !== null ||
+    model.ask?.waiting === true ||
     (model.wire === "" && (!full || model.runningRequestId !== undefined))
   const sendOrStop = (
     <SendAndStop
@@ -584,16 +585,15 @@ function ComposerBox({
     />
   )
   const showsChips =
-    !comment &&
-    (model.command !== null ||
-      pageChips.length > 0 ||
-      chips !== undefined ||
-      !full)
+    model.command !== null ||
+    pageChips.length > 0 ||
+    chips !== undefined ||
+    (!full && !comment)
   const chipRow = showsChips ? (
     <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2.5">
       {chips}
       <ContextChips chips={allChips} />
-      {full ? null : (
+      {full || comment ? null : (
         <DeliveryChips model={model} showVisibility={showVisibility} />
       )}
     </div>
@@ -700,7 +700,7 @@ function ComposerBox({
           }}
           className={cn(composerFrameClass, fill && "min-h-0 flex-auto")}
         >
-          {chipRow}
+          {comment ? null : chipRow}
           {full ? (
             <>
               {fieldBox}
@@ -748,6 +748,7 @@ function ComposerBox({
           ) : comment ? (
             <>
               {context === undefined ? null : <CommentContext text={context} />}
+              {chipRow}
               {fieldBox}
               <CommentFooter ask={model.ask}>
                 {mentionButton}
@@ -809,7 +810,12 @@ function ComposerBox({
         </p>
       ) : null}
       {comment ? (
-        <Counter id={counterId} model={model} />
+        <>
+          {disabledReason === null ? null : (
+            <p className="text-xs text-muted-foreground">{disabledReason}</p>
+          )}
+          <Counter id={counterId} model={model} />
+        </>
       ) : full ? (
         disabledReason !== null || hint !== undefined ? (
           <p className="text-xs text-muted-foreground">

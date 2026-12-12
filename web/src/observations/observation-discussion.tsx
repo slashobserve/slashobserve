@@ -181,7 +181,6 @@ export function ObservationDiscussion({
       <DiscussionFeed
         layout="page"
         target={`observation:${observation.id}`}
-        hint="Everyone on this observation sees it"
         emptyText="No messages yet. Ask a question or leave a note."
         changes={{ entries, onSelect: onShowBlock }}
         blocks={{

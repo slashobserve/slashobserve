@@ -154,7 +154,10 @@ function PinThread({
   const target = threadTargetOf(subject)
   const people = threadParticipants(messages.map((message) => message.actor))
   const canReply = thread.allowed_actions.includes("reply")
-  const ask = useCommentAsk(subject, gateInput)
+  const ask = useCommentAsk(subject, gateInput, {
+    agent: thread.agent,
+    agentOff: thread.agent_off,
+  })
   const model = useComposer({
     ask,
     subject,

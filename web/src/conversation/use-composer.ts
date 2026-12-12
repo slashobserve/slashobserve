@@ -902,6 +902,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
 
   async function submit() {
     if (delivering(sendNow()) || responder.resolving) return
+    if (input.ask?.waiting === true) return
     if (wire === "") {
       if (place.kind === "chat") {
         fail({

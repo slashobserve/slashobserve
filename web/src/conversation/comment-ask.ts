@@ -5,16 +5,14 @@ import * as z from "zod/mini"
 
 import { api } from "@/api/client"
 import { unwrap } from "@/api/errors"
-import { useServerOffers } from "@/api/me"
 import { agentKeys } from "@/api/keys"
 import { agentToken, observeAgent } from "@/comments/mentions"
 import { parseJson } from "@/lib/parse"
 import { scopedKey } from "@/lib/scoped-storage"
 
-import { deliveryGate, type GateInput } from "./delivery"
+import { deliveryGate, type GateInput, type ThreadAgent } from "./delivery"
 import {
   commentDetailOf,
-  observerResponder,
   responderGroups,
   responderOf,
   subjectParam,
@@ -29,11 +27,19 @@ const pageSize = 250
 const stickyKey = "slashobserve-comment-agent"
 const stickySchema = z.record(z.string(), z.string())
 
+export type AgentsState = "loading" | "failed" | "ready"
+
+export const agentsFailedText = "Could not load the agents"
+
+export type ThreadSeed = { agent: ThreadAgent | null; agentOff: boolean }
+
 export type CommentAsk = {
+  state: AgentsState
   shown: boolean
   ticked: boolean
   tickable: boolean
   on: boolean
+  waiting: boolean
   setTicked: (ticked: boolean) => void
   picker: ResponderState
   token: string | null
@@ -124,13 +130,44 @@ export function commentAgentToken(agent: AgentListItem): string | null {
   }
 }
 
+export function threadAgentIn(
+  agents: readonly AgentListItem[],
+  thread: ThreadSeed | null
+): AgentListItem | null {
+  const followed = thread?.agent ?? null
+  if (followed === null || thread?.agentOff === true) return null
+  return (
+    agents.find((agent) => {
+      switch (followed.kind) {
+        case "builtin":
+          return agent.kind === "builtin"
+        case "grant":
+          return agent.kind === "mcp" && agent.grant_id === followed.id
+        case "service_account":
+          return (
+            agent.kind === "service_account" &&
+            agent.service_account_id === followed.id
+          )
+        case "a2a":
+          return agent.kind === "a2a" && agent.id === followed.id
+      }
+    }) ?? null
+  )
+}
+
 export function chosenCommentAgent(
   agents: readonly AgentListItem[],
   defaultId: string | null | undefined,
-  stickyId: string | undefined
+  ids: {
+    picked: string | null
+    seed: string | null
+    sticky: string | undefined
+  }
 ): AgentListItem | null {
-  const sticky = agents.find((agent) => agent.id === stickyId)
-  if (sticky !== undefined) return sticky
+  for (const id of [ids.picked, ids.seed, ids.sticky]) {
+    const found = agents.find((agent) => agent.id === id)
+    if (found !== undefined) return found
+  }
   return agents.find((agent) => agent.id === defaultId) ?? agents[0] ?? null
 }
 
@@ -143,44 +180,56 @@ export function asksBlocked(
   return takesModel(responder) && gate.agentAvailable === false
 }
 
+function stateOf(query: {
+  isPending: boolean
+  isError: boolean
+  fetchStatus: string
+}): AgentsState {
+  if (query.isError) return "failed"
+  return query.isPending && query.fetchStatus !== "idle" ? "loading" : "ready"
+}
+
 export function useCommentAsk(
   subject: Subject | null,
-  gate: GateInput
+  gate: GateInput,
+  thread: ThreadSeed | null = null
 ): CommentAsk {
   const param = subject === null ? undefined : subjectParam(subject)
   const { principal } = useRouteContext({ from: "/_authed" })
-  const builtinOn = useServerOffers().builtin_agent
-  const listed = useQuery({
+  const query = useQuery({
     ...commentAgentsQuery(param),
     enabled: param !== undefined && gate.canComment,
-  }).data
+  })
+  const listed = query.data
+  const state = stateOf(query)
   const picks = stickyPicks(
     useSyncExternalStore(subscribe, readRaw, () => null)
   )
-  const [ticked, setTicked] = useState(true)
+  const [wanted, setWanted] = useState(true)
+  const [picked, setPicked] = useState<string | null>(null)
   const agents = listed?.agents ?? []
   const chosen =
     listed === undefined
       ? null
-      : chosenCommentAgent(
-          agents,
-          listed.default_agent_id,
-          param === undefined ? undefined : picks[param]
-        )
-  const current: Responder | null =
-    chosen !== null
-      ? responderOf(chosen)
-      : listed === undefined && builtinOn
-        ? observerResponder
-        : null
-  const tickable = current !== null && !asksBlocked(gate, current)
-  const on = ticked && tickable
+      : chosenCommentAgent(agents, listed.default_agent_id, {
+          picked,
+          seed: threadAgentIn(agents, thread)?.id ?? null,
+          sticky: param === undefined ? undefined : picks[param],
+        })
+  const current = chosen === null ? null : responderOf(chosen)
+  const tickable =
+    state !== "failed" &&
+    (state === "loading" || current !== null) &&
+    !asksBlocked(gate, current)
+  const ticked = wanted && tickable
   return {
-    shown: current !== null,
-    ticked: ticked && tickable,
+    state,
+    shown: state === "loading" || current !== null,
+    ticked,
     tickable,
-    on,
-    setTicked,
+    on: ticked && current !== null,
+    waiting: ticked && state === "loading",
+    setTicked: setWanted,
     picker: {
       active: true,
       groups: responderGroups(
@@ -190,6 +239,7 @@ export function useCommentAsk(
       ),
       current,
       choose: (agent) => {
+        setPicked(agent.id)
         if (param !== undefined) writeSticky(param, agent.id)
       },
       pick: null,
@@ -197,12 +247,7 @@ export function useCommentAsk(
       locked: false,
       reset: () => undefined,
     },
-    token:
-      current === null
-        ? null
-        : chosen === null
-          ? agentToken(observeAgent)
-          : commentAgentToken(chosen),
+    token: chosen === null ? null : commentAgentToken(chosen),
     agentName: current?.name ?? null,
   }
 }

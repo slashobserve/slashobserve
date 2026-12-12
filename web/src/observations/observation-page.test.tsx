@@ -131,12 +131,8 @@ describe("ObservationPage", () => {
     expect(within(panel).getByText("doubled")).toBeVisible()
     const feed = await screen.findByRole("list", { name: "Discussion" })
     expect(panel).not.toContainElement(feed)
-    expect(
-      screen.getByPlaceholderText("Comment, or type @ to ask an agent")
-    ).toBeVisible()
-    expect(
-      within(panel).queryByPlaceholderText("Comment, or type @ to ask an agent")
-    ).toBeNull()
+    expect(screen.getByPlaceholderText("Write a comment")).toBeVisible()
+    expect(within(panel).queryByPlaceholderText("Write a comment")).toBeNull()
   })
 
   it("keeps the focused thread out of the resolved fold", async () => {
@@ -210,9 +206,7 @@ describe("ObservationPage", () => {
     expect(screen.queryByText("doubled")).toBeNull()
     expect(toggle).toHaveAttribute("aria-pressed", "false")
     expect(toggle).toHaveFocus()
-    expect(
-      screen.getByPlaceholderText("Comment, or type @ to ask an agent")
-    ).toBeVisible()
+    expect(screen.getByPlaceholderText("Write a comment")).toBeVisible()
     await user.click(toggle)
     expect(
       await screen.findByRole("complementary", { name: "Observation" })
