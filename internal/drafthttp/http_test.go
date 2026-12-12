@@ -29,6 +29,15 @@ type drafter struct {
 	got      []tools.DraftInput
 	agent    tools.AgentDraftResult
 	agentGot []tools.AgentDraftInput
+	edited   tools.AgentDraft
+	editRuns []string
+	edits    []tools.AgentDraftEdit
+}
+
+func (d *drafter) EditAgentDraft(_ context.Context, runID string, edit tools.AgentDraftEdit) (tools.AgentDraft, error) {
+	d.editRuns = append(d.editRuns, runID)
+	d.edits = append(d.edits, edit)
+	return d.edited, d.err
 }
 
 func (d *drafter) DraftAgent(_ context.Context, in tools.AgentDraftInput) (tools.AgentDraftResult, error) {
@@ -48,6 +57,11 @@ func serve(ctx context.Context, t *testing.T, d *drafter, role auth.Role, body s
 
 func serveAt(ctx context.Context, t *testing.T, d *drafter, role auth.Role, path, body string) (*httptest.ResponseRecorder, string) {
 	t.Helper()
+	return serveMethod(ctx, t, d, role, http.MethodPost, path, body)
+}
+
+func serveMethod(ctx context.Context, t *testing.T, d *drafter, role auth.Role, method, path, body string) (*httptest.ResponseRecorder, string) {
+	t.Helper()
 	var logs bytes.Buffer
 	engine := gin.New()
 	group := engine.Group("/api/v1", func(c *gin.Context) {
@@ -56,7 +70,7 @@ func serveAt(ctx context.Context, t *testing.T, d *drafter, role auth.Role, path
 		}
 	})
 	drafthttp.NewHandler(d, slog.New(slog.NewTextHandler(&logs, nil))).Register(auth.NewRoutes(group))
-	req := httptest.NewRequestWithContext(ctx, http.MethodPost, path, strings.NewReader(body))
+	req := httptest.NewRequestWithContext(ctx, method, path, strings.NewReader(body))
 	w := httptest.NewRecorder()
 	engine.ServeHTTP(w, req)
 	return w, logs.String()
@@ -259,6 +273,72 @@ func TestAChangeDraftPassesItsAgentAndAnswersWhatTheAgentRefuses(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			w, _ := serveAt(t.Context(), t, &drafter{err: c.err}, auth.RoleEditor, draftAgentPath, `{"request":"r","agent_id":"`+agentID+`"}`)
+			if w.Code != c.status || !strings.Contains(w.Body.String(), `"`+c.code+`"`) {
+				t.Errorf("got %d %s", w.Code, w.Body)
+			}
+		})
+	}
+}
+
+const editDraftPath = "/api/v1/saved-agents/drafts/00000000-0000-0000-0000-0000000000d1"
+
+func TestEditingADraftPassesTheFieldsAndAnswersTheDraft(t *testing.T) {
+	t.Parallel()
+	d := &drafter{edited: tools.AgentDraft{RunID: "r1", Number: 2, Name: "Checkout", TellUserIDs: []string{"u2"}}}
+	w, _ := serveMethod(t.Context(), t, d, auth.RoleEditor, http.MethodPatch, editDraftPath, `{"instructions":"Watch the cart.","tell_user_ids":["u2"],"model":"","cost_cap_usd":0.3}`)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"run_id":"r1"`) || !strings.Contains(w.Body.String(), `"number":2`) {
+		t.Errorf("got %d %s", w.Code, w.Body)
+	}
+	instructions, tell, model, cost := "Watch the cart.", []string{"u2"}, "", 0.3
+	want := []tools.AgentDraftEdit{{Instructions: &instructions, TellUserIDs: &tell, Model: &model, CostCapUSD: &cost}}
+	if !reflect.DeepEqual(d.editRuns, []string{"00000000-0000-0000-0000-0000000000d1"}) || !reflect.DeepEqual(d.edits, want) {
+		t.Errorf("drafter got %v %+v", d.editRuns, d.edits)
+	}
+}
+
+func TestEditingADraftRefusesAViewerAndABadBody(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		role auth.Role
+		body string
+		code int
+	}{
+		{"no role", "", `{"name":"x"}`, http.StatusForbidden},
+		{"a viewer", auth.RoleViewer, `{"name":"x"}`, http.StatusForbidden},
+		{"not json", auth.RoleEditor, `{`, http.StatusBadRequest},
+		{"an unknown field", auth.RoleEditor, `{"number":9}`, http.StatusBadRequest},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d := &drafter{}
+			w, _ := serveMethod(t.Context(), t, d, c.role, http.MethodPatch, editDraftPath, c.body)
+			if w.Code != c.code || len(d.edits) != 0 {
+				t.Errorf("got %d %s, drafter called %d times", w.Code, w.Body, len(d.edits))
+			}
+		})
+	}
+}
+
+func TestEditingADraftAnswersWhatTheDraftRefuses(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name   string
+		err    error
+		status int
+		code   string
+	}{
+		{"a draft that is not theirs", studio.ErrDraftNotFound, http.StatusNotFound, "not_found"},
+		{"an agent it cannot see", studio.ErrNotFound, http.StatusNotFound, "not_found"},
+		{"an agent that moved on", &studio.InvalidInputError{Code: studio.CodeVersionConflict, Message: "moved"}, http.StatusConflict, studio.CodeVersionConflict},
+		{"a draft edited meanwhile", &studio.InvalidInputError{Code: studio.CodeDraftChanged, Message: "edited"}, http.StatusConflict, studio.CodeDraftChanged},
+		{"a field that fails a check", &studio.InvalidInputError{Code: "model_not_allowed", Message: "no"}, http.StatusUnprocessableEntity, "model_not_allowed"},
+		{"an edit that changes nothing", &tools.CannotDraft{Reason: "This request changes nothing on Checkout."}, http.StatusUnprocessableEntity, tools.CodeCannotDraft},
+		{"an agent whose state refuses a change", &lifecycle.Refusal{Machine: "saved agent", State: "stopped_lost_access", Action: "update", Allowed: []string{"delete"}}, http.StatusConflict, lifecycle.CodeInvalidTransition},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			w, _ := serveMethod(t.Context(), t, &drafter{err: c.err}, auth.RoleEditor, http.MethodPatch, editDraftPath, `{"name":"x"}`)
 			if w.Code != c.status || !strings.Contains(w.Body.String(), `"`+c.code+`"`) {
 				t.Errorf("got %d %s", w.Code, w.Body)
 			}

@@ -55,6 +55,7 @@ type chatTurnRow struct {
 type chatRow struct {
 	ID             string       `json:"id"`
 	Title          string       `json:"title"`
+	Visibility     string       `json:"visibility"`
 	DashboardID    *string      `json:"dashboard_id"`
 	DashboardTitle *string      `json:"dashboard_title"`
 	ObservationID  *string      `json:"observation_id"`
@@ -85,19 +86,23 @@ type chatListOptions struct {
 	scope       string
 	query       string
 	pinned      bool
+	mine        bool
 	dashboard   string
 	observation string
+	subject     string
+	visibility  string
+	agent       string
 }
 
 func (a *app) chatsCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "chats",
-		Short: "List, read, pin and archive your chats with the agent",
+		Short: "Open, list, read, pin and archive your chats with the agent",
 		Long:  "chats works the chats you had with the built-in agent: each prompt you send is a turn of one.\nYou and Admins can read your chats, and nobody else sees them; an Admin reads anyone's read only.\nobserve --chat <id> asks the next turn of a chat, and chats scope sets what its later turns read.",
 		Args:  groupArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(a.chatsListCommand(), a.chatsShowCommand(), a.chatsMessagesCommand(), a.chatsPostCommand(), a.chatsPinCommand(true), a.chatsPinCommand(false), a.chatsScopeCommand(), a.chatsArchiveCommand())
+	cmd.AddCommand(a.chatsListCommand(), a.chatsShowCommand(), a.chatsMessagesCommand(), a.chatsNewCommand(), a.chatsPostCommand(), a.chatsPinCommand(true), a.chatsPinCommand(false), a.chatsScopeCommand(), a.chatsArchiveCommand())
 	return cmd
 }
 
@@ -107,7 +112,7 @@ func (a *app) chatsListCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List your chats, pinned ones first, then the one most recently asked in",
-		Long:  "list prints your chats, pinned ones first and then the one most recently asked in, with how many turns each has and the state of its last turn.\n--scope all orders everyone's chats by their last turn only.\nArchived chats are left out.",
+		Long:  "list prints your chats, pinned ones first and then the one most recently asked in, with how many turns each has and the state of its last turn.\nShared chats you took part in, by writing in them, being mentioned in them or starting a run in them, are listed with your own; --visibility keeps one kind.\n--scope all orders everyone's chats by their last turn only.\nArchived chats are left out.",
 		Args:  noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := page.check(); err != nil {
@@ -156,6 +161,10 @@ func (a *app) chatsListCommand() *cobra.Command {
 	flags.BoolVar(&opts.pinned, "pinned", false, "keep only pinned chats, or only unpinned ones with --pinned=false")
 	flags.StringVar(&opts.dashboard, "dashboard", "", "keep only the chats about this dashboard id")
 	flags.StringVar(&opts.observation, "observation", "", "keep only the chats about this observation id")
+	flags.StringVar(&opts.subject, "subject", "", "keep only the chats about home, or about kind:id with kind dashboard, observation, proposal or agent; leave the id out to keep every chat of the kind")
+	flags.StringVar(&opts.visibility, "visibility", "", "keep only private or only shared chats")
+	flags.BoolVar(&opts.mine, "mine", false, "keep only the chats you own or took part in, or only the others' with --mine=false, which needs --scope all")
+	flags.StringVar(&opts.agent, "agent", "", "keep only the chats about this saved agent id or answered by it")
 	return cmd
 }
 
@@ -190,7 +199,22 @@ func (o chatListOptions) apply(cmd *cobra.Command, query url.Values) error {
 	if cmd.Flags().Changed("pinned") {
 		query.Set("pinned", strconv.FormatBool(o.pinned))
 	}
-	for field, raw := range map[string]string{"dashboard_id": o.dashboard, "observation_id": o.observation} {
+	if cmd.Flags().Changed("mine") {
+		query.Set("mine", strconv.FormatBool(o.mine))
+	}
+	if o.subject != "" {
+		if _, _, err := parseChatSubject(o.subject, false); err != nil {
+			return err
+		}
+		query.Set("subject", o.subject)
+	}
+	if o.visibility != "" {
+		if o.visibility != "private" && o.visibility != "shared" {
+			return usagef("--visibility must be private or shared")
+		}
+		query.Set("visibility", o.visibility)
+	}
+	for field, raw := range map[string]string{"dashboard_id": o.dashboard, "observation_id": o.observation, "saved_agent": o.agent} {
 		if raw == "" {
 			continue
 		}
@@ -324,12 +348,9 @@ func (a *app) chatsPinCommand(pin bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if _, err := c.get(cmd.Context(), "chats/"+id, nil); err != nil {
-				return notAChat(err, id)
-			}
-			data, err := c.do(cmd.Context(), http.MethodPatch, "observe/"+id, nil, body)
+			data, err := c.do(cmd.Context(), http.MethodPut, "chats/"+id+"/state", nil, body)
 			if err != nil {
-				return err
+				return notAChat(err, id)
 			}
 			out := a.output()
 			if a.json {
