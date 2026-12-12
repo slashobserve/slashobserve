@@ -36,10 +36,17 @@ type BodyProps = {
   agent: SavedAgent
   session: DescribeSession
   variant: "page" | "panel"
-  onApplied: () => void
+  onApplied: (saved: SavedAgent) => void
+  onApplying?: (applying: boolean) => void
 }
 
-export function ModifyBody({ agent, session, variant, onApplied }: BodyProps) {
+export function ModifyBody({
+  agent,
+  session,
+  variant,
+  onApplied,
+  onApplying,
+}: BodyProps) {
   const queryClient = useQueryClient()
   const apply = useApplySavedAgentDraft(agent.id)
   const [applyProblem, setApplyProblem] = useState<string | null>(null)
@@ -50,6 +57,10 @@ export function ModifyBody({ agent, session, variant, onApplied }: BodyProps) {
   useEffect(() => {
     if (session.stale) redraftButton.current?.focus()
   }, [session.stale])
+
+  useEffect(() => {
+    onApplying?.(apply.isPending)
+  }, [apply.isPending, onApplying])
 
   function applyDraft(draft: SavedAgentDraft) {
     setApplyProblem(null)

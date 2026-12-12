@@ -22,12 +22,14 @@ function ModifyPanel({
   trigger: RefObject<HTMLButtonElement | null>
 }) {
   const session = useDescribe({ agentId: agent.id, baseVersion: agent.version })
+  const [applying, setApplying] = useState(false)
   return (
     <SidePanel
       title="Modify agent"
       kind="modify-agent"
       description={agent.name}
       onClose={onClose}
+      closeDisabled={applying}
       trigger={trigger}
       controls={
         <Link
@@ -45,8 +47,9 @@ function ModifyPanel({
         agent={agent}
         session={session}
         variant="panel"
-        onApplied={() => {
-          toast.success(`Applied the change to ${agent.name}`)
+        onApplying={setApplying}
+        onApplied={(saved) => {
+          toast.success(`Applied the change to ${saved.name}`)
           onClose()
         }}
       />

@@ -216,13 +216,23 @@ describe("Modify agent", () => {
     expect(router.state.location.pathname).toBe(`/agents/saved/${agentId}`)
   })
 
-  it("drafts and applies inside the panel, then closes it on the agent page", async () => {
+  it("drafts and applies inside the panel, then closes it on the agent page at the new version", async () => {
     const made = draft()
+    let applied = false
     const { user, calls, router } = app(`/agents/saved/${agentId}`, {
+      [`GET /saved-agents/${agentId}`]: () =>
+        Response.json(
+          applied
+            ? savedAgent({ version: 4, name: "Checkout guardian" })
+            : savedAgent()
+        ),
       "POST /saved-agents/draft": answer(made),
-      [`POST /saved-agents/${agentId}/apply-draft`]: Response.json(
-        savedAgent({ version: 4 })
-      ),
+      [`POST /saved-agents/${agentId}/apply-draft`]: () => {
+        applied = true
+        return Response.json(
+          savedAgent({ version: 4, name: "Checkout guardian" })
+        )
+      },
     })
     await user.click(
       await screen.findByRole("button", { name: "Modify agent" })
@@ -256,13 +266,56 @@ describe("Modify agent", () => {
     })
     expect(
       must(calls("POST", `/saved-agents/${agentId}/apply-draft`)[0]).body
-    ).toEqual({
-      draft: made,
-    })
+    ).toEqual({ draft: made })
     expect(router.state.location.pathname).toBe(`/agents/saved/${agentId}`)
     expect(
-      await screen.findByText("Applied the change to Checkout watcher")
+      await screen.findByText("Applied the change to Checkout guardian")
     ).toBeInTheDocument()
+    expect(await screen.findByText("Version 4")).toBeInTheDocument()
+  })
+
+  it("keeps the panel open until the apply has answered", async () => {
+    let release: (answered: Response) => void = () => undefined
+    const answered = new Promise<Response>((resolve) => {
+      release = resolve
+    })
+    const { user } = app(`/agents/saved/${agentId}`, {
+      "POST /saved-agents/draft": answer(draft()),
+      [`POST /saved-agents/${agentId}/apply-draft`]: () => answered,
+    })
+    await user.click(
+      await screen.findByRole("button", { name: "Modify agent" })
+    )
+    const panel = await screen.findByRole("complementary", {
+      name: "Modify agent",
+    })
+    await user.type(
+      within(panel).getByLabelText("Describe the change"),
+      "Add a p95 trigger"
+    )
+    await user.click(
+      within(panel).getByRole("button", { name: "Ask for the change" })
+    )
+    await user.click(
+      await within(panel).findByRole("button", { name: "Apply" })
+    )
+    await waitFor(() => {
+      expect(
+        within(panel).getByRole("button", { name: "Close" })
+      ).toBeDisabled()
+    })
+    await user.click(within(panel).getByLabelText("Ask for a change"))
+    await user.keyboard("{Escape}")
+    expect(
+      screen.getByRole("complementary", { name: "Modify agent" })
+    ).toBeInTheDocument()
+
+    release(Response.json(savedAgent({ version: 4 })))
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("complementary", { name: "Modify agent" })
+      ).toBeNull()
+    })
   })
 
   it("carries the requests and the draft from the panel to the full page", async () => {
@@ -438,11 +491,22 @@ describe("Modify agent", () => {
     ).toBeInTheDocument()
   })
 
-  it("is not offered without the update action or on a connected agent", async () => {
+  it("is not offered without the update action", async () => {
     app(`/agents/saved/${agentId}`, {
       [`GET /saved-agents/${agentId}`]: savedAgent({ allowed_actions: [] }),
     })
     await screen.findByRole("tab", { name: "Setup" })
+    expect(screen.queryByRole("button", { name: "Modify agent" })).toBeNull()
+  })
+
+  it("is not offered on a connected agent that may be updated", async () => {
+    app(`/agents/saved/${agentId}`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent({
+        a2a: connection,
+        allowed_actions: ["update"],
+      }),
+    })
+    await screen.findByRole("button", { name: "Edit" })
     expect(screen.queryByRole("button", { name: "Modify agent" })).toBeNull()
   })
 
