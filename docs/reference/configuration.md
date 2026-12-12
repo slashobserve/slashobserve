@@ -526,7 +526,7 @@ When the server cannot read the limit itself, the request goes back to the queue
 A run already started is not stopped, so a day can pass the limit by what the running runs go on to cost.
 A retry or continue is a new request and is checked the same way; a run handed back after a lost lease is not checked again.
 A run with no price counts as nothing, which is why the server does not start when the value is set and the configured model has no price for every token class.
-Admins see the limit and today's spend on `GET /api/v1/agent` (`daily_max_cost_usd`, `today_cost_usd`) and as **Spent today** on the **Server provider** card of **Settings**, **Agents and models**.
+Admins see the limit and today's spend on `GET /api/v1/agent` (`daily_max_cost_usd`, `today_cost_usd`) and as **Spent today** on the **Model providers** card of **Settings**, **Agents and models**.
 Runs of connected agents are not counted in the spend, and they bring their own limits and are not stopped.
 
 ### Details of `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS`

@@ -140,7 +140,9 @@ describe("Settings page", () => {
       expect(
         screen.getByText("$1.25 of $20.00 since midnight UTC")
       ).toBeInTheDocument()
-      expect(screen.getAllByText("Server provider")).toHaveLength(1)
+      expect(
+        screen.getAllByRole("heading", { name: "Model providers" })
+      ).toHaveLength(1)
       expect(
         await screen.findByRole("form", { name: "Agent limits" })
       ).toBeInTheDocument()
@@ -692,9 +694,11 @@ describe("Settings with the built-in agent off", () => {
       await screen.findByRole("grid", { name: "Everyone's connected agents" })
     ).toBeInTheDocument()
     expect(
-      screen.queryByRole("button", { name: "Add provider" })
+      screen.queryByRole("button", { name: "Add a provider" })
     ).not.toBeInTheDocument()
-    expect(screen.queryByText("Added providers")).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("heading", { name: "Model providers" })
+    ).not.toBeInTheDocument()
     expect(
       screen.queryByRole("form", { name: "Agent limits" })
     ).not.toBeInTheDocument()
@@ -788,6 +792,174 @@ describe("Settings with the built-in agent off", () => {
     })
   })
 
+  const switchEntries = (
+    entries: Record<
+      string,
+      ["on" | "off", "environment" | "workspace" | "default", string | null]
+    >
+  ) =>
+    fixture(componentSchemas.WorkspaceSettings, {
+      settings: Object.entries(entries).map(
+        ([key, [value, source, environment]]) => ({
+          key,
+          value,
+          default: "on",
+          source,
+          environment,
+        })
+      ),
+    })
+
+  it("names the environment that allows the built-in agent and keeps the switch open", async () => {
+    settings("/settings#agents-and-models", {
+      "GET /model-providers": modelProviders,
+      "GET /grants": { grants: [], next_cursor: null, total_count: 0 },
+      "GET /workspace/settings": switchEntries({
+        builtin_agent: ["on", "default", "SLASHOBSERVE_BUILTIN_AGENT"],
+      }),
+    })
+    const card = await screen.findByRole("region", { name: "Built-in agent" })
+    expect(
+      await within(card).findByText("SLASHOBSERVE_BUILTIN_AGENT=on")
+    ).toBeInTheDocument()
+    expect(card).toHaveTextContent("Allowed by")
+    expect(
+      within(card).getByRole("switch", { name: "Observer and saved agents" })
+    ).not.toHaveAttribute("aria-disabled", "true")
+  })
+
+  it("says the environment turned the built-in agent off", async () => {
+    settings("/settings#agents-and-models", {
+      ...off,
+      "GET /workspace/settings": builtinEntry(
+        "off",
+        "environment",
+        "SLASHOBSERVE_BUILTIN_AGENT"
+      ),
+    })
+    const card = await screen.findByRole("region", { name: "Built-in agent" })
+    await within(card).findByText("SLASHOBSERVE_BUILTIN_AGENT=off")
+    expect(card).toHaveTextContent("Turned off by")
+  })
+
+  describe("who may answer a private chat", () => {
+    const labels = [
+      "Connected agents",
+      "Service accounts that take runs",
+      "A2A agents",
+    ]
+    const all = (
+      a2a: "on" | "off",
+      source: "environment" | "workspace" | "default"
+    ) =>
+      switchEntries({
+        builtin_agent: ["on", "default", "SLASHOBSERVE_BUILTIN_AGENT"],
+        private_chat_connected_agents: [
+          "on",
+          "default",
+          "SLASHOBSERVE_PRIVATE_CHAT_CONNECTED_AGENTS",
+        ],
+        private_chat_service_accounts: [
+          "on",
+          "default",
+          "SLASHOBSERVE_PRIVATE_CHAT_SERVICE_ACCOUNTS",
+        ],
+        private_chat_a2a_agents: [
+          a2a,
+          source,
+          "SLASHOBSERVE_PRIVATE_CHAT_A2A_AGENTS",
+        ],
+      })
+
+    it("shows the three switches, on by default", async () => {
+      settings("/settings#agents-and-models", {
+        "GET /model-providers": modelProviders,
+        "GET /grants": { grants: [], next_cursor: null, total_count: 0 },
+        "GET /workspace/settings": all("on", "default"),
+      })
+      const card = await screen.findByRole("region", {
+        name: "Who may answer a private chat",
+      })
+      for (const label of labels) {
+        await waitFor(() =>
+          expect(
+            within(card).getByRole("switch", { name: label })
+          ).toBeChecked()
+        )
+      }
+    })
+
+    it("saves one switch without touching the others", async () => {
+      const { user, calls } = settings("/settings#agents-and-models", {
+        "GET /model-providers": modelProviders,
+        "GET /grants": { grants: [], next_cursor: null, total_count: 0 },
+        "GET /workspace/settings": all("on", "default"),
+        "PATCH /workspace/settings": all("off", "workspace"),
+      })
+      const card = await screen.findByRole("region", {
+        name: "Who may answer a private chat",
+      })
+      const toggle = within(card).getByRole("switch", { name: "A2A agents" })
+      await waitFor(() => expect(toggle).toBeChecked())
+      await user.click(toggle)
+      await waitFor(() =>
+        expect(calls("PATCH", "/workspace/settings")).toHaveLength(1)
+      )
+      expect(calls("PATCH", "/workspace/settings")[0]?.body).toEqual({
+        settings: { private_chat_a2a_agents: "off" },
+      })
+    })
+
+    it("locks a switch the environment sets and names the variable", async () => {
+      settings("/settings#agents-and-models", {
+        "GET /model-providers": modelProviders,
+        "GET /grants": { grants: [], next_cursor: null, total_count: 0 },
+        "GET /workspace/settings": all("off", "environment"),
+      })
+      const card = await screen.findByRole("region", {
+        name: "Who may answer a private chat",
+      })
+      expect(
+        await within(card).findByText(
+          "SLASHOBSERVE_PRIVATE_CHAT_A2A_AGENTS=off"
+        )
+      ).toBeInTheDocument()
+      const locked = within(card).getByRole("switch", { name: "A2A agents" })
+      expect(locked).not.toBeChecked()
+      expect(locked).toHaveAttribute("aria-disabled", "true")
+      expect(
+        within(card).getByRole("switch", { name: "Connected agents" })
+      ).not.toHaveAttribute("aria-disabled", "true")
+    })
+
+    it("stays on Agents while the built-in agent is off", async () => {
+      settings("/settings#agents-and-models", {
+        ...off,
+        "GET /workspace/settings": all("on", "default"),
+      })
+      const card = await screen.findByRole("region", {
+        name: "Who may answer a private chat",
+      })
+      expect(
+        within(card)
+          .getAllByRole("switch")
+          .map((one) => one.getAttribute("aria-label"))
+      ).toEqual(labels)
+    })
+  })
+
+  it("draws the model providers as one card with a count and Add a provider", async () => {
+    settings("/settings#agents-and-models", {
+      "GET /model-providers": { environment: null, providers: [] },
+      "GET /grants": { grants: [], next_cursor: null, total_count: 0 },
+    })
+    const card = await screen.findByRole("region", { name: "Model providers" })
+    expect(await within(card).findByText("0 providers, 0 models")).toBeVisible()
+    expect(
+      within(card).getByRole("button", { name: "Add a provider" })
+    ).toBeInTheDocument()
+  })
+
   it("keeps Agents and models when the built-in agent is on", async () => {
     settings("/settings#agents-and-models", {
       "GET /model-providers": modelProviders,
@@ -797,7 +969,7 @@ describe("Settings with the built-in agent off", () => {
       await screen.findByRole("heading", { name: "Agents and models" })
     ).toBeInTheDocument()
     expect(
-      await screen.findByRole("button", { name: "Add provider" })
+      await screen.findByRole("button", { name: "Add a provider" })
     ).toBeInTheDocument()
   })
 })

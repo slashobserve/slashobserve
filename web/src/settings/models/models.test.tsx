@@ -164,7 +164,7 @@ describe("Models settings", () => {
   it("shows the server's provider read only, then the added providers", async () => {
     modelsPage()
     expect(
-      await screen.findByRole("heading", { name: "Server provider" })
+      await screen.findByRole("heading", { name: "Model providers" })
     ).toBeInTheDocument()
     expect(screen.getByText("SLASHOBSERVE_LLM_PROVIDER")).toBeInTheDocument()
     expect(screen.getByText("claude-sonnet-5-5")).toBeInTheDocument()
@@ -179,7 +179,7 @@ describe("Models settings", () => {
     })
     expect(await screen.findByText(/Not configured/)).toBeInTheDocument()
     expect(
-      screen.getByRole("button", { name: "Add provider" })
+      screen.getByRole("button", { name: "Add a provider" })
     ).toHaveAttribute("aria-disabled", "true")
   })
 
@@ -211,7 +211,7 @@ describe("Models settings", () => {
       }),
     })
     await user.click(
-      await screen.findByRole("button", { name: "Add provider" })
+      await screen.findByRole("button", { name: "Add a provider" })
     )
     const panel = await screen.findByRole("complementary", {
       name: "Add a provider",
@@ -254,7 +254,7 @@ describe("Models settings", () => {
       ),
     })
     await user.click(
-      await screen.findByRole("button", { name: "Add provider" })
+      await screen.findByRole("button", { name: "Add a provider" })
     )
     const panel = await screen.findByRole("complementary", {
       name: "Add a provider",
@@ -371,7 +371,7 @@ describe("Fetched model lists", () => {
   it("shows what was fetched and always offers the typed models", async () => {
     modelsPage({ "GET /model-providers": listed })
     const server = within(
-      await screen.findByRole("region", { name: "Server provider" })
+      await screen.findByRole("region", { name: "Model providers" })
     )
     expect(await server.findByText("Claude Opus 5.5")).toBeInTheDocument()
     expect(server.getByText(/3 models\s+fetched/)).toBeInTheDocument()
@@ -392,7 +392,7 @@ describe("Fetched model lists", () => {
       "PUT /model-providers/environment/hidden-models": listed,
     })
     const server = within(
-      await screen.findByRole("region", { name: "Server provider" })
+      await screen.findByRole("region", { name: "Model providers" })
     )
     await user.click(
       await server.findByRole("checkbox", { name: /claude-new/ })
@@ -426,7 +426,7 @@ describe("Fetched model lists", () => {
       "PUT /model-providers/environment/hidden-models": stale,
     })
     const server = within(
-      await screen.findByRole("region", { name: "Server provider" })
+      await screen.findByRole("region", { name: "Model providers" })
     )
     expect(await server.findByText(/1 hidden/)).toBeInTheDocument()
     await user.click(

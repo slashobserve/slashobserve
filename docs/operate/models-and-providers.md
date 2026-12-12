@@ -21,7 +21,7 @@ Make sure you have:
 
 ## The server's own provider
 
-The provider that `SLASHOBSERVE_LLM_PROVIDER` names appears in **Settings**, **Agents and models**, on the **Server provider** card with the note "Set by the server's environment".
+The provider that `SLASHOBSERVE_LLM_PROVIDER` names appears in **Settings**, **Agents and models**, on the **Model providers** card with the note "Set by the server's environment".
 The card is read only: you can't change it in the app or the API, and the server doesn't store it.
 A server that has only these variables works as it always did, and every workspace runs on it.
 
@@ -31,7 +31,7 @@ With `SLASHOBSERVE_LLM_PROVIDER` unset, the agent is off, so adding a provider r
 ## Add a provider
 
 1. Sign in as an Admin and open **Settings**, then **Agents and models**.
-2. Select **Add provider**.
+2. On the **Model providers** card, select **Add a provider**.
 3. In the form that opens, fill in these fields:
    - **Kind**: one of `anthropic`, `openai`, or `openai_compatible`.
      Use `openai_compatible` for any server that speaks the OpenAI Chat Completions API with tool calling.

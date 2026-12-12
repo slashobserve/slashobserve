@@ -8,7 +8,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
-import { loadProblemText, problemText } from "@/api/errors"
+import { loadProblemText } from "@/api/errors"
 import { useServerOffers } from "@/api/me"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import {
@@ -23,7 +23,6 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Switch } from "@/components/ui/switch"
 import { EveryonesAgentsCard } from "@/connected-agents/connected-agents-card"
 import { useAgentInfo } from "@/observe/queries"
 import { ApiKeysCard } from "@/settings/api-keys-card"
@@ -37,12 +36,8 @@ import {
 import { SettingsSection } from "@/settings/settings-section"
 import type { SettingsPanel } from "@/settings/sections"
 import { WorkspaceSettingsForm } from "@/settings/workspace-section"
-import {
-  useSaveWorkspaceSettings,
-  workspaceSettingsProblems,
-  workspaceSettingsQuery,
-} from "@/settings/workspace-settings"
 
+import { BuiltinAgentCard, PrivateChatCard } from "./agent-switches"
 import { FetchedModels } from "./fetched-models"
 import { ProviderPanel } from "./provider-panel"
 import { kindLabel, providerProblemText } from "./provider-problems"
@@ -64,54 +59,11 @@ export function ModelsSettings(props: Props) {
   return builtinAgent ? <AgentsAndModels {...props} /> : <AgentsOnly />
 }
 
-function BuiltinAgentCard() {
-  const settings = useQuery(workspaceSettingsQuery())
-  const save = useSaveWorkspaceSettings()
-  const entry = settings.data?.settings.find(
-    (one) => one.key === "builtin_agent"
-  )
-  const locked = entry?.source === "environment"
-  const on = entry?.value === "on"
-  return (
-    <SettingsCard
-      title="Built-in agent"
-      hint="Observer and saved agents, for this workspace."
-      action={
-        locked && entry.environment !== null ? (
-          <EnvChip name={`${entry.environment}=off`} />
-        ) : null
-      }
-    >
-      <SettingsRow label="Observer and saved agents">
-        <Switch
-          checked={on}
-          disabled={entry === undefined || locked || save.isPending}
-          aria-label="Observer and saved agents"
-          onCheckedChange={(checked) =>
-            save.mutate(
-              {
-                name: null,
-                settings: { builtin_agent: checked ? "on" : "off" },
-              },
-              {
-                onError: (error) =>
-                  toast.error(problemText(error, workspaceSettingsProblems)),
-              }
-            )
-          }
-        />
-      </SettingsRow>
-    </SettingsCard>
-  )
-}
-
 function AgentsOnly() {
   return (
-    <SettingsSection
-      title="Agents"
-      description="Who may connect agents from outside the browser, and how long a run may take. The built-in agent is off, so it has no models or spend limits to set."
-    >
+    <SettingsSection title="Agents">
       <BuiltinAgentCard />
+      <PrivateChatCard />
       <WorkspaceSettingsForm part="runs" />
       <EveryonesAgentsCard />
       <ApiKeysCard />
@@ -128,64 +80,60 @@ function AgentsAndModels({ panelOpen, onPanel }: Props) {
   const addable = query.data?.environment != null
 
   return (
-    <SettingsSection
-      title="Agents and models"
-      description="Where the agent's models come from, how much it may spend, and who may connect agents from outside the browser."
-      action={
-        <div className="flex flex-wrap gap-2">
-          <RefreshButton disabled={!addable} />
-          <Button
-            ref={addButton}
-            variant={panelOpen ? "outline" : "default"}
-            className="narrow:h-11"
-            disabled={!addable}
-            focusableWhenDisabled
-            onClick={() => {
-              setEditingId(null)
-              onPanel({ kind: "model-provider-add" })
-            }}
-          >
-            <PlusIcon aria-hidden="true" />
-            Add provider
-          </Button>
-        </div>
-      }
-    >
+    <SettingsSection title="Agents and models">
       <BuiltinAgentCard />
-      {query.isError && query.data === undefined ? (
-        <SettingsCard
-          title="Providers"
-          hint="Where the agent's models come from."
-        >
+      <PrivateChatCard />
+      <SettingsCard
+        title="Model providers"
+        {...(query.data === undefined
+          ? {}
+          : { hint: providerCountText(query.data) })}
+        action={
+          <div className="flex flex-wrap gap-2">
+            <RefreshButton disabled={!addable} />
+            <Button
+              ref={addButton}
+              variant="outline"
+              size="sm"
+              className="narrow:h-11"
+              disabled={!addable}
+              focusableWhenDisabled
+              onClick={() => {
+                setEditingId(null)
+                onPanel({ kind: "model-provider-add" })
+              }}
+            >
+              <PlusIcon aria-hidden="true" />
+              Add a provider
+            </Button>
+          </div>
+        }
+      >
+        {query.isError && query.data === undefined ? (
           <SettingsProblem
             title="Could not load the model providers"
             detail={providerProblemText(query.error)}
             retrying={query.isFetching}
             onRetry={() => void query.refetch()}
           />
-        </SettingsCard>
-      ) : query.data === undefined ? (
-        <SettingsCard
-          title="Providers"
-          hint="Where the agent's models come from."
-        >
+        ) : query.data === undefined ? (
           <div className="border-t p-4">
             <Skeleton className="h-16 w-full" />
           </div>
-        </SettingsCard>
-      ) : (
-        <>
-          <EnvironmentCard environment={query.data.environment} />
-          <ProvidersCard
-            providers={query.data.providers}
-            addable={addable}
-            onEdit={(provider, trigger) => {
-              editTrigger.current = trigger
-              setEditingId(provider.id)
-            }}
-          />
-        </>
-      )}
+        ) : (
+          <>
+            <ServerProvider environment={query.data.environment} />
+            <AddedProviders
+              providers={query.data.providers}
+              addable={addable}
+              onEdit={(provider, trigger) => {
+                editTrigger.current = trigger
+                setEditingId(provider.id)
+              }}
+            />
+          </>
+        )}
+      </SettingsCard>
       <WorkspaceSettingsForm part="agents" />
       <EveryonesAgentsCard />
       <ApiKeysCard />
@@ -204,11 +152,30 @@ function AgentsAndModels({ panelOpen, onPanel }: Props) {
   )
 }
 
+function providerCountText(list: ModelProviderList): string {
+  const providers = list.providers.length + (list.environment === null ? 0 : 1)
+  const models =
+    (list.environment?.models.length ?? 0) +
+    list.providers.reduce(
+      (total, provider) =>
+        total +
+        new Set([
+          ...provider.models,
+          ...provider.model_list.models
+            .filter((model) => !model.hidden)
+            .map((model) => model.id),
+        ]).size,
+      0
+    )
+  return `${providers} ${providers === 1 ? "provider" : "providers"}, ${models} ${models === 1 ? "model" : "models"}`
+}
+
 function RefreshButton({ disabled }: { disabled: boolean }) {
   const refresh = useRefreshModelLists()
   return (
     <Button
       variant="outline"
+      size="sm"
       className="narrow:h-11"
       disabled={disabled || refresh.isPending}
       focusableWhenDisabled
@@ -248,24 +215,21 @@ function RefreshButton({ disabled }: { disabled: boolean }) {
   )
 }
 
-function EnvironmentCard({
+function ServerProvider({
   environment,
 }: {
   environment: ModelProviderList["environment"]
 }) {
-  const hint = "Set by the server's environment; every workspace has it."
   if (environment === null) {
     return (
-      <SettingsCard title="Server provider" hint={hint}>
-        <p className="border-t px-4 py-3 text-13 text-muted-foreground">
-          Not configured. Set SLASHOBSERVE_LLM_PROVIDER and restart. Providers
-          can be added once it is set.
-        </p>
-      </SettingsCard>
+      <p className="border-t px-4 py-3 text-13 text-muted-foreground">
+        Not configured. Set SLASHOBSERVE_LLM_PROVIDER and restart. Providers can
+        be added once it is set.
+      </p>
     )
   }
   return (
-    <SettingsCard title="Server provider" hint={hint}>
+    <>
       <SettingsRow
         label="Provider"
         note={<EnvChip name="SLASHOBSERVE_LLM_PROVIDER" />}
@@ -294,7 +258,7 @@ function EnvironmentCard({
           typed={environment.typed_models}
         />
       </SettingsRow>
-    </SettingsCard>
+    </>
   )
 }
 
@@ -340,7 +304,7 @@ function AgentRows() {
   )
 }
 
-function ProvidersCard({
+function AddedProviders({
   providers,
   addable,
   onEdit,
@@ -372,10 +336,7 @@ function ProvidersCard({
   }
 
   return (
-    <SettingsCard
-      title="Added providers"
-      hint="Models of these providers are listed as provider/model."
-    >
+    <>
       {providers.length === 0 ? (
         <p className="border-t px-4 py-3 text-13 text-muted-foreground">
           {addable
@@ -494,6 +455,6 @@ function ProvidersCard({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </SettingsCard>
+    </>
   )
 }
