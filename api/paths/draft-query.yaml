@@ -100,6 +100,9 @@ saved-agents-draft:
       Anything the caller cannot use is dropped and named in `left_out`, every draft has both budgets, and the rest is checked the way a create is, with one more model call to correct a draft that fails the check, so a draft spends at most two model calls.
       Send `previous`, the draft returned before, with the request as a change; the next draft has the next `number` and `changed` names what moved.
       Nothing is saved and no run starts; the person saves a draft by sending its fields to `POST /api/v1/saved-agents`.
+      The draft is kept on a hidden `draft` run, named by the draft's `run_id`: it is left out of every run list, the Runs tab, the Observer's run counts and the Inbox, it makes no chat message, and it never expires.
+      Its model usage counts toward the daily spend limits and the Observer's month spend, and it is deleted with the saved agent it changes.
+      A draft carries `tell_user_ids`, `tell_team_ids`, `model` and `effort` for the person to set; the model does not pick them, and a revision keeps what `previous` holds.
       When a saved agent the caller can view already has the same event or rule trigger on the same datasources, `existing` lists it and `draft` is null, unless `build_new` is true, which skips that check.
       The draft then carries `build_new: true`, so a revision of it skips the check too, and sending the draft's fields to `POST /api/v1/saved-agents` with `build_new` records the choice once, on the create event.
       The check runs after the model has drafted, so it costs that call.
@@ -179,3 +182,64 @@ saved-agents-draft:
           application/json:
             schema:
               $ref: "../openapi.yaml#/components/schemas/Error"
+saved-agents-drafts-run-id:
+  parameters:
+    - name: run_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  patch:
+    operationId: editSavedAgentDraft
+    x-audit: { none: "a draft is not a saved agent; the change is recorded when the draft is saved or applied, on saved_agent.create or saved_agent.update" }
+    summary: Edit a drafted agent by hand.
+    description: >-
+      Changes the fields sent on the draft stored on this run and answers the whole draft with the next `number`, `changed` naming what moved and `edited_by` naming the caller.
+      A field that is sent replaces the draft's value whole and a field left out keeps it; an empty `model` or `effort` clears it.
+      The edited draft is checked by the same checks as a drafted one, as the caller: the datasources, folders and tools the caller can use, the triggers, the people and teams to tell, the model and both budgets.
+      It makes no model call, but a draft belongs to the built-in agent: with `SLASHOBSERVE_BUILTIN_AGENT=off`, or when an Admin turned the built-in agent off for the workspace, it answers 404 `agent_off`, and applying the draft still works.
+      Only the person who drafted it may edit it; anyone else gets 404.
+      A draft of a change answers 409 `version_conflict` once the agent has moved past the draft's `change.base_version`, and 409 `draft_changed` when someone edited the draft after this edit read it.
+      Apply a draft of a change with `POST /api/v1/saved-agents/{id}/apply-draft` and its `run_id`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/EditSavedAgentDraftRequest"
+    responses:
+      "200":
+        description: The draft after the edit.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgentDraft"
+      "400":
+        description: The body is malformed, names no field to change, or holds an id that is not one (`invalid_request`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: The agent moved past the draft's version (`version_conflict`), or the draft was edited meanwhile (`draft_changed`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "413":
+        $ref: "../openapi.yaml#/components/responses/TooLarge"
+      "422":
+        description: The edited draft fails a check, with the check's code, or the edit leaves a change that moves nothing (`cannot_draft`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"

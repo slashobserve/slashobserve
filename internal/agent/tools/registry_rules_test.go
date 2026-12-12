@@ -352,7 +352,7 @@ func registerProbe(change func(*Tool)) (panicked any) {
 
 func TestEveryToolHintFollowsWhatItDoes(t *testing.T) {
 	t.Parallel()
-	reads := []string{"aggregate", "backtest", "call", "compare", "describe", "diff", "draft", "find", "get", "lint", "list", "log", "logs", "measure", "note", "preview", "query", "read", "recheck", "sample", "search", "show", "trace"}
+	reads := []string{"aggregate", "backtest", "call", "compare", "describe", "diff", "draft", "find", "get", "lint", "list", "log", "logs", "measure", "note", "preview", "query", "read", "recheck", "sample", "search", "show", "trace", "whats"}
 	writes := []string{"add", "apply", "archive", "claim", "conclude", "continue", "create", "duplicate", "finish", "import", "keep", "make", "move", "open", "pause", "pin", "post", "publish", "react", "release", "reopen", "reply", "report", "request", "rerun", "resolve", "resume", "retry", "run", "save", "share", "start", "unpin", "unreact"}
 	overwrites := []string{"arrange", "cancel", "clear", "discard", "edit", "merge", "rename", "restore", "set", "update"}
 	deletes := regexp.MustCompile(`(^|_)(delete|remove|drop|purge|destroy|revoke|erase)(_|$)`)

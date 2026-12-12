@@ -303,9 +303,26 @@ func clickHouseDraftSignal(uid, signal string) (string, error) {
 }
 
 type draftStats struct {
-	calls int
-	reads int
-	usage DraftUsage
+	calls    int
+	reads    int
+	usage    DraftUsage
+	cost     float64
+	unpriced bool
+}
+
+func (s *draftStats) price(turn DraftTurn) {
+	if turn.CostUSD == nil {
+		s.unpriced = true
+		return
+	}
+	s.cost += *turn.CostUSD
+}
+
+func (s draftStats) costUSD() *float64 {
+	if s.unpriced || s.calls == 0 {
+		return nil
+	}
+	return &s.cost
 }
 
 func (r *Registry) draft(ctx context.Context, run draftRun, question string) (Draft, draftStats, error) {

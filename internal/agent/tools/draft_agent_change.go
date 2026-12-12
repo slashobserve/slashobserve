@@ -68,6 +68,7 @@ func draftOf(base studio.Base) AgentDraft {
 	return AgentDraft{
 		Name: a.Name, Instructions: a.Instructions,
 		DatasourceUIDs: nonNilStrings(a.DatasourceUIDs), FolderIDs: nonNilStrings(a.FolderIDs), Tools: nonNilStrings(a.Tools),
+		TellUserIDs: personIDs(a.Tell.Users), TellTeamIDs: personIDs(a.Tell.Teams), Model: a.Model, Effort: a.Effort,
 		Triggers: triggers, CostCapUSD: a.CostCapUSD, MonthlyCapUSD: a.MonthlyCapUSD,
 		ActsAs:   AgentActsAs{Kind: string(a.Owner.Kind), ID: a.Owner.ID, Name: a.Owner.Name},
 		WritesTo: AgentWritesTo{ObservationTitle: a.Name},
@@ -108,6 +109,24 @@ func (r *Registry) checkDraft(ctx context.Context, principal auth.Principal, bas
 	if err != nil {
 		return err
 	}
-	in.Triggers = base.Propose(in).Change.AddTriggers
+	patch := base.Propose(in).Change
+	in.Triggers = patch.AddTriggers
+	if patch.Patch.TellUserIDs == nil {
+		in.TellUserIDs = nil
+	}
+	if patch.Patch.TellTeamIDs == nil {
+		in.TellTeamIDs = nil
+	}
+	if patch.Patch.Model == nil && patch.Patch.Effort == nil {
+		in.Model, in.Effort = nil, nil
+	}
 	return r.deps.SavedAgents.CheckFor(ctx, principal, self, in)
+}
+
+func personIDs(people []studio.Person) []string {
+	ids := make([]string, len(people))
+	for i, p := range people {
+		ids[i] = p.ID
+	}
+	return ids
 }

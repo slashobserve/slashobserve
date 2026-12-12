@@ -270,6 +270,26 @@ func TestTheObserversRowCountsOnlyPersonAndMentionRunsAndOnlyTheCallersOwnUnless
 	}
 }
 
+func TestADraftRunAddsToTheObserversMonthSpendAndIsNeverItsLastRun(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleEditor)
+	bob := f.user("bob", auth.RoleEditor)
+	asked := f.run(run{by: ada, state: "succeeded", cost: "1"})
+	for _, by := range []auth.Principal{ada, bob} {
+		f.d.Exec(t, `INSERT INTO runs (workspace_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin, state, usage, started_at, finished_at)
+			VALUES ('00000000-0000-0000-0000-000000000001', 'draft', 'ask', 'user', $1, $2, 'system', 'succeeded', '{"cost_usd": 0.5, "model_calls": 2}', now(), now())`, by.ID, by.Name)
+	}
+
+	got := byName(agentList(t, router(f.d, ada, Observe{}), "?kind=builtin"))["Observer"]
+	if got.MonthCostUSD == nil || *got.MonthCostUSD != 1.5 {
+		t.Errorf("the Observer's month spend for Ada = %v, want 1.5 with her own draft and not Bob's", got.MonthCostUSD)
+	}
+	if got.LastRun == nil || got.LastRun.ID != asked {
+		t.Errorf("the Observer's last run = %+v, want the asked run %s and never a draft", got.LastRun, asked)
+	}
+}
+
 func TestAServiceAccountsRunsAreShownToAnAdminOnly(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
