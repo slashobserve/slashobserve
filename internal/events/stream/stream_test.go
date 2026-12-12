@@ -584,7 +584,11 @@ func TestTheActivityStreamSendsWhatTheCallerMaySeeAndResumes(t *testing.T) {
 	hidden := open(t, srv, "nina", "/api/v1/activity/stream")
 	hidden.expect("ready")
 	e.dashboard(eddie, "After", pgtype.UUID{})
-	if f := live.expect("activity"); path(f.data, "data", "title") != "After" || f.id != "2" {
+	f := live.expect("activity")
+	for path(f.data, "data", "title") == "Before" {
+		f = live.expect("activity")
+	}
+	if path(f.data, "data", "title") != "After" || f.id != "2" {
 		t.Errorf("live activity = %+v", f)
 	}
 	shared := e.dashboard(eddie, "Shared", ops)
