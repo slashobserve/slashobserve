@@ -12,7 +12,7 @@ function expectTrack(track: HTMLElement) {
   const classes = track.className.split(" ")
   expect(classes).toContain("h-7")
   expect(classes).toContain("p-0.5")
-  expect(classes).toContain("rounded-full")
+  expect(classes).toContain("rounded-control")
   expect(classes).toContain("bg-muted")
   expect(classes).toContain("narrow:h-11")
   expect(classes.some((name) => name.startsWith("gap-"))).toBe(false)
@@ -23,7 +23,7 @@ function expectItem(item: HTMLElement) {
   expect(classes).toContain("h-full")
   expect(classes).toContain("px-2.5")
   expect(classes).toContain("gap-1.5")
-  expect(classes).toContain("rounded-full")
+  expect(classes).toContain("rounded-segment")
   expect(classes).toContain("text-13")
   expect(classes).toContain("font-medium")
   expect(classes).toContain("text-muted-foreground")
@@ -34,7 +34,7 @@ function expectItem(item: HTMLElement) {
 }
 
 describe("segmented constants", () => {
-  it("draw a round track without a gap and a borderless round item", () => {
+  it("draw a rounded track without a gap and a borderless rounded item", () => {
     const track = document.createElement("div")
     track.className = segmentedTrack
     expectTrack(track)
