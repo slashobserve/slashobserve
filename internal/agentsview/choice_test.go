@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -238,5 +239,51 @@ func TestTheCheckAnswersWhatTheListOffers(t *testing.T) {
 	}
 	if _, err := h.MayChoose(t.Context(), r.ada, nil, Purpose("other"), mustUUID(t, r.observer)); err == nil {
 		t.Error("an unknown purpose was accepted")
+	}
+}
+
+func TestWithNoObserverRowThereIsNoDefault(t *testing.T) {
+	t.Parallel()
+	r := newRoster(t)
+	r.f.d.Exec(t, `DELETE FROM agents WHERE builtin AND owner_id IS NULL`)
+	got := r.choose(r.ada, Observe{}, "?purpose=private_responder")
+	if got.DefaultAgentID != nil {
+		t.Errorf("default = %s, want none", *got.DefaultAgentID)
+	}
+}
+
+func TestASettingsStoreThatCannotBeReadIsAnInternalError(t *testing.T) {
+	t.Parallel()
+	r := newRoster(t)
+	r.f.d.Exec(t, `DROP TABLE workspace_settings CASCADE`)
+	var body map[string]any
+	if code := get(t, router(r.f.d, r.ada, Observe{}), "/api/v1/agents?purpose=private_responder", &body); code != http.StatusInternalServerError || body["code"] != "internal" {
+		t.Errorf("GET = %d %v, want 500 internal", code, body)
+	}
+}
+
+func TestACallerWhoLeftBeforeTheAnswerIsNotToldOfAFailure(t *testing.T) {
+	t.Parallel()
+	r := newRoster(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	w := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/agents?purpose=private_responder", nil)
+	router(r.f.d, r.ada, Observe{}).ServeHTTP(w, req)
+	if strings.Contains(w.Body.String(), "internal") {
+		t.Errorf("a left caller was answered %d %s", w.Code, w.Body)
+	}
+}
+
+func TestACallerWhoseIdIsNotAnIdCannotChooseAnything(t *testing.T) {
+	t.Parallel()
+	r := newRoster(t)
+	h := NewHandler(r.f.d.DB, Observe{}, slog.New(slog.DiscardHandler))
+	nobody := auth.Principal{Kind: auth.KindUser, ID: "nobody", Role: auth.RoleEditor}
+	subject := Subject{Kind: SubjectDashboard, ID: mustUUID(t, r.f.dashboard("Any", r.ada))}
+	for _, s := range []*Subject{nil, &subject} {
+		if _, err := h.MayChoose(t.Context(), nobody, s, PurposeCommentAgent, mustUUID(t, r.observer)); err == nil {
+			t.Errorf("subject %v: a caller with no id was accepted", s)
+		}
 	}
 }
