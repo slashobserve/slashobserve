@@ -3,6 +3,7 @@ import { ChevronDownIcon } from "lucide-react"
 
 import { AuthorMark } from "@/components/author-mark"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,6 +34,17 @@ function ConnectLink() {
     >
       {connectAgentText}
     </Link>
+  )
+}
+
+function LoadFailed({ onRetry }: { onRetry: () => void }) {
+  return (
+    <span role="status" className="flex items-center gap-1.5 text-xs">
+      Could not load who answers
+      <Button type="button" variant="outline" size="xs" onClick={onRetry}>
+        Retry
+      </Button>
+    </span>
   )
 }
 
@@ -97,6 +109,7 @@ export function ResponderPicker({
   const chip = variant === "chip"
   const comment = variant === "comment"
   if (state.resolving) return null
+  if (state.failed) return <LoadFailed onRetry={state.retry} />
   if (groups.length === 0 || state.locked) {
     if (current === null) return <ConnectLink />
     return chip ? (

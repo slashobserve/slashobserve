@@ -365,7 +365,8 @@ describe("the comment box", () => {
       "GET /agents": () => problem(500, "internal"),
     })
     const { user } = renderAuthed(<Harness place={newComment} />)
-    expect(await screen.findByText("Could not load the agents")).toBeVisible()
+    expect(await screen.findByText("Could not load who answers")).toBeVisible()
+    expect(screen.getByRole("button", { name: "Retry" })).toBeVisible()
     expect(screen.queryByRole("checkbox", { name: "Ask" })).toBeNull()
     await user.type(field(), "Plain{Enter}")
     await waitFor(() => expect(api.calls("POST", "/threads")).toHaveLength(1))

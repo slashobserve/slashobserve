@@ -29,8 +29,6 @@ const stickySchema = z.record(z.string(), z.string())
 
 export type AgentsState = "loading" | "failed" | "ready"
 
-export const agentsFailedText = "Could not load the agents"
-
 export type ThreadSeed = { agent: ThreadAgent | null; agentOff: boolean }
 
 export type CommentAsk = {
@@ -244,6 +242,8 @@ export function useCommentAsk(
       },
       pick: null,
       resolving: false,
+      failed: state === "failed",
+      retry: () => void query.refetch(),
       locked: false,
       reset: () => undefined,
     },

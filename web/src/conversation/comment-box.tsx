@@ -5,7 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
 
-import { agentsFailedText, type CommentAsk } from "./comment-ask"
+import type { CommentAsk } from "./comment-ask"
 import { ResponderPicker } from "./responder-menu"
 
 export function CommentContext({ text }: { text: string }) {
@@ -53,9 +53,7 @@ export function CommentFooter({
     <div className="flex items-center gap-1 py-0.5 pr-1.5 pl-2">
       {ask?.shown === true ? <AskControls ask={ask} /> : null}
       {ask?.state === "failed" ? (
-        <span role="status" className="pl-1 text-xs text-muted-foreground">
-          {agentsFailedText}
-        </span>
+        <ResponderPicker state={ask.picker} variant="comment" />
       ) : null}
       <span className="flex-1" />
       {children}

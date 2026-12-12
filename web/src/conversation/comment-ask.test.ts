@@ -47,6 +47,8 @@ function ask(on: boolean, token: string | null): CommentAsk {
       choose: () => undefined,
       pick: null,
       resolving: false,
+      failed: false,
+      retry: () => undefined,
       locked: false,
       reset: () => undefined,
     },
