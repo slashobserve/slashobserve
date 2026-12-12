@@ -17,6 +17,7 @@ import {
   choosesResponder,
   observerResponder,
   refOf,
+  refusalText,
   responderGroups,
   responderOf,
   subjectParam,
@@ -82,7 +83,8 @@ function useSetChatResponder(chatId: string) {
       queryClient.setQueryData(chatKeys.responder(chatId), saved),
     onError: (error) => {
       toast.error(
-        problemText(error, { fallback: "Could not change who answers." })
+        refusalText(error) ??
+          problemText(error, { fallback: "Could not change who answers." })
       )
       void queryClient.invalidateQueries({
         queryKey: chatKeys.responder(chatId),
@@ -97,6 +99,9 @@ export type ResponderState = {
   current: Responder | null
   choose: (agent: AgentListItem) => void
   pick: AgentRef | null
+  resolving: boolean
+  locked: boolean
+  reset: () => void
 }
 
 const idle: ResponderState = {
@@ -105,6 +110,9 @@ const idle: ResponderState = {
   current: null,
   choose: () => undefined,
   pick: null,
+  resolving: false,
+  locked: false,
+  reset: () => undefined,
 }
 
 function chatIdOf(place: Place): string | null {
@@ -137,10 +145,11 @@ export function useResponder(
     ...responderOptionsQuery(subjectParam(subject)),
     enabled: active,
   }).data
-  const stored = useQuery({
+  const storedQuery = useQuery({
     ...chatResponderQuery(chatId ?? ""),
     enabled: active && chatId !== null,
-  }).data
+  })
+  const stored = storedQuery.data
   const [local, setLocal] = useState<{
     key: string
     responder: Responder
@@ -163,8 +172,11 @@ export function useResponder(
       : builtinOn
         ? observerResponder
         : null
-  const current = chosen ?? fallback
+  const resolving = storedQuery.isLoading
+  const locked = stored?.read_only === true
+  const current = resolving ? null : (chosen ?? fallback)
   function choose(agent: AgentListItem) {
+    if (locked) return
     const responder = responderOf(agent)
     if (chatId === null) {
       setLocal({ key: placeId, responder })
@@ -184,5 +196,8 @@ export function useResponder(
     choose,
     pick:
       chatId === null && local?.key === placeId ? refOf(local.responder) : null,
+    resolving,
+    locked,
+    reset: () => setLocal(null),
   }
 }

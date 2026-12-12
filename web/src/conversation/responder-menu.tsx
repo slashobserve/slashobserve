@@ -96,7 +96,8 @@ export function ResponderPicker({
   const { current, groups } = state
   const chip = variant === "chip"
   const comment = variant === "comment"
-  if (groups.length === 0) {
+  if (state.resolving) return null
+  if (groups.length === 0 || state.locked) {
     if (current === null) return <ConnectLink />
     return chip ? (
       <Badge variant="outline" className="max-w-full text-muted-foreground">

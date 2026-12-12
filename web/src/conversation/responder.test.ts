@@ -4,7 +4,9 @@ import type * as z from "zod/mini"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture, type Partially } from "@/test/api-fixtures"
 
-import { planSend } from "./send-plan"
+import { ApiError } from "@/api/errors"
+
+import { planRevise, planSend } from "./send-plan"
 import {
   answersOutside,
   choosesResponder,
@@ -14,6 +16,7 @@ import {
   observerResponder,
   placeholderFor,
   refOf,
+  refusalText,
   responderGroups,
   responderOf,
   subjectParam,
@@ -50,7 +53,7 @@ describe("responderGroups", () => {
     expect(groups.map((group) => group.label)).toEqual([
       "Built in",
       "Your connected agents",
-      "Service accounts that take runs",
+      "Service accounts",
       "A2A agents",
     ])
     expect(groups[0]?.options[0]).toMatchObject({
@@ -62,9 +65,10 @@ describe("responderGroups", () => {
     expect(groups[3]?.options[0]?.detail).toBe("Viewer, proposes")
   })
 
-  it("hides saved agents and empty groups", () => {
-    const groups = responderGroups([saved, claude], null)
-    expect(groups.map((group) => group.kind)).toEqual(["mcp"])
+  it("lists saved agents the server offers and leaves empty groups out", () => {
+    const groups = responderGroups([claude, saved], null)
+    expect(groups.map((group) => group.kind)).toEqual(["saved", "mcp"])
+    expect(groups[0]?.label).toBe("Saved agents")
     expect(groups[0]?.options[0]?.isDefault).toBe(false)
   })
 
@@ -147,6 +151,7 @@ describe("landingLabel", () => {
   it.each([
     [{ kind: "chat", chatId: null }, "In a new chat"],
     [{ kind: "chat", chatId: "c1" }, "In this chat"],
+    [{ kind: "chat", chatId: "c1", threadId: "t1" }, "In this thread"],
     [
       { kind: "thread", threadId: null, agent: null, agentOff: false },
       "In a new thread",
@@ -169,6 +174,24 @@ describe("subjectParam", () => {
     expect(subjectParam({ kind: "dashboard", id: "d1" })).toBe("dashboard:d1")
     expect(subjectParam({ kind: "proposal", id: "p1" })).toBe("proposal:p1")
     expect(subjectParam({ kind: "annotation", id: "a1" })).toBeUndefined()
+  })
+})
+
+describe("refusalText", () => {
+  it.each([
+    ["agent_not_supported", "That agent cannot answer here."],
+    ["responder_not_allowed", "You cannot choose that agent here."],
+    ["field_not_allowed", "That cannot be sent in this chat."],
+  ])("says what %s means", (code, text) => {
+    expect(refusalText(new ApiError(422, code, "refused"))).toBe(text)
+  })
+
+  it("leaves other problems to the caller", () => {
+    expect(refusalText(new ApiError(422, "other", "refused"))).toBeNull()
+    expect(
+      refusalText(new ApiError(500, "agent_not_supported", "x"))
+    ).toBeNull()
+    expect(refusalText(new Error("x"))).toBeNull()
   })
 })
 
@@ -249,6 +272,39 @@ describe("where a send goes", () => {
     expect(about).toMatchObject({
       via: "chat.post",
       target: { subject: { kind: "dashboard", id: "d1" } },
+    })
+  })
+
+  it("answers in the thread of a chat on every route", () => {
+    const place = { kind: "chat", chatId: "c1", threadId: "t1" } as const
+    expect(planSend(place, null, delivery, draft)).toMatchObject({
+      via: "chat.turn",
+      input: { chatId: "c1", threadId: "t1" },
+    })
+    expect(
+      planSend(place, null, delivery, { ...draft, queues: true })
+    ).toMatchObject({ via: "chat.queue", chatId: "c1", threadId: "t1" })
+    expect(
+      planSend(place, null, delivery, { ...draft, outside: true })
+    ).toMatchObject({
+      via: "chat.post",
+      target: { chatId: "c1" },
+      threadId: "t1",
+    })
+  })
+
+  it("keeps the thread when it revises", () => {
+    const place = { kind: "chat", chatId: "c1", threadId: "t1" } as const
+    const dashboard = { kind: "dashboard", id: "d1" } as const
+    expect(
+      planSend(place, dashboard, delivery, { ...draft, kind: "revise" })
+    ).toMatchObject({
+      via: "chat.turn",
+      input: { kind: "revise", chatId: "c1", threadId: "t1" },
+    })
+    expect(planRevise(place, dashboard, "f1", "k1")).toMatchObject({
+      via: "chat.turn",
+      input: { kind: "revise", chatId: "c1", threadId: "t1" },
     })
   })
 

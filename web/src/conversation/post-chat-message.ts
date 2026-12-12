@@ -18,6 +18,7 @@ export type ChatTarget =
 
 type PostInput = {
   target: ChatTarget
+  threadId: string | undefined
   body: string
   kind: "ask" | "investigate"
   clientId: string
@@ -30,6 +31,7 @@ export function usePostChatMessage() {
   return useMutation({
     mutationFn: async ({
       target,
+      threadId,
       body,
       kind,
       clientId,
@@ -50,6 +52,7 @@ export function usePostChatMessage() {
           body: {
             body,
             kind,
+            ...(threadId === undefined ? {} : { thread_id: threadId }),
             client_id: clientId,
             ...(timeZone === undefined ? {} : { time_zone: timeZone }),
             ...(context === undefined || context.length === 0

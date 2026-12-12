@@ -26,7 +26,11 @@ function item(
   id: string,
   kind: "builtin" | "saved" | "mcp" | "a2a",
   name: string,
-  extra: { grant_id?: string } = {}
+  extra: Partial<{
+    grant_id: string
+    write_mode: "direct" | "propose"
+    owner: { kind: "user"; id: string; name: string }
+  }> = {}
 ) {
   return fixture(componentSchemas.AgentListItem, { id, kind, name, ...extra })
 }
@@ -37,9 +41,11 @@ const choices = fixture(componentSchemas.AgentsOverview, {
   default_agent_id: "o1",
   agents: [
     item("o1", "builtin", "Observer"),
-    item("s1", "saved", "Checkout watcher"),
+    item("s1", "saved", "Checkout watcher", {
+      owner: { kind: "user", id: "u1", name: "Ada" },
+    }),
     item("c1", "mcp", "Claude Code", { grant_id: grant }),
-    item("a1", "a2a", "Incident bot"),
+    item("a1", "a2a", "Incident bot", { write_mode: "propose" }),
   ],
 })
 
@@ -163,6 +169,21 @@ describe("the comment box", () => {
     ]) {
       expect(within(menu).getByText(label)).toBeVisible()
     }
+    expect(
+      within(
+        within(menu).getByRole("menuitemradio", { name: /Observer/ })
+      ).getByText("Default")
+    ).toBeVisible()
+    expect(
+      within(
+        within(menu).getByRole("menuitemradio", { name: /Checkout watcher/ })
+      ).getByText("Yours")
+    ).toBeVisible()
+    expect(
+      within(
+        within(menu).getByRole("menuitemradio", { name: /Incident bot/ })
+      ).getByText("Proposes only")
+    ).toBeVisible()
     await user.click(
       within(menu).getByRole("menuitemradio", { name: /Claude Code/ })
     )

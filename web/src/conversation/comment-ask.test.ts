@@ -10,7 +10,11 @@ import {
   type CommentAsk,
 } from "./comment-ask"
 import { ungated } from "./delivery"
-import { observerResponder } from "./responder"
+import {
+  commentDetailOf,
+  observerResponder,
+  type AgentListItem,
+} from "./responder"
 import { askedBody } from "./use-composer"
 
 function agent(
@@ -39,6 +43,9 @@ function ask(on: boolean, token: string | null): CommentAsk {
       current: observerResponder,
       choose: () => undefined,
       pick: null,
+      resolving: false,
+      locked: false,
+      reset: () => undefined,
     },
     token,
     agentName: "Observer",
@@ -110,5 +117,28 @@ describe("asksBlocked", () => {
 
   it("lets an open version ask", () => {
     expect(asksBlocked(ungated, observerResponder)).toBe(false)
+  })
+})
+
+describe("commentDetailOf", () => {
+  const detail = commentDetailOf("u1")
+  const mine = { kind: "user" as const, id: "u1", name: "Ada" }
+  const theirs = { kind: "user" as const, id: "u2", name: "Ben" }
+
+  function listed(overrides: Partial<AgentListItem>) {
+    return fixture(componentSchemas.AgentListItem, overrides)
+  }
+
+  it("marks the default, the person's own saved agents and proposing agents", () => {
+    expect(detail(agent("o1", "builtin"), true)).toBe("Default")
+    expect(detail(listed({ kind: "saved", owner: mine }), false)).toBe("Yours")
+    expect(detail(listed({ kind: "saved", owner: theirs }), false)).toBe("")
+    const proposing = listed({ kind: "a2a", write_mode: "propose" })
+    expect(detail(proposing, false)).toBe("Proposes only")
+  })
+
+  it("keeps the shared detail for the other kinds", () => {
+    const direct = listed({ kind: "a2a", role: "editor", write_mode: "direct" })
+    expect(detail(direct, false)).toBe("Editor")
   })
 })

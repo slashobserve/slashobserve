@@ -1,3 +1,4 @@
+import { ApiError } from "@/api/errors"
 import type { components } from "@/api/schema.gen"
 import {
   a2aAgentMark,
@@ -39,21 +40,15 @@ const groupLabels: Record<AgentKind, string> = {
   builtin: "Built in",
   saved: "Saved agents",
   mcp: "Your connected agents",
-  service_account: "Service accounts that take runs",
+  service_account: "Service accounts",
   a2a: "A2A agents",
 }
 
 const groupOrder: readonly AgentKind[] = [
   "builtin",
-  "mcp",
-  "service_account",
-  "a2a",
-]
-
-export const commentGroupOrder: readonly AgentKind[] = [
-  "builtin",
   "saved",
   "mcp",
+  "service_account",
   "a2a",
 ]
 
@@ -89,17 +84,30 @@ function detailOf(agent: AgentListItem, isDefault: boolean): string {
   }
 }
 
+export function commentDetailOf(
+  viewerId: string
+): (agent: AgentListItem, isDefault: boolean) => string {
+  return (agent, isDefault) => {
+    if (isDefault) return "Default"
+    if (agent.kind === "saved" && agent.owner?.id === viewerId) return "Yours"
+    if (agent.kind === "a2a" && agent.write_mode === "propose") {
+      return "Proposes only"
+    }
+    return detailOf(agent, isDefault)
+  }
+}
+
 export function responderGroups(
   agents: readonly AgentListItem[],
   defaultId: string | null,
-  order: readonly AgentKind[] = groupOrder
+  detail: (agent: AgentListItem, isDefault: boolean) => string = detailOf
 ): ResponderGroup[] {
-  return order.flatMap((kind) => {
+  return groupOrder.flatMap((kind) => {
     const options = agents
       .filter((agent) => agent.kind === kind)
       .map((agent) => {
         const isDefault = agent.id === defaultId
-        return { agent, isDefault, detail: detailOf(agent, isDefault) }
+        return { agent, isDefault, detail: detail(agent, isDefault) }
       })
     return options.length === 0
       ? []
@@ -155,6 +163,7 @@ export function refOf(responder: Responder): AgentRef | null {
 export function landingLabel(place: Place): string {
   switch (place.kind) {
     case "chat":
+      if (place.threadId !== undefined) return "In this thread"
       return place.chatId === null ? "In a new chat" : "In this chat"
     case "thread":
       return place.threadId === null ? "In a new thread" : "In this thread"
@@ -191,8 +200,18 @@ export function deliveryOutcome(
   return { delivery, agentName, runId }
 }
 
-export const savedWithoutRunText =
-  "Saved without a run. Connect an agent, or pick one you already connected, and send again."
+export const savedWithoutRunText = "Saved without a run"
+
+const refusalTexts: Record<string, string> = {
+  agent_not_supported: "That agent cannot answer here.",
+  responder_not_allowed: "You cannot choose that agent here.",
+  field_not_allowed: "That cannot be sent in this chat.",
+}
+
+export function refusalText(error: unknown): string | null {
+  if (!(error instanceof ApiError) || error.status !== 422) return null
+  return refusalTexts[error.code] ?? null
+}
 
 export function waitingText(agentName: string): string {
   return `Waiting for ${agentName} to pick this up.`

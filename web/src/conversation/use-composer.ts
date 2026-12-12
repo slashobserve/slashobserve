@@ -95,6 +95,7 @@ import {
   deliveryOutcome,
   landingLabel,
   placeholderFor,
+  refusalText,
   takesModel,
   type DeliveryOutcome,
 } from "./responder"
@@ -319,7 +320,9 @@ export function chosenDelivery(
 export function placeKey(place: Place): string {
   switch (place.kind) {
     case "chat":
-      return `chat:${place.chatId ?? ""}`
+      return place.threadId === undefined
+        ? `chat:${place.chatId ?? ""}`
+        : `chat:${place.chatId ?? ""}:${place.threadId}`
     case "thread":
       return `thread:${place.threadId ?? ""}`
     case "canvas":
@@ -361,6 +364,8 @@ function threadFailureText(error: unknown): Failure {
 }
 
 function chatFailureText(error: unknown): Failure | null {
+  const refused = refusalText(error)
+  if (refused !== null) return { text: refused, invalid: false }
   const described = describeSubmitError(error)
   if (!described.inline) {
     toast.error(described.message)
@@ -444,6 +449,7 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
           via: "posted",
           posted: await postChat.mutateAsync({
             target: send.target,
+            threadId: send.threadId,
             body: send.prompt,
             kind: send.kind,
             clientId: send.clientId,
@@ -456,6 +462,9 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
           withModelChoice(
             {
               chatId: send.chatId,
+              ...(send.threadId === undefined
+                ? {}
+                : { threadId: send.threadId }),
               prompt: send.prompt,
               kind: send.kind,
               ...withContext(send.context),
@@ -530,7 +539,11 @@ export function useComposer(input: ComposerInput): ComposerModel {
   const agents = useMentionableAgents(place.kind !== "chat")
   const mentionTarget = subject === null ? null : threadTargetOf(subject)
   const { deliver } = useDeliver(subject, input.timeZone)
-  const responder = useResponder(place, subject, key)
+  const responder = useResponder(
+    place,
+    subject,
+    `${key}:${subject?.kind ?? ""}:${subject?.id ?? ""}`
+  )
   const builtinOff = !useServerOffers().builtin_agent
   const outside = answersOutside(responder.current)
   const answersWithoutBuiltin = responder.active && (outside || builtinOff)
@@ -812,13 +825,14 @@ export function useComposer(input: ComposerInput): ComposerModel {
     setPicked(null)
     setChosen({})
     setCursor(freshCursor)
+    responder.reset()
     returnFocus()
   }
 
   function supersede(via: Send["via"]) {
     void queryClient.invalidateQueries({
       queryKey:
-        via === "chat.turn" || via === "chat.queue"
+        via === "chat.turn" || via === "chat.queue" || via === "chat.post"
           ? observeKeys.mineAll()
           : threadKeys.list(mentionTarget ?? ""),
     })
@@ -834,6 +848,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
   function sendFailure(plan: Send, error: unknown): Failure | null {
     switch (plan.via) {
       case "chat.turn":
+      case "chat.post":
         return chatFailureText(error)
       case "chat.queue": {
         const problem = queuedTurnProblem(error)
@@ -886,7 +901,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
   }
 
   async function submit() {
-    if (delivering(sendNow())) return
+    if (delivering(sendNow()) || responder.resolving) return
     if (wire === "") {
       if (place.kind === "chat") {
         fail({

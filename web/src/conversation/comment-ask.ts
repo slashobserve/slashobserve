@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from "react"
 import { queryOptions, useQuery } from "@tanstack/react-query"
+import { useRouteContext } from "@tanstack/react-router"
 import * as z from "zod/mini"
 
 import { api } from "@/api/client"
@@ -12,7 +13,7 @@ import { scopedKey } from "@/lib/scoped-storage"
 
 import { deliveryGate, type GateInput } from "./delivery"
 import {
-  commentGroupOrder,
+  commentDetailOf,
   observerResponder,
   responderGroups,
   responderOf,
@@ -147,6 +148,7 @@ export function useCommentAsk(
   gate: GateInput
 ): CommentAsk {
   const param = subject === null ? undefined : subjectParam(subject)
+  const { principal } = useRouteContext({ from: "/_authed" })
   const builtinOn = useServerOffers().builtin_agent
   const listed = useQuery({
     ...commentAgentsQuery(param),
@@ -184,13 +186,16 @@ export function useCommentAsk(
       groups: responderGroups(
         agents,
         listed?.default_agent_id ?? null,
-        commentGroupOrder
+        commentDetailOf(principal.id)
       ),
       current,
       choose: (agent) => {
         if (param !== undefined) writeSticky(param, agent.id)
       },
       pick: null,
+      resolving: false,
+      locked: false,
+      reset: () => undefined,
     },
     token:
       current === null
