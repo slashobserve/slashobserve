@@ -1,5 +1,5 @@
 import { roleLabels } from "@/lib/roles"
-import { savedAgentLink } from "@/studio/state"
+import { savedAgentLink, usdText } from "@/studio/state"
 import { triggerSentence } from "@/studio/trigger-text"
 
 import { agentLink } from "./agent-ref"
@@ -130,15 +130,14 @@ export function monthSpend(row: AgentListItem): MonthSpend {
   return { kind: "spent", spent: row.month_cost_usd, cap: row.monthly_cap_usd }
 }
 
-const capFormat = new Intl.NumberFormat("en-US", {
+const wholeDollars = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 2,
+  maximumFractionDigits: 0,
 })
 
 export function capText(cap: number): string {
-  return capFormat.format(cap)
+  return Number.isInteger(cap) ? wholeDollars.format(cap) : usdText(cap)
 }
 
 export function budgetSpent(spent: number, cap: number): boolean {

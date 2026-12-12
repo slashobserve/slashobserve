@@ -84,10 +84,7 @@ describe("agentSummary", () => {
   })
 
   it.each([
-    [
-      row({ kind: "saved", trigger_count: 0 }),
-      ["No triggers"],
-    ],
+    [row({ kind: "saved", trigger_count: 0 }), ["No triggers"]],
     [row({ kind: "builtin" }), ["Answers chats, comments and mentions"]],
     [
       row({ kind: "mcp", connected_at: "2026-12-02T10:00:00Z" }),
