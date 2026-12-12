@@ -30,6 +30,7 @@ export function useCardRead(): CardRead {
       api
         .POST("/saved-agents/a2a-card", { body: readCardBody(input) })
         .then(unwrap),
+    gcTime: 0,
   })
   const attempted = !mutation.isIdle
   return {
