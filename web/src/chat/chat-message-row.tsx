@@ -1,6 +1,5 @@
 import { useRef, useState, type PointerEvent } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { Link, useNavigate } from "@tanstack/react-router"
 import {
   BuildingIcon,
   CrosshairIcon,
@@ -9,6 +8,7 @@ import {
   SearchIcon,
   ServerIcon,
   UserIcon,
+  ZapIcon,
 } from "lucide-react"
 
 import { MessageReactions, ReactButton } from "@/comments/message-reactions"
@@ -16,7 +16,6 @@ import { AuthorMark } from "@/components/author-mark"
 import { BylineName } from "@/components/byline-name"
 import { buttonVariants } from "@/components/ui/button"
 import { actingLine, markOf } from "@/lib/author"
-import { chatThreadLink } from "@/lib/links"
 import { cn } from "@/lib/utils"
 import { observeRequestQuery } from "@/observe/queries"
 import { CancelWaitingButton } from "@/observe/request-actions"
@@ -32,11 +31,18 @@ import {
   messageKind,
   runKindWord,
 } from "./message-model"
+import { MessageThreadLink, useOpenThread } from "./message-thread-link"
 import { ThreadDigestCard } from "./thread-digest"
 
 type ContextRef = components["schemas"]["ContextRef"]
 
 const holdMs = 450
+const runNowPrefix = "Run now by "
+
+type AgentOfMessage = {
+  savedAgentId: string
+  trigger: string | null
+}
 
 function ContextIcon({ kind }: { kind: ContextRef["kind"] }) {
   switch (kind) {
@@ -104,6 +110,38 @@ function MessageBodyText({ message }: { message: ChatMessage }) {
   )
 }
 
+function WakeBody({ text }: { text: string }) {
+  return (
+    <div className="text-sm leading-[1.55] wrap-anywhere">
+      Woke on{" "}
+      <span className="inline-flex items-center gap-1 rounded-control bg-primary-container px-1.5 font-medium text-on-primary-container">
+        <ZapIcon aria-hidden="true" className="size-3" />
+        {text}
+      </span>
+    </div>
+  )
+}
+
+function MessageBody({
+  message,
+  agent,
+}: {
+  message: ChatMessage
+  agent: AgentOfMessage | undefined
+}) {
+  if (agent !== undefined && message.kind === "wake") {
+    return <WakeBody text={message.body} />
+  }
+  if (
+    agent !== undefined &&
+    message.kind === "system" &&
+    message.body.startsWith(runNowPrefix)
+  ) {
+    return <div className="text-sm leading-[1.55]">Run now</div>
+  }
+  return <MessageBodyText message={message} />
+}
+
 function RunMeta({ message }: { message: ChatMessage }) {
   const run = message.run
   const request = useQuery({
@@ -168,19 +206,21 @@ export function ChatMessageRow({
   message,
   highlighted,
   inThread = false,
+  agent,
 }: {
   chatId: string
   message: ChatMessage
   highlighted: boolean
   inThread?: boolean
+  agent?: AgentOfMessage | undefined
 }) {
-  const navigate = useNavigate()
+  const openThread = useOpenThread(chatId, agent?.savedAgentId)
   const [picking, setPicking] = useState(false)
   const hold = useHold(() => setPicking(true))
   const answer = messageKind(message) === "answer"
   const run = message.run
   const queryKey = chatKeys.messages(chatId)
-  const toThread = () => void navigate(chatThreadLink(chatId, message.id))
+  const toThread = () => openThread(message.id)
   return (
     <article
       data-request={message.id}
@@ -208,8 +248,10 @@ export function ChatMessageRow({
           className="size-[26px]"
         />
         {inThread ? null : (
-          <Link
-            {...chatThreadLink(chatId, message.id)}
+          <MessageThreadLink
+            chatId={chatId}
+            messageId={message.id}
+            savedAgentId={agent?.savedAgentId}
             aria-label="Reply in thread"
             title="Reply in thread"
             className={cn(
@@ -218,7 +260,7 @@ export function ChatMessageRow({
             )}
           >
             <MessageSquareIcon aria-hidden="true" />
-          </Link>
+          </MessageThreadLink>
         )}
       </div>
       <div className="pt-px">
@@ -231,6 +273,11 @@ export function ChatMessageRow({
             acting={actingLine(message.actor)}
             className="text-13 font-semibold"
           />
+          {agent?.trigger == null ? null : (
+            <span className="text-xs text-muted-foreground">
+              {agent.trigger}
+            </span>
+          )}
           {answer ? <RunMeta message={message} /> : null}
           <time
             dateTime={message.created_at}
@@ -246,7 +293,7 @@ export function ChatMessageRow({
             onContinue={toThread}
           />
         ) : (
-          <MessageBodyText message={message} />
+          <MessageBody message={message} agent={agent} />
         )}
         {message.run !== null && !answer ? (
           <WaitingForAgent runId={message.run.id} />
@@ -256,6 +303,7 @@ export function ChatMessageRow({
             chatId={chatId}
             message={message}
             active={highlighted}
+            savedAgentId={agent?.savedAgentId}
           />
         )}
         {message.reactions.length === 0 ? null : (

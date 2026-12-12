@@ -71,6 +71,13 @@ export function chatThreadLink(chatId: string, threadId: string) {
   } as const
 }
 
+export function agentRunLink(savedAgentId: string, threadId: string) {
+  return {
+    to: "/agents/saved/$savedAgentId/runs/$threadId",
+    params: { savedAgentId, threadId },
+  } as const
+}
+
 export function findingPath(findingId: string): string {
   return path("findings", findingId)
 }

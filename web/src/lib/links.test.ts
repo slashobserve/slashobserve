@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  agentRunLink,
   askLink,
   chatLink,
   chatPath,
@@ -90,6 +91,10 @@ describe("dashboard links", () => {
     expect(chatThreadLink("c1", "t1").params).toEqual({
       chatId: "c1",
       threadId: "t1",
+    })
+    expect(agentRunLink("a1", "t1")).toEqual({
+      to: "/agents/saved/$savedAgentId/runs/$threadId",
+      params: { savedAgentId: "a1", threadId: "t1" },
     })
     expect(observationsLink()).toEqual({ to: "/observations", search: {} })
     expect(observationsLink({ new: "1" }).search).toEqual({ new: "1" })

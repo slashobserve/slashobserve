@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query"
-import { Link } from "@tanstack/react-router"
 import {
   ChevronRightIcon,
   CircleCheckIcon,
@@ -13,7 +12,6 @@ import { AuthorMark } from "@/components/author-mark"
 import { Button } from "@/components/ui/button"
 import { applyHint, applyLabel } from "@/bench/proposal-model"
 import { markOfParticipant } from "@/lib/author"
-import { chatThreadLink } from "@/lib/links"
 import { cn } from "@/lib/utils"
 import { observeRequestQuery } from "@/observe/queries"
 import { mergeProblems } from "@/proposals/merge-problem"
@@ -22,6 +20,7 @@ import { problemText } from "@/api/errors"
 import { useNow } from "@/components/relative-time"
 
 import type { ChatMessage } from "./chat-messages"
+import { MessageThreadLink } from "./message-thread-link"
 import {
   digestMood,
   digestTitle,
@@ -114,10 +113,12 @@ export function ThreadDigestCard({
   chatId,
   message,
   active,
+  savedAgentId,
 }: {
   chatId: string
   message: ChatMessage
   active: boolean
+  savedAgentId?: string | undefined
 }) {
   const now = useNow()
   const thread = message.thread
@@ -166,13 +167,15 @@ export function ThreadDigestCard({
           className="ml-auto size-3.5 text-muted-foreground"
         />
       </span>
-      <Link
-        {...chatThreadLink(chatId, message.id)}
+      <MessageThreadLink
+        chatId={chatId}
+        messageId={message.id}
+        savedAgentId={savedAgentId}
         aria-label={`Open thread: ${title}`}
         className="rounded-card text-sm leading-[1.4] font-medium outline-none after:absolute after:inset-0 after:rounded-card focus-visible:after:ring-2 focus-visible:after:ring-ring"
       >
         {title}
-      </Link>
+      </MessageThreadLink>
       <span className="flex items-center gap-2 text-xs text-muted-foreground">
         {participants.length === 0 ? null : (
           <span aria-hidden="true" className="inline-flex pl-1">
