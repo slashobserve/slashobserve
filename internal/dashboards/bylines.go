@@ -45,7 +45,7 @@ func pointersOf(versions []VersionMeta) []*VersionMeta {
 func creatorsOf(items []ListItem) []*Creator {
 	out := make([]*Creator, len(items))
 	for i := range items {
-		out[i] = &items[i].Dashboard.Creator
+		out[i] = &items[i].Creator
 	}
 	return out
 }
