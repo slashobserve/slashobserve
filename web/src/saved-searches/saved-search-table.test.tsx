@@ -315,6 +315,9 @@ describe("Saved search row menu", () => {
     const dialog = await screen.findByRole("alertdialog", {
       name: "Delete Checkout errors?",
     })
+    expect(
+      within(dialog).getByText("Removed for everyone in Payments")
+    ).toBeInTheDocument()
     await user.click(
       within(dialog).getByRole("button", { name: "Delete saved search" })
     )

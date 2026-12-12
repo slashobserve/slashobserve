@@ -367,7 +367,6 @@ function TraceSearchWorkspace({
                 onAsk={ask.ask}
                 pending={ask.asking}
                 onCancel={ask.cancel}
-                placeholder=""
               />
             </div>
           ) : null}

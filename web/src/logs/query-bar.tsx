@@ -438,7 +438,6 @@ export function QueryBar({ filters }: { filters?: ReactNode }) {
               onAsk={onAsk}
               pending={ask.asking}
               onCancel={ask.cancel}
-              placeholder=""
             />
           </div>
         ) : null}

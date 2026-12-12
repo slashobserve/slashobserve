@@ -224,12 +224,6 @@ const sortHints: Record<TraceSortKey, [string, string]> = {
   errors: ["Fewest errors first.", "Most errors first."],
 }
 
-export function sortText(sort: TraceSort | null): string | null {
-  if (sort === null) return null
-  const [ascending, descending] = sortHints[sort.key]
-  return sort.direction === "ascending" ? ascending : descending
-}
-
 export type ListOrder = { text: string; newest: boolean }
 
 const newestSort: TraceSort = { key: "start", direction: "descending" }

@@ -130,7 +130,6 @@ export function QueryBar() {
             onAsk={ask.ask}
             pending={ask.asking}
             onCancel={ask.cancel}
-            placeholder=""
           />
         ) : null}
         {asking && ask.answer !== null ? (

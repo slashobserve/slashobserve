@@ -307,23 +307,16 @@ export function TraceSearchForm({
             className="font-mono"
             onChange={(event) => edited(setQ)(event.target.value)}
           />
-          {queryReplacesFields || reference !== null ? (
-            <p className="text-xs text-muted-foreground">
-              {queryReplacesFields
-                ? "This query replaces the fields above."
-                : null}{" "}
-              {reference === null ? null : (
-                <a
-                  href={reference.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline underline-offset-3"
-                >
-                  {reference.label}
-                </a>
-              )}
-            </p>
-          ) : null}
+          {reference === null ? null : (
+            <a
+              href={reference.url}
+              target="_blank"
+              rel="noreferrer"
+              className="self-start text-xs underline underline-offset-3"
+            >
+              {reference.label}
+            </a>
+          )}
         </div>
       ) : null}
     </form>

@@ -332,6 +332,7 @@ describe("saving from the panel menu", () => {
     const dialog = await screen.findByRole("alertdialog", {
       name: 'Remove "Notes"?',
     })
+    expect(within(dialog).getByText("Saves a new version")).toBeInTheDocument()
     await user.click(
       within(dialog).getByRole("button", { name: "Remove panel" })
     )

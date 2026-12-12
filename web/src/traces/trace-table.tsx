@@ -42,7 +42,6 @@ import {
   openTraceLabel,
   percentile,
   rowDurationText,
-  sortText,
   sortTraceRows,
   type TraceRow,
   type TraceSort,
@@ -409,13 +408,10 @@ function SortedTraceTable({
         {selection !== null ? (
           <p className="text-muted-foreground">Showing only the selection.</p>
         ) : null}
-        {sortText(sort) === null ? null : (
-          <p className="ml-auto text-xs text-muted-foreground">
-            {sortText(sort)}
-          </p>
-        )}
-        {headerActions}
-        <ColumnsMenu hidden={hidden} onToggle={onToggleColumn} />
+        <div className="ml-auto flex items-center gap-x-3">
+          {headerActions}
+          <ColumnsMenu hidden={hidden} onToggle={onToggleColumn} />
+        </div>
       </div>
       <DataGrid
         label="Traces"

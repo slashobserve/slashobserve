@@ -9,6 +9,7 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
+  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -62,6 +63,9 @@ export function DeleteSavedSearchDialog({
           <AlertDialogTitle className="wrap-anywhere">
             Delete {saved.title}?
           </AlertDialogTitle>
+          <AlertDialogDescription>
+            Removed for everyone in {saved.folder.title}
+          </AlertDialogDescription>
         </AlertDialogHeader>
         {problem !== null ? (
           <Alert variant="destructive">

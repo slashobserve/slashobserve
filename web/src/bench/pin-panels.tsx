@@ -49,7 +49,6 @@ export function PinPanel({
     <AddPanelToDashboard
       idBase="evidence"
       defaultTitle={item.title}
-      description="Adds this evidence as a full-width panel under the dashboard's last row, as a new version, and lists it under Pinned in this chat. The panel shows the dashboard's time range, not the answer's."
       summary="Add a panel from the evidence of an answer"
       panelFor={(slot) => slotPanel(panel, slot)}
       onClose={onClose}

@@ -171,7 +171,7 @@ export function PanelChrome({
           grabbable &&
             "group/header panel-drag-handle cursor-grab active:cursor-grabbing"
         )}
-        title={grabbable ? "Drag to move" : undefined}
+        aria-label={grabbable ? "Drag to move" : undefined}
         style={{ height: panelHeaderHeight }}
       >
         {dragHandle ? (

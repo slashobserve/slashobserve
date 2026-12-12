@@ -245,9 +245,6 @@ describe("traces page", () => {
     )
     await user.type(form.getByLabelText("TraceQL"), '{{ name = "x" }')
     expect(form.getByLabelText("Span name")).toBeDisabled()
-    expect(
-      form.getByText(/This query replaces the fields above/)
-    ).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Search traces" }))
     await waitFor(() =>
       expect(router.state.location.search).toMatchObject({
@@ -477,7 +474,6 @@ describe("traces page", () => {
     const { user, router, sent } = open("/traces/ch")
     const table = await grid()
     await table.findByText("checkout")
-    expect(screen.getByText("Slowest first.")).toBeInTheDocument()
     await user.click(table.getByRole("button", { name: "Spans" }))
     await waitFor(() =>
       expect(router.state.location.search).toMatchObject({ sort: "spans" })
@@ -496,7 +492,6 @@ describe("traces page", () => {
     const table = await grid()
     await table.findByText("checkout")
     await user.click(table.getByRole("button", { name: "Root service" }))
-    expect(screen.getByText("Root service A to Z.")).toBeInTheDocument()
     const services = table
       .getAllByText(/^(checkout|cart|ads)$/)
       .map((cell) => ({

@@ -101,7 +101,6 @@ import {
   pageSortParam,
   percentile,
   rowDurationText,
-  sortText,
   sortTraceRows,
   traceRows,
   type TraceRow,
@@ -595,11 +594,7 @@ describe("trace rows", () => {
     })
   })
 
-  it("describes the order", () => {
-    expect(sortText(null)).toBeNull()
-    expect(sortText({ key: "span", direction: "descending" })).toBe(
-      "Root span Z to A."
-    )
+  it("words the list order", () => {
     expect(listOrder(null)).toEqual({ text: "newest first", newest: true })
     expect(listOrder({ key: "duration", direction: "ascending" })).toEqual({
       text: "fastest first",

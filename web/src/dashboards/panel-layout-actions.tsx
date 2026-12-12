@@ -8,6 +8,7 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
+  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -109,6 +110,7 @@ export function RemovePanelDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Remove "{title}"?</AlertDialogTitle>
+          <AlertDialogDescription>Saves a new version</AlertDialogDescription>
         </AlertDialogHeader>
         {problem !== null ? (
           <Alert variant="destructive">
