@@ -1,7 +1,7 @@
 import { useEffect } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
-import { PlusIcon } from "lucide-react"
+import { LockIcon, PlusIcon } from "lucide-react"
 
 import { LoadProblem } from "@/components/load-problem"
 import { useNow } from "@/components/relative-time"
@@ -24,7 +24,7 @@ import { ungated } from "@/conversation/delivery"
 import { useComposer } from "@/conversation/use-composer"
 import { observeRequestQuery, type ObserveRequest } from "@/observe/queries"
 
-import { chatOptionMeta } from "./chat-rows"
+import { chatOptionMeta, readersLabel } from "./chat-rows"
 import { useChat, useChats, type Chat } from "./chats-queries"
 import { Conversation } from "./conversation"
 import {
@@ -114,45 +114,54 @@ export function DashboardChat({
     }
   }
 
+  const readers =
+    open.data === undefined ? "Only you" : readersLabel(open.data.chat)
   const unlisted = query.data === undefined && chatId === undefined
   const failed = unlisted && query.isError
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-none items-center gap-2 border-b px-4 py-2">
-        <Select items={items} value={openId ?? null} onValueChange={choose}>
-          <SelectTrigger
-            size="sm"
-            aria-label="Chat"
-            className={`flex-1 ${truncatingTriggerClass}`}
-          >
-            <SelectValue placeholder="New chat" />
-          </SelectTrigger>
-          <SelectContent
-            aria-label={chatsHeading}
-            alignItemWithTrigger={false}
-            align="start"
-          >
-            <SelectGroup>
-              <SelectLabel>{chatsHeading}</SelectLabel>
-              {options.map((chat) => (
-                <SelectItem key={chat.id} value={chat.id}>
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate">{chat.title}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {chatOptionMeta(chat, now)}
+      <div className="flex flex-none items-center gap-2 px-4 pt-1 pb-1">
+        <span className="inline-flex flex-none items-center gap-1 text-xs text-muted-foreground">
+          <LockIcon aria-hidden="true" className="size-3" />
+          {readers}
+        </span>
+        {options.length > 1 ? (
+          <Select items={items} value={openId ?? null} onValueChange={choose}>
+            <SelectTrigger
+              size="sm"
+              aria-label="Chat"
+              className={`min-w-0 flex-1 ${truncatingTriggerClass}`}
+            >
+              <SelectValue placeholder="New chat" />
+            </SelectTrigger>
+            <SelectContent
+              aria-label={chatsHeading}
+              alignItemWithTrigger={false}
+              align="start"
+            >
+              <SelectGroup>
+                <SelectLabel>{chatsHeading}</SelectLabel>
+                {options.map((chat) => (
+                  <SelectItem key={chat.id} value={chat.id}>
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate">{chat.title}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {chatOptionMeta(chat, now)}
+                      </span>
                     </span>
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectGroup>
-            <SelectSeparator />
-            <SelectItem value={allChatsValue}>All your chats</SelectItem>
-          </SelectContent>
-        </Select>
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+              <SelectSeparator />
+              <SelectItem value={allChatsValue}>All your chats</SelectItem>
+            </SelectContent>
+          </Select>
+        ) : null}
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
+          className="ml-auto flex-none"
           disabled={openId === undefined}
           onClick={() => onOpenChat(newChatId)}
         >
@@ -228,24 +237,15 @@ function NewChat({
   const things = usePanelThings(dashboardId)
   return (
     <div className="flex min-h-0 flex-1 flex-col justify-end gap-3 pb-1">
-      <p className="text-13 text-muted-foreground">
-        Ask the agent about {dashboardTitle}. When a change fits, the answer
-        offers it with Revise the dashboard.
-      </p>
-      <div>
-        <Composer
-          model={model}
-          size="full"
-          rows={2}
-          autoFocus
-          contextChips={contextChips}
-          things={things}
-          placeholder={`Ask about ${dashboardTitle}`}
-        />
-        <p className="mt-1.5 text-center text-xs text-muted-foreground">
-          Only you and Admins can see this chat.
-        </p>
-      </div>
+      <Composer
+        model={model}
+        size="full"
+        rows={2}
+        autoFocus
+        contextChips={contextChips}
+        things={things}
+        placeholder="Ask about this dashboard"
+      />
     </div>
   )
 }

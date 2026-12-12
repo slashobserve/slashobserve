@@ -103,7 +103,7 @@ export function DashboardDiscussion({
       target={`dashboard:${dashboardId}`}
       hint="Everyone who can see this dashboard sees it"
       placeholder="Message everyone, or @ an agent"
-      emptyText="No messages yet. Ask a question or leave a note."
+      emptyText="No messages yet"
       focusedThreadId={focusedThreadId}
       composerRef={composerRef}
       focus={{ wanted: focusWanted, onFocused: composerFocused }}
