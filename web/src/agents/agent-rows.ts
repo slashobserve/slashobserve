@@ -1,5 +1,5 @@
 import { roleLabels } from "@/lib/roles"
-import { savedAgentLink } from "@/studio/state"
+import { savedAgentLink, usdText } from "@/studio/state"
 import { triggerSentence } from "@/studio/trigger-text"
 
 import { agentLink } from "./agent-ref"
@@ -33,7 +33,7 @@ export function agentSummary(
       return [{ trigger: null, text: "Answers chats, comments and mentions" }]
     case "saved": {
       if (row.trigger_count === 0) {
-        return [{ trigger: null, text: "Runs when someone presses Run now" }]
+        return [{ trigger: null, text: "No triggers" }]
       }
       const parts: SummaryPart[] = row.triggers.map((trigger) => ({
         trigger: trigger.kind,
@@ -128,6 +128,20 @@ export function monthSpend(row: AgentListItem): MonthSpend {
       : { kind: "spent", spent: 0, cap: row.monthly_cap_usd }
   }
   return { kind: "spent", spent: row.month_cost_usd, cap: row.monthly_cap_usd }
+}
+
+const wholeDollars = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 0,
+})
+
+export function capText(cap: number): string {
+  return Number.isInteger(cap) ? wholeDollars.format(cap) : usdText(cap)
+}
+
+export function budgetSpent(spent: number, cap: number): boolean {
+  return cap <= 0 || spent >= cap
 }
 
 export function spentShare(spent: number, cap: number): number {

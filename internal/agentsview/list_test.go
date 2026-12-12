@@ -95,6 +95,32 @@ func TestOneListHoldsAnAgentOfEachKindWithItsKind(t *testing.T) {
 	}
 }
 
+func TestAServiceAccountsOwnerIsThePersonWhoCreatedItAndNoOneOnceTheyAreGone(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleAdmin)
+	bob := f.user("bob", auth.RoleEditor)
+	account := f.serviceAccount("ci", true)
+	f.accountAgent("ci", account)
+	f.d.Exec(t, `UPDATE service_accounts SET created_by = $2 WHERE id = $1`, account, bob.ID)
+	h := router(f.d, ada, Observe{})
+
+	if o := byName(agentList(t, h, ""))["ci"].Owner; o == nil || o.Kind != "user" || o.ID != bob.ID || o.Name != "bob" {
+		t.Errorf("a service account's owner = %+v, want bob", o)
+	}
+	if got := agentList(t, h, "?owner="+bob.ID); !slices.Equal(names(got), []string{"ci"}) || got.TotalCount != 1 {
+		t.Errorf("owner=bob = %v, total %d", names(got), got.TotalCount)
+	}
+	if got := agentList(t, h, "?owner="+ada.ID); len(got.Agents) != 0 || got.TotalCount != 0 {
+		t.Errorf("owner=ada = %v, total %d", names(got), got.TotalCount)
+	}
+
+	f.d.Exec(t, `UPDATE service_accounts SET created_by = NULL WHERE id = $1`, account)
+	if o := byName(agentList(t, h, ""))["ci"].Owner; o != nil {
+		t.Errorf("a service account whose creator is gone has owner %+v", o)
+	}
+}
+
 func mapValues(m map[string]AgentJSON) []AgentJSON {
 	out := make([]AgentJSON, 0, len(m))
 	for _, a := range m {
