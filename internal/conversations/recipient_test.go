@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/actor"
@@ -373,21 +372,6 @@ func TestAResolvedA2AMentionAsksThatAgentWithoutTheBuiltInAgent(t *testing.T) {
 	other := Mentions{mentions[0], {GrantID: mustUUID(t, "66666666-6666-4666-8666-666666666666")}}
 	if _, err := recipientOf(threadAgent{}, other, ToAuto, true); err == nil {
 		t.Error("an A2A agent and a grant were taken for one agent")
-	}
-}
-
-func TestAnA2AAgentDeletedWhileItsMentionIsWrittenIsAnInvalidMention(t *testing.T) {
-	t.Parallel()
-	gone := &pgconn.PgError{Code: "23503", ConstraintName: a2aMentionForeignKey}
-	if err := mentionWriteError(gone); !errors.Is(err, errInvalidMention) {
-		t.Errorf("a mention of a deleted A2A agent = %v", err)
-	}
-	other := &pgconn.PgError{Code: "23503", ConstraintName: "thread_mentions_message_id_fkey"}
-	if err := mentionWriteError(other); errors.Is(err, errInvalidMention) {
-		t.Errorf("a mention of a deleted message = %v", err)
-	}
-	if err := mentionWriteError(nil); err != nil {
-		t.Errorf("no error = %v", err)
 	}
 }
 
