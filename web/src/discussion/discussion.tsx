@@ -212,14 +212,18 @@ export function DiscussionFeed({
     [messages, changes, filter]
   )
   const [resolvedShown, setResolvedShown] = useState(false)
-  const resolvedThreads = useMemo(
+  const foldedThreads = useMemo(
     () =>
       new Set(
         threads
-          .filter((entry) => entry.thread.status === "resolved")
+          .filter(
+            (entry) =>
+              entry.thread.status === "resolved" &&
+              entry.thread.id !== focusedThreadId
+          )
           .map((entry) => entry.thread.id)
       ),
-    [threads]
+    [threads, focusedThreadId]
   )
   const shown = useMemo(
     () =>
@@ -228,9 +232,9 @@ export function DiscussionFeed({
         : entries.filter(
             (entry) =>
               entry.kind !== "message" ||
-              !resolvedThreads.has(entry.message.thread_id)
+              !foldedThreads.has(entry.message.thread_id)
           ),
-    [entries, resolvedShown, resolvedThreads]
+    [entries, resolvedShown, foldedThreads]
   )
   const anchor =
     blocks?.items.find((block) => block.id === blocks.anchor)?.id ?? null
@@ -311,6 +315,11 @@ export function DiscussionFeed({
   } else {
     body = (
       <>
+        {shown.length === 0 ? (
+          <p className="px-4 py-3 text-13 text-muted-foreground">
+            Every thread here is resolved.
+          </p>
+        ) : null}
         <ol aria-label="Discussion" className="flex flex-col px-4 pt-1 pb-4">
           {withDayBreaks(shown, today).map((row) => {
             if (row.kind === "day") {
@@ -429,7 +438,7 @@ export function DiscussionFeed({
             )
           })}
         </ol>
-        {resolvedThreads.size === 0 ? null : (
+        {foldedThreads.size === 0 ? null : (
           <div className="px-4 pb-4">
             <Button
               type="button"
@@ -443,9 +452,9 @@ export function DiscussionFeed({
               ) : (
                 <ChevronRightIcon aria-hidden="true" />
               )}
-              {resolvedThreads.size === 1
+              {foldedThreads.size === 1
                 ? "1 resolved thread"
-                : `${resolvedThreads.size} resolved threads`}
+                : `${foldedThreads.size} resolved threads`}
             </Button>
           </div>
         )}
