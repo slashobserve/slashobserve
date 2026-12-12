@@ -424,10 +424,10 @@ LEFT JOIN LATERAL (
          (count(*) FILTER (WHERE (r.usage->>'cost_usd') IS NOT NULL)) AS priced
   FROM runs r
   WHERE (r.origin <> 'system' OR r.kind = 'draft')
-      AND ((l.kind = 'builtin' AND (r.agent_id IS NULL OR r.agent_id = l.id OR r.input ? 'agent_id') AND (r.origin IN ('person', 'mention') OR r.kind = 'draft')
+      AND ((l.kind = 'builtin' AND (r.agent_id IS NULL OR r.agent_id = l.id) AND (r.origin IN ('person', 'mention') OR r.kind = 'draft')
           AND ($1::boolean OR (r.requested_by_kind = $2::text AND r.requested_by_id = $3::uuid)))
         OR (l.kind = 'service_account' AND $1::boolean AND r.agent_id = l.id)
-        OR (l.kind IN ('saved', 'mcp', 'a2a') AND r.agent_id = l.id AND NOT (r.input ? 'agent_id')))
+        OR (l.kind IN ('saved', 'mcp', 'a2a') AND r.agent_id = l.id))
     AND coalesce(r.finished_at, r.created_at) >= $4::timestamptz
 ) sp ON true
 ORDER BY (l.kind = 'builtin') DESC, l.updated_at DESC, l.id DESC

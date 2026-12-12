@@ -27,7 +27,7 @@ const (
 	DeliveryNoRun         = "no_run"
 )
 
-var errAgentNotSupported = &InvalidInputError{Code: CodeAgentNotSupported, Message: "a saved agent cannot answer a message in a shared chat yet"}
+var errAgentNotSupported = &InvalidInputError{Code: CodeAgentNotSupported, Message: "saved agents are not offered in a shared chat yet"}
 
 type PostInput struct {
 	ChatID    pgtype.UUID
@@ -95,6 +95,9 @@ func (a *Asks) Post(ctx context.Context, by auth.Principal, in PostInput) (Poste
 		purpose := agentsview.PurposeCommentAgent
 		if chat.Visibility == visibilityPrivate {
 			purpose = agentsview.PurposePrivateResponder
+		}
+		if purpose == agentsview.PurposeCommentAgent && in.Agent.Kind == AgentKindSaved {
+			return Posted{}, errAgentNotSupported
 		}
 		agent, err := a.service.chosenAgent(ctx, by, *in.Agent, purpose)
 		if err != nil {
@@ -241,11 +244,8 @@ func (a *Asks) postShared(ctx context.Context, by auth.Principal, chat dbsqlc.Ge
 }
 
 func withPickedAgent(in PostInput, agent dbsqlc.GetResponderAgentRow) (PostInput, error) {
-	switch {
-	case in.To == ToEveryone:
+	if in.To == ToEveryone {
 		return in, fieldNotAllowed("agent and to everyone exclude each other")
-	case agent.Kind == AgentKindSaved:
-		return in, errAgentNotSupported
 	}
 	in.Body = strings.TrimSpace(in.Body) + " @[" + mentionNameOf(agent.Name) + "](agent:" + agent.ID.String() + ")"
 	return in, nil

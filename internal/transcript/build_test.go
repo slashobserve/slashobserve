@@ -327,7 +327,8 @@ VALUES ($1, 'home', 'private', 'user', $2) RETURNING id::text`, workspaceID, e.a
 func TestSourceOfMarksARunThatNamesItsAgentInItsInputAsPicked(t *testing.T) {
 	t.Parallel()
 	agent := parseAgent("55555555-5555-4555-8555-555555555555")
-	picked, err := SourceOf(revisions.Run{AgentID: agent, Input: revisions.Input{AgentID: agent}}, revisions.Request{}, nil, datasource.Access{})
+	observer := parseAgent("66666666-6666-4666-8666-666666666666")
+	picked, err := SourceOf(revisions.Run{AgentID: observer, Input: revisions.Input{AgentID: agent}}, revisions.Request{}, nil, datasource.Access{})
 	if err != nil || !picked.Picked || picked.AgentID != agent {
 		t.Errorf("a picked run = %+v, %v", picked, err)
 	}

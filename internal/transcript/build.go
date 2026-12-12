@@ -67,9 +67,12 @@ type Source struct {
 func SourceOf(run revisions.Run, req revisions.Request, writeFolders []pgtype.UUID, access datasource.Access) (Source, error) {
 	s := Source{
 		RunID: uuidText(run.ID), Kind: run.RunKind, Intent: run.Intent, Finish: finishOf(req),
-		ConversationID: run.ConversationID, ThreadID: run.ThreadID, MessageID: run.MessageID, AgentID: run.AgentID, Picked: run.Input.AgentID.Valid,
+		ConversationID: run.ConversationID, ThreadID: run.ThreadID, MessageID: run.MessageID, AgentID: run.AgentID,
 		CreatedAt: run.CreatedAt.Time, ObservationID: req.ObservationID, ThreadAsk: req.ThreadAsk, ContinueNote: req.ContinueNote,
 		Requester: req.RequestedBy, WriteFolders: writeFolders, Access: access,
+	}
+	if picked := run.Input.AgentID; picked.Valid {
+		s.AgentID, s.Picked = picked, true
 	}
 	if agent := req.SavedAgent; agent != nil {
 		s.TriggerID, _ = db.ParseUUID(agent.TriggerID)

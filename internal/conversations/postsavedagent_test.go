@@ -14,9 +14,10 @@ import (
 
 func (w *world) wantPickedRun(t *testing.T, run string, agent pgtype.UUID, writer auth.Principal) {
 	t.Helper()
-	got := w.text(t, `SELECT concat_ws('|', r.agent_id::text, r.input ->> 'agent_id', coalesce(r.input #>> '{scope,agent,id}', '-'), r.requested_by_id::text, rr.assigned_kind)
-		FROM runs r JOIN run_rows rr ON rr.id = r.id WHERE r.id = $1`, id(t, run))
-	if want := agent.String() + "|" + agent.String() + "|-|" + writer.ID + "|builtin"; got != want {
+	observer := w.text(t, `SELECT id::text FROM agents WHERE builtin AND owner_id IS NULL`)
+	got := w.text(t, `SELECT concat_ws('|', r.agent_id::text, r.input ->> 'agent_id', coalesce(r.input #>> '{scope,agent,id}', '-'), r.requested_by_id::text, rr.assigned_kind, ra.kind, ra.agent_id::text)
+		FROM runs r JOIN run_rows rr ON rr.id = r.id JOIN run_agents ra ON ra.run_id = r.id WHERE r.id = $1`, id(t, run))
+	if want := observer + "|" + agent.String() + "|-|" + writer.ID + "|builtin|saved|" + agent.String(); got != want {
 		t.Errorf("the picked run = %q, want %q", got, want)
 	}
 }
@@ -61,9 +62,15 @@ func TestASavedAgentPickedForAMessageOrSetAsResponderAnswersAsTheWriterAndIsBill
 	if held := w.heldBySavedAgent(t, saved); held != 0 {
 		t.Errorf("the saved agent's budget holds %v for runs billed to Observer", held)
 	}
+	if n := w.count(t, `SELECT count(*) FROM run_rows WHERE agent_id = $1`, saved); n != 0 {
+		t.Errorf("the saved agent's own runs hold %d picked runs", n)
+	}
 	w.exec(t, `UPDATE runs SET agent_id = $1::uuid, input = jsonb_build_object('scope', jsonb_build_object('agent', jsonb_build_object('id', $1::uuid::text, 'name', 'Watcher', 'tools', '[]'::jsonb, 'cost_cap_usd', 0.5))) WHERE id = $2`, saved, first.ID)
 	if held := w.heldBySavedAgent(t, saved); held != 0.5 {
 		t.Errorf("the saved agent's own scheduled run holds %v, want 0.5", held)
+	}
+	if n := w.count(t, `SELECT count(*) FROM run_rows WHERE agent_id = $1`, saved); n != 1 {
+		t.Errorf("the saved agent's own runs hold %d runs, want its scheduled one", n)
 	}
 }
 

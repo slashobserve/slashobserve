@@ -174,9 +174,6 @@ func agentOfRun(ctx context.Context, q *dbsqlc.Queries, assignee Assignee, input
 		}
 		return id, nil
 	}
-	if input.AgentID.Valid {
-		return input.AgentID, nil
-	}
 	if assignee.builtin() {
 		return pgtype.UUID{}, nil
 	}
