@@ -30,6 +30,7 @@ import {
   type A2AForm,
   type A2AFormProblems,
 } from "./a2a"
+import { A2ACardRead, useCardRead } from "./a2a-card-read"
 
 type Props = {
   formId: string
@@ -37,6 +38,7 @@ type Props = {
   stored?: A2AConnection
   serverError: string | null
   firstInputRef?: RefObject<HTMLInputElement | null>
+  readsCard?: boolean
   onSubmit: (form: A2AForm) => void
   children?: ReactNode
 }
@@ -81,14 +83,19 @@ export function A2AFormFields({
   stored,
   serverError,
   firstInputRef,
+  readsCard = false,
   onSubmit,
   children,
 }: Props) {
   const baseId = useId()
+  const cardRead = useCardRead()
   const [form, setForm] = useState(initial)
   const [problems, setProblems] = useState<A2AFormProblems>({})
   const change = (patch: Partial<A2AForm>) =>
     setForm((current) => ({ ...current, ...patch }))
+
+  const readError = readsCard ? cardRead.error : null
+  const shownServerError = serverError === readError ? null : serverError
 
   function submit(event: SubmitEvent) {
     event.preventDefault()
@@ -107,7 +114,7 @@ export function A2AFormFields({
       <Field
         id={`${baseId}-card`}
         label="Agent card URL"
-        error={problems.cardUrl}
+        error={problems.cardUrl ?? readError ?? undefined}
       >
         <Input
           id={`${baseId}-card`}
@@ -117,10 +124,17 @@ export function A2AFormFields({
           placeholder="https://agent.example.com"
           className="font-mono narrow:h-11"
           value={form.cardUrl}
-          aria-invalid={problems.cardUrl !== undefined}
-          onChange={(event) => change({ cardUrl: event.target.value })}
+          aria-invalid={problems.cardUrl !== undefined || readError !== null}
+          onChange={(event) => {
+            change({ cardUrl: event.target.value })
+            cardRead.clear()
+          }}
+          onBlur={() => {
+            if (readsCard) cardRead.read(form)
+          }}
         />
       </Field>
+      {readsCard ? <A2ACardRead read={cardRead} /> : null}
       <Field id={`${baseId}-auth`} label="Sign-in">
         <Select
           items={authKinds}
@@ -227,14 +241,19 @@ export function A2AFormFields({
       <label className="flex min-h-8 cursor-pointer items-center gap-2.5 text-13 narrow:min-h-11">
         <Checkbox
           checked={form.allowPrivate}
-          onCheckedChange={(checked) => change({ allowPrivate: checked })}
+          onCheckedChange={(checked) => {
+            change({ allowPrivate: checked })
+            if (readsCard && cardRead.attempted) {
+              cardRead.read({ cardUrl: form.cardUrl, allowPrivate: checked })
+            }
+          }}
         />
         Allow private network addresses
       </label>
       {children}
-      {serverError === null ? null : (
+      {shownServerError === null ? null : (
         <Alert variant="destructive">
-          <AlertDescription>{serverError}</AlertDescription>
+          <AlertDescription>{shownServerError}</AlertDescription>
         </Alert>
       )}
     </form>
