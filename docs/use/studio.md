@@ -363,11 +363,13 @@ For pushes to arrive, the agent must reach `SLASHOBSERVE_PUBLIC_URL`.
 A run with a time limit ends with `run_timeout` when the limit passes, whatever its task's state.
 When the task completes, the run ends as `finish_run` ends it: it succeeds only if the agent saved a finding, a proposal or a version.
 A task that fails, is rejected or is canceled by the agent fails the run with `agent_failed` and the agent's message, and a task that asks for credentials fails it with `a2a_auth_required`.
+
 A task that asks for input parks the run in `input_required`, which reads as running, releases its lease and slot, and posts the agent's question in the run's thread of the agent's chat.
 Someone who may run the agent answers in that thread, on the Runs tab or with `POST /api/v1/chats/{id}/messages` and the thread's `thread_id`.
 The answer queues the same run again and goes to the agent as a reply to the same task, then the run is followed as before.
 Cancelling a parked run, or deleting the agent, cancels the agent's task.
 A parked run does not expire, and a run with no thread of its own to ask in still fails with `agent_failed` when its task asks for input.
+
 When the agent does not answer the handoff within a few seconds, the run fails with `agent_failed` rather than being sent again, since the agent may have taken it.
 When the agent no longer knows the task, the run fails with `agent_failed`; any other error from the agent leaves the run to the next check.
 
