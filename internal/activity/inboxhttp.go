@@ -26,6 +26,8 @@ type InboxItemJSON struct {
 	TargetTitle *string `json:"target_title"`
 	Excerpt     *string `json:"excerpt"`
 	Question    *string `json:"question"`
+	ChatID      *string `json:"chat_id"`
+	ThreadID    *string `json:"thread_id"`
 }
 
 type InboxJSON struct {
@@ -45,6 +47,8 @@ func InboxJSONOf(page InboxPage) InboxJSON {
 			TargetTitle: httpapi.OptionalString(item.TargetTitle),
 			Excerpt:     httpapi.OptionalString(item.Excerpt),
 			Question:    httpapi.OptionalString(item.Question),
+			ChatID:      httpapi.OptionalString(item.ChatID),
+			ThreadID:    httpapi.OptionalString(item.ThreadID),
 		})
 	}
 	if page.Next != "" {

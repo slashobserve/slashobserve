@@ -99,6 +99,7 @@ type DraftTurn struct {
 	Stop      string      `json:"stop"`
 	ToolCalls []DraftCall `json:"tool_calls"`
 	Usage     DraftUsage  `json:"-"`
+	CostUSD   *float64    `json:"-"`
 }
 
 type DraftModelError struct{ Failure string }

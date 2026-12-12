@@ -361,23 +361,27 @@ func chatRefusal(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, id p
 }
 
 func (s *Service) ArchiveChat(ctx context.Context, by auth.Principal, id pgtype.UUID) error {
-	ownerID, err := db.ParseUUID(by.ID)
+	reader, err := readerOf(by)
 	if err != nil {
-		return fmt.Errorf("chat owner id: %w", err)
+		return err
 	}
 	columns, err := actor.In(ctx, by, "").Columns()
 	if err != nil {
 		return fmt.Errorf("chat owner: %w", err)
 	}
 	return s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		row, err := q.ArchiveChat(ctx, dbsqlc.ArchiveChatParams{ID: id, OwnerKind: string(by.Kind), OwnerID: ownerID})
-		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-			return chatRefusal(ctx, q, by, id)
-		case err != nil:
-			return fmt.Errorf("archive chat: %w", err)
-		}
-		target := audit.Target{Kind: "chat", ID: row.ID.String(), DashboardID: nullUUID(row.DashboardID), ObservationID: nullUUID(row.ObservationID)}
-		return audit.Record(ctx, q, audit.Event{Action: actionChatArchive, Target: target, Chat: uuid.NullUUID{UUID: row.ID.Bytes, Valid: true}, By: columns.AuditBy()})
+		return archiveChatIn(ctx, q, by, reader, columns, id)
 	})
+}
+
+func archiveChatIn(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, reader chatReader, columns actor.Columns, id pgtype.UUID) error {
+	row, err := q.ArchiveChat(ctx, dbsqlc.ArchiveChatParams{ID: id, OwnerKind: reader.kind, OwnerID: reader.id})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return chatRefusal(ctx, q, by, id)
+	case err != nil:
+		return fmt.Errorf("archive chat: %w", err)
+	}
+	target := audit.Target{Kind: "chat", ID: row.ID.String(), DashboardID: nullUUID(row.DashboardID), ObservationID: nullUUID(row.ObservationID)}
+	return audit.Record(ctx, q, audit.Event{Action: actionChatArchive, Target: target, Chat: uuid.NullUUID{UUID: row.ID.Bytes, Valid: true}, By: columns.AuditBy()})
 }

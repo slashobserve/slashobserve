@@ -362,13 +362,13 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 - Saved searches: `save_search`, `list_saved_searches` and `update_saved_search`.
 - Objects: `describe` reads the card of one dashboard, panel, observation, block, proposal, answer, saved search, datasource, service or saved agent; see [`describe`](#describe).
 - Agents: `list_agents` lists every agent you can see, with its kind, owner, state, last run and this month's spend, and takes `kind`, `owner`, `state` and `q` (text in the name) filters.
-- Saved agents: `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `merge_agent_draft`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent` manage the agents of the [Agent Studio](studio.md), `merge_agent_draft` takes a change that `draft_agent` drafted with `agent_id` and saves it as one version, and `create_saved_agent` can take a `triggers` list that is saved with the agent in one step; deleting one is for the web app, the API and the CLI.
+- Saved agents: `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `merge_agent_draft`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent` manage the agents of the [Agent Studio](studio.md), `merge_agent_draft` takes a change that `draft_agent` drafted with `agent_id`, by its `run_id` or as the draft itself, and saves it as one version, and `create_saved_agent` can take a `triggers` list that is saved with the agent in one step; deleting one is for the web app, the API and the CLI.
 - Describe: `draft_agent` drafts a saved agent from a plain request and saves nothing; see [`draft_agent`](#draft_agent).
 - Agent triggers: `list_agent_triggers`, `create_agent_trigger`, `update_agent_trigger`, `backtest_agent_trigger` and `list_agent_wakes` manage what wakes a saved agent (`backtest_agent_trigger` replays the last 7 days or `window_seconds`, up to 30 days, and also tests a trigger for an agent that is not saved yet, when sent `datasource_uids` and `cost_cap_usd` in place of `id`) and show when a wake was refused; deleting a trigger is for the web app, the API and the CLI.
 - Agent versions: `list_agent_versions` lists the changes made to a saved agent's definition, newest first, each with who made it, the fields that changed and the whole definition before and after; it takes `id`, `limit` and `cursor`, and answers `next_cursor` and `total_count`. A version too long for one answer keeps only its changed fields in `before` and `after`, and then a clipped `instructions` with `truncated` true; the API route has the full text.
   A new trigger starts paused on a server with a real model provider.
 - Annotations: `list_annotations`, `create_annotation` and `update_annotation`; see [annotations](annotations.md).
-- Activity: `list_activity` reads the [activity](activity.md) log.
+- Activity: `list_activity` reads the [activity](activity.md) log, and `whats_changed` sums up what changed since a time.
 - Public links: `create_public_link` and `list_public_links` share a dashboard or an RCA revision with people who have no account; see [Public link tools](#public-link-tools).
 - Inbox: `list_inbox` and `set_inbox_item_done` read and clear a person's [inbox](inbox.md).
 - Access: `request_comment_access` asks for comment access and `list_access_requests` lists open requests.
@@ -378,7 +378,7 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 
 An MCP client can hand a question to the built-in agent, as the person who connected it.
 `start_run` queues a run and answers at once, and `get_run` follows it.
-`cancel_run`, `retry_run`, `rerun_run`, `continue_run` and `conclude_run` control it, `list_runs` and `list_chats` find earlier work, `open_chat` opens an empty chat, `set_chat_scope` sets what a chat's runs read, and `save_run_answer` keeps an answer.
+`cancel_run`, `retry_run`, `rerun_run`, `continue_run` and `conclude_run` control it, `list_runs` and `list_chats` find earlier work, `open_chat` opens an empty chat, `set_chat_scope` sets what a chat's runs read, `set_chat_state` pins, archives, reads or mutes a chat for you, and `save_run_answer` keeps an answer.
 `list_models` lists the models a run can use and the efforts each takes.
 The built-in agent needs a model provider on the server; without one, `start_run` answers `agent_unavailable`.
 
@@ -451,7 +451,7 @@ A claim tool called with a run that is not yours at that attempt answers `not_yo
 `claim_epoch` is optional on `report_run`, `finish_run`, `release_run` and `get_run_brief`; send it, because with it a call from a claim that was handed back and taken again also answers `not_your_run`.
 
 The session lists the tools SlashObserve's own agent has for that kind of run, with the same text, and none above the requester's role.
-The session leaves out the 50 tools that no run has, such as the claim tools, `start_run` and the comment writes; [the agent](../concepts/agent.md#tools-in-a-run) lists them with their reasons.
+The session leaves out the 51 tools that no run has, such as the claim tools, `start_run` and the comment writes; [the agent](../concepts/agent.md#tools-in-a-run) lists them with their reasons.
 It acts for the person who asked and records every call in the run's steps.
 Its prompt list is empty, because the `observe` prompt is read on the first connection.
 
@@ -752,6 +752,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `search_audit_events` | Admin |
 | `search_workspace` | Viewer |
 | `set_chat_scope` | Viewer |
+| `set_chat_state` | Viewer |
 | `set_home_dashboard` | Viewer |
 | `set_inbox_item_done` | Viewer |
 | `show_panel` | Viewer |
@@ -770,6 +771,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `update_panels` | Viewer |
 | `update_saved_agent` | Viewer |
 | `update_saved_search` | Viewer |
+| `whats_changed` | Viewer |
 
 The lowest role is the one the web app needs for the same work, and folder access decides the rest, as in the web app.
 A person's client can create and change dashboards in their own My Dashboards, comment where they can comment, and query every datasource, whatever their role.
@@ -814,7 +816,7 @@ Other codes belong to one tool and are listed in its entry.
 Each tool carries MCP annotations that say what it does.
 `readOnlyHint` is true for a tool that only reads.
 `destructiveHint` is true for a tool that can overwrite or delete what someone saved.
-Those tools are `update_dashboard`, `update_panels`, `restore_dashboard_version`, `update_block`, `arrange_blocks`, `update_observation`, `update_annotation`, `update_saved_search`, `update_saved_agent`, `update_agent_trigger`, `edit_comment`, `rename_folder`, `rename_run`, `discard_block`, `discard_proposal`, `merge_proposal`, `merge_agent_draft`, `set_home_dashboard`, `clear_home_dashboard`, `set_inbox_item_done`, `cancel_run` and `set_chat_scope`.
+Those tools are `update_dashboard`, `update_panels`, `restore_dashboard_version`, `update_block`, `arrange_blocks`, `update_observation`, `update_annotation`, `update_saved_search`, `update_saved_agent`, `update_agent_trigger`, `edit_comment`, `rename_folder`, `rename_run`, `discard_block`, `discard_proposal`, `merge_proposal`, `merge_agent_draft`, `set_home_dashboard`, `clear_home_dashboard`, `set_inbox_item_done`, `cancel_run`, `set_chat_scope` and `set_chat_state`.
 A client that approves only non-destructive tools on its own therefore asks before any of them runs.
 
 `list_datasources`, `list_dashboards`, `get_dashboard`, `query_range`, `query_instant` and `describe` also publish an `outputSchema`, so a client knows the fields of a result before it calls.
@@ -1498,11 +1500,16 @@ Saves a logs, trace or metrics search with a title, so people can open it from t
 
 #### `draft_agent`
 
-Turns a plain request, such as "tell me when checkout errors pass 2%", into the draft of a saved agent, as **New agent** in the [Agent Studio](studio.md#describe) does, and saves nothing.
+Turns a plain request, such as "tell me when checkout errors pass 2%", into the draft of a saved agent, as **New agent** in the [Agent Studio](studio.md#describe) does, and saves no agent.
 It needs an Editor, and a run cannot call it, because a run's cost is counted once for the run and `draft_agent` makes model calls outside it.
 
-- The draft has a `number`, a `name`, `instructions`, `datasource_uids`, `folder_ids`, `tools`, `triggers` as real rules, `cost_cap_usd` and `monthly_cap_usd`, who it `acts_as` and what it `writes_to`.
+- The draft has a `number`, a `name`, `instructions`, `datasource_uids`, `folder_ids`, `tools`, `tell_user_ids`, `tell_team_ids`, `model`, `effort`, `triggers` as real rules, `cost_cap_usd` and `monthly_cap_usd`, who it `acts_as` and what it `writes_to`.
   Its fields, `build_new` included, are those of `create_saved_agent`, so save it by passing them as they are.
+  The model does not pick who to tell or the model, so a new draft leaves them empty and a revision keeps what `previous` holds; a draft of a change starts from the agent's.
+- The draft is kept on a hidden `draft` run, named by the draft's `run_id`.
+  No run list, the Runs tab, the Observer's run counts or the Inbox shows it, it makes no chat message, and it never expires; deleting the agent it changes deletes it.
+  Its model usage counts toward the daily spend limits and the Observer's month spend.
+  A person edits it with `PATCH /api/v1/saved-agents/drafts/{run_id}`, and `merge_agent_draft` takes the edited draft by `run_id`.
 - It picks only datasources, folders and tools the caller can use.
   A pick the caller cannot use is dropped and named in `left_out`, and the server checks the rest the way `create_saved_agent` does.
   Every draft has both budgets.
@@ -1836,7 +1843,7 @@ No tool withdraws a revision: people do that in the web app, through the HTTP AP
 These tools hand work to SlashObserve's own agent and read its runs.
 They act as the person who connected the client, with their role and folder access.
 `start_run`, `retry_run`, `rerun_run`, `continue_run` and `cancel_run` are over MCP only, because a run that started another would escape the cost and call limits of the first.
-`conclude_run` and `set_chat_scope` are a person's controls over their own runs and chats, so no run gets them either.
+`conclude_run`, `set_chat_scope` and `set_chat_state` are a person's controls over their own runs and chats, so no run gets them either.
 The built-in agent has the reads, and renames, pins, unpins and archives only runs of its own chat.
 
 #### `list_models`
@@ -2048,6 +2055,18 @@ Replaces the scope of one of your chats, as `PUT /api/v1/chats/{id}/scope` does:
 - Only the chat's owner can do so: an Admin who can read it gets `chat_read_only`, and anyone else `not_found`.
 - It answers the chat with its new `scope`, and is advertised destructive because it replaces the scope.
 
+#### `set_chat_state`
+
+Pins, archives, marks read or mutes a chat for you, as `PUT /api/v1/chats/{id}/state` does.
+
+- It takes the `id` of a chat and at least one of `pinned`, `archived`, `read` and `muted`, each true or false; a field left out stays as it is, and setting a field to the value it has changes nothing.
+- A private chat is yours alone to change, and a shared chat's state is yours alone: you may change a shared chat of a subject you can read when you wrote in it, were mentioned in it or started a run in it.
+- Archiving a private chat archives every request in it, and `archived` false brings the chat and them back; archiving is recorded as `chat.archive`.
+- `muted` dims the chat in the web app and does not change the inbox.
+- An Admin who can read someone else's private chat gets `chat_read_only`, and anyone else, or an unknown id, `not_found`.
+- A service-account key may only pin or archive a private chat it owns; `read`, `muted` and a shared chat answer `user_session_required`.
+- It answers the chat's `pinned_at`, `archived_at`, `read_at` and `muted` for you, and is advertised destructive because it overwrites the state.
+
 #### `list_runs`
 
 Lists the caller's runs, newest first with pinned ones on top.
@@ -2195,10 +2214,20 @@ It covers dashboard saves, restores, moves and deletes, annotations, findings an
 - It lists only the events of folders the key can see, plus the [admin changes](activity.md#admin-changes) when the key is an Admin's.
 - The built-in agent has it too.
 
+#### `whats_changed`
+
+Sums up what changed since a time in the folders the caller may read, oldest first: one line per kind of object, naming each changed object and how many changes it had.
+It is the same summary as the changes in a run's `run_input`, so an agent calls it when that summary left some out.
+
+- Pass `since` (RFC 3339), 7 days ago by default, and `cursor` from `next_cursor` with the same `since` for the next page.
+- A run reads only what its brief reads: a saved agent scoped to folders sees only those and the folders it writes, and an admins-only folder stays out unless the run writes there.
+- A saved agent can call it whatever its tool list says.
+- The built-in agent has it too.
+
 #### `list_inbox`
 
 Lists the [inbox](inbox.md) of the person who signed in to the connected agent: what asks something of them.
-Each item has the `reason`, whether it is `unread` and its `state` (`unread`, `read` or `done`), and the result has `unread_count`.
+Each item has the `reason`, whether it is `unread` and its `state` (`unread`, `read` or `done`), the `chat_id` and `thread_id` it happened in (or null), and the result has `unread_count`.
 
 - Pass `view` (`for_you`, `proposals`, `mentions` or `everything`, `for_you` by default), `filter`, `limit` and `cursor` from `next_cursor`.
   `filter` is `open` by default, `unread` for the open items that are unread, or `done` for the items marked done.

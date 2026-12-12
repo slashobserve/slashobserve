@@ -14,6 +14,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/a2adispatch"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/config"
+	"github.com/slashobserve/slashobserve/internal/drafthttp"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/scheduler"
 	"github.com/slashobserve/slashobserve/internal/workspace"
@@ -184,5 +185,21 @@ func TestModuleRoutesAndTheCapabilityFollowTheWorkspaceWhileTheInstallIsOn(t *te
 		if status, _ := requestRoute(t, m.modelListRoute(module), http.MethodGet, "/models"); status != tc.status {
 			t.Errorf("%s: models %d", tc.name, status)
 		}
+	}
+}
+
+func TestEditingADraftAnswersAgentOffWhileApplyingItStillWorks(t *testing.T) {
+	t.Parallel()
+	drafts := drafthttp.NewHandler(nil, slog.New(slog.DiscardHandler))
+	const editPath = "/saved-agents/drafts/00000000-0000-0000-0000-0000000000d1"
+	if status, body := requestRoute(t, agentModule{on: false}.routes(drafts), http.MethodPatch, editPath); status != http.StatusNotFound || !strings.Contains(body, `"code":"agent_off"`) {
+		t.Errorf("off edit: %d %s", status, body)
+	}
+	if status, body := requestRoute(t, agentModule{on: false}.routes(drafts), http.MethodPost, "/saved-agents/draft"); status != http.StatusNotFound || !strings.Contains(body, `"code":"agent_off"`) {
+		t.Errorf("off draft: %d %s", status, body)
+	}
+	apply := drafthttp.NewApplyHandler(nil, slog.New(slog.DiscardHandler))
+	if status, body := requestRoute(t, apply, http.MethodPost, "/saved-agents/a1/apply-draft"); status == http.StatusNotFound && strings.Contains(body, "agent_off") {
+		t.Errorf("apply-draft is refused as agent_off: %d %s", status, body)
 	}
 }

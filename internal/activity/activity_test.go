@@ -248,6 +248,7 @@ func TestAnExcerptFlattensWhitespaceAndMentionsAndCutsAtAWord(t *testing.T) {
 	}{
 		{"  a\n\tb  ", 10, "a b"},
 		{"hi " + mention + " and @[x](grant:0190a0b0-0000-7000-8000-000000000002)", 40, "hi @Ann Lee and @x"},
+		{"@[Triage](agent:0190a0b0-0000-7000-8000-000000000003) look", 40, "@Triage look"},
 		{"@[x](team:0190a0b0-0000-7000-8000-000000000002)", 80, "@[x](team:0190a0b0-0000-7000-8000-000000000002)"},
 		{"alpha beta gamma delta", 12, "alpha beta..."},
 		{"alpha, beta", 7, "alpha..."},
@@ -926,6 +927,7 @@ type inboxWorld struct {
 	ann, bob, ada                 auth.Principal
 	dash                          string
 	mention, reply, failed, owned int64
+	chat, first, second, asked    string
 }
 
 func (e *env) inboxWorld(t *testing.T) inboxWorld {
@@ -939,6 +941,15 @@ func (e *env) inboxWorld(t *testing.T) inboxWorld {
 	}
 	message := func(thread, body string, p auth.Principal) string {
 		return insert(`INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'user', $3, $4)`, thread, body, p.ID, p.Name)
+	}
+	conversation := insert(`INSERT INTO conversations (workspace_id, subject_kind, dashboard_id, visibility) VALUES ('00000000-0000-0000-0000-000000000001', 'dashboard', $1, 'shared')`, w.dash)
+	mirror := func(id, thread string, root any) {
+		e.d.Exec(t, `INSERT INTO messages (id, workspace_id, conversation_id, thread_id, run_id, kind, author_kind, author_id, author_name, body, created_at)
+			SELECT tm.id, tm.workspace_id, $2::uuid, $3::uuid, tm.run_id, CASE WHEN tm.run_id IS NULL THEN 'message' ELSE 'run' END, tm.author_kind, tm.author_id, tm.author_name, tm.body, tm.created_at
+			FROM thread_messages tm WHERE tm.id = $1`, id, conversation, root)
+		if root == nil {
+			e.d.Exec(t, `INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id, message_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, $3)`, thread, conversation, id)
+		}
 	}
 	failedRun := func(kind, intent, origin string, dashboard any, input map[string]any, failure any) string {
 		encoded, err := json.Marshal(input)
@@ -954,14 +965,17 @@ func (e *env) inboxWorld(t *testing.T) inboxWorld {
 
 	first := insert(`INSERT INTO threads (workspace_id, dashboard_id, dashboard_version) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1)`, w.dash)
 	hey := message(first, "hey @[Ann](user:"+w.ann.ID+")\n look  at p99", w.bob)
+	mirror(hey, first, nil)
 	w.mention = e.add(t, Entry{Type: TypeThreadMentioned, TargetID: uid(t, first), Owner: OnDashboard(dash), Actor: by(w.bob),
 		Data: map[string]any{"message_id": hey, "mentioned": map[string]any{"kind": "user", "id": w.ann.ID}}})
 
 	second := insert(`INSERT INTO threads (workspace_id, dashboard_id, dashboard_version) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1)`, w.dash)
 	asked := message(second, "why is p99 high?", w.ann)
+	mirror(asked, second, nil)
 	run := insert(`INSERT INTO runs (workspace_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin)
 		VALUES ('00000000-0000-0000-0000-000000000001', 'ask', 'ask', jsonb_build_object('prompt', 'why is p99 high?', 'thread_message_id', $2::uuid), 'user', $1, 'Ann', 'mention')`, w.ann.ID, asked)
 	answer := insert(`INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name, run_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 'because of GC', 'user', $2, 'Bob', $3)`, second, w.bob.ID, run)
+	mirror(answer, second, asked)
 	w.reply = e.add(t, Entry{Type: TypeThreadReplied, TargetID: uid(t, second), Owner: OnDashboard(dash), Actor: by(w.bob),
 		Data: map[string]any{"message_id": answer, "object": map[string]any{"kind": "annotation", "id": w.dash}}})
 
@@ -993,6 +1007,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', $1, 'discarded', 'Faster p99', '
 	read := "0190a0b0-0000-7000-8000-0000000000ff"
 	seq := e.add(t, Entry{Type: TypeDatasourceAccessRequested, TargetID: uid(t, read), Actor: by(w.bob)})
 	e.d.Exec(t, `INSERT INTO access_requests (id, target_kind, target_id, requester_kind, requester_id, requester_name, note, granters, activity_seq, workspace_id) VALUES ($1, 'datasource', $2, 'user', $3, 'Bob', 'debugging checkout', '{}', $4, '00000000-0000-0000-0000-000000000001')`, read, source, w.bob.ID, seq)
+	w.chat, w.first, w.second, w.asked = conversation, first, second, asked
 	return w
 }
 
@@ -1008,6 +1023,51 @@ func items(body InboxJSON) []string {
 		out = append(out, strings.Join([]string{i.Type, str(i.Reason), i.State, str(i.TargetTitle), str(i.Excerpt), str(i.Question)}, " | "))
 	}
 	return out
+}
+
+func TestAnInboxItemNamesTheChatAndThreadItHappenedIn(t *testing.T) {
+	e := newEnv(t)
+	w := e.inboxWorld(t)
+	run := scalar[string](t, e.d, `INSERT INTO runs (workspace_id, requested_by_kind, requested_by_id, requested_by_name, state, kind, intent, origin, conversation_id, message_id, thread_id)
+		VALUES ('00000000-0000-0000-0000-000000000001', 'user', $1, 'Ann', 'failed', 'ask', 'ask', 'person', $2, $3, $3) RETURNING id::text`, w.ann.ID, w.chat, w.asked)
+	e.add(t, Entry{Type: TypeRunFailed, TargetID: uid(t, run), Owner: General(), Actor: by(w.ann)})
+
+	places := map[string]string{}
+	for _, item := range decode[InboxJSON](t, e.do("Ann", http.MethodGet, "/api/v1/inbox", "")).Items {
+		place := "-"
+		if item.ChatID != nil && item.ThreadID != nil {
+			place = *item.ChatID + " " + *item.ThreadID
+		} else if item.ChatID != nil || item.ThreadID != nil {
+			place = "only one of chat_id and thread_id"
+		}
+		places[item.Type+" "+item.Target.ID] = place
+	}
+	named := map[string]string{
+		"thread.mentioned " + w.first: w.chat + " " + w.first,
+		"thread.replied " + w.second:  w.chat + " " + w.second,
+		"run.failed " + run:           w.chat + " " + w.second,
+	}
+	for key, place := range places {
+		want, ok := named[key]
+		if !ok {
+			want = "-"
+		}
+		if place != want {
+			t.Errorf("%s names %q, want %q", key, place, want)
+		}
+	}
+	for key := range named {
+		if _, ok := places[key]; !ok {
+			t.Errorf("the inbox lists no %s item", key)
+		}
+	}
+
+	e.d.Exec(t, `ALTER TABLE thread_id_map RENAME TO gone_thread_id_map`)
+	audience := folders.Audience{ReaderID: uid(t, w.ann.ID)}
+	err := e.store.describeInbox(t.Context(), audience, []InboxItem{{Event: Event{Type: TypeThreadReplied, TargetID: w.second}}})
+	if err == nil || !strings.HasPrefix(err.Error(), "list inbox places:") {
+		t.Errorf("describing an item when the thread map cannot be read = %v", err)
+	}
 }
 
 func TestTheInboxListsWhatNeedsEachPersonWithItsText(t *testing.T) {

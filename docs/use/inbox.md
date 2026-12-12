@@ -179,6 +179,8 @@ An item is the event as `GET /api/v1/activity` returns it, plus the fields in th
 | `target_title` | The title of the dashboard, observation, or proposal that the item is about. |
 | `excerpt` | A short plain-text extract, as the following list describes. |
 | `question` | The question that an agent reply answered, or the prompt of a failed run, as the following list describes. |
+| `chat_id` | The chat that a `mention`, `reply`, `run_failed` or `repaired` item happened in, or null. |
+| `thread_id` | The thread inside that chat, the id that `GET /api/v1/threads/{thread_id}/messages` reads, or null. |
 
 On a `run_failed` item, `target_title` is the dashboard or observation that the run was about.
 `target_title` is null when the item has no target, the target was deleted, or the target is in a place that you can no longer read.
@@ -196,6 +198,9 @@ On a `run_failed` item, `target_title` is the dashboard or observation that the 
 - On a `run_failed` item, it is the first line of the question that the run was asked, cut the same way: the thread message for a run asked in a thread, null once that message is deleted or you can no longer read the thread, and the prompt for any other run.
 - On a `run_failed` item for a health repair, it is "a panel repair", not the generated prompt.
 - It is null on every other item, once that message is deleted or withdrawn, and when you can no longer read the thread.
+
+`chat_id` and `thread_id` are null on an item that did not happen in a chat, and `thread_id` is also null for a run in a chat's main line.
+Both are null when the chat is private to someone else.
 
 The rest of an item carries no comment, message, or answer text, as in the log.
 

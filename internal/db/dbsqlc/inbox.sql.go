@@ -91,6 +91,53 @@ func (q *Queries) InboxObjectTitles(ctx context.Context, arg InboxObjectTitlesPa
 	return items, nil
 }
 
+const inboxPlaces = `-- name: InboxPlaces :many
+SELECT mp.thread_id AS id, mp.conversation_id, mp.thread_id AS thread_id
+FROM thread_id_map mp
+JOIN conversations c ON c.id = mp.conversation_id
+WHERE mp.thread_id = ANY($1::uuid[])
+  AND (c.visibility = 'shared' OR (c.owner_kind = 'person' AND c.owner_id = $2::uuid))
+UNION ALL
+SELECT r.id, r.conversation_id,
+  coalesce((SELECT mp.thread_id FROM thread_id_map mp WHERE mp.message_id = r.thread_id), r.thread_id)::uuid
+FROM runs r
+JOIN conversations c ON c.id = r.conversation_id
+WHERE r.id = ANY($3::uuid[])
+  AND (c.visibility = 'shared' OR (c.owner_kind = 'person' AND c.owner_id = $2::uuid))
+`
+
+type InboxPlacesParams struct {
+	ThreadIds []pgtype.UUID
+	ReaderID  pgtype.UUID
+	RunIds    []pgtype.UUID
+}
+
+type InboxPlacesRow struct {
+	ID             pgtype.UUID
+	ConversationID pgtype.UUID
+	ThreadID       pgtype.UUID
+}
+
+func (q *Queries) InboxPlaces(ctx context.Context, arg InboxPlacesParams) ([]InboxPlacesRow, error) {
+	rows, err := q.db.Query(ctx, inboxPlaces, arg.ThreadIds, arg.ReaderID, arg.RunIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InboxPlacesRow
+	for rows.Next() {
+		var i InboxPlacesRow
+		if err := rows.Scan(&i.ID, &i.ConversationID, &i.ThreadID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const inboxProposalCloseReasons = `-- name: InboxProposalCloseReasons :many
 SELECT p.id, p.close_reason::text AS close_reason FROM proposals p WHERE p.id = ANY($1::uuid[]) AND p.close_reason IS NOT NULL
 `
@@ -166,17 +213,23 @@ func (q *Queries) InboxRunTexts(ctx context.Context, ids []pgtype.UUID) ([]Inbox
 
 const inboxThreadTexts = `-- name: InboxThreadTexts :many
 SELECT m.id, m.body, q.body AS question
-FROM thread_messages m
-JOIN threads t ON t.id = m.thread_id
+FROM messages m
+JOIN conversations c ON c.id = m.conversation_id
+LEFT JOIN messages root ON root.id = coalesce(m.thread_id, m.id)
 LEFT JOIN run_rows r ON r.id = m.run_id
-LEFT JOIN thread_messages q ON q.id = r.thread_message_id AND q.thread_id = m.thread_id
+LEFT JOIN messages q ON q.id = r.thread_message_id AND q.conversation_id = m.conversation_id
+  AND (q.thread_id IS NOT DISTINCT FROM m.thread_id OR q.id = m.thread_id OR q.thread_id = m.id)
 WHERE m.id = ANY($1::uuid[])
-  AND ($2::boolean OR coalesce(
-    (SELECT d.folder_id FROM dashboards d WHERE d.id = t.dashboard_id),
-    (SELECT o.folder_id FROM observations o WHERE o.id = t.observation_id),
-    (SELECT d.folder_id FROM proposals p JOIN dashboards d ON d.id = p.dashboard_id WHERE p.id = t.proposal_id),
-    (SELECT coalesce(d.folder_id, (SELECT f.id FROM folders f WHERE f.general)) FROM annotations a LEFT JOIN dashboards d ON d.id = a.dashboard_id WHERE a.id = t.annotation_id)
-  ) = ANY($3::uuid[]))
+  AND m.kind IN ('message', 'run') AND m.state = 'sent'
+  AND message_thread_id(m.id, m.conversation_id, m.thread_id) IS NOT NULL
+  AND ($2::boolean OR (c.visibility = 'shared'
+    AND coalesce(root.refs #>> '{anchor,kind}', '') <> 'answer' AND root.refs #> '{anchor,finding_id}' IS NULL
+    AND coalesce(
+    (SELECT d.folder_id FROM dashboards d WHERE d.id = c.dashboard_id),
+    (SELECT o.folder_id FROM observations o WHERE o.id = c.observation_id),
+    (SELECT d.folder_id FROM proposals p JOIN dashboards d ON d.id = p.dashboard_id WHERE p.id = c.proposal_id),
+    (SELECT f.id FROM folders f WHERE f.general AND c.subject_kind = 'home')
+  ) = ANY($3::uuid[])))
 `
 
 type InboxThreadTextsParams struct {
@@ -221,7 +274,7 @@ FROM (
   LEFT JOIN person_state st ON st.kind = 'inbox_item' AND st.user_id = $1::uuid AND st.seq = a.seq
   WHERE NOT inbox_superseded(a, $1::uuid)
     AND (a.type NOT IN ('thread.mentioned', 'thread.replied') OR a.data->>'message_id' IS NULL
-      OR EXISTS (SELECT 1 FROM thread_messages m WHERE m.id = (a.data->>'message_id')::uuid))
+      OR EXISTS (SELECT 1 FROM messages m WHERE m.id = (a.data->>'message_id')::uuid AND m.kind IN ('message', 'run') AND m.state = 'sent'))
     AND a.xid < pg_snapshot_xmin(pg_current_snapshot())
     AND a.created_at >= now() - interval '30 days'
     AND (a.folder_id = ANY($4::uuid[])
@@ -269,7 +322,7 @@ LEFT JOIN person_state ic ON ic.kind = 'inbox_cursor' AND ic.user_id = $1::uuid
 LEFT JOIN person_state st ON st.kind = 'inbox_item' AND st.user_id = $1::uuid AND st.seq = a.seq
 WHERE NOT inbox_superseded(a, $1::uuid)
   AND (a.type NOT IN ('thread.mentioned', 'thread.replied') OR a.data->>'message_id' IS NULL
-    OR EXISTS (SELECT 1 FROM thread_messages m WHERE m.id = (a.data->>'message_id')::uuid))
+    OR EXISTS (SELECT 1 FROM messages m WHERE m.id = (a.data->>'message_id')::uuid AND m.kind IN ('message', 'run') AND m.state = 'sent'))
   AND a.xid < pg_snapshot_xmin(pg_current_snapshot())
   AND a.created_at >= now() - interval '30 days'
   AND (a.folder_id = ANY($4::uuid[])
