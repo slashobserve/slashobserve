@@ -119,6 +119,9 @@ func newBuildJSON(v BuildView) buildJSON {
 }
 
 func ReplyFor(err error) (Reply, bool) {
+	if reply, refused := refusalReplyFor(err); refused {
+		return reply, true
+	}
 	var conflict *BuildConflictError
 	switch {
 	case errors.As(err, &conflict):

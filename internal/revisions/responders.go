@@ -51,6 +51,16 @@ func (s *Service) chooseResponder(ctx context.Context, by auth.Principal, pick A
 	return withResponder(ctx, chosen), chosen, nil
 }
 
+const agentKindSaved = "saved"
+
+func (s *Service) pickAgain(ctx context.Context, by auth.Principal, agent pgtype.UUID) (context.Context, error) {
+	if s.responders == nil {
+		return ctx, ErrAssigneeUnavailable
+	}
+	ctx, _, err := s.responders.ChooseResponder(ctx, by, AgentPick{Kind: agentKindSaved, ID: agent.String()})
+	return ctx, err
+}
+
 type responderKey struct{}
 
 type pickedAgentKey struct{}

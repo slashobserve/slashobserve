@@ -1,15 +1,19 @@
 package conversations_test
 
 import (
+	"log/slog"
 	"net/http"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/agentsview"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/workspacesettings"
 )
 
 func (w *world) wantPickedRun(t *testing.T, run string, agent pgtype.UUID, writer auth.Principal) {
@@ -132,5 +136,48 @@ func TestASavedAgentTheWriterMayNotRunOrThatIsNotActiveIsRefused(t *testing.T) {
 	wantCode(t, w, "ed", "/api/v1/chats/"+chat+"/messages", `{"body":"hi"}`, http.StatusUnprocessableEntity, "responder_not_allowed")
 	if n := w.count(t, `SELECT count(*) FROM runs WHERE input ->> 'agent_id' IS NOT NULL`); n != 0 {
 		t.Errorf("%d runs were queued for a saved agent that may not answer", n)
+	}
+}
+
+func TestAPickedRunIsNotInTheSavedAgentsLastRunRunListOrCosts(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	saved := w.agentOfKind(t, ed, bylineCase{kind: "saved", agent: "Watcher"})
+	first, err := w.queue.Start(ctxAs(t, ed), ed, revisions.StartRequest{Prompt: new("Why is checkout slow?"), NewChat: new(true)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	picked := w.postTo(t, "ed", first.ChatID.String(), `{"body":"And payments?","agent":{"kind":"saved","id":"`+saved.String()+`"}}`, http.StatusCreated)
+	w.exec(t, `UPDATE runs SET usage = '{"cost_usd": 2, "model_calls": 1}'::jsonb WHERE id = $1`, id(t, picked.Run.ID))
+	quiet := slog.New(slog.DiscardHandler)
+	agents := agentsview.NewHandler(w.db.DB, agentsview.Observe{Enabled: w.queue.BuiltIn, Provider: "anthropic", Model: "claude"}, workspacesettings.New(w.db.DB, quiet, nil), quiet)
+	listed := func() (lastRun bool) {
+		t.Helper()
+		got, err := agents.List(ctxAs(t, ed), ed, agentsview.Filter{Kind: "saved"}, httpapi.OffsetPage{Limit: 50})
+		if err != nil || len(got.Agents) != 1 {
+			t.Fatalf("list = %+v, %v", got, err)
+		}
+		return got.Agents[0].LastRun != nil
+	}
+	own := func() (runs, costs int) {
+		t.Helper()
+		listedRuns, err := w.db.Queries().ListSavedAgentRuns(t.Context(), dbsqlc.ListSavedAgentRunsParams{AgentID: saved, RowLimit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		paid, err := w.db.Queries().AgentRunCosts(t.Context(), saved)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(listedRuns), len(paid)
+	}
+
+	if runs, costs := own(); listed() || runs != 0 || costs != 0 {
+		t.Errorf("after a pick the saved agent has a last run %v, %d runs and %d costs, want none", listed(), runs, costs)
+	}
+	w.exec(t, `UPDATE runs SET agent_id = $1::uuid, usage = '{"cost_usd": 1, "model_calls": 1}'::jsonb, input = jsonb_build_object('scope', jsonb_build_object('agent', jsonb_build_object('id', $1::uuid::text, 'name', 'Watcher', 'tools', '[]'::jsonb, 'cost_cap_usd', 0.5))) WHERE id = $2`, saved, first.ID)
+	if runs, costs := own(); !listed() || runs != 1 || costs != 1 {
+		t.Errorf("with a scheduled run the saved agent has a last run %v, %d runs and %d costs, want its own one", listed(), runs, costs)
 	}
 }

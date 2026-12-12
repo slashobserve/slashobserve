@@ -121,9 +121,6 @@ func (b *Builder) Build(ctx context.Context, q Reads, src Source) (RunInput, err
 	if err != nil {
 		return RunInput{}, err
 	}
-	if src.Picked {
-		own = KindObserver
-	}
 	cause, err := ReadCause(ctx, q, CauseRequest{MessageID: src.MessageID, ObservationID: src.ObservationID, ThreadAsk: src.ThreadAsk, ContinueNote: src.ContinueNote})
 	if err != nil {
 		return RunInput{}, err
@@ -188,6 +185,11 @@ func (b *Builder) definition(ctx context.Context, q Reads, src Source, levels fo
 		names = append(names, FolderName{Name: f.Title, AdminsOnly: f.AdminsOnly})
 	}
 	in.Layers.Definition, in.LeftOut.Definition = BuildDefinition(DefinitionInput{Kind: KindObserver, Name: "Observer", Reads: src.Requester.Name, Folders: names}, reader)
+	if src.Picked {
+		var err error
+		in.Layers.Definition, in.LeftOut.Definition, err = ReadPickedDefinition(ctx, q, src.AgentID, src.Requester.Name, names, reader)
+		return KindObserver, err
+	}
 	if src.AgentID.Valid {
 		def, left, err := ReadDefinition(ctx, q, src.AgentID, src.Requester.Name, names, reader)
 		if err != nil || def.Kind != KindObserver {

@@ -7,7 +7,7 @@ It takes builds through its `Builds` interface (`buildStore` in `internal/app/ap
 
 - Every caller holds a `Run`, never a `dbsqlc.RunRow`: `RunOf` and `RunResult` are the one mapping from a stored row, and a package outside `revisions` that runs a query itself wraps the result there.
 - What a requester sent is `Run.Input` (`Input` has one field per `runs.input` key, reads as the backfills wrote it, refuses an unknown key and checks every limit in `Validate`); never read the stored JSON elsewhere.
-- A saved agent chosen for a chat message, a private chat's responder or `POST /observe` is `Input.AgentID` (`WithPickedAgent`) with no `scope.agent` and `runs.agent_id` left to Observer: no triggers, Tell or budget, the writer's access, billed to Observer, and the `run_agents` view names the picked agent (`TestTheInputNamesAPickedAgentWithoutAScheduledScope`).
+- A saved agent chosen for a chat message, a private chat's responder or `POST /observe` is `Input.AgentID` (`WithPickedAgent`) with no `scope.agent` and `runs.agent_id` left to Observer: no triggers, Tell or budget, the writer's access, billed to Observer, a retry, continue or re-run asks `Responders` again and is refused as the pick is (`pickAgain`), and the `run_agents` view names the picked agent (`TestTheInputNamesAPickedAgentWithoutAScheduledScope`).
 - A run's steps are read through `Run.Events` (`kind`, `tool`, `status`, `data`, `at`) or `Run.Steps`, which decodes on the call and returns the error, so a list of rows decodes nothing it does not show.
 - `placement` sits below `revisions`, so `placement.InheritRestricted` takes a `RunSource` and `revisions.InheritRestricted` is what callers use.
 

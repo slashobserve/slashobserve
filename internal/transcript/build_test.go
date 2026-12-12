@@ -311,8 +311,9 @@ VALUES ($1, 'home', 'private', 'user', $2) RETURNING id::text`, workspaceID, e.a
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := in.Layers.Definition; d.Kind != KindSavedAgent || d.Name != "Latency watcher" || d.Instructions != "Find the first service that moved." {
-		t.Errorf("definition = %+v, want the agent's", d)
+	if d := in.Layers.Definition; d.Kind != KindSavedAgent || d.Name != "Latency watcher" || d.Instructions != "Find the first service that moved." ||
+		!strings.HasPrefix(d.Scope, "Ada can read") || strings.Contains(d.Scope, "datasource") {
+		t.Errorf("definition = %+v, want the agent's text and the writer's own scope, not the agent's", d)
 	}
 	if in.Seen == nil || in.Seen.Conversation != home || in.Seen.Agent != "" || len(in.Layers.Changes) != 1 {
 		t.Errorf("a picked run saw %v and keeps %+v, want the chat's bookmark", in.Layers.Changes, in.Seen)
