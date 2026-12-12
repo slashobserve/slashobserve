@@ -252,7 +252,7 @@ chats-id-messages:
     description: >-
       In one of your private chats the message is a new turn for the chat's responder, as `POST /observe` with `chat_id` and `thread_id` starts it: `kind` picks the run (`ask` by default, or `investigate`), and the answer carries `run`.
       `agent` names who answers this message and wins over the chat's responder, set by `PUT /chats/{id}/responder`; it must be an agent the caller may choose, else 422 `invalid_responder`.
-      A connected agent, service account or A2A agent gets a queued run that only it claims, and the response says `waits_for_agent`; a saved agent cannot answer a message yet (422 `agent_not_supported`).
+      A connected agent, service account or A2A agent gets a queued run that only it claims, and the response says `waits_for_agent`; an active saved agent the caller may choose answers as Observer would, as the person who posts, with the agent's definition and counted against Observer and not the agent's budget, while a saved agent picked in a shared chat is refused with 422 `agent_not_supported`; a paused agent, or one the caller may not run, is 422 `invalid_responder`.
       With no built-in agent and no outside agent chosen, the message is stored with no run and the response says `no_run`.
       That message needs Comment on the chat's subject, is announced as a chat message like any other, and `kind`, `model` and `effort` are refused with 422 `field_not_allowed` because no run answers it; `context` is left out and counted in `context_dropped`.
       When the chat's stored responder is no longer one the caller may choose, the post answers 422 `responder_not_allowed` and the caller names an agent for the message or sets another responder.

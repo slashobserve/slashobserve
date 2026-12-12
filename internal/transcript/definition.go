@@ -92,6 +92,15 @@ type DefinitionReads interface {
 	ListFolderNamesByID(ctx context.Context, ids []pgtype.UUID) ([]dbsqlc.ListFolderNamesByIDRow, error)
 }
 
+func ReadPickedDefinition(ctx context.Context, q DefinitionReads, agent pgtype.UUID, writer string, writerFolders []FolderName, reader objects.Reader) (Definition, int, error) {
+	row, err := q.GetDefinitionAgent(ctx, agent)
+	if err != nil {
+		return Definition{}, 0, fmt.Errorf("read the picked agent definition: %w", err)
+	}
+	def, left := BuildDefinition(DefinitionInput{Kind: KindSavedAgent, Name: row.Name, Instructions: row.Instructions, Reads: writer, Folders: writerFolders}, reader)
+	return def, left, nil
+}
+
 func ReadDefinition(ctx context.Context, q DefinitionReads, agent pgtype.UUID, reads string, requesterFolders []FolderName, reader objects.Reader) (Definition, int, error) {
 	row, err := q.GetDefinitionAgent(ctx, agent)
 	if err != nil {

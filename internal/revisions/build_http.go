@@ -119,6 +119,9 @@ func newBuildJSON(v BuildView) buildJSON {
 }
 
 func ReplyFor(err error) (Reply, bool) {
+	if reply, refused := refusalReplyFor(err); refused {
+		return reply, true
+	}
 	var conflict *BuildConflictError
 	switch {
 	case errors.As(err, &conflict):
@@ -143,6 +146,12 @@ func ReplyFor(err error) (Reply, bool) {
 		return Reply{Status: http.StatusConflict, Code: CodeRequestFinished, Message: ErrRequestFinished.Error()}, true
 	case errors.Is(err, ErrChatReadOnly), errors.Is(err, ErrChatStateNeedsPerson):
 		return chatReplyFor(err), true
+	}
+	return accessReplyFor(err)
+}
+
+func accessReplyFor(err error) (Reply, bool) {
+	switch {
 	case errors.Is(err, ErrNotRequester):
 		return Reply{Status: http.StatusForbidden, Code: "forbidden", Message: ErrNotRequester.Error()}, true
 	case errors.Is(err, folders.ErrNoAccess):

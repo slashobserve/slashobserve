@@ -41,6 +41,7 @@ type Input struct {
 	ThreadMessageID      pgtype.UUID
 	ThreadContext        pgtype.Text
 	Retry                bool
+	AgentID              pgtype.UUID
 }
 
 type inputWindow struct {
@@ -70,6 +71,7 @@ type inputWire struct {
 	ThreadMessageID      string          `json:"thread_message_id,omitempty"`
 	ThreadContext        string          `json:"thread_context,omitempty"`
 	Retry                bool            `json:"retry,omitempty"`
+	AgentID              string          `json:"agent_id,omitempty"`
 }
 
 func (in Input) MarshalJSON() ([]byte, error) {
@@ -101,6 +103,7 @@ func (in Input) MarshalJSON() ([]byte, error) {
 		{in.AskDashboardID, &wire.AskDashboardID},
 		{in.CommentID, &wire.CommentID},
 		{in.ThreadMessageID, &wire.ThreadMessageID},
+		{in.AgentID, &wire.AgentID},
 	} {
 		if pair.id.Valid {
 			*pair.target = pair.id.String()
@@ -143,6 +146,7 @@ func (in *Input) UnmarshalJSON(raw []byte) error {
 		{wire.AskDashboardID, &out.AskDashboardID},
 		{wire.CommentID, &out.CommentID},
 		{wire.ThreadMessageID, &out.ThreadMessageID},
+		{wire.AgentID, &out.AgentID},
 	} {
 		if pair.key == "" {
 			continue

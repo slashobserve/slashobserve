@@ -294,6 +294,51 @@ func TestBuildFailsWhenTheRequestersFoldersCannotBeRead(t *testing.T) {
 	}
 }
 
+func TestBuildGivesAPickedSavedAgentItsDefinitionAndTheChatsBookmarkNotTheAgents(t *testing.T) {
+	e := newBuildEnv(t)
+	var home string
+	mustScan(t, e.d, &home, `INSERT INTO conversations (workspace_id, subject_kind, visibility, owner_kind, owner_id)
+VALUES ($1, 'home', 'private', 'user', $2) RETURNING id::text`, workspaceID, e.ada.ID)
+	ask := e.postIn(t, home, chatMessage{kind: "message", body: "is checkout slow?", at: at(20)})
+	e.changed(t, "Checkout latency")
+	src := Source{
+		RunID: "44444444-4444-4444-8444-444444444444", Kind: "ask", Intent: "ask", Finish: ResultAnswer,
+		ConversationID: parse(t, home), MessageID: ask, AgentID: parseAgent(e.agent), Picked: true, CreatedAt: at(20), Requester: e.ada,
+		Access: datasource.Access{By: e.ada},
+	}
+
+	in, err := e.builder.Build(t.Context(), e.d.Queries(), src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := in.Layers.Definition; d.Kind != KindSavedAgent || d.Name != "Latency watcher" || d.Instructions != "Find the first service that moved." ||
+		!strings.HasPrefix(d.Scope, "Ada can read") || strings.Contains(d.Scope, "datasource") {
+		t.Errorf("definition = %+v, want the agent's text and the writer's own scope, not the agent's", d)
+	}
+	if in.Seen == nil || in.Seen.Conversation != home || in.Seen.Agent != "" || len(in.Layers.Changes) != 1 {
+		t.Errorf("a picked run saw %v and keeps %+v, want the chat's bookmark", in.Layers.Changes, in.Seen)
+	}
+
+	src.Picked = false
+	if own, err := e.builder.Build(t.Context(), e.d.Queries(), src); err != nil || own.Seen == nil || own.Seen.Agent != e.agent || own.Seen.Conversation != "" {
+		t.Errorf("the agent's own run keeps %+v, %v, want the agent's bookmark", own.Seen, err)
+	}
+}
+
+func TestSourceOfMarksARunThatNamesItsAgentInItsInputAsPicked(t *testing.T) {
+	t.Parallel()
+	agent := parseAgent("55555555-5555-4555-8555-555555555555")
+	observer := parseAgent("66666666-6666-4666-8666-666666666666")
+	picked, err := SourceOf(revisions.Run{AgentID: observer, Input: revisions.Input{AgentID: agent}}, revisions.Request{}, nil, datasource.Access{})
+	if err != nil || !picked.Picked || picked.AgentID != agent {
+		t.Errorf("a picked run = %+v, %v", picked, err)
+	}
+	own, err := SourceOf(revisions.Run{AgentID: agent}, revisions.Request{SavedAgent: &revisions.AgentScope{}}, nil, datasource.Access{})
+	if err != nil || own.Picked {
+		t.Errorf("a scheduled run = %+v, %v", own, err)
+	}
+}
+
 func TestSourceOfNamesWhatTheRunMustSave(t *testing.T) {
 	t.Parallel()
 	trigger, folder := "33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444"

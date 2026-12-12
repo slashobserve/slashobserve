@@ -222,7 +222,7 @@ func requestInput(ctx context.Context, prompt string) Input {
 	originKind, originClient := origin.From(ctx).Columns()
 	return Input{
 		Prompt: prompt, Origin: originKind, OriginClient: originClient,
-		TimeZone: timeZoneColumn(ctx), AsOf: asOfColumn(ctx), Scope: scopeColumn(ctx), Context: contextColumn(ctx),
+		TimeZone: timeZoneColumn(ctx), AsOf: asOfColumn(ctx), Scope: scopeColumn(ctx), Context: contextColumn(ctx), AgentID: pickedAgentOf(ctx),
 	}
 }
 

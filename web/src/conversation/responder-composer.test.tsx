@@ -293,6 +293,36 @@ describe("the responder of a chat", () => {
     )
   })
 
+  it("says it could not load who answers and sends nothing until a retry works", async () => {
+    let healthy = false
+    const api = fakeApi(
+      routes({
+        "GET /chats/c9/responder": () =>
+          healthy
+            ? fixture(componentSchemas.ChatResponder, {
+                chat_id: "c9",
+                responder: { kind: "mcp", id: "c1", name: "Claude Code" },
+              })
+            : problem(500, "internal"),
+        "POST /chats/c9/messages": posted("waits_for_agent", "Claude Code"),
+      })
+    )
+    const { user } = await renderSignedIn(<Harness place={thisChat} />)
+    expect(await screen.findByText("Could not load who answers")).toBeVisible()
+    expect(screen.queryByText("Observer")).toBeNull()
+    await user.type(field(), "go{Enter}")
+    expect(api.sent("POST", "/chats/c9/messages")).toHaveLength(0)
+    healthy = true
+    await user.click(screen.getByRole("button", { name: "Retry" }))
+    expect(
+      await screen.findByRole("button", { name: "Who answers: Claude Code" })
+    ).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    await waitFor(() =>
+      expect(api.sent("POST", "/chats/c9/messages")).toHaveLength(1)
+    )
+  })
+
   it("shows a read-only chat's responder without a menu", async () => {
     fakeApi(
       routes({
