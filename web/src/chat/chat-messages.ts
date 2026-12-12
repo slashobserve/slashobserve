@@ -32,7 +32,7 @@ function messageIsLive(message: ChatMessage): boolean {
   )
 }
 
-export function chatMessagesPage(
+function chatMessagesPage(
   chatId: string,
   cursor: string | undefined,
   signal?: AbortSignal

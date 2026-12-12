@@ -19,6 +19,7 @@ import { actingLine, markOf } from "@/lib/author"
 import { chatThreadLink } from "@/lib/links"
 import { cn } from "@/lib/utils"
 import { observeRequestQuery } from "@/observe/queries"
+import { CancelWaitingButton } from "@/observe/request-actions"
 import type { components } from "@/api/schema.gen"
 import { chatKeys } from "@/api/keys"
 
@@ -122,6 +123,31 @@ function RunMeta({ message }: { message: ChatMessage }) {
   )
 }
 
+function WaitingForAgent({ runId }: { runId: string }) {
+  const request = useQuery({
+    ...observeRequestQuery(runId),
+    retry: false,
+  }).data
+  if (
+    request === undefined ||
+    request.assigned_to === null ||
+    request.state !== "queued"
+  ) {
+    return null
+  }
+  return (
+    <p
+      role="status"
+      className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+    >
+      <span>
+        Waiting for {request.assigned_to.name ?? "the agent"} to pick this up…
+      </span>
+      <CancelWaitingButton request={request} />
+    </p>
+  )
+}
+
 function useHold(onHold: () => void) {
   const timer = useRef<number | undefined>(undefined)
   const clear = () => window.clearTimeout(timer.current)
@@ -218,6 +244,9 @@ export function ChatMessageRow({
         ) : (
           <MessageBodyText message={message} />
         )}
+        {message.run !== null && !answer ? (
+          <WaitingForAgent runId={message.run.id} />
+        ) : null}
         {message.thread === null ? null : (
           <ThreadDigestCard
             chatId={chatId}

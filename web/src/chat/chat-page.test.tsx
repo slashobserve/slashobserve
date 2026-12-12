@@ -289,6 +289,39 @@ describe("ChatPage", () => {
     )
   })
 
+  it("says a message waits for an outside agent and cancels it", async () => {
+    const waiting = request({
+      id: "r3",
+      state: "queued",
+      status: "queued",
+      finished_at: null,
+      can_cancel: true,
+      assigned_to: { kind: "grant", id: "g1", name: "Claude Code" },
+    })
+    const api = serve(
+      [
+        chatMessage({
+          id: "m3",
+          run: { id: "r3", kind: "ask", state: "queued" },
+        }),
+      ],
+      {
+        "GET /observe/r3": { request: waiting },
+        "POST /observe/r3/cancel": {
+          request: { ...waiting, state: "canceling" },
+        },
+      }
+    )
+    const { user } = await renderSignedIn(<ChatPage chatId="c1" />)
+    expect(
+      await screen.findByText("Waiting for Claude Code to pick this up…")
+    ).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "Cancel" }))
+    await waitFor(() =>
+      expect(api.sent("POST", "/observe/r3/cancel")).toHaveLength(1)
+    )
+  })
+
   it("offers a reply in a thread on each message", async () => {
     serve()
     await renderSignedIn(<ChatPage chatId="c1" />)
