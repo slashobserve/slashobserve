@@ -37,7 +37,33 @@ type Chat struct {
 	ReadOnly       bool
 	Scope          []byte
 	QueuedTurn     *QueuedTurn
+	ChatActivity
 }
+
+type ChatActivity struct {
+	Threads      ChatThreads
+	Participants []ChatParticipant
+}
+
+type ChatThreads struct {
+	Total    int
+	Running  int
+	Open     int
+	Resolved int
+}
+
+type ChatParticipant struct {
+	Kind      string
+	ID        pgtype.UUID
+	Name      string
+	AgentKind string
+	Client    string
+}
+
+const (
+	maxChatParticipants   = 5
+	chatParticipantWindow = 200
+)
 
 type ChatSubject struct {
 	Kind string
@@ -213,6 +239,61 @@ func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, pa
 	if err != nil {
 		return ChatListing{}, fmt.Errorf("list chats: %w", err)
 	}
+	total, err := s.countChats(ctx, params)
+	if err != nil {
+		return ChatListing{}, err
+	}
+	next := ""
+	if len(rows) > page.Limit {
+		rows = rows[:page.Limit]
+		last := rows[page.Limit-1]
+		next = encodeListCursor(pinnedFirst && last.PinnedAt.Valid, last.LastTurnAt.Time, last.ID.String())
+	}
+	queued, err := s.queuedTurnsOfChats(ctx, rows)
+	if err != nil {
+		return ChatListing{}, err
+	}
+	chats := make([]Chat, len(rows))
+	for i, row := range rows {
+		chats[i] = chatOfListRow(row, reader, by, queued[row.ID])
+	}
+	activity, err := s.chatActivity(ctx, idsOfChatRows(rows))
+	if err != nil {
+		return ChatListing{}, err
+	}
+	for i := range chats {
+		chats[i].ChatActivity = activity[chats[i].ID]
+	}
+	s.recordList(ctx, actionChatList, f.scope())
+	return ChatListing{Chats: chats, NextCursor: next, Total: int(total)}, nil
+}
+
+func chatOfListRow(row dbsqlc.ListChatsRow, reader chatReader, by auth.Principal, queued *QueuedTurn) Chat {
+	chat := Chat{
+		ID:             row.ID,
+		Title:          chatTitle(row.Title, row.FirstPrompt, row.SubjectTitle),
+		Visibility:     row.Visibility,
+		Subject:        chatSubjectOf(row.SubjectKind, row.DashboardID, row.ObservationID, row.ProposalID, row.AgentID),
+		DashboardID:    row.DashboardID,
+		DashboardTitle: optionalText(row.DashboardTitle),
+		ObservationID:  row.ObservationID,
+		PinnedAt:       optionalTime(row.PinnedAt),
+		CreatedAt:      row.CreatedAt.Time.UTC(),
+		LastTurnAt:     row.LastTurnAt.Time.UTC(),
+		Turns:          int(row.Turns),
+		Owner:          chatOwnerOf(row.Visibility, row.OwnerKind, row.OwnerID, row.OwnerName),
+		ReadOnly:       row.Visibility == ChatPrivate && !reader.owns(row.OwnerKind, row.OwnerID),
+		Scope:          row.Scope,
+		QueuedTurn:     queued,
+	}
+	if row.LastTurnID.Valid {
+		chat.LastTurn = &ChatTurn{ID: row.LastTurnID, State: State(row.LastTurnState), Prompt: row.LastTurnPrompt, Investigation: row.LastTurnInvestigation, Subject: row.LastTurnSubjectObservationID}
+		chat.LastTurn.Anchor, chat.LastTurn.BlockID = pointShownTo(row.OwnerKind, row.OwnerID, row.LastTurnAnchor, row.LastTurnBlockID, by)
+	}
+	return chat
+}
+
+func (s *Service) countChats(ctx context.Context, params dbsqlc.ListChatsParams) (int64, error) {
 	total, err := s.db.Queries().CountChats(ctx, dbsqlc.CountChatsParams{
 		Folders:       params.Folders,
 		OwnerKind:     params.OwnerKind,
@@ -231,44 +312,39 @@ func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, pa
 		Pattern:       params.Pattern,
 	})
 	if err != nil {
-		return ChatListing{}, fmt.Errorf("count chats: %w", err)
+		return 0, fmt.Errorf("count chats: %w", err)
 	}
-	next := ""
-	if len(rows) > page.Limit {
-		rows = rows[:page.Limit]
-		last := rows[page.Limit-1]
-		next = encodeListCursor(pinnedFirst && last.PinnedAt.Valid, last.LastTurnAt.Time, last.ID.String())
-	}
-	queued, err := s.queuedTurnsOfChats(ctx, rows)
-	if err != nil {
-		return ChatListing{}, err
-	}
-	chats := make([]Chat, len(rows))
+	return total, nil
+}
+
+func idsOfChatRows(rows []dbsqlc.ListChatsRow) []pgtype.UUID {
+	ids := make([]pgtype.UUID, len(rows))
 	for i, row := range rows {
-		chats[i] = Chat{
-			ID:             row.ID,
-			Title:          chatTitle(row.Title, row.FirstPrompt, row.SubjectTitle),
-			Visibility:     row.Visibility,
-			Subject:        chatSubjectOf(row.SubjectKind, row.DashboardID, row.ObservationID, row.ProposalID, row.AgentID),
-			DashboardID:    row.DashboardID,
-			DashboardTitle: optionalText(row.DashboardTitle),
-			ObservationID:  row.ObservationID,
-			PinnedAt:       optionalTime(row.PinnedAt),
-			CreatedAt:      row.CreatedAt.Time.UTC(),
-			LastTurnAt:     row.LastTurnAt.Time.UTC(),
-			Turns:          int(row.Turns),
-			Owner:          chatOwnerOf(row.Visibility, row.OwnerKind, row.OwnerID, row.OwnerName),
-			ReadOnly:       row.Visibility == ChatPrivate && !reader.owns(row.OwnerKind, row.OwnerID),
-			Scope:          row.Scope,
-			QueuedTurn:     queued[row.ID],
+		ids[i] = row.ID
+	}
+	return ids
+}
+
+func (s *Service) chatActivity(ctx context.Context, ids []pgtype.UUID) (map[pgtype.UUID]ChatActivity, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := s.db.Queries().ListChatActivity(ctx, dbsqlc.ListChatActivityParams{ChatIds: ids, ParticipantLimit: maxChatParticipants, RecentMessages: chatParticipantWindow})
+	if err != nil {
+		return nil, fmt.Errorf("list chat activity: %w", err)
+	}
+	out := make(map[pgtype.UUID]ChatActivity, len(rows))
+	for _, row := range rows {
+		participants := make([]ChatParticipant, len(row.Ids))
+		for i, id := range row.Ids {
+			participants[i] = ChatParticipant{Kind: row.Kinds[i], ID: id, Name: row.Names[i], AgentKind: row.AgentKinds[i], Client: row.Clients[i]}
 		}
-		if row.LastTurnID.Valid {
-			chats[i].LastTurn = &ChatTurn{ID: row.LastTurnID, State: State(row.LastTurnState), Prompt: row.LastTurnPrompt, Investigation: row.LastTurnInvestigation, Subject: row.LastTurnSubjectObservationID}
-			chats[i].LastTurn.Anchor, chats[i].LastTurn.BlockID = pointShownTo(row.OwnerKind, row.OwnerID, row.LastTurnAnchor, row.LastTurnBlockID, by)
+		out[row.ChatID] = ChatActivity{
+			Threads:      ChatThreads{Total: int(row.Total), Running: int(row.Running), Open: int(row.Open), Resolved: int(row.Resolved)},
+			Participants: participants,
 		}
 	}
-	s.recordList(ctx, actionChatList, f.scope())
-	return ChatListing{Chats: chats, NextCursor: next, Total: int(total)}, nil
+	return out, nil
 }
 
 func (s *Service) readableChat(ctx context.Context, by auth.Principal, id pgtype.UUID) (dbsqlc.GetChatRow, chatReader, error) {
@@ -323,6 +399,11 @@ func (s *Service) Chat(ctx context.Context, by auth.Principal, id pgtype.UUID) (
 		chat.LastTurn.Anchor, chat.LastTurn.BlockID = pointShownTo(last.RequestedByKind, last.RequestedByID, last.Input.Anchor, last.Input.BlockID, by)
 	}
 	chat.Title = chatTitle(row.Title, first, "")
+	activity, err := s.chatActivity(ctx, []pgtype.UUID{id})
+	if err != nil {
+		return Chat{}, nil, err
+	}
+	chat.ChatActivity = activity[id]
 	s.recordChatView(ctx, chat)
 	return chat, turns, nil
 }

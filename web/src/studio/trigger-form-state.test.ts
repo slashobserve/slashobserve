@@ -7,6 +7,7 @@ import {
   createTriggerBody,
   emptyTriggerForm,
   triggerFormOf,
+  triggerFormOfDraft,
   updateTriggerBody,
   type TriggerFormState,
 } from "./trigger-form-state"
@@ -255,5 +256,49 @@ describe("triggerSentence", () => {
       "1 day",
       "90 seconds",
     ])
+  })
+})
+
+describe("triggerFormOfDraft", () => {
+  it("reads a drafted rule back into the form and builds the same trigger", () => {
+    const drafted = {
+      kind: "rule",
+      rule: {
+        datasource_uid: "prom",
+        signal: "p95_latency_ms",
+        service: "checkout",
+        comparison: "below",
+        threshold: 1.5,
+        hold_seconds: 90,
+      },
+      cooldown_seconds: 1800,
+    } as const
+    const filled = triggerFormOfDraft(drafted)
+    expect(filled).toMatchObject({
+      kind: "rule",
+      datasourceUid: "prom",
+      threshold: "1.5",
+      holdMinutes: "1.5",
+      cooldownMinutes: "30",
+    })
+    expect(createTriggerBody(filled)).toEqual({ body: drafted })
+  })
+
+  it("reads an event scope and a schedule, with no quiet time when none was drafted", () => {
+    const event = triggerFormOfDraft({
+      kind: "event",
+      event: { types: ["dashboard.moved"], folder_id: id },
+    })
+    expect(event).toMatchObject({
+      scopeKind: "folder",
+      scopeId: id,
+      cooldownMinutes: "",
+    })
+    expect(
+      triggerFormOfDraft({
+        kind: "schedule",
+        schedule: { interval_seconds: 3600 },
+      })
+    ).toMatchObject({ kind: "schedule", everyMinutes: "60" })
   })
 })

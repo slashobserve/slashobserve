@@ -3,7 +3,7 @@ import { Muted } from "./section"
 import { usdText } from "./state"
 
 const chartWidth = 600
-const chartHeight = 80
+const chartHeight = 64
 const margin = 4
 
 function timesText(count: number): string {
@@ -26,9 +26,10 @@ function windowText(result: Pick<TriggerBacktest, "from" | "to">): string {
 
 export function backtestSummary(result: TriggerBacktest): string {
   const wakes = `${result.would_wake} ${result.would_wake === 1 ? "wake" : "wakes"} in ${spanText(result)}`
-  return result.would_wake === 0
-    ? wakes
-    : `${wakes} · up to ${usdText(result.upper_bound_spend_usd)}`
+  if (result.would_wake === 0) return wakes
+  return result.estimated_spend_usd === null
+    ? `${wakes} · up to ${usdText(result.upper_bound_spend_usd)}`
+    : `${wakes} · about ${usdText(result.estimated_spend_usd)}`
 }
 
 export function BacktestChart({ result }: { result: TriggerBacktest }) {
@@ -52,8 +53,20 @@ export function BacktestChart({ result }: { result: TriggerBacktest }) {
       aria-label={`The signal over ${windowText(result)}, with the threshold line`}
       viewBox={`0 0 ${chartWidth} ${chartHeight}`}
       preserveAspectRatio="none"
-      className="block h-20 w-full rounded-control border"
+      className="block h-16 w-full"
     >
+      {[0.1, 0.4, 0.7, 1].map((fraction) => (
+        <line
+          key={fraction}
+          x1={0}
+          x2={chartWidth}
+          y1={margin + fraction * (chartHeight - 2 * margin)}
+          y2={margin + fraction * (chartHeight - 2 * margin)}
+          strokeWidth={1}
+          vectorEffect="non-scaling-stroke"
+          className="stroke-chart-grid"
+        />
+      ))}
       {threshold === null ? null : (
         <line
           x1={0}
@@ -72,7 +85,7 @@ export function BacktestChart({ result }: { result: TriggerBacktest }) {
         strokeWidth={1.5}
         strokeLinejoin="round"
         vectorEffect="non-scaling-stroke"
-        className="stroke-foreground"
+        className="stroke-series-1"
       />
     </svg>
   )

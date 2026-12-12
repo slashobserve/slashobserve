@@ -112,9 +112,3 @@ export function quietText(seconds: number): string {
     ? "wakes every time it matches"
     : `quiet ${durationText(seconds)} after a wake`
 }
-
-export function cooldownText(seconds: number): string {
-  return seconds === 0
-    ? "Wakes every time it matches."
-    : `Quiet for ${durationText(seconds)} after each wake.`
-}

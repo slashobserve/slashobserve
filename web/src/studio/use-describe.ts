@@ -34,6 +34,7 @@ export type DescribeSession = {
   buildNew: () => Promise<boolean>
   discard: () => void
   markStale: () => void
+  replaceLatest: (draft: SavedAgentDraft) => void
   redraft: (target: ChangeTarget, extra?: string) => Promise<Outcome>
 }
 
@@ -67,7 +68,8 @@ export function useDescribe(
   const [staleRequests, setStaleRequests] = useState<readonly string[] | null>(
     () => carried?.staleRequests ?? null
   )
-  const latest = turns.at(-1)?.draft ?? null
+  const [edited, setEdited] = useState<SavedAgentDraft | null>(null)
+  const latest = edited ?? turns.at(-1)?.draft ?? null
   const requests = turns.map((turn) => turn.request)
 
   async function send({
@@ -103,6 +105,7 @@ export function useDescribe(
       const made = result.draft
       setExisting(null)
       setStaleRequests(null)
+      setEdited(null)
       setTurns((current) =>
         replace
           ? [{ request, draft: made }]
@@ -149,12 +152,14 @@ export function useDescribe(
       })) !== "failed",
     discard: () => {
       setTurns([])
+      setEdited(null)
       setExisting(null)
       setProblem(null)
       setStaleRequests(null)
       setNotice(null)
     },
     markStale: () => setStaleRequests(requests),
+    replaceLatest: setEdited,
     redraft: (fresh, extra) => {
       const all = [
         ...(staleRequests ?? requests),

@@ -327,6 +327,7 @@ func (h *Handler) Register(api auth.Routes) {
 	api.POST("/saved-agents", auth.RoleEditor, h.create)
 	api.POST("/saved-agents/pause-all", auth.RoleAdmin, h.pauseAll)
 	api.POST("/saved-agents/resume-all", auth.RoleAdmin, h.resumeAll)
+	api.POST("/saved-agents/a2a-card", auth.RoleAdmin, h.previewA2ACard)
 	api.GET("/saved-agent-tools", auth.RoleViewer, h.catalogue)
 	api.GET("/saved-agents/:id", auth.RoleViewer, h.get)
 	api.PATCH("/saved-agents/:id", auth.RoleViewer, h.update)
@@ -590,4 +591,38 @@ func (h *Handler) fail(c *gin.Context, action string, err error) {
 		h.logger.ErrorContext(c.Request.Context(), action, logattrs.Failure("internal", err, attrs...)...)
 		httpapi.AbortError(c, http.StatusInternalServerError, "internal", "internal error")
 	}
+}
+
+type a2aCardJSON struct {
+	Name        string     `json:"name"`
+	Description string     `json:"description"`
+	Binding     string     `json:"binding"`
+	EndpointURL string     `json:"endpoint_url"`
+	Streaming   bool       `json:"streaming"`
+	Skills      []A2ASkill `json:"skills"`
+}
+
+type previewA2ACardRequest struct {
+	CardURL      string `json:"card_url"`
+	AllowPrivate bool   `json:"allow_private"`
+}
+
+func (h *Handler) previewA2ACard(c *gin.Context) {
+	var req previewA2ACardRequest
+	if !httpapi.DecodeBody(c, &req, maxBodyBytes) {
+		return
+	}
+	if req.CardURL == "" {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "card_url is required")
+		return
+	}
+	card, err := h.service.PreviewA2ACard(c.Request.Context(), httpapi.Caller(c), req.CardURL, req.AllowPrivate)
+	if err != nil {
+		h.fail(c, "preview an A2A agent card", err)
+		return
+	}
+	c.JSON(http.StatusOK, a2aCardJSON{
+		Name: card.Name, Description: card.Description, Binding: card.Binding, EndpointURL: card.EndpointURL,
+		Streaming: card.Streaming, Skills: nonNil(card.Skills),
+	})
 }

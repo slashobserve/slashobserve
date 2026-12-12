@@ -17,15 +17,12 @@ import type { AgentListItem } from "./queries"
 function BuiltInRow({ row }: { row: AgentListItem }) {
   const link = rowLink(row, true)
   return (
-    <li className="flex h-11 items-center gap-3 border-b last:border-b-0">
+    <li className="-mx-2.5 flex min-h-11 items-center gap-2.5 rounded-card px-2.5 py-1.5 text-sm hover:bg-muted">
       <AgentRowMark row={row} />
       {link === null ? (
-        <span className="text-13 font-medium">{row.name}</span>
+        <span>{row.name}</span>
       ) : (
-        <Link
-          {...link}
-          className="text-13 font-medium no-underline hover:underline"
-        >
+        <Link {...link} className="no-underline hover:underline">
           {row.name}
         </Link>
       )}
@@ -66,7 +63,7 @@ export function EmptyStudio({ agents }: { agents: readonly AgentListItem[] }) {
         />
         {agents.length === 0 ? null : (
           <section aria-labelledby="studio-agents" className="flex flex-col">
-            <h3 id="studio-agents" className="pb-1 text-13 font-medium">
+            <h3 id="studio-agents" className="pb-0.5 text-13 font-medium">
               Agents
             </h3>
             <ul className="flex flex-col">
