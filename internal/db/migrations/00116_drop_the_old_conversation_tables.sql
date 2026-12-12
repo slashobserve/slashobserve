@@ -37,15 +37,14 @@ $$;
 DO $$
 DECLARE
     old_tables regclass[] := ARRAY['thread_reads', 'thread_mentions', 'thread_messages', 'thread_id_map', 'chat_queued_turns', 'evidence_pins', 'agent_request_builds', 'agent_requests', 'threads', 'chats']::regclass[];
-    kept record;
+    kept text;
 BEGIN
-    FOR kept IN
-        SELECT con.conrelid::regclass AS table_name, con.conname, con.confrelid::regclass AS references_table
-        FROM pg_constraint con
-        WHERE con.contype = 'f' AND con.confrelid = ANY (old_tables) AND NOT con.conrelid = ANY (old_tables)
-    LOOP
-        RAISE EXCEPTION 'cannot drop %: the foreign key % of % still references it', kept.references_table, kept.conname, kept.table_name;
-    END LOOP;
+    SELECT string_agg(format('%s of %s references %s', con.conname, con.conrelid::regclass, con.confrelid::regclass), ', ' ORDER BY con.conname) INTO kept
+    FROM pg_constraint con
+    WHERE con.contype = 'f' AND con.confrelid = ANY (old_tables) AND NOT con.conrelid = ANY (old_tables);
+    IF kept IS NOT NULL THEN
+        RAISE EXCEPTION 'cannot drop the old conversation tables while a table that stays still has a foreign key onto them: %', kept;
+    END IF;
 END
 $$;
 -- +goose StatementEnd
