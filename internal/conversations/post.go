@@ -144,7 +144,7 @@ func (a *Asks) postShared(ctx context.Context, by auth.Principal, chat dbsqlc.Ge
 	if in.ThreadID.Valid {
 		sent, err = a.Reply(ctx, by, in.ThreadID, ReplyInput{Body: in.Body, BlockID: in.BlockID, ReplyToID: in.ReplyToID, ClientID: in.ClientID}, in.To)
 	} else {
-		sent, err = a.Open(ctx, by, OpenInput{Target: target, BlockID: in.BlockID, ClientID: in.ClientID, Body: in.Body}, in.To)
+		sent, err = a.OpenThread(ctx, by, OpenInput{Target: target, BlockID: in.BlockID, ClientID: in.ClientID, Body: in.Body}, in.To)
 	}
 	if err != nil {
 		return Posted{}, err

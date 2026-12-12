@@ -496,7 +496,7 @@ func (r *Registry) createComment(ctx context.Context, input json.RawMessage) (Re
 		return commentFailure(err)
 	}
 	open := conversations.OpenInput{Target: target, Version: in.Version, PanelID: in.PanelID, BlockID: in.BlockID, Anchor: in.Anchor, ClientID: clientID, Body: in.Body}
-	sent, err := r.deps.Asks.Open(ctx, principal, open, to)
+	sent, err := r.deps.Asks.OpenThread(ctx, principal, open, to)
 	if err != nil {
 		return commentFailure(err)
 	}
@@ -584,7 +584,7 @@ func (r *Registry) changeStatus(ctx context.Context, principal auth.Principal, r
 	if err != nil {
 		return Result{}, err
 	}
-	first, err := r.deps.Threads.ReadMessage(ctx, principal, threadID)
+	first, err := r.deps.Threads.Get(ctx, principal, threadID)
 	if err != nil {
 		return commentFailure(err)
 	}

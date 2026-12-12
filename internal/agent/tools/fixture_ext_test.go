@@ -217,7 +217,7 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 	th := conversations.NewService(d.DB, access, dash, notes, obs, props)
 	props.OnClosed(th)
 	answerSvc.ReadThreadsWith(func(ctx context.Context, by auth.Principal, id pgtype.UUID) error {
-		_, err := th.ReadMessage(ctx, by, id)
+		_, err := th.Get(ctx, by, id)
 		return err
 	})
 	answerSvc.NameDatasourcesWith(func(ctx context.Context, by auth.Principal) map[string]string {

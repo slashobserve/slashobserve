@@ -94,7 +94,7 @@ func (c *commentWorld) mention() string {
 func (c *commentWorld) open(in conversations.OpenInput) (conversations.Sent, pgtype.UUID) {
 	c.t.Helper()
 	in.Body = c.mention()
-	sent, err := c.asks.Open(c.ctx(), c.by, in, conversations.ToAuto)
+	sent, err := c.asks.OpenThread(c.ctx(), c.by, in, conversations.ToAuto)
 	if err != nil {
 		c.t.Fatal(err)
 	}

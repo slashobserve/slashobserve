@@ -153,7 +153,7 @@ func (a *Asks) appliedBefore(ctx context.Context, by auth.Principal, run revisio
 	if !run.ThreadMessageID.Valid {
 		return Sent{}, revisions.ErrFindingApplied
 	}
-	message, err := a.service.ReadMessage(ctx, by, run.ThreadMessageID)
+	message, err := a.service.Get(ctx, by, run.ThreadMessageID)
 	if err != nil {
 		return Sent{}, err
 	}
