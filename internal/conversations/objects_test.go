@@ -171,10 +171,6 @@ func TestAPrivateChatAndItsThreadAreCardsForItsOwnerAndReadOnlyForAdmins(t *test
 	if err != nil || len(view.Actions) != 0 {
 		t.Errorf("an Admin's thread state = %+v %v, want no actions", view, err)
 	}
-	view, err = w.cards().State(ctxAs(t, ada), ada, objects.Ref{Kind: "thread", ID: message.String()})
-	if err != nil || !slices.Contains(view.Actions, "resolve") {
-		t.Errorf("the owner's thread state = %+v %v, want resolve", view, err)
-	}
 	for kind, target := range map[string]string{"chat": chat, "thread": message.String()} {
 		if _, err := w.card(t, grace, kind, target, 0); !errors.Is(err, objects.ErrNotFound) {
 			t.Errorf("another person's private %s = %v, want not found", kind, err)

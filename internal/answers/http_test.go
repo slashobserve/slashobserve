@@ -462,7 +462,7 @@ func TestAnAnswerBecomesADashboardThroughItsRun(t *testing.T) {
 	}
 }
 
-func (w *world) sharedThreadMessage(t *testing.T, observation string, author, name string) pgtype.UUID {
+func (w *world) sharedThreadMessage(t *testing.T, observation pgtype.UUID, author, name string) pgtype.UUID {
 	t.Helper()
 	conversation := w.uuid(t, `INSERT INTO conversations (workspace_id, subject_kind, observation_id, visibility) VALUES ('00000000-0000-0000-0000-000000000001', 'observation', $1, 'shared') RETURNING id`, observation)
 	return w.uuid(t, `INSERT INTO messages (workspace_id, conversation_id, kind, author_kind, author_id, author_name, body, refs)
