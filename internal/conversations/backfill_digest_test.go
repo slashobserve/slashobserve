@@ -18,7 +18,7 @@ func TestTheDigestBackfillWritesWhatTheRunWritesForTheHardCases(t *testing.T) {
 	board := w.dashboard(t, ed, w.general, "Checkout")
 	multibyte := strings.Repeat("日本語🙂", 40)
 	root := func(thread string) string {
-		return w.text(t, `SELECT message_id::text FROM thread_id_map WHERE thread_id = $1`, thread)
+		return w.text(t, `SELECT message_id::text FROM thread_homes WHERE thread_id = $1`, thread)
 	}
 
 	for _, tc := range []struct {
@@ -48,7 +48,7 @@ func TestTheDigestBackfillWritesWhatTheRunWritesForTheHardCases(t *testing.T) {
 			wantStatus(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+thread+"/resolve", ""), http.StatusOK)
 		}},
 		{"a root of a dashboard conversation", "@observe why", func(thread string, _ pgtype.UUID) {
-			if got := w.text(t, `SELECT c.subject_kind FROM conversations c JOIN thread_id_map mp ON mp.conversation_id = c.id WHERE mp.thread_id = $1`, thread); got != "dashboard" {
+			if got := w.text(t, `SELECT c.subject_kind FROM conversations c JOIN thread_homes mp ON mp.conversation_id = c.id WHERE mp.thread_id = $1`, thread); got != "dashboard" {
 				t.Errorf("subject kind = %q", got)
 			}
 		}},
@@ -81,7 +81,7 @@ func TestTheDigestBackfillReadsTheLatestOfSeveralEndedRuns(t *testing.T) {
 	if d := w.digestOf(t, thread); d.Run == nil || d.Run.ID != second.String() {
 		t.Fatalf("digest = %+v, want the second run", d)
 	}
-	w.backfillMatches(t, w.text(t, `SELECT message_id::text FROM thread_id_map WHERE thread_id = $1`, thread))
+	w.backfillMatches(t, w.text(t, `SELECT message_id::text FROM thread_homes WHERE thread_id = $1`, thread))
 }
 
 func TestTheDigestBackfillLeavesARootWithOnlyARunningRunAndAnExistingDigestAlone(t *testing.T) {
@@ -96,7 +96,7 @@ func TestTheDigestBackfillLeavesARootWithOnlyARunningRunAndAnExistingDigestAlone
 	w.ended(t, keptRun)
 	w.ended(t, endedRun)
 	rootOf := func(thread string) string {
-		return w.text(t, `SELECT message_id::text FROM thread_id_map WHERE thread_id = $1`, thread)
+		return w.text(t, `SELECT message_id::text FROM thread_homes WHERE thread_id = $1`, thread)
 	}
 	w.exec(t, `UPDATE messages SET digest = '{"v":1,"root":"written by hand"}' WHERE id = $1`, rootOf(kept))
 	w.exec(t, `UPDATE messages SET digest = NULL WHERE id = $1`, rootOf(ended))

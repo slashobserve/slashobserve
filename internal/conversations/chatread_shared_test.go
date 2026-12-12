@@ -52,7 +52,7 @@ func TestASharedChatReadsAsMessagesForWhoeverReadsItsSubjectAndNobodyElse(t *tes
 	secret := w.restricted(t, "Secret", "sre")
 	board := w.dashboard(t, ada, secret, "Checkout")
 	first := w.open(t, "Ada", `{"target":"dashboard:`+board.String()+`","body":"Looks off"}`)
-	root := w.uuid(t, `SELECT message_id FROM thread_id_map WHERE thread_id = $1`, id(t, first.Thread.ID))
+	root := w.uuid(t, `SELECT message_id FROM thread_homes WHERE thread_id = $1`, id(t, first.Thread.ID))
 	dashboardChat := w.uuid(t, `SELECT conversation_id FROM messages WHERE id = $1`, root)
 
 	_, agentChat := w.savedAgent(t, "Watcher", ada, w.observation(t, ada, secret, "Watcher"))
@@ -93,7 +93,7 @@ func TestASharedChatWhoseSubjectIsGoneReadsAsNotFound(t *testing.T) {
 	ada := w.user(t, "Ada", auth.RoleEditor)
 	board := w.dashboard(t, ada, w.general, "Checkout")
 	first := w.open(t, "Ada", `{"target":"dashboard:`+board.String()+`","body":"Looks off"}`)
-	root := w.uuid(t, `SELECT message_id FROM thread_id_map WHERE thread_id = $1`, id(t, first.Thread.ID))
+	root := w.uuid(t, `SELECT message_id FROM thread_homes WHERE thread_id = $1`, id(t, first.Thread.ID))
 	chat := w.uuid(t, `SELECT conversation_id FROM messages WHERE id = $1`, root)
 	path := "/api/v1/chats/" + chat.String() + "/messages"
 	if read := decode[chatMessagesBody](t, w.api.do(t, "Ada", http.MethodGet, path, "")); len(read.Messages) != 1 {
@@ -114,7 +114,7 @@ func TestReadingASharedChatIsRecordedAsAViewOfThatChatOnlyWhenItIsRead(t *testin
 	secret := w.restricted(t, "Secret", "sre")
 	board := w.dashboard(t, ada, secret, "Checkout")
 	first := w.open(t, "Ada", `{"target":"dashboard:`+board.String()+`","body":"Looks off"}`)
-	root := w.uuid(t, `SELECT message_id FROM thread_id_map WHERE thread_id = $1`, id(t, first.Thread.ID))
+	root := w.uuid(t, `SELECT message_id FROM thread_homes WHERE thread_id = $1`, id(t, first.Thread.ID))
 	chat := w.uuid(t, `SELECT conversation_id FROM messages WHERE id = $1`, root)
 	gate := &viewRecordingGate{Service: w.queue}
 	w.svc.ReadChatsWith(gate)

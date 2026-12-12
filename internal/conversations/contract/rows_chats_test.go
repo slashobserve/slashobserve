@@ -83,7 +83,7 @@ func TestResendingWithTheSameClientIDStoresNothingNewAndStartsNothing(t *testing
 	if resent.status != 200 || rb["replayed"] != true || id(rb, "message", "id") != id(opened, "message", "id") || id(rb, "message", "run", "id") != id(opened, "message", "run", "id") {
 		t.Errorf("a resent thread message = %s", statusText(resent))
 	}
-	if n := s.one(`SELECT count(*) FROM thread_messages`); n != int64(1) {
+	if n := s.one(`SELECT count(*) FROM messages WHERE kind = 'message' AND conversation_id IN (SELECT id FROM conversations WHERE visibility = 'shared')`); n != int64(1) {
 		t.Errorf("%v messages after a resend", n)
 	}
 	if n := s.one(`SELECT count(*) FROM runs`); n != int64(2) {
@@ -188,7 +188,7 @@ func messageTextFollowsTheRules(t *testing.T, mode agentMode) {
 	if got := opened["message"].(map[string]any)["body"]; got != longest {
 		t.Errorf("a 4,000 character message was stored as %d characters", len([]rune(got.(string))))
 	}
-	if n := s.one(`SELECT count(*) FROM thread_messages`); n != int64(1) {
+	if n := s.one(`SELECT count(*) FROM messages WHERE kind = 'message' AND conversation_id IN (SELECT id FROM conversations WHERE visibility = 'shared')`); n != int64(1) {
 		t.Errorf("%v messages stored, want only the valid one", n)
 	}
 }

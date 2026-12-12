@@ -97,7 +97,6 @@ func TestASavedAgentsChatTakesOnlyTopLevelQuestions(t *testing.T) {
 	agent, chat := w.savedAgent(t, "Watcher", ada, w.observation(t, ada, w.general, "Watcher"))
 	path := "/api/v1/chats/" + chat.String() + "/messages"
 	wake := w.uuid(t, `INSERT INTO messages (workspace_id, conversation_id, kind, author_kind, author_id, author_name, body) VALUES (`+workspaceLiteral+`, $1, 'wake', 'agent', $2, 'Watcher', 'Woken by its schedule trigger') RETURNING id`, chat, agent)
-	w.exec(t, `INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id, message_id) VALUES (`+workspaceLiteral+`, gen_random_uuid(), $1, $2)`, chat, wake)
 
 	wantCode(t, w, "Ada", path, `{"body":"hi","thread_id":"`+wake.String()+`"}`, http.StatusUnprocessableEntity, "chat_not_postable")
 	wantCode(t, w, "Ada", path, `{"body":"hi","to":"everyone"}`, http.StatusUnprocessableEntity, "field_not_allowed")

@@ -52,7 +52,6 @@ func replyForRun(ctx context.Context, q *dbsqlc.Queries, run revisions.Run, aske
 	}
 	message, err := writeRunReply(ctx, q, runReply{
 		thread: thread, author: author, run: run.ID, body: body,
-		assignedKind: run.AssignedKind, failed: revisions.State(run.State) == revisions.StateFailed,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return writeDigest(ctx, q, run, hidden)
@@ -77,7 +76,7 @@ func replyAuthor(ctx context.Context, q *dbsqlc.Queries, run revisions.Run) (act
 	return revisions.AssigneeActor(run, name), nil
 }
 
-func scopeOfThread(thread dbsqlc.Thread) (sc scope, place subject.Place, ok bool) {
+func scopeOfThread(thread dbsqlc.ThreadRoot) (sc scope, place subject.Place, ok bool) {
 	switch {
 	case thread.DashboardID.Valid:
 		place = subject.Place{Kind: subject.Dashboard, ID: thread.DashboardID}
@@ -91,7 +90,7 @@ func scopeOfThread(thread dbsqlc.Thread) (sc scope, place subject.Place, ok bool
 	return sc, place, true
 }
 
-func lockForReply(ctx context.Context, q *dbsqlc.Queries, thread dbsqlc.Thread) (sc scope, folder pgtype.UUID, held bool, err error) {
+func lockForReply(ctx context.Context, q *dbsqlc.Queries, thread dbsqlc.ThreadRoot) (sc scope, folder pgtype.UUID, held bool, err error) {
 	sc, place, ok := scopeOfThread(thread)
 	if !ok {
 		return scope{}, pgtype.UUID{}, false, nil

@@ -207,21 +207,6 @@ func (q *Queries) InsertSharedConversation(ctx context.Context, arg InsertShared
 	return id, err
 }
 
-const insertThreadHome = `-- name: InsertThreadHome :exec
-INSERT INTO thread_id_map (thread_id, conversation_id, message_id) VALUES ($1, $2, $3::uuid)
-`
-
-type InsertThreadHomeParams struct {
-	ThreadID       pgtype.UUID
-	ConversationID pgtype.UUID
-	MessageID      pgtype.UUID
-}
-
-func (q *Queries) InsertThreadHome(ctx context.Context, arg InsertThreadHomeParams) error {
-	_, err := q.db.Exec(ctx, insertThreadHome, arg.ThreadID, arg.ConversationID, arg.MessageID)
-	return err
-}
-
 const insertThreadMessage = `-- name: InsertThreadMessage :one
 INSERT INTO messages (id, conversation_id, thread_id, reply_to_id, kind, state, author_kind, author_id, author_name, author_email, origin, origin_client,
   body, refs, dashboard_id, dashboard_version, client_id, created_at)
@@ -665,29 +650,83 @@ func (q *Queries) SetThreadConversationResponder(ctx context.Context, arg SetThr
 	return err
 }
 
-const syncThreadRoot = `-- name: SyncThreadRoot :exec
-UPDATE messages m SET
-  resolved_by_version = t.resolved_by_version, resolved_at = t.resolved_at, resolved_by_kind = t.resolved_by_kind, resolved_by_id = t.resolved_by_id,
-  resolved_by_name = t.resolved_by_name, resolved_run_id = (SELECT n.id FROM runs n WHERE n.workspace_id = t.workspace_id AND n.id = t.resolved_run_id),
-  agent_id = COALESCE((SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND (
-      (t.agent_kind = 'builtin' AND a.builtin AND a.owner_id IS NULL)
-      OR (t.agent_kind = 'grant' AND a.grant_id = t.agent_id)
-      OR (t.agent_kind = 'service_account' AND a.service_account_id = t.agent_id)
-      OR (t.agent_kind = 'a2a' AND a.id = t.agent_id))),
-    (SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND a.id = m.agent_id AND t.agent_kind IN ('grant', 'service_account')
+const setThreadRootAgent = `-- name: SetThreadRootAgent :exec
+UPDATE messages m
+SET agent_id = COALESCE(
+    (SELECT a.id FROM agents a WHERE a.workspace_id = m.workspace_id AND (
+      ($1::text = 'builtin' AND a.builtin AND a.owner_id IS NULL)
+      OR ($1::text = 'grant' AND a.grant_id = $2::uuid)
+      OR ($1::text = 'service_account' AND a.service_account_id = $2::uuid)
+      OR ($1::text = 'a2a' AND a.id = $2::uuid))),
+    (SELECT a.id FROM agents a WHERE a.workspace_id = m.workspace_id AND a.id = m.agent_id AND $1::text IN ('grant', 'service_account')
       AND NOT a.builtin AND a.owner_id IS NULL AND a.grant_id IS NULL AND a.service_account_id IS NULL)),
-  agent_off = t.agent_off,
-  refs = (CASE WHEN t.resolved_origin IS NULL AND t.resolved_origin_client IS NULL THEN m.refs - 'resolution'
-    ELSE m.refs || jsonb_build_object('resolution', jsonb_strip_nulls(jsonb_build_object('origin', t.resolved_origin, 'client', t.resolved_origin_client))) END - 'agent')
-    || CASE WHEN t.agent_kind = 'a2a' THEN jsonb_build_object('agent', jsonb_build_object('kind', 'a2a', 'id', t.agent_id)) ELSE '{}'::jsonb END,
-  digest = CASE WHEN m.digest IS NULL THEN NULL WHEN t.resolved_at IS NULL THEN m.digest - 'resolved' ELSE m.digest || '{"resolved": true}'::jsonb END
-FROM threads t JOIN thread_id_map mp ON mp.thread_id = t.id
-WHERE t.id = $1 AND m.id = mp.message_id
+  agent_off = $3::boolean,
+  refs = (m.refs - 'agent')
+    || CASE WHEN $1::text = 'a2a' THEN jsonb_build_object('agent', jsonb_build_object('kind', 'a2a', 'id', $2::uuid)) ELSE '{}'::jsonb END
+FROM thread_homes h
+WHERE h.thread_id = $4::uuid AND m.workspace_id = h.workspace_id AND m.id = h.message_id
 `
 
-func (q *Queries) SyncThreadRoot(ctx context.Context, threadID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, syncThreadRoot, threadID)
+type SetThreadRootAgentParams struct {
+	AgentKind pgtype.Text
+	AgentID   pgtype.UUID
+	AgentOff  bool
+	ID        pgtype.UUID
+}
+
+func (q *Queries) SetThreadRootAgent(ctx context.Context, arg SetThreadRootAgentParams) error {
+	_, err := q.db.Exec(ctx, setThreadRootAgent,
+		arg.AgentKind,
+		arg.AgentID,
+		arg.AgentOff,
+		arg.ID,
+	)
 	return err
+}
+
+const setThreadRootStatus = `-- name: SetThreadRootStatus :one
+UPDATE messages m
+SET resolved_at = CASE WHEN $1::text = 'resolved' THEN now() END,
+  resolved_by_kind = CASE WHEN $1::text = 'resolved' THEN $2::text END,
+  resolved_by_id = CASE WHEN $1::text = 'resolved' THEN $3::uuid END,
+  resolved_by_name = CASE WHEN $1::text = 'resolved' THEN $4::text END,
+  resolved_run_id = NULL,
+  resolved_by_version = CASE WHEN $1::text = 'resolved' THEN $5::integer END,
+  refs = CASE WHEN $1::text = 'resolved' AND ($6::text IS NOT NULL OR $7::text IS NOT NULL)
+    THEN m.refs || jsonb_build_object('resolution', jsonb_strip_nulls(jsonb_build_object('origin', $6::text, 'client', $7::text)))
+    ELSE m.refs - 'resolution' END,
+  digest = CASE WHEN m.digest IS NULL THEN NULL WHEN $1::text = 'resolved' THEN m.digest || '{"resolved": true}'::jsonb ELSE m.digest - 'resolved' END
+FROM thread_homes h
+WHERE h.thread_id = $8::uuid AND m.workspace_id = h.workspace_id AND m.id = h.message_id
+  AND (m.resolved_at IS NOT NULL) <> ($1::text = 'resolved')
+RETURNING m.id
+`
+
+type SetThreadRootStatusParams struct {
+	Status               string
+	ResolvedByKind       pgtype.Text
+	ResolvedByID         pgtype.UUID
+	ResolvedByName       pgtype.Text
+	ResolvedByVersion    pgtype.Int4
+	ResolvedOrigin       pgtype.Text
+	ResolvedOriginClient pgtype.Text
+	ID                   pgtype.UUID
+}
+
+func (q *Queries) SetThreadRootStatus(ctx context.Context, arg SetThreadRootStatusParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, setThreadRootStatus,
+		arg.Status,
+		arg.ResolvedByKind,
+		arg.ResolvedByID,
+		arg.ResolvedByName,
+		arg.ResolvedByVersion,
+		arg.ResolvedOrigin,
+		arg.ResolvedOriginClient,
+		arg.ID,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const threadMessageIDByClient = `-- name: ThreadMessageIDByClient :one

@@ -13,29 +13,7 @@ import (
 func (w *world) giveLegacyID(t *testing.T, root string) string {
 	t.Helper()
 	legacy := uuid.NewString()
-	tx, err := w.db.SQLDB(t).BeginTx(t.Context(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	for _, sql := range []string{
-		`SET LOCAL session_replication_role = replica`,
-		`UPDATE threads SET id = $1 WHERE id = $2`,
-		`UPDATE thread_messages SET thread_id = $1 WHERE thread_id = $2`,
-		`UPDATE thread_id_map SET thread_id = $1 WHERE thread_id = $2`,
-		`UPDATE messages SET legacy_thread_id = $1 WHERE id = $2`,
-	} {
-		args := []any{legacy, root}
-		if strings.HasPrefix(sql, "SET") {
-			args = nil
-		}
-		if _, err := tx.ExecContext(t.Context(), sql, args...); err != nil {
-			t.Fatalf("%s: %v", sql, err)
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		t.Fatal(err)
-	}
+	w.exec(t, `UPDATE messages SET legacy_thread_id = $1 WHERE id = $2`, legacy, root)
 	return legacy
 }
 

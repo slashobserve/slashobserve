@@ -34,7 +34,7 @@ func (r *Runs) AgentAsked(ctx context.Context, q *dbsqlc.Queries, run revisions.
 	return askInChat(ctx, q, run, question)
 }
 
-func askInCommentThread(ctx context.Context, q *dbsqlc.Queries, sc scope, thread dbsqlc.Thread, run revisions.Run, question string) error {
+func askInCommentThread(ctx context.Context, q *dbsqlc.Queries, sc scope, thread dbsqlc.ThreadRoot, run revisions.Run, question string) error {
 	author, err := replyAuthor(ctx, q, run)
 	if err != nil {
 		return err

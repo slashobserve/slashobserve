@@ -117,11 +117,6 @@ var conversationLocks = []string{
 	"LockAnnotationKeyShare", "LockProposalKeyShare", "LockConversation", "LockThreadRootMessage",
 }
 
-var oldThreadWrites = []string{
-	"CreateThread", "CreateMessage", "InsertRunReply", "EditMessage", "SetThreadStatus", "SetThreadAgent", "SetMessageRunRefusal",
-	"DeleteThread", "DeleteMessage",
-}
-
 func callersOf(t *testing.T, names []string, allowed ...string) []string {
 	t.Helper()
 	var found []string
@@ -157,13 +152,6 @@ func TestOnlyTheLockOrderTakesConversationLocks(t *testing.T) {
 	t.Parallel()
 	for _, call := range callersOf(t, conversationLocks, "internal/conversations/subject") {
 		t.Errorf("%s, but only internal/conversations/subject takes conversation locks, in one order", call)
-	}
-}
-
-func TestOnlyTheMirrorWritesTheOldTables(t *testing.T) {
-	t.Parallel()
-	for _, call := range callersOf(t, oldThreadWrites, "internal/conversations/mirror.go") {
-		t.Errorf("%s, but only internal/conversations/mirror.go writes threads and thread_messages", call)
 	}
 }
 

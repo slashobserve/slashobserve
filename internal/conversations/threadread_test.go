@@ -33,7 +33,7 @@ func TestAThreadIsReadAsItsOwnMessagesOldestFirst(t *testing.T) {
 		t.Fatalf("second page = %s", rec.Body)
 	}
 
-	root := w.uuid(t, `SELECT message_id FROM thread_id_map WHERE thread_id = $1`, id(t, first.Thread.ID))
+	root := w.uuid(t, `SELECT message_id FROM thread_homes WHERE thread_id = $1`, id(t, first.Thread.ID))
 	for _, by := range []string{root.String(), last.Message.ID} {
 		rec = w.api.do(t, "Ada", http.MethodGet, "/api/v1/threads/"+by+"/messages", "")
 		if got := decode[page](t, rec); len(got.Messages) != 3 || !got.CanComment {

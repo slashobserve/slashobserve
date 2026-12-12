@@ -135,13 +135,13 @@ func TestAMentionRunRepliesOnceAndNeverResolvesItsThread(t *testing.T) {
 		t.Fatalf("replies of the failed run = %v, want one saying The run failed", failed)
 	}
 	failedMessage := failed[0]["id"].(string)
-	if got := w.one(`SELECT run_failed FROM thread_messages WHERE id = $1`, failedMessage); got != true {
-		t.Errorf("run_failed of the failed reply = %v, want true", got)
+	if got := w.one(`SELECT r.state FROM messages m JOIN runs r ON r.id = m.run_id WHERE m.id = $1`, failedMessage); got != "failed" {
+		t.Errorf("run state of the failed reply = %v, want failed", got)
 	}
-	if got := w.one(`SELECT count(*) FROM thread_messages WHERE run_id = $1 AND run_failed`, run); got != int64(0) {
-		t.Errorf("answered replies marked run_failed = %v, want 0", got)
+	if got := w.one(`SELECT count(*) FROM messages m JOIN runs r ON r.id = m.run_id WHERE m.run_id = $1 AND r.state = 'failed'`, run); got != int64(0) {
+		t.Errorf("answered replies of a failed run = %v, want 0", got)
 	}
-	if got := w.one(`SELECT count(*) FROM thread_messages WHERE run_id IN ($1, $2)`, run, failedRun); got != int64(2) {
+	if got := w.one(`SELECT count(*) FROM messages WHERE kind = 'run' AND run_id IN ($1, $2)`, run, failedRun); got != int64(2) {
 		t.Errorf("server-written replies = %v, want one per run", got)
 	}
 

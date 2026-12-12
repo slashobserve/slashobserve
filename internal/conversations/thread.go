@@ -94,7 +94,7 @@ func (sc scope) rights(started bool) rights {
 	return rights{Comment: sc.abilities.Comment, Edit: sc.abilities.Edit, Started: started}
 }
 
-func threadOf(row dbsqlc.Thread, latestPanels map[string]struct{}, r rights) Thread {
+func threadOf(row dbsqlc.ThreadRoot, latestPanels map[string]struct{}, r rights) Thread {
 	_, present := latestPanels[row.PanelID.String]
 	t := Thread{
 		ID:             row.ID.String(),
@@ -197,12 +197,10 @@ func actorOf(ctx context.Context, by auth.Principal) actor.Actor {
 	return actor.Of(by, origin.From(ctx), "")
 }
 
-func getThread(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) (dbsqlc.Thread, error) {
-	row, err := q.GetThread(ctx, id)
-	return dbsqlc.Thread(row), err
+func getThread(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) (dbsqlc.ThreadRoot, error) {
+	return q.GetThread(ctx, id)
 }
 
-func getThreadOfMessage(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) (dbsqlc.Thread, error) {
-	row, err := q.GetThreadOfMessage(ctx, id)
-	return dbsqlc.Thread(row), err
+func getThreadOfMessage(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) (dbsqlc.ThreadRoot, error) {
+	return q.GetThreadOfMessage(ctx, id)
 }

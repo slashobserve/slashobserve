@@ -99,7 +99,7 @@ func TestApplyingAChangeFromAnAgentThatStoppedTakingRunsIsRefused(t *testing.T) 
 	rec := w.api.do(t, "ed", "POST", "/api/v1/threads/"+thread+"/apply", `{"finding_id":"`+finding+`"}`)
 
 	wantError(t, rec, http.StatusConflict, "assignee_unavailable", revisions.ErrAssigneeUnavailable.Error())
-	if n := w.count(t, `SELECT count(*) FROM thread_messages WHERE thread_id = $1`, thread); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM thread_message_ids($1)`, thread); n != 1 {
 		t.Errorf("messages = %d, want the refused apply rolled back", n)
 	}
 
