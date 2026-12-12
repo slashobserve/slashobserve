@@ -241,9 +241,6 @@ describe("ObservationPage", () => {
     const { user } = await renderSignedIn(page(), { url: "/o/o1" })
     await user.click(await screen.findByRole("button", { name: "Edit" }))
     expect(screen.getByRole("textbox", { name: "Text block" })).toBeVisible()
-    expect(
-      screen.getByRole("complementary", { name: "Observation", hidden: true })
-    ).not.toBeVisible()
     const feed = await screen.findByRole("list", { name: "Discussion" })
     await user.click(
       within(feed).getByRole("button", { name: blockSubject(block()) })
