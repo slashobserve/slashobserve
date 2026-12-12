@@ -29,6 +29,14 @@ func newAnswerThreads(t *testing.T) (answerThreads, twoWorkspaces) {
 	return answerThreads{t: t, raw: raw, ws: w.aID, user: uuid.UUID(w.user.Bytes), chat: chat}, w
 }
 
+func (a answerThreads) inWorkspace(ws string) answerThreads {
+	a.t.Helper()
+	chat := uuid.New()
+	a.raw.Exec(a.t, `INSERT INTO conversations (id, workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES ($1, $2, 'home', 'private', 'person', $3)`, chat, ws, a.user)
+	a.ws, a.chat = ws, chat
+	return a
+}
+
 func (a answerThreads) answer(dashboard, observation, folder any) answerThread {
 	a.t.Helper()
 	run, finding := uuid.New(), uuid.New()
@@ -129,7 +137,7 @@ func TestDeletingAPersonDeletesTheThreadsOfAnswersInTheirPersonalFolder(t *testi
 	a.requireKept(kept)
 }
 
-func TestTheMigrationDeletesThreadsOfAnswersThatAreAlreadyGone(t *testing.T) {
+func TestTheMigrationLeavesThreadsOfAnswersThatAreAlreadyGone(t *testing.T) {
 	t.Parallel()
 	version := mustVersion(t, "delete_messages_anchored_to_a_deleted_answer")
 	raw := dbtest.NewAtVersion(t, version-1)
@@ -149,5 +157,48 @@ VALUES ($1, $2, 'ask', 'ask', 'user', $3, 'Ada', 'person', 1)`, run, ws, user)
 	}
 
 	a.requireKept(kept)
-	a.requireGone(gone)
+	a.requireKept(gone)
+}
+
+func TestDeletingADashboardDeletesTheThreadOfEveryAnswerOnIt(t *testing.T) {
+	t.Parallel()
+	a, w := newAnswerThreads(t)
+	q := a.raw.Queries()
+	board := dashboardIn(w.a, t, q, folderIn(w.a, t, q, "Ops").ID, w.user, "CPU")
+	var gone []answerThread
+	for range 5 {
+		gone = append(gone, a.answer(board.ID, nil, nil))
+	}
+
+	a.raw.Exec(t, `DELETE FROM dashboards WHERE id = $1`, board.ID)
+
+	for _, th := range gone {
+		a.requireGone(th)
+	}
+}
+
+func TestPurgingAWorkspaceInBatchesDeletesTheThreadsOfItsAnswers(t *testing.T) {
+	t.Parallel()
+	a, w := newAnswerThreads(t)
+	purged, beside := a.inWorkspace(w.bID), a
+	var gone, kept []answerThread
+	for range 4 {
+		gone = append(gone, purged.answer(nil, nil, nil))
+		kept = append(kept, beside.answer(nil, nil, nil))
+	}
+
+	for {
+		n, err := a.raw.DB.DeleteWorkspaceRows(t.Context(), "run_outputs", uuid.MustParse(w.bID), 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n < 3 {
+			break
+		}
+	}
+
+	for i := range gone {
+		a.requireGone(gone[i])
+		a.requireKept(kept[i])
+	}
 }
