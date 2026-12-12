@@ -65,13 +65,13 @@ func TestAnImportNamesTheAgentOfTheRunThatMadeItToWhoMaySeeIt(t *testing.T) {
 		if c.Origin != "" {
 			e.d.Exec(t, `UPDATE dashboards SET created_origin = $2, created_origin_client = $3 WHERE id = $1`, uuid(t, imported.Dashboard.ID), c.Origin, c.Client)
 		}
-		updated := e.do(admin, http.MethodPost, "/api/v1/imports", map[string]any{"json": grafanaJSON(uid, "Checkout again", "prom"), "update_dashboard": imported.Dashboard.ID})
+		updated := e.do(eddie, http.MethodPost, "/api/v1/imports", map[string]any{"json": grafanaJSON(uid, "Checkout again", "prom"), "update_dashboard": imported.Dashboard.ID})
 		if updated.code != http.StatusOK {
 			t.Fatalf("the import route updating a dashboard made by a %s run: %d %s", c.Kind, updated.code, updated.raw)
 		}
 		wanted := c.Wrong("ed", true, dbtest.Byline{Kind: str(path(updated.body, "dashboard", "creator", "actor", "agent", "kind")), Name: str(path(updated.body, "dashboard", "creator", "actor", "agent", "name")), Label: str(path(updated.body, "dashboard", "creator", "actor", "label")), HasAgent: path(updated.body, "dashboard", "creator", "actor", "agent") != nil, HasRunID: path(updated.body, "dashboard", "creator", "actor", "run_id") != nil})
 		if wanted != "" {
-			t.Errorf("an admin updates the import of a %s run, and the creator reads: %s", c.Kind, wanted)
+			t.Errorf("the importer updates the import of a %s run, and the creator reads: %s", c.Kind, wanted)
 		}
 	}
 }
