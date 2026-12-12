@@ -154,7 +154,7 @@ func TestUsageAndHealthOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {
 
 func TestTakingTheUsageMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testing.T) {
 	t.Parallel()
-	raw := dbtest.New(t)
+	raw := newBeforeTheDrop(t)
 	w := seedTwoWorkspaces(t, raw, raw.DB)
 	q := raw.Queries()
 	boardA := dashboardIn(w.a, t, q, pgtype.UUID{}, w.user, "Kept")

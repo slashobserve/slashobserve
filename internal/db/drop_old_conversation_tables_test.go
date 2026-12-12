@@ -88,3 +88,17 @@ func TestTheDropDeletesTheMessagesOfAnswersThatAreGoneAndKeepsTheOthers(t *testi
 		t.Errorf("%d notes on a database that skipped nothing", n)
 	}
 }
+
+func beforeTheDrop(t *testing.T) int64 {
+	t.Helper()
+	return mustVersion(t, "drop_the_old_conversation_tables") - 1
+}
+
+func newBeforeTheDrop(t *testing.T) *dbtest.Database {
+	t.Helper()
+	raw := dbtest.NewAtVersion(t, beforeTheDrop(t))
+	if err := raw.EnsureAppRole(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}

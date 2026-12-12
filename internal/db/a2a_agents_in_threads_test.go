@@ -12,7 +12,7 @@ const mirrorCheckSource = `SELECT prosrc FROM pg_proc WHERE proname = 'conversat
 
 func TestTheWayBackFromA2AAgentsInThreadsRestoresTheMirrorCheckOfTheStepBefore(t *testing.T) {
 	t.Parallel()
-	raw := dbtest.New(t)
+	raw := newBeforeTheDrop(t)
 	_, before := stepFile(t, "page_discussion_responder")
 	_, afterStart, _ := strings.Cut(before, "AS $$")
 	want, _, _ := strings.Cut(afterStart, "$$;")

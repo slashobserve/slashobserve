@@ -188,7 +188,7 @@ func TestTakingTheInboxMigrationBackRestoresTheFunctionsAsTheSavedAgentMigration
 	if err := db.MigrateTo(t.Context(), open(t, db.Config{URL: left.URL()}), mustVersion(t, "tell_saved_agent_findings")); err != nil {
 		t.Fatal(err)
 	}
-	back := dbtest.New(t)
+	back := newBeforeTheDrop(t)
 	if err := db.MigrateDownTo(t.Context(), back.DB, mustVersion(t, "read_the_inbox_from_messages")-1); err != nil {
 		t.Fatal(err)
 	}

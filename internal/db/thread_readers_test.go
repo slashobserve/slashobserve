@@ -240,10 +240,7 @@ func TestTheRunReadersFindTheirThreadThroughMessages(t *testing.T) {
 	visibleTalk := h.conversation("dashboard", visible.ID, "shared")
 
 	thread := func(conversation uuid.UUID, dashboard pgtype.UUID) uuid.UUID {
-		root := h.panelThread(conversation, dashboard, "p1", false)
-		raw.Exec(t, `INSERT INTO threads (id, workspace_id, dashboard_id, dashboard_version) VALUES ($1, $2, $3, 1)`, root, h.ws, dashboard)
-		raw.Exec(t, `INSERT INTO thread_messages (id, workspace_id, thread_id, body, author_kind, author_id, author_name) VALUES ($1, $2, $1, 'look', 'user', $3, 'Ada')`, root, h.ws, w.user)
-		return root
+		return h.panelThread(conversation, dashboard, "p1", false)
 	}
 	asked := func(root uuid.UUID, dashboard pgtype.UUID) dbsqlc.RunRow {
 		run, err := runOnDashboardIn(w.a, q, dashboard, w.user)

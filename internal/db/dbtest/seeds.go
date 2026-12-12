@@ -27,11 +27,6 @@ func itsSeq() string {
 	return "(SELECT seq FROM activity WHERE workspace_id = " + ws + ")"
 }
 
-var seedsBeforeAColumn = []struct{ table, column, sql string }{
-	{"findings", "answer_id", `INSERT INTO findings (workspace_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name)
-		VALUES (` + ws + `, ` + its("agent_requests") + `, 'Seed', 'Seed', now() - interval '1 hour', now(), 'user', ` + person + `, 'Seed')`},
-}
-
 var coreSeeds = []Seed{
 	{"users", `INSERT INTO users (oidc_issuer, oidc_subject, email) VALUES ('seed', ` + wsText + `, ` + wsText + ` || '@seed.test')`},
 	{"oauth_clients", `INSERT INTO oauth_clients (id, redirect_uris) VALUES (` + wsText + `, ARRAY['https://seed.test/callback'])`},
@@ -42,18 +37,11 @@ var coreSeeds = []Seed{
 		VALUES (` + ws + `, ` + its("dashboards") + `, 1, '{}', 'Seed', 'user', ` + person + `, 'Seed')`},
 	{"observations", `INSERT INTO observations (workspace_id, folder_id, title, created_by_kind, created_by_id, created_by_name)
 		VALUES (` + ws + `, ` + its("folders") + `, 'Seed', 'user', ` + person + `, 'Seed')`},
-	{"agent_requests", `INSERT INTO agent_requests (workspace_id, prompt, requested_by_kind, requested_by_id, requested_by_name, intent)
-		VALUES (` + ws + `, 'Seed', 'user', ` + person + `, 'Seed', 'ask')`},
 	{"conversations", `INSERT INTO conversations (workspace_id, subject_kind, visibility, owner_kind, owner_id) VALUES (` + ws + `, 'home', 'private', 'person', ` + person + `)`},
 	{"messages", `INSERT INTO messages (workspace_id, conversation_id, author_kind, author_id, author_name, body)
 		VALUES (` + ws + `, ` + its("conversations") + `, 'user', ` + person + `, 'Seed', 'Seed')`},
-	{"runs", `INSERT INTO runs (id, workspace_id, conversation_id, message_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin)
-		VALUES (` + its("agent_requests") + `, ` + ws + `, ` + its("conversations") + `, ` + its("messages") + `, 'ask', 'ask', 'user', ` + person + `, 'Seed', 'person')`},
-	{"agent_request_builds", `INSERT INTO agent_request_builds (workspace_id, agent_request_id, spec, summary)
-		VALUES (` + ws + `, ` + its("agent_requests") + `, '{}', 'Seed')`},
-	{"chats", `INSERT INTO chats (workspace_id, owner_kind, owner_id) VALUES (` + ws + `, 'user', ` + person + `)`},
-	{"chat_queued_turns", `INSERT INTO chat_queued_turns (workspace_id, chat_id, prompt, kind, requested_by_name)
-		VALUES (` + ws + `, ` + its("chats") + `, 'Seed', 'ask', 'Seed')`},
+	{"runs", `INSERT INTO runs (workspace_id, conversation_id, message_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin)
+		VALUES (` + ws + `, ` + its("conversations") + `, ` + its("messages") + `, 'ask', 'ask', 'user', ` + person + `, 'Seed', 'person')`},
 	{"activity", `INSERT INTO activity (workspace_id, type, target_kind, target_id, actor_kind, actor_id, actor_name)
 		VALUES (` + ws + `, 'dashboard.created', 'dashboard', ` + its("dashboards") + `, 'user', ` + person + `, 'Seed')`},
 	{"access_requests", `INSERT INTO access_requests (workspace_id, id, dashboard_id, requester_kind, requester_id, requester_name, granters)
@@ -78,10 +66,8 @@ var coreSeeds = []Seed{
 	{"draft_query_spend", `INSERT INTO draft_query_spend (workspace_id, principal_key, window_start, calls) VALUES (` + ws + `, 'seed', now(), 1)`},
 	{"observation_blocks", `INSERT INTO observation_blocks (workspace_id, observation_id, kind, position, body, created_by_kind, created_by_id, created_by_name)
 		VALUES (` + ws + `, ` + its("observations") + `, 'text', 0, '{}', 'user', ` + person + `, 'Seed')`},
-	{"evidence_pins", `INSERT INTO evidence_pins (workspace_id, chat_id, agent_request_id, evidence_id, pinned_by_id, observation_id, block_id)
-		VALUES (` + ws + `, ` + its("chats") + `, ` + its("agent_requests") + `, 'seed', ` + person + `, ` + its("observations") + `, ` + its("observation_blocks") + `)`},
 	{"findings", `INSERT INTO findings (workspace_id, answer_id, agent_request_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name)
-		VALUES (` + ws + `, ` + its("agent_requests") + `, ` + its("agent_requests") + `, 'Seed', 'Seed', now() - interval '1 hour', now(), 'user', ` + person + `, 'Seed')`},
+		VALUES (` + ws + `, ` + its("runs") + `, ` + its("runs") + `, 'Seed', 'Seed', now() - interval '1 hour', now(), 'user', ` + person + `, 'Seed')`},
 	{"folder_permissions", `INSERT INTO folder_permissions (workspace_id, folder_id, user_id, level) VALUES (` + ws + `, ` + its("folders") + `, ` + person + `, 'view')`},
 	{"grafana_connections", `INSERT INTO grafana_connections (workspace_id, name, url, token_ciphertext) VALUES (` + ws + `, 'Seed', 'https://grafana.seed.test', '\x01')`},
 	{"grafana_syncs", `INSERT INTO grafana_syncs (workspace_id, connection_id, state, finished_at) VALUES (` + ws + `, ` + its("grafana_connections") + `, 'finished', now())`},
@@ -129,9 +115,9 @@ var coreSeeds = []Seed{
 		VALUES (` + ws + `, ` + its("dashboards") + `, ` + digest + `, 'seed', 'frozen', 'user', ` + person + `)`},
 	{"query_terms", `INSERT INTO query_terms (workspace_id, dashboard_id, subject_kind, version, extractor, datasource_uids, datasource_types, metrics, metric_prefixes, selectors, services, tables, data_panels, unparsed, truncated)
 		VALUES (` + ws + `, ` + its("dashboards") + `, 'dashboard', 1, 1, '{}', '{}', '{}', '{}', '{}', '{}', '{}', 0, 0, false)`},
-	{"run_sessions", `INSERT INTO run_sessions (workspace_id, agent_request_id, attempt, state) VALUES (` + ws + `, ` + its("agent_requests") + `, 1, '{}')`},
+	{"run_sessions", `INSERT INTO run_sessions (workspace_id, agent_request_id, attempt, state) VALUES (` + ws + `, ` + its("runs") + `, 1, '{}')`},
 	{"run_tokens", `INSERT INTO run_tokens (workspace_id, token_hash, agent_request_id, run_id, attempt, expires_at, claim_epoch)
-		VALUES (` + ws + `, ` + digest + `, ` + its("agent_requests") + `, ` + its("agent_requests") + `, 1, now() + interval '1 hour', 1)`},
+		VALUES (` + ws + `, ` + digest + `, ` + its("runs") + `, ` + its("runs") + `, 1, now() + interval '1 hour', 1)`},
 	{"saved_prompts", `INSERT INTO saved_prompts (workspace_id, owner_id, name, body) VALUES (` + ws + `, ` + person + `, 'Seed', 'Seed')`},
 	{"saved_searches", `INSERT INTO saved_searches (workspace_id, kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
 		VALUES (` + ws + `, 'logs', 'Seed', 'seed', 'seed', 'now-1h', 'now', ` + its("folders") + `, 'user', ` + person + `, 'Seed')`},
@@ -143,12 +129,6 @@ var coreSeeds = []Seed{
 	{"starter_content", `INSERT INTO starter_content (workspace_id, key, ref) VALUES (` + ws + `, 'seed', gen_random_uuid())`},
 	{"teams", `INSERT INTO teams (workspace_id, name) VALUES (` + ws + `, 'Seed')`},
 	{"team_members", `INSERT INTO team_members (workspace_id, team_id, user_id) VALUES (` + ws + `, ` + its("teams") + `, ` + person + `)`},
-	{"threads", `INSERT INTO threads (workspace_id, dashboard_id, dashboard_version) VALUES (` + ws + `, ` + its("dashboards") + `, 1)`},
-	{"thread_messages", `INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name)
-		VALUES (` + ws + `, ` + its("threads") + `, 'Seed', 'user', ` + person + `, 'Seed')`},
-	{"thread_mentions", `INSERT INTO thread_mentions (workspace_id, message_id, name, user_id) VALUES (` + ws + `, ` + its("thread_messages") + `, 'Seed', ` + person + `)`},
-	{"thread_reads", `INSERT INTO thread_reads (workspace_id, user_id, thread_id, read_at) VALUES (` + ws + `, ` + person + `, ` + its("threads") + `, now())`},
-	{"thread_id_map", `INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id, message_id) VALUES (` + ws + `, gen_random_uuid(), ` + its("conversations") + `, ` + its("messages") + `)`},
 	{"run_events", `INSERT INTO run_events (workspace_id, run_id, seq, kind) VALUES (` + ws + `, ` + its("runs") + `, 1, 'step')`},
 	{"run_outputs", `INSERT INTO run_outputs (workspace_id, run_id, seq, kind) VALUES (` + ws + `, ` + its("runs") + `, 1, 'answer')`},
 	{"message_reactions", `INSERT INTO message_reactions (workspace_id, message_id, actor_kind, actor_id, actor_name, emoji)

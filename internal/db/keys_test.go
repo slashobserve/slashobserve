@@ -11,9 +11,7 @@ import (
 const pinnedKey = "the key names a row by its uuid and the same table also holds a composite key on (workspace_id, that uuid), so the row cannot name a parent of another workspace"
 
 var pinnedKeys = map[string]string{
-	"imports_version_fkey":             pinnedKey,
-	"threads_dashboard_version_fkey":   pinnedKey,
-	"threads_resolved_by_version_fkey": pinnedKey,
+	"imports_version_fkey": pinnedKey,
 }
 
 type keyFacts struct {

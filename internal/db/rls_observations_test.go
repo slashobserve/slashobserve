@@ -295,7 +295,7 @@ func TestObservationsOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {
 	files := `SELECT string_agg(relname || ':' || relfilenode, ',' ORDER BY relname) FROM pg_class WHERE relname IN (` + quoted + `)`
 	before := rawScalar[string](t, raw, files)
 
-	if _, err := d.Migrate(t.Context()); err != nil {
+	if err := db.MigrateTo(t.Context(), d, beforeTheDrop(t)); err != nil {
 		t.Fatal(err)
 	}
 	if after := rawScalar[string](t, raw, files); after != before {
@@ -332,7 +332,7 @@ func TestObservationsOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {
 
 func TestTakingTheObservationMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testing.T) {
 	t.Parallel()
-	raw := dbtest.New(t)
+	raw := newBeforeTheDrop(t)
 	w := seedTwoWorkspaces(t, raw, raw.DB)
 	q := raw.Queries()
 	general := folderIn(w.a, t, q, "Kept")

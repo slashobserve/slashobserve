@@ -18,7 +18,7 @@ type difference struct {
 func TestTheRunCutoverReadsEveryRequestBackAsItWas(t *testing.T) {
 	t.Parallel()
 	raw := backfilledFixture(t, beforeConversationBackfill, conversationBackfillCases, threadBackfillCases, answerBackfillCases)
-	if _, err := open(t, db.Config{URL: raw.URL()}).Migrate(t.Context()); err != nil {
+	if err := db.MigrateTo(t.Context(), open(t, db.Config{URL: raw.URL()}), beforeTheDrop(t)); err != nil {
 		t.Fatal(err)
 	}
 	if got := schemaProblems(t, raw); got != "" {
@@ -114,7 +114,7 @@ func TestAGranterKeepsAClosedRequestOnlyWhenPersonStateMarksItDone(t *testing.T)
 
 func TestTakingTheCutoverBackDropsTheTokensOnlyARunNames(t *testing.T) {
 	t.Parallel()
-	raw := dbtest.New(t)
+	raw := newBeforeTheDrop(t)
 	user := rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name) VALUES ('https://idp.example', 'ed', 'ed@example.com', 'Ed') RETURNING id::text`)
 	run := rawScalar[string](t, raw, `INSERT INTO runs (workspace_id, kind, intent, requested_by_kind, requested_by_id, requested_by_name, origin, state)
 		VALUES ($1, 'ask', 'ask', 'user', $2, 'Ed', 'person', 'running') RETURNING id::text`, workspace.DefaultID, user)
@@ -134,7 +134,7 @@ func TestASecondRetryOfOneRunStaysARunAndLosesOnlyItsRetryMark(t *testing.T) {
 	raw := backfilledFixture(t, beforeConversationBackfill, `DROP INDEX agent_requests_successor_key`, conversationBackfillCases, `
 INSERT INTO agent_requests SELECT (jsonb_populate_record(r, jsonb_build_object('id', '`+secondRetry+`', 'created_at', '2025-03-11T10:00:00Z'))).*
 FROM agent_requests r WHERE r.id = '`+canceledRun+`'`)
-	if _, err := open(t, db.Config{URL: raw.URL()}).Migrate(t.Context()); err != nil {
+	if err := db.MigrateTo(t.Context(), open(t, db.Config{URL: raw.URL()}), beforeTheDrop(t)); err != nil {
 		t.Fatalf("the cutover over two retries of one run: %v", err)
 	}
 	checkBackfill(t, raw, []backfillCheck{

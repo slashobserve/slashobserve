@@ -181,7 +181,7 @@ func TestDatasourcesAndOutboundAccessOfAnOlderDatabaseLandInTheOneWorkspace(t *t
 
 func TestTakingTheDatasourceMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testing.T) {
 	t.Parallel()
-	raw := dbtest.New(t)
+	raw := newBeforeTheDrop(t)
 	w := seedTwoWorkspaces(t, raw, raw.DB)
 	q := raw.Queries()
 	datasourceIn(w.a, t, q, "prom")

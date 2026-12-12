@@ -16,7 +16,7 @@ const readsOfTheOldDatasourceRequests = `SELECT coalesce(string_agg(proname, ','
 
 func TestAnAccessRequestIsOpenByItsDecisionAndItsTargetAndDownReadsTheOldColumns(t *testing.T) {
 	t.Parallel()
-	raw := dbtest.New(t)
+	raw := newBeforeTheDrop(t)
 	w := seedTwoWorkspaces(t, raw, raw.DB)
 	q := raw.Queries()
 	board := dashboardIn(w.a, t, q, pgtype.UUID{}, w.user, "Board")

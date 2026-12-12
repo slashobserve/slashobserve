@@ -7,7 +7,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 )
 
-func TestAnAnswerMovedIntoAnObservationKeepsItsFindingsRowAndItsThreadsWhenItsDashboardGoes(t *testing.T) {
+func TestAnAnswerMovedIntoAnObservationKeepsItsFindingsRowWhenItsDashboardGoes(t *testing.T) {
 	t.Parallel()
 	raw := dbtest.New(t)
 	w := seedTwoWorkspaces(t, raw, raw.DB)
@@ -22,7 +22,6 @@ func TestAnAnswerMovedIntoAnObservationKeepsItsFindingsRowAndItsThreadsWhenItsDa
 	finding := pgUUID(t, rawScalar[string](t, raw, `INSERT INTO findings (workspace_id, answer_id, agent_request_id, ask_dashboard_id, title, markdown, time_from, time_to, created_by_kind, created_by_id, created_by_name)
 		VALUES ($1, $2, $2, $3, 'Cause', 'text', now() - interval '1 hour', now(), 'user', $4, 'Ada') RETURNING id::text`, w.aID, run.ID, board.ID, w.user))
 	raw.Exec(t, dbtest.AnswersOfFindings)
-	raw.Exec(t, `INSERT INTO threads (workspace_id, finding_id) VALUES ($1, $2)`, w.aID, finding)
 	state := func(table string) string {
 		return rawScalar[string](t, raw, `SELECT coalesce(observation_id::text, '-') || '/' || (kept_at IS NOT NULL)::text FROM `+table+` WHERE id = $1`, finding)
 	}
@@ -38,8 +37,5 @@ func TestAnAnswerMovedIntoAnObservationKeepsItsFindingsRowAndItsThreadsWhenItsDa
 	raw.Exec(t, `DELETE FROM dashboards WHERE id = $1`, board.ID)
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM findings WHERE id = $1`, finding); n != 1 {
 		t.Errorf("findings rows after the dashboard went = %d, want the kept answer to stay", n)
-	}
-	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM threads WHERE finding_id = $1`, finding); n != 1 {
-		t.Errorf("threads of the kept answer after the dashboard went = %d, want its discussion to stay", n)
 	}
 }
