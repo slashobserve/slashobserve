@@ -79,7 +79,7 @@ func TestAThreadWhoseIdDiffersFromItsRootMessageIsListedAndWrittenByTheIdTheList
 	}
 }
 
-func TestAnEditOrAReactionOnTheRootOfAThreadWithALegacyIdIsNotAnnouncedAsAReply(t *testing.T) {
+func TestTheLiveEventsOfAThreadWithALegacyIdNameTheMessageThatChanged(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, false)
 	ed := w.user(t, "ed", auth.RoleEditor)
@@ -114,9 +114,13 @@ func TestAnEditOrAReactionOnTheRootOfAThreadWithALegacyIdIsNotAnnouncedAsAReply(
 	w.react(t, "ed", "PUT", root.Message.ID, "👀")
 	wantStatus(t, w.api.do(t, "ed", "PATCH", "/api/v1/messages/"+reply.Message.ID, `{"body":"It is the cache, again."}`), http.StatusOK)
 	w.react(t, "ed", "PUT", reply.Message.ID, "👀")
+	wantStatus(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+legacy+"/resolve", ""), http.StatusOK)
+	wantStatus(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+legacy+"/reopen", ""), http.StatusOK)
+	wantStatus(t, w.api.do(t, "ed", "DELETE", "/api/v1/messages/"+reply.Message.ID, ""), http.StatusNoContent)
+	wantStatus(t, w.api.do(t, "ed", "DELETE", "/api/v1/messages/"+root.Message.ID, ""), http.StatusNoContent)
 
 	timeout := time.After(30 * time.Second)
-	for range 4 {
+	for range 8 {
 		select {
 		case <-got:
 		case <-timeout:
@@ -130,6 +134,10 @@ func TestAnEditOrAReactionOnTheRootOfAThreadWithALegacyIdIsNotAnnouncedAsAReply(
 		{root.Message.ID, ""},
 		{reply.Message.ID, legacy},
 		{reply.Message.ID, legacy},
+		{root.Message.ID, ""},
+		{root.Message.ID, ""},
+		{reply.Message.ID, legacy},
+		{root.Message.ID, ""},
 	} {
 		if live[i].CommentID != want.comment || live[i].ParentID != want.parent {
 			t.Errorf("live event %d is for comment %s under parent %q, want comment %s under parent %q", i, live[i].CommentID, live[i].ParentID, want.comment, want.parent)
