@@ -1,4 +1,5 @@
 import type { Chat } from "./chats-queries"
+import type { ChatAbout } from "./chats-search"
 
 export const noSubjectLabel = "No dashboard or observation"
 const unseenDashboardLabel = "A dashboard you cannot see"
@@ -37,6 +38,30 @@ export function subjectLabel(subject: Subject): string | null {
     default:
       return subject.observation_title
   }
+}
+
+export const aboutKindLabels: Record<ChatAbout, string> = {
+  home: "Home",
+  dashboard: "Dashboard",
+  observation: "Observation",
+  proposal: "Proposal",
+  agent: "Saved agent",
+}
+
+export function aboutLabel(
+  chat: Pick<Chat, "subject" | "dashboard_id" | "dashboard_title">
+): string {
+  if (chat.subject.kind === "dashboard") {
+    return dashboardLabel(chat) ?? unseenDashboardLabel
+  }
+  return aboutKindLabels[chat.subject.kind]
+}
+
+export function readersLabel(
+  chat: Pick<Chat, "visibility" | "read_only" | "owner">
+): string {
+  if (chat.visibility === "shared") return "Everyone here"
+  return chat.read_only ? `Only ${chat.owner.name}` : "Only you"
 }
 
 export type DashboardChoice = { id: string; label: string }

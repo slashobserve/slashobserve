@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/actor"
@@ -14,6 +15,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/conversations/digest"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
+	"github.com/slashobserve/slashobserve/internal/objects"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
@@ -29,6 +31,7 @@ var (
 
 type ChatGate interface {
 	Chat(ctx context.Context, by auth.Principal, id pgtype.UUID) (revisions.Chat, []revisions.Run, error)
+	RecordSharedChatView(ctx context.Context, id pgtype.UUID)
 }
 
 func (s *Service) ReadChatsWith(gate ChatGate) {
@@ -76,7 +79,7 @@ func (s *Service) ChatMessages(ctx context.Context, by auth.Principal, chatID pg
 	if !ok {
 		return ChatMessagesPage{}, ErrInvalidCursor
 	}
-	chat, _, err := s.chats.Chat(ctx, by, chatID)
+	readOnly, err := s.readableChatMessages(ctx, by, chatID)
 	if err != nil {
 		return ChatMessagesPage{}, err
 	}
@@ -90,7 +93,7 @@ func (s *Service) ChatMessages(ctx context.Context, by auth.Principal, chatID pg
 	if err != nil {
 		return ChatMessagesPage{}, fmt.Errorf("list chat messages: %w", err)
 	}
-	page := ChatMessagesPage{ChatID: chatID.String(), ReadOnly: chat.ReadOnly, Messages: make([]ChatMessage, 0, min(len(rows), limit))}
+	page := ChatMessagesPage{ChatID: chatID.String(), ReadOnly: readOnly, Messages: make([]ChatMessage, 0, min(len(rows), limit))}
 	if len(rows) > 0 {
 		page.Total = int(rows[0].Total)
 	}
@@ -103,6 +106,28 @@ func (s *Service) ChatMessages(ctx context.Context, by auth.Principal, chatID pg
 		page.Messages = append(page.Messages, chatMessageOf(row))
 	}
 	return page, nil
+}
+
+func (s *Service) readableChatMessages(ctx context.Context, by auth.Principal, chatID pgtype.UUID) (bool, error) {
+	chat, _, err := s.chats.Chat(ctx, by, chatID)
+	if !errors.Is(err, revisions.ErrChatNotFound) {
+		return chat.ReadOnly, err
+	}
+	row, err := s.db.Queries().GetConversationCard(ctx, chatID)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && row.Visibility == visibilityPrivate {
+		return false, revisions.ErrChatNotFound
+	}
+	if err != nil {
+		return false, fmt.Errorf("read a chat: %w", err)
+	}
+	_, err = s.subjectOf(ctx, by, row)
+	if errors.Is(err, objects.ErrNotFound) {
+		return false, revisions.ErrChatNotFound
+	}
+	if err == nil {
+		s.chats.RecordSharedChatView(ctx, chatID)
+	}
+	return false, err
 }
 
 func chatMessageOf(row dbsqlc.ListChatMessagesRow) ChatMessage {

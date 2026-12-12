@@ -55,6 +55,14 @@ func (f failingRuns) Chat(context.Context, auth.Principal, pgtype.UUID) (json.Ra
 	return nil, f.err
 }
 
+func (f failingRuns) OpenChat(context.Context, auth.Principal, revisions.OpenChatInput) (json.RawMessage, error) {
+	return nil, f.err
+}
+
+func (f failingRuns) SetChatState(context.Context, auth.Principal, pgtype.UUID, revisions.ChatStateInput) (json.RawMessage, error) {
+	return nil, f.err
+}
+
 func (f failingRuns) SetChatScope(context.Context, auth.Principal, pgtype.UUID, revisions.ScopeInput) (json.RawMessage, error) {
 	return nil, f.err
 }
@@ -94,6 +102,8 @@ func (f failingClaims) Append(context.Context, string, int, string) error { retu
 func (f failingClaims) Brief(context.Context, revisions.Request, string) (BriefAnswer, error) {
 	return BriefAnswer{}, f.err
 }
+
+func (f failingClaims) Input(context.Context, revisions.Request) *transcript.RunInput { return nil }
 
 func (f failingClaims) NoteUsage(context.Context, revisions.Request, revisions.Usage) (bool, error) {
 	return false, f.err

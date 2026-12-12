@@ -22,7 +22,9 @@ import type { MentionPerson } from "./mentions"
 
 type Mention = components["schemas"]["Mention"]
 
-function writtenByPerson(actor: components["schemas"]["Actor"]): boolean {
+export function writtenByPerson(
+  actor: components["schemas"]["Actor"]
+): boolean {
   return (
     actor.kind === "user" && actor.run_id === null && actor.origin !== "mcp"
   )

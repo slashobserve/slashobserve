@@ -406,9 +406,7 @@ func TestAnAgentThatStreamsOrPushesCompletesARunThatSavedItsAnswerThroughMCP(t *
 				if rec := w.record(run); rec.Follow != follow || rec.TaskID == "" {
 					t.Errorf("the run was followed by %q with task %q", rec.Follow, rec.TaskID)
 				}
-				if w.tokens(run.ID) != 0 {
-					t.Errorf("the ended run keeps %d tokens", w.tokens(run.ID))
-				}
+				w.waitForNoTokens(run.ID)
 				if pushes != nil {
 					for _, p := range pushes.deliveries() {
 						if p.status != http.StatusNoContent {

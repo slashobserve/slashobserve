@@ -89,6 +89,7 @@ type Agent struct {
 	StateReason    string
 	StateChangedAt time.Time
 	ObservationID  string
+	ChatID         string
 	Version        int
 	CreatedAt      time.Time
 	UpdatedAt      time.Time

@@ -297,6 +297,11 @@ func (w *world) tokens(id pgtype.UUID) int {
 	return n
 }
 
+func (w *world) waitForNoTokens(id pgtype.UUID) {
+	w.t.Helper()
+	eventually(w.t, "the ended run's tokens to be revoked", func() bool { return w.tokens(id) == 0 })
+}
+
 func (w *world) clock() time.Time {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -510,8 +515,8 @@ func TestEachTaskStateMovesTheRun(t *testing.T) {
 					t.Errorf("task %s, %v; want canceled", task.State, err)
 				}
 			}
-			if c.sessions && w.tokens(run.ID) != 0 {
-				t.Errorf("the ended run keeps %d tokens", w.tokens(run.ID))
+			if c.sessions {
+				w.waitForNoTokens(run.ID)
 			}
 		})
 	}
@@ -731,9 +736,7 @@ func TestAHandoffThatGetsNoAnswerInTimeIsNeverSentAgain(t *testing.T) {
 	if got.State != string(revisions.StateFailed) || got.FailureCode.String != string(revisions.FailureAgentFailed) || got.Error.String != messageNoAnswer {
 		t.Errorf("a handoff cut off by its deadline left the run %s %q: %q", got.State, got.FailureCode.String, got.Error.String)
 	}
-	if w.tokens(run.ID) != 0 {
-		t.Errorf("the ended run keeps %d tokens", w.tokens(run.ID))
-	}
+	w.waitForNoTokens(run.ID)
 	deadline := time.Now().Add(5 * time.Second)
 	for len(w.fake.Received()) == 0 && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)

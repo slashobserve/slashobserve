@@ -164,6 +164,8 @@ type ChatOpening struct {
 	OwnerID       pgtype.UUID
 	DashboardID   pgtype.UUID
 	ObservationID pgtype.UUID
+	ProposalID    pgtype.UUID
+	AgentID       pgtype.UUID
 	Scope         []byte
 }
 

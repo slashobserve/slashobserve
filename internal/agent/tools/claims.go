@@ -17,6 +17,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/transcript"
 )
 
 var usageNoteTimeout = 4 * time.Second
@@ -34,14 +35,15 @@ const (
 	maxLiveTextRunes = 4000
 	maxStepToolRunes = 64
 
-	failureLiveTextAppend = "live_text_append_failed"
-	failureUsageNotNoted  = "usage_not_noted"
+	failureLiveTextAppend   = "live_text_append_failed"
+	failureUsageNotNoted    = "usage_not_noted"
+	failureClaimInputUnread = "claim_input_unread"
 
 	codeNotAWorker = "not_a_worker"
 	codeNotYourRun = "not_your_run"
 	codeRunEnded   = "run_ended"
 
-	descClaimRun = "Take the next SlashObserve run assigned to you, waiting up to wait_seconds for one. run is null when none is waiting: call again. A claimed run has its prompt and target, a session url and token for a second MCP connection that acts for the person who asked, and the observe prompt with the run's kind, which is the system text for the run. While you work, call report_run at least every 30 seconds, and call finish_run when you are done. Only connected agents and service accounts that take runs can claim runs."
+	descClaimRun = "Take the next SlashObserve run assigned to you, waiting up to wait_seconds for one. run is null when none is waiting: call again. A claimed run has its prompt and target, run_input (the same run_input.v1 as get_run_brief, null in the same cases), a session url and token for a second MCP connection that acts for the person who asked, and the observe prompt with the run's kind, which is the system text for the run. While you work, call report_run at least every 30 seconds, and call finish_run when you are done. Only connected agents and service accounts that take runs can claim runs."
 
 	descReportRun = "Keep the lease of a run you claimed and say what you are doing. The lease ends 60 seconds after the last call. The answer has the run's state and the saved panel progress; when stop is true the run was canceled or has ended: stop and call finish_run. Optional: text is the end of what your model is writing, shown as live text and never stored; usage is your cumulative model use, and the server stops the run at its cost limit."
 
@@ -264,8 +266,25 @@ func (r *Registry) claimRun(ctx context.Context, input json.RawMessage) (Result,
 		if offer.Run == nil {
 			return success("No run waiting", offer), nil
 		}
-		return success("Claimed a run", offer), nil
+		return success("Claimed a run", claimedRunOut{Offer: offer, RunInput: r.claimedInput(ctx, claimer, *offer.Run)}), nil
 	})
+}
+
+type claimedRunOut struct {
+	claims.Offer
+	RunInput *transcript.RunInput `json:"run_input"`
+}
+
+func (r *Registry) claimedInput(ctx context.Context, claimer claims.Claimer, run claims.OfferedRun) *transcript.RunInput {
+	if r.deps.RunSessions == nil {
+		return nil
+	}
+	inRun, req, err := r.deps.Claims.ClaimedRun(ctx, claimer, run.ID, run.Attempt, run.ClaimEpoch)
+	if err != nil {
+		r.deps.Logger.WarnContext(ctx, "claimed run's input left out, the run is already claimed", logattrs.Failure(failureClaimInputUnread, err, slog.String("agent_request_id", run.ID))...)
+		return nil
+	}
+	return r.deps.RunSessions.Input(inRun, req)
 }
 
 func (r *Registry) getRunBrief(ctx context.Context, input json.RawMessage) (Result, error) {

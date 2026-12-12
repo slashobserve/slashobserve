@@ -27,6 +27,17 @@ type applier struct {
 	err   error
 	ids   []string
 	got   []tools.AgentDraft
+	runs  []applyRun
+}
+
+type applyRun struct {
+	agentID, runID string
+	baseVersion    *int
+}
+
+func (a *applier) ApplyAgentDraftRun(_ context.Context, agentID, runID string, baseVersion *int) (studio.Agent, error) {
+	a.runs = append(a.runs, applyRun{agentID, runID, baseVersion})
+	return a.agent, a.err
 }
 
 func (a *applier) ApplyAgentDraft(_ context.Context, agentID string, draft tools.AgentDraft) (studio.Agent, error) {
@@ -63,6 +74,40 @@ func TestApplyingADraftPassesItAndAnswersTheAgent(t *testing.T) {
 	want := tools.AgentDraft{Number: 2, Name: "Checkout", Change: &tools.AgentChange{AgentID: "a1", BaseVersion: 3}}
 	if !reflect.DeepEqual(a.ids, []string{"a1"}) || len(a.got) != 1 || !reflect.DeepEqual(a.got[0], want) {
 		t.Errorf("applier got %v %+v", a.ids, a.got)
+	}
+}
+
+func TestApplyingADraftByItsRunPassesTheRunAndTheVersion(t *testing.T) {
+	t.Parallel()
+	a := &applier{agent: studio.Agent{Name: "Checkout", Version: 4}}
+	w, _ := serveApply(t.Context(), t, a, auth.RoleViewer, `{"run_id":"r1","base_version":3}`)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"version":4`) {
+		t.Errorf("got %d %s", w.Code, w.Body)
+	}
+	version := 3
+	if want := []applyRun{{"a1", "r1", &version}}; !reflect.DeepEqual(a.runs, want) || len(a.got) != 0 {
+		t.Errorf("applier got runs %+v and drafts %+v, want %+v and none", a.runs, a.got, want)
+	}
+	if w, _ := serveApply(t.Context(), t, a, auth.RoleEditor, `{"run_id":"r2"}`); w.Code != http.StatusOK || a.runs[1].baseVersion != nil {
+		t.Errorf("a run without a version: %d %s %+v", w.Code, w.Body, a.runs)
+	}
+}
+
+func TestApplyingADraftRefusesBothOrNeitherOfDraftAndRun(t *testing.T) {
+	t.Parallel()
+	for _, body := range []string{`{"draft":{"number":1},"run_id":"r1"}`, `{"draft":{"number":1},"base_version":3}`, `{"base_version":3}`} {
+		a := &applier{}
+		if w, _ := serveApply(t.Context(), t, a, auth.RoleEditor, body); w.Code != http.StatusBadRequest || len(a.got)+len(a.runs) != 0 {
+			t.Errorf("%s: got %d %s, applier called %d times", body, w.Code, w.Body, len(a.got)+len(a.runs))
+		}
+	}
+}
+
+func TestApplyingADraftByAnUnknownRunAnswers404(t *testing.T) {
+	t.Parallel()
+	w, _ := serveApply(t.Context(), t, &applier{err: studio.ErrDraftNotFound}, auth.RoleEditor, `{"run_id":"r1"}`)
+	if w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), `"not_found"`) {
+		t.Errorf("got %d %s", w.Code, w.Body)
 	}
 }
 

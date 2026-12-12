@@ -67,7 +67,10 @@ export function DashboardChat({
   const navigate = useNavigate()
   const now = useNow()
   const fresh = chatId === newChatId
-  const { chats, query } = useChats({ dashboardId }, listedChats)
+  const { chats, query } = useChats(
+    { dashboardId, visibility: "private" },
+    listedChats
+  )
   const latestId = chats.at(0)?.id
   const openId = fresh ? undefined : (chatId ?? latestId)
   useEffect(() => {

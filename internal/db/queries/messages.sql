@@ -98,6 +98,13 @@ UPDATE messages m SET
 FROM threads t JOIN thread_id_map mp ON mp.thread_id = t.id
 WHERE t.id = @thread_id AND m.id = mp.message_id;
 
+-- name: GetDigestRoot :one
+SELECT body, refs FROM messages WHERE id = @id;
+
+-- name: SetMessageDigest :exec
+UPDATE messages SET digest = CASE WHEN resolved_at IS NULL THEN @digest::jsonb ELSE @digest::jsonb || '{"resolved": true}'::jsonb END
+WHERE id = @id;
+
 -- name: DeleteThreadMessages :exec
 WITH mapped AS (DELETE FROM thread_id_map mp WHERE mp.thread_id = @thread_id::uuid)
 DELETE FROM messages WHERE id IN (SELECT tm.id FROM thread_messages tm WHERE tm.thread_id = @thread_id::uuid);

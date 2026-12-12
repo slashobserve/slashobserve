@@ -19,15 +19,18 @@ const (
 	nameMergeAgentDraft = "merge_agent_draft"
 
 	descMergeAgentDraft = "Merge a drafted change into its saved agent, as one new version: the fields the draft moves, the triggers it adds and the triggers it removes, all or nothing. " +
-		"Send the draft as it was drafted for this agent, or as edited; the server compares it with the agent again and checks everything the way update_saved_agent and create_agent_trigger do. " +
-		"Send every field of the draft, since one left out would clear it, and name in change.remove_triggers every existing trigger the draft leaves out. " +
+		"Send run_id, the id the drafted change carries, to merge the draft the server stored on that run, with any edit a person made to it; add base_version to refuse a draft made from another version of the agent. " +
+		"Or send the draft itself, as it was drafted for this agent or as edited, with every field, since one left out would clear it, and name in change.remove_triggers every existing trigger the draft leaves out. " +
+		"Send either run_id or draft, not both. The server compares the draft with the agent again and checks everything the way update_saved_agent and create_agent_trigger do. " +
 		"When the agent or one of its triggers moved after the draft was made it answers version_conflict and changes nothing; draft the change again. " +
 		"A removed trigger loses its rule state and wake history. Needs the agent's owner or an Admin. Returns the agent."
 
 	schemaMergeAgentDraft = `{"type":"object","properties":{` +
 		`"agent_id":{"type":"string","format":"uuid","description":"The saved agent the draft changes."},` +
-		`"draft":{"type":"object","description":"A draft that carries a change for this agent."}},` +
-		`"required":["agent_id","draft"],"additionalProperties":false}`
+		`"run_id":{"type":"string","format":"uuid","description":"The run_id a drafted change for this agent carries; send it instead of draft."},` +
+		`"base_version":{"type":"integer","minimum":1,"description":"With run_id, the agent version the draft was made from; a draft made from another version answers version_conflict."},` +
+		`"draft":{"type":"object","description":"A draft that carries a change for this agent; send it instead of run_id."}},` +
+		`"required":["agent_id"],"additionalProperties":false}`
 )
 
 type BadDraftError struct{ Message string }
@@ -46,13 +49,27 @@ func (r *Registry) mergeAgentDraftEntries() []entry {
 
 func (r *Registry) mergeAgentDraftTool(ctx context.Context, input json.RawMessage) (Result, error) {
 	var in struct {
-		AgentID string     `json:"agent_id"`
-		Draft   AgentDraft `json:"draft"`
+		AgentID     string      `json:"agent_id"`
+		RunID       string      `json:"run_id"`
+		BaseVersion *int        `json:"base_version"`
+		Draft       *AgentDraft `json:"draft"`
 	}
 	if res, ok := decodeInput(input, &in); !ok {
 		return res, nil
 	}
-	saved, err := r.ApplyAgentDraft(ctx, in.AgentID, in.Draft)
+	if (in.Draft == nil) == (in.RunID == "") {
+		return invalid("send either run_id or draft, not both and not neither"), nil
+	}
+	if in.Draft != nil && in.BaseVersion != nil {
+		return invalid("base_version goes with run_id; a draft carries its own change.base_version"), nil
+	}
+	var saved studio.Agent
+	var err error
+	if in.Draft != nil {
+		saved, err = r.ApplyAgentDraft(ctx, in.AgentID, *in.Draft)
+	} else {
+		saved, err = r.ApplyAgentDraftRun(ctx, in.AgentID, in.RunID, in.BaseVersion)
+	}
 	var bad *BadDraftError
 	switch {
 	case errors.As(err, &bad):

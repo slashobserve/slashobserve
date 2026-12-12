@@ -118,7 +118,7 @@ export function chatWriteOf(
   chatId: string,
   addressChat: string | undefined
 ): ChatWrite {
-  if (pane === "activity") return "switch"
+  if (pane === "activity" || pane === "discussion") return "switch"
   if (pane === "chat" && chatId !== addressChat) return "show"
   return null
 }

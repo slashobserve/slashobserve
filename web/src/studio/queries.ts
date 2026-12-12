@@ -110,6 +110,48 @@ export function savedAgentRunThreadsQuery(id: string, show: RunThreadShow) {
   })
 }
 
+export type AgentChatMessage = components["schemas"]["ChatMessage"]
+
+const chatPollMs = 10_000
+
+export function agentChatQuery(chatId: string) {
+  return infiniteQueryOptions({
+    queryKey: savedAgentKeys.chat(chatId),
+    queryFn: ({ pageParam, signal }) =>
+      api
+        .GET("/chats/{id}/messages", {
+          params: {
+            path: { id: chatId },
+            query: pageParam === undefined ? {} : { cursor: pageParam },
+          },
+          signal,
+        })
+        .then(unwrap),
+    initialPageParam: noCursor,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    refetchInterval: chatPollMs,
+  })
+}
+
+export function useAskInAgentChat(chatId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { body: string; clientId: string; timeZone: string }) =>
+      api
+        .POST("/chats/{id}/messages", {
+          params: { path: { id: chatId } },
+          body: {
+            body: input.body,
+            client_id: input.clientId,
+            time_zone: input.timeZone,
+          },
+        })
+        .then(unwrap),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: savedAgentKeys.chat(chatId) }),
+  })
+}
+
 export function savedAgentToolsQuery(agentId: string) {
   return queryOptions({
     queryKey: savedAgentKeys.tools(agentId),
@@ -180,6 +222,20 @@ export function useDraftSavedAgent() {
   return useMutation({
     mutationFn: (body: DraftSavedAgent) =>
       api.POST("/saved-agents/draft", { body }).then(unwrap),
+  })
+}
+
+export function useApplySavedAgentDraft(id: string) {
+  const refresh = useRefresh()
+  return useMutation({
+    mutationFn: (draft: SavedAgentDraft) =>
+      api
+        .POST("/saved-agents/{id}/apply-draft", {
+          params: { path: { id } },
+          body: { draft },
+        })
+        .then(unwrap),
+    onSettled: refresh,
   })
 }
 

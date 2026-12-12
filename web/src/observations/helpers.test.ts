@@ -45,11 +45,7 @@ import {
   snapshotIdOf,
 } from "./blocks/block-data"
 import { confinedNote } from "./confined"
-import {
-  blockSubject,
-  discussionToggleLabel,
-  observationChanges,
-} from "./discussion-changes"
+import { blockSubject, observationChanges } from "./discussion-changes"
 import {
   BlockVersionConflict,
   blockWriteProblem,
@@ -825,14 +821,6 @@ describe("discussion changes", () => {
       observationChanges(observation, { ...ctx, events: [] })[0]?.detail
     ).toBe("Now · In F")
     expect(blockSubject(block({ kind: "snapshot", body: {} }))).toBe("Snapshot")
-  })
-
-  it.each([
-    [0, "Discussion"],
-    [1, "Discussion, 1 message"],
-    [3, "Discussion, 3 messages"],
-  ])("labels a discussion of %i messages", (count, label) => {
-    expect(discussionToggleLabel(count)).toBe(label)
   })
 })
 
