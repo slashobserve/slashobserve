@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { Link, useRouteContext } from "@tanstack/react-router"
 import { PlugIcon, PlusIcon } from "lucide-react"
 
-import { useServerOffers } from "@/api/me"
+import { studioName, useServerOffers } from "@/api/me"
 import { PageHeader } from "@/components/page-header"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { pagingOf } from "@/lib/paging"
@@ -67,7 +67,7 @@ export function AgentsPage({ search, onSearch, onConnectingChange }: Props) {
   return (
     <>
       <PageHeader
-        title="Agent Studio"
+        title={studioName(studio)}
         actions={
           <>
             <Button

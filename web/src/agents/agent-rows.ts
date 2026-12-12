@@ -152,7 +152,7 @@ export function spentShare(spent: number, cap: number): number {
 export function rowLink(row: AgentListItem, studio: boolean) {
   switch (row.kind) {
     case "builtin":
-      return agentLink({ kind: "observe" })
+      return studio ? agentLink({ kind: "observe" }) : null
     case "saved":
     case "a2a":
       return studio ? savedAgentLink(row.id) : null

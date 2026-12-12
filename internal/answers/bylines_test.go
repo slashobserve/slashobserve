@@ -43,7 +43,7 @@ func TestAnAnswerNamesTheAgentOfItsRunToWhoMaySeeIt(t *testing.T) {
 		w.exec(t, `UPDATE runs SET agent_id = COALESCE($2::uuid, agent_id) WHERE id = $1`, run, w.db.AgentOfKind(t, owner.ID, c))
 		saved := w.save(t, vi, answers.SaveInput{AgentRequestID: run})
 		if c.Origin == "" {
-			if msg := c.Wrong("vi", false, bylineOfJSON(saved.Actor.JSON())); msg != "" {
+			if msg := c.Wrong(false, bylineOfJSON(saved.Actor.JSON())); msg != "" {
 				t.Errorf("a fresh save, %s run: %s", c.Kind, msg)
 			}
 		} else {
@@ -51,7 +51,7 @@ func TestAnAnswerNamesTheAgentOfItsRunToWhoMaySeeIt(t *testing.T) {
 		}
 		for as, sees := range map[string]bool{"vi": false, "ad": true} {
 			read := decode[envelope](t, w.api.do(t, as, "GET", "/api/v1/observe/"+saved.ID+"/answer"))
-			if msg := c.Wrong("vi", sees, bylineOf(t, read.Finding)); msg != "" {
+			if msg := c.Wrong(sees, bylineOf(t, read.Finding)); msg != "" {
 				t.Errorf("%s reads the answer of a %s run: %s", as, c.Kind, msg)
 			}
 		}

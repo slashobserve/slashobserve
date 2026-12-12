@@ -735,18 +735,29 @@ describe("Agent Studio with the built-in agent off", () => {
     expect(screen.queryByText("What should your first agent watch?")).toBeNull()
   })
 
-  it.each(["/agents/new", "/agents/saved/s1", "/agents/saved/s1/edit"])(
-    "sends %s back to the Agents page",
-    async (url) => {
-      const { router } = agentsApp(url, off)
-      await waitFor(() => {
-        expect(router.state.location.pathname).toBe("/agents")
-      })
-      expect(
-        await screen.findByRole("grid", { name: "Agents" })
-      ).toBeInTheDocument()
-    }
-  )
+  it.each([
+    "/agents/new",
+    "/agents/saved/s1",
+    "/agents/saved/s1/edit",
+    "/agents/observe",
+  ])("sends %s back to the Agents page", async (url) => {
+    const { router } = agentsApp(url, off)
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/agents")
+    })
+    expect(
+      await screen.findByRole("grid", { name: "Agents" })
+    ).toBeInTheDocument()
+  })
+
+  it("names the page Agents in the breadcrumb and the title", async () => {
+    agentsApp("/agents", off)
+    await screen.findByRole("grid", { name: "Agents" })
+    const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" })
+    expect(within(crumbs).getAllByText("Agents").length).toBeGreaterThan(0)
+    expect(within(crumbs).queryByText("Agent Studio")).toBeNull()
+    expect(document.title).toBe("Agents - SlashObserve")
+  })
 
   it("keeps the saved-agent pages when the built-in agent is on", async () => {
     const { router } = agentsApp("/agents/new")

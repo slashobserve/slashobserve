@@ -76,10 +76,17 @@ export function isObserverActor(
   return kind === undefined ? actor.run_id !== null : kind === "builtin"
 }
 
+function isPersonThroughClient(
+  actor: Pick<Actor, "run_id"> & Partial<Pick<Actor, "agent">>
+): boolean {
+  return actor.run_id === null && actor.agent?.kind === "mcp"
+}
+
 export function markOf(
   actor: Pick<Actor, "kind" | "id" | "name" | "origin" | "client" | "run_id"> &
     Partial<Pick<Actor, "agent">>
 ): AuthorMarkModel {
+  if (isPersonThroughClient(actor)) return markOfAuthor(actor)
   const { agent } = actor
   switch (agent?.kind) {
     case "builtin":
@@ -91,23 +98,17 @@ export function markOf(
     case "a2a":
       return a2aAgentMark(agent.name)
     case "mcp":
-      return clientMark(
-        actor.client ?? agent.client ?? "MCP",
-        personTint(actor.id)
-      )
+      return clientMark(agent.name, personTint(actor.id))
     default:
       break
   }
   if (actor.run_id !== null) return observeAgentMark
-  if (actor.origin === "mcp") {
-    return clientMark(actor.client ?? "MCP", personTint(actor.id))
-  }
   return markOfAuthor(actor)
 }
 
-function actingPhrase(
-  actor: Pick<Actor, "acting_for" | "agent">
-): string | null {
+type Acting = Pick<Actor, "acting_for" | "agent" | "run_id">
+
+function actingPhrase(actor: Acting): string | null {
   const { agent } = actor
   if (agent === null) return null
   const person = actor.acting_for?.name ?? null
@@ -121,20 +122,17 @@ function actingPhrase(
     case "a2a":
       return "A2A agent"
     case "mcp":
-      return `via ${agent.client ?? agent.name}`
+      if (actor.run_id === null) return `via ${agent.client ?? agent.name}`
+      return person === null ? "connected agent" : `${person}'s agent`
   }
 }
 
-export function actingLine(
-  actor: Pick<Actor, "acting_for" | "agent">
-): string | null {
+export function actingLine(actor: Acting): string | null {
   const phrase = actingPhrase(actor)
   return phrase === null ? null : upperFirst(phrase)
 }
 
-export function actorText(
-  actor: Pick<Actor, "label" | "acting_for" | "agent">
-): string {
+export function actorText(actor: Acting & Pick<Actor, "label">): string {
   const phrase = actingPhrase(actor)
   return phrase === null ? actor.label : `${actor.label}, ${phrase}`
 }

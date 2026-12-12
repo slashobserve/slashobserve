@@ -41,7 +41,7 @@ func TestAnObservationItsSnapshotAndItsRCANameTheAgentOfTheRunThatMadeThemToWhoM
 		for as, sees := range readers {
 			check := func(site string, got byline) {
 				t.Helper()
-				if msg := c.Wrong("ed", sees, got.read()); msg != "" {
+				if msg := c.Wrong(sees, got.read()); msg != "" {
 					t.Errorf("%s reads %s of a %s run: %s", as, site, c.Kind, msg)
 				}
 			}

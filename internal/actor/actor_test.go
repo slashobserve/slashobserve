@@ -183,7 +183,7 @@ func TestTheJSONNamesTheAgentAndWhoItActedFor(t *testing.T) {
 		{
 			Actor{Kind: auth.KindUser, ID: userID, Name: "Ada", RunID: runID, Origin: origin.Origin{Kind: origin.MCP, Client: "cursor"}, Agent: Agent{Kind: AgentMCP, Name: "Cursor"}},
 			JSON{
-				Kind: "user", ID: userID, Name: "Ada", Origin: s("mcp"), Client: s("Cursor"), RunID: s(runID), Label: "Ada",
+				Kind: "user", ID: userID, Name: "Ada", Origin: s("mcp"), Client: s("Cursor"), RunID: s(runID), Label: "Cursor",
 				ActingFor: &ActingForJSON{Kind: "user", ID: userID, Name: "Ada"},
 				Agent:     &AgentJSON{Kind: "mcp", Name: "Cursor", Client: s("Cursor")},
 			},
@@ -221,7 +221,8 @@ func TestTheLabelNamesTheAgentOfARunByKind(t *testing.T) {
 		{on(AgentSaved, "Checkout watcher"), "Checkout watcher", "Checkout watcher"},
 		{on(AgentA2A, "Incident bot"), "Incident bot", "Incident bot"},
 		{on(AgentServiceAccount, "pager"), "pager", "pager"},
-		{on(AgentMCP, "Cursor"), "Ada", "Ada"},
+		{on(AgentMCP, "claude-code"), "Claude Code", "Claude Code"},
+		{on(AgentMCP, ""), "Ada", "Ada"},
 		{on(AgentSaved, ""), "Ada", "Ada"},
 	}
 	for _, c := range cases {
@@ -231,6 +232,15 @@ func TestTheLabelNamesTheAgentOfARunByKind(t *testing.T) {
 		if got := c.a.LongLabel(); got != c.long {
 			t.Errorf("LongLabel(%+v) = %q, want %q", c.a.Agent, got, c.long)
 		}
+	}
+}
+
+func TestAConnectedAgentInARunIsNamedByItsOwnNameNotByTheClientOrThePerson(t *testing.T) {
+	t.Parallel()
+	a := Actor{Kind: auth.KindUser, ID: userID, Name: "Ada", RunID: runID, Origin: origin.Origin{Kind: origin.MCP, Client: "cursor"}, Agent: Agent{Kind: AgentMCP, Name: "claude-code"}}
+	got := a.JSON()
+	if got.Label != "Claude Code" || got.Agent == nil || got.Agent.Name != "Claude Code" || got.Agent.Client == nil || *got.Agent.Client != "Cursor" || got.ActingFor == nil || got.ActingFor.Name != "Ada" {
+		t.Errorf("JSON = %+v, agent %+v", got, got.Agent)
 	}
 }
 

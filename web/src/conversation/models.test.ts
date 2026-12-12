@@ -608,12 +608,15 @@ describe("thread participants and state", () => {
       actor({}),
       actor({ run_id: "r1" }),
       actor({ run_id: "r2" }),
+      actor({ origin: "mcp", client: "Claude" }),
       actor({
-        kind: "service_account",
-        id: "s1",
-        name: "bot",
+        id: "u2",
+        name: "Grace",
+        label: "Claude",
         origin: "mcp",
         client: "Claude",
+        run_id: "r3",
+        agent: { kind: "mcp", name: "Claude", client: "Claude" },
       }),
       actor({
         kind: "service_account",
@@ -635,7 +638,7 @@ describe("thread participants and state", () => {
       "Observer",
       "Claude",
       "ci",
-      "MCP",
+      "x",
     ])
     expect(participantsLabel(people.slice(0, 2))).toBe(
       "In this discussion: Ada, Observer"

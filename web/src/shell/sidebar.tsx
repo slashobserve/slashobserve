@@ -14,6 +14,7 @@ import {
 } from "@tanstack/react-router"
 import { PanelLeftCloseIcon } from "lucide-react"
 
+import { useServerOffers } from "@/api/me"
 import { Wordmark } from "@/components/brand/wordmark"
 import { sourceRows } from "@/datasources/sources"
 import { useListedSources } from "@/datasources/use-sources"
@@ -252,7 +253,8 @@ export function SidebarContent({
   })
   const workspaceId = useId()
   const { principal } = useRouteContext({ from: "/_authed" })
-  const items = visibleNavItems(principal.role)
+  const { studio } = useServerOffers()
+  const items = visibleNavItems(principal.role, studio)
   const main = items.filter((item) => item.group === "main")
   const workspace = items.filter((item) => item.group === "workspace")
 

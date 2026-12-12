@@ -1,4 +1,10 @@
-import { markOf, savedAgentMark, type AuthorMarkModel } from "@/lib/author"
+import {
+  clientMark,
+  markOf,
+  personTint,
+  savedAgentMark,
+  type AuthorMarkModel,
+} from "@/lib/author"
 
 import type { Chat } from "./chats-queries"
 
@@ -92,6 +98,7 @@ export function participantMark(participant: Participant): AuthorMarkModel {
   const id = participant.id ?? name
   if (participant.kind === "agent") {
     if (agentKind === null) return savedAgentMark(name)
+    if (agentKind === "mcp") return clientMark(name, personTint(id))
     return markOf({
       kind: "user",
       id,

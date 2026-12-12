@@ -5,7 +5,6 @@ import { fixture } from "@/test/api-fixtures"
 
 import {
   changeOf,
-  dailySpendHint,
   durationSeconds,
   fieldsOf,
   formOf,
@@ -186,10 +185,5 @@ describe("problems", () => {
       "At most $100, the install Admin's limit."
     )
     expect(problemsOf(w, { ...formOf(w), dailySpend: "100" })).toEqual({})
-  })
-
-  it("hints the limit only when there is one", () => {
-    expect(dailySpendHint(w)).toBe("Up to $100, the install Admin's limit")
-    expect(dailySpendHint(workspace())).toBeNull()
   })
 })

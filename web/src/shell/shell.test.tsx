@@ -297,6 +297,47 @@ describe("phone bar", () => {
   })
 })
 
+describe("with Agent Studio switched off", () => {
+  function withoutStudio(url = "/") {
+    return app(url, {
+      "GET /me": fixture(componentSchemas.Me, {
+        ...asRole("admin"),
+        builtin_agent: false,
+        studio: false,
+      }),
+    })
+  }
+
+  it("leaves it out of the sidebar", async () => {
+    screenWidth(1400)
+    withoutStudio()
+    const nav = await mainNav()
+    expect(
+      within(nav).getByRole("link", { name: "Settings" })
+    ).toBeInTheDocument()
+    expect(
+      within(nav).queryByRole("link", { name: "Agent Studio" })
+    ).not.toBeInTheDocument()
+  })
+
+  it("leaves it out of the rail and the menu sheet", async () => {
+    screenWidth(1000)
+    const { user } = withoutStudio()
+    const nav = await mainNav()
+    expect(
+      within(nav).queryByRole("link", { name: "Agent Studio" })
+    ).not.toBeInTheDocument()
+    await user.keyboard("{Control>}\\{/Control}")
+    const sheet = await screen.findByRole("dialog", { name: "Menu" })
+    expect(
+      within(sheet).getByRole("link", { name: "Settings" })
+    ).toBeInTheDocument()
+    expect(
+      within(sheet).queryByRole("link", { name: "Agent Studio" })
+    ).not.toBeInTheDocument()
+  })
+})
+
 describe("command palette", () => {
   beforeEach(() => {
     screenWidth(1400)

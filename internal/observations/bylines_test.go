@@ -28,7 +28,7 @@ var bylineCases = []bylineCase{
 	{"saved", "Checkout watcher", "saved", "Checkout watcher", "Checkout watcher", "", ""},
 	{"a2a", "Incident bot", "a2a", "Incident bot", "Incident bot", "", ""},
 	{"service_account", "pager", "service_account", "pager", "pager", "", ""},
-	{"mcp", "claude-code", "mcp", "Claude Code", "ed", "mcp", "claude-code"},
+	{"mcp", "claude-code", "mcp", "Claude Code", "Claude Code", "mcp", "claude-code"},
 }
 
 func (w *world) agentOfKind(t *testing.T, owner auth.Principal, c bylineCase) pgtype.UUID {

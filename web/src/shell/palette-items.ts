@@ -82,8 +82,8 @@ export type PaletteGroup = {
   items: PaletteEntry[]
 }
 
-function pageEntries(role: Role): PageEntry[] {
-  return visibleNavItems(role).map((item) => ({
+function pageEntries(role: Role, studio: boolean): PageEntry[] {
+  return visibleNavItems(role, studio).map((item) => ({
     kind: "page",
     id: `page:${item.to}`,
     label: item.label,
@@ -224,6 +224,7 @@ export function paletteGroups(
   dashboards: { id: string; title: string }[],
   results: SearchResult[],
   role: Role,
+  studio: boolean,
   sources: readonly PaletteSource[],
   recentObservations: readonly { id: string; title: string }[] = []
 ): PaletteGroup[] {
@@ -254,7 +255,9 @@ export function paletteGroups(
   const groups: PaletteGroup[] = [
     {
       value: "Pages",
-      items: [...pageEntries(role), inboxEntry].filter((e) => matches(e.label)),
+      items: [...pageEntries(role, studio), inboxEntry].filter((e) =>
+        matches(e.label)
+      ),
     },
     { value: "Dashboards", items: dashboardEntries },
     { value: "Sources", items: sourceEntries(sources, needle) },

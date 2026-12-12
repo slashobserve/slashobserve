@@ -287,8 +287,3 @@ export function changeOf(
     ? null
     : { name, settings }
 }
-
-export function dailySpendHint(workspace: WorkspaceSettings): string | null {
-  const cap = workspace.limits.daily_spend_usd
-  return cap > 0 ? `Up to $${cap}, the install Admin's limit` : null
-}

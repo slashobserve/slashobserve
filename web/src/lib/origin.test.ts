@@ -115,10 +115,28 @@ describe("author marks", () => {
     [{ run_id: "r1", origin: "web" as const, client: null }, observeAgentMark],
     [
       { run_id: null, origin: "mcp" as const, client: "Claude Code" },
+      { kind: "person", text: "AD", tint: personTint("u1") },
+    ],
+    [
+      {
+        run_id: "r1",
+        origin: "mcp" as const,
+        client: "Claude Code",
+        agent: {
+          kind: "mcp" as const,
+          name: "Claude Code",
+          client: "Claude Code",
+        },
+      },
       { kind: "claude-agent", text: "CC", tint: personTint("u1") },
     ],
     [
-      { run_id: null, origin: "mcp" as const, client: null },
+      {
+        run_id: "r1",
+        origin: "mcp" as const,
+        client: null,
+        agent: { kind: "mcp" as const, name: "MCP", client: null },
+      },
       { kind: "client-agent", text: "MC", tint: personTint("u1") },
     ],
     [

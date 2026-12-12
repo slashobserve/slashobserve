@@ -7315,7 +7315,7 @@ export interface components {
              * @description The agent request that made the change for this person or key, whatever kind of agent ran it; else null.
              */
             run_id: string | null;
-            /** @description The one display text: `Observer` when the built-in agent acted, the agent's name when a saved agent, an A2A agent or a service account acted through a run, else the name of the person or key, over MCP too. */
+            /** @description The one display text: `Observer` when the built-in agent acted, the agent's name when a saved agent, a connected agent, an A2A agent or a service account acted through a run, else the name of the person or key, over MCP too. */
             label: string;
             /** @description The person or key an agent acted for; null when they acted themselves. */
             acting_for: {
@@ -11498,7 +11498,7 @@ export interface components {
             name: string;
             settings: {
                 /** @enum {string} */
-                key: "activity_retention" | "agent_run_timeout" | "agent_run_max_cost_usd" | "agent_daily_max_cost_usd" | "agent_run_max_model_calls" | "builtin_agent";
+                key: "activity_retention" | "agent_run_timeout" | "agent_run_max_cost_usd" | "agent_daily_max_cost_usd" | "agent_run_max_model_calls" | "builtin_agent" | "private_chat_connected_agents" | "private_chat_service_accounts" | "private_chat_a2a_agents";
                 /** @description The effective value, written as the environment writes it. */
                 value: string;
                 default: string;

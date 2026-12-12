@@ -39,21 +39,21 @@ func TestADashboardAndItsVersionsNameTheAgentOfTheRunThatMadeThemToWhoMaySeeIt(t
 		}
 		for as, sees := range map[string]bool{"Ed": true, "Ada": true, "Vic": false} {
 			one := decode[DashboardVersionJSON](t, e.do(as, http.MethodGet, "/"+dash.ID, ""), http.StatusOK)
-			if msg := c.Wrong("Ed", sees, bylineOf(one.Dashboard.Creator.Actor)); msg != "" {
+			if msg := c.Wrong(sees, bylineOf(one.Dashboard.Creator.Actor)); msg != "" {
 				t.Errorf("%s reads the creator of a dashboard made by a %s run: %s", as, c.Kind, msg)
 			}
-			if msg := c.Wrong("Ed", sees, bylineOf(one.Version.Actor)); msg != "" {
+			if msg := c.Wrong(sees, bylineOf(one.Version.Actor)); msg != "" {
 				t.Errorf("%s reads the version of a dashboard made by a %s run: %s", as, c.Kind, msg)
 			}
 			numbered := decode[DashboardVersionJSON](t, e.do(as, http.MethodGet, "/"+dash.ID+"/versions/1", ""), http.StatusOK)
-			if msg := c.Wrong("Ed", sees, bylineOf(numbered.Version.Actor)); msg != "" {
+			if msg := c.Wrong(sees, bylineOf(numbered.Version.Actor)); msg != "" {
 				t.Errorf("%s reads version 1 made by a %s run: %s", as, c.Kind, msg)
 			}
 			versions := decode[versionListJSON](t, e.do(as, http.MethodGet, "/"+dash.ID+"/versions", ""), http.StatusOK).Versions
 			if len(versions) != 1 {
 				t.Fatalf("%s lists %d versions", as, len(versions))
 			}
-			if msg := c.Wrong("Ed", sees, bylineOf(versions[0].Actor)); msg != "" {
+			if msg := c.Wrong(sees, bylineOf(versions[0].Actor)); msg != "" {
 				t.Errorf("%s lists the version made by a %s run: %s", as, c.Kind, msg)
 			}
 		}
@@ -63,7 +63,7 @@ func TestADashboardAndItsVersionsNameTheAgentOfTheRunThatMadeThemToWhoMaySeeIt(t
 			for _, item := range listed {
 				if item.ID == dash.ID {
 					found = true
-					if msg := c.Wrong("Ed", sees, bylineOf(item.Creator.Actor)); msg != "" {
+					if msg := c.Wrong(sees, bylineOf(item.Creator.Actor)); msg != "" {
 						t.Errorf("%s lists the dashboard made by a %s run: %s", as, c.Kind, msg)
 					}
 				}
@@ -74,10 +74,10 @@ func TestADashboardAndItsVersionsNameTheAgentOfTheRunThatMadeThemToWhoMaySeeIt(t
 		}
 		audit := foldertest.AdminsOnly(t, e.d, "Audit "+c.Kind)
 		moved := decode[DashboardVersionJSON](t, e.do("Ada", http.MethodPatch, "/"+dash.ID, fmt.Sprintf(`{"folder_id":%q}`, audit)), http.StatusOK)
-		if msg := c.Wrong("Ed", true, bylineOf(moved.Dashboard.Creator.Actor)); msg != "" {
+		if msg := c.Wrong(true, bylineOf(moved.Dashboard.Creator.Actor)); msg != "" {
 			t.Errorf("Ada moves the dashboard made by a %s run, and its creator reads: %s", c.Kind, msg)
 		}
-		if msg := c.Wrong("Ed", true, bylineOf(moved.Version.Actor)); msg != "" {
+		if msg := c.Wrong(true, bylineOf(moved.Version.Actor)); msg != "" {
 			t.Errorf("Ada moves the dashboard made by a %s run, and its version reads: %s", c.Kind, msg)
 		}
 	}

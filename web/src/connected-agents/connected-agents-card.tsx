@@ -42,8 +42,6 @@ const ownHint =
   "Change how an agent saves, or disconnect it. Disconnecting ends it at once."
 const connectHint =
   "Run this where the agent lives, then approve it in the browser."
-const everyoneHint =
-  "Every MCP client anyone approved. Disconnecting one ends it at once."
 
 export function ConnectedAgentsSection() {
   return (
@@ -138,7 +136,7 @@ export function EveryonesAgentsCard() {
   const title = "Everyone's connected agents"
   if (query.isError && query.data === undefined) {
     return (
-      <SettingsCard title={title} hint={everyoneHint}>
+      <SettingsCard title={title}>
         <SettingsProblem
           title="Could not load everyone's connected agents"
           detail={loadProblemText(query.error)}
@@ -150,7 +148,7 @@ export function EveryonesAgentsCard() {
   }
   const grants = query.data?.grants
   return (
-    <SettingsCard title={title} hint={everyoneHint}>
+    <SettingsCard title={title}>
       {query.data === undefined || grants === undefined ? (
         <SettingsRow label="Agents">
           <Skeleton className="h-4 w-32" />

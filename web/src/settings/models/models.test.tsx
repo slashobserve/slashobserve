@@ -164,22 +164,26 @@ describe("Models settings", () => {
   it("shows the server's provider read only, then the added providers", async () => {
     modelsPage()
     expect(
-      await screen.findByRole("heading", { name: "Server provider" })
+      await screen.findByRole("heading", { name: "Model providers" })
     ).toBeInTheDocument()
-    expect(screen.getByText("SLASHOBSERVE_LLM_PROVIDER")).toBeInTheDocument()
+    expect(
+      await screen.findByText("SLASHOBSERVE_LLM_PROVIDER")
+    ).toBeInTheDocument()
     expect(screen.getByText("claude-sonnet-5-5")).toBeInTheDocument()
     expect(await screen.findByText("Local vLLM")).toBeInTheDocument()
     expect(screen.getByText("llama, qwen")).toBeInTheDocument()
     expect(screen.getByText("No key")).toBeInTheDocument()
   })
 
-  it("explains an unconfigured server and blocks adding", async () => {
+  it("marks an unconfigured server and blocks adding", async () => {
     modelsPage({
       "GET /model-providers": { environment: null, providers: [] },
     })
-    expect(await screen.findByText(/Not configured/)).toBeInTheDocument()
+    expect(await screen.findByText("Not configured")).toBeInTheDocument()
+    expect(screen.getByText("SLASHOBSERVE_LLM_PROVIDER")).toBeInTheDocument()
+    expect(screen.queryByText(/No providers added/)).toBeNull()
     expect(
-      screen.getByRole("button", { name: "Add provider" })
+      screen.getByRole("button", { name: "Add a provider" })
     ).toHaveAttribute("aria-disabled", "true")
   })
 
@@ -211,7 +215,7 @@ describe("Models settings", () => {
       }),
     })
     await user.click(
-      await screen.findByRole("button", { name: "Add provider" })
+      await screen.findByRole("button", { name: "Add a provider" })
     )
     const panel = await screen.findByRole("complementary", {
       name: "Add a provider",
@@ -254,7 +258,7 @@ describe("Models settings", () => {
       ),
     })
     await user.click(
-      await screen.findByRole("button", { name: "Add provider" })
+      await screen.findByRole("button", { name: "Add a provider" })
     )
     const panel = await screen.findByRole("complementary", {
       name: "Add a provider",
@@ -371,7 +375,7 @@ describe("Fetched model lists", () => {
   it("shows what was fetched and always offers the typed models", async () => {
     modelsPage({ "GET /model-providers": listed })
     const server = within(
-      await screen.findByRole("region", { name: "Server provider" })
+      await screen.findByRole("region", { name: "Model providers" })
     )
     expect(await server.findByText("Claude Opus 5.5")).toBeInTheDocument()
     expect(server.getByText(/3 models\s+fetched/)).toBeInTheDocument()
@@ -379,7 +383,9 @@ describe("Fetched model lists", () => {
     expect(
       server.getByRole("checkbox", { name: /Claude Opus 5.5/ })
     ).not.toBeChecked()
-    expect(server.getByRole("checkbox", { name: /claude-new/ })).toBeChecked()
+    expect(
+      server.getAllByRole("checkbox", { name: /claude-new/ })[0]
+    ).toBeChecked()
     const typed = server.getByRole("checkbox", { name: /Claude Sonnet 5.5/ })
     expect(typed).toBeChecked()
     expect(typed).toHaveAttribute("aria-disabled", "true")
@@ -392,10 +398,10 @@ describe("Fetched model lists", () => {
       "PUT /model-providers/environment/hidden-models": listed,
     })
     const server = within(
-      await screen.findByRole("region", { name: "Server provider" })
+      await screen.findByRole("region", { name: "Model providers" })
     )
     await user.click(
-      await server.findByRole("checkbox", { name: /claude-new/ })
+      (await server.findAllByRole("checkbox", { name: /claude-new/ }))[0]!
     )
     await waitFor(() => {
       expect(
@@ -426,11 +432,11 @@ describe("Fetched model lists", () => {
       "PUT /model-providers/environment/hidden-models": stale,
     })
     const server = within(
-      await screen.findByRole("region", { name: "Server provider" })
+      await screen.findByRole("region", { name: "Model providers" })
     )
     expect(await server.findByText(/1 hidden/)).toBeInTheDocument()
     await user.click(
-      await server.findByRole("checkbox", { name: /claude-new/ })
+      (await server.findAllByRole("checkbox", { name: /claude-new/ }))[0]!
     )
     await waitFor(() => {
       expect(

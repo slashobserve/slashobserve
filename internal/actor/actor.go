@@ -124,7 +124,7 @@ func (a Actor) Label() string {
 	case a.observerRun():
 		return ObserverName
 	case a.named():
-		return a.Agent.Name
+		return a.agentName()
 	}
 	return cmp.Or(a.Name, "Unknown")
 }
@@ -135,7 +135,7 @@ func (a Actor) LongLabel() string {
 	case a.observerRun():
 		return ObserverName + " for " + name
 	case a.named():
-		return a.Agent.Name
+		return a.agentName()
 	case a.Origin.Kind == origin.MCP:
 		return name + " (via " + cmp.Or(ClientName(a.Origin.Client), "MCP") + ")"
 	}
@@ -190,16 +190,25 @@ func (a Actor) observerRun() bool {
 
 func (a Actor) named() bool {
 	switch a.Agent.Kind {
-	case AgentSaved, AgentA2A, AgentServiceAccount:
+	case AgentSaved, AgentA2A, AgentServiceAccount, AgentMCP:
 		return a.Agent.Name != ""
 	}
 	return false
+}
+
+func (a Actor) agentName() string {
+	if a.Agent.Kind == AgentMCP {
+		return ClientName(a.Agent.Name)
+	}
+	return a.Agent.Name
 }
 
 func (a Actor) agent() *AgentJSON {
 	switch {
 	case a.observerRun():
 		return &AgentJSON{Kind: AgentBuiltin, Name: ObserverName}
+	case a.named() && a.Agent.Kind == AgentMCP:
+		return &AgentJSON{Kind: AgentMCP, Name: a.agentName(), Client: nonEmpty(ClientName(a.Origin.Client))}
 	case a.named():
 		return &AgentJSON{Kind: a.Agent.Kind, Name: a.Agent.Name}
 	case a.Agent.Kind == AgentMCP:
