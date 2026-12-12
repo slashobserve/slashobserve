@@ -141,6 +141,7 @@ The draft is kept on a hidden run that no run list, the Runs tab or the Inbox sh
 A draft also has rows for who the agent tells and which model it uses, which you set by hand.
 A trigger whose filter or cooldown changes is taken away and added again, so it starts over, with no rule state or wake history.
 A request that would change nothing answers `cannot_draft`.
+
 The `change` also carries `from_version`, `to_version` and `rows`, one for each field or trigger it adds, removes or changes with its value before and after, so the card can read "Version 3 to 4"; an edit to the draft keeps the rows in step.
 A change is drafted from one version of the agent, so when the agent changes after that, the server answers `version_conflict` and you draft it again.
 
@@ -319,6 +320,7 @@ Agent Studio lists them with their state, and an agent's page shows its connecti
 When you edit it, a secret field that reads "Stored" keeps the stored secret while you leave it empty.
 From the API, send `protocol: a2a` and `card_url` to `POST /api/v1/saved-agents`, or run `observe agents add --a2a <card url>`.
 The card URL can be the card itself or the agent's base URL, where the server reads `/.well-known/agent-card.json`.
+
 To read a card before adding the agent, an Admin sends `GET /api/v1/saved-agents/a2a-card?card_url=<url>`, with `allow_private=true` for an agent on a private network.
 It answers the card's name, description, binding, endpoint, whether it streams and its skills, under the same allowlist and address rules as adding the agent, and saves nothing.
 
