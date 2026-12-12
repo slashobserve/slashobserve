@@ -539,12 +539,13 @@ func TestTakingTheRunsMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testing
 		return id
 	}
 	runA, runB := legacyRun(w.a, boardA.ID), legacyRun(w.b, boardB.ID)
-	if _, err := chatIn(w.a, q, w.user, boardA.ID, pgtype.UUID{}); err != nil {
-		t.Fatal(err)
+	legacyChat := func(ctx context.Context, dashboard pgtype.UUID) {
+		if _, err := db.ScopedPool(w.d).Exec(ctx, `INSERT INTO chats (owner_kind, owner_id, dashboard_id) VALUES ('user', $1, $2)`, w.user, dashboard); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := chatIn(w.b, q, w.user, boardB.ID, pgtype.UUID{}); err != nil {
-		t.Fatal(err)
-	}
+	legacyChat(w.a, boardA.ID)
+	legacyChat(w.b, boardB.ID)
 	proposalB, err := proposalIn(w.b, q, boardB.ID, w.user, runB)
 	if err != nil {
 		t.Fatal(err)

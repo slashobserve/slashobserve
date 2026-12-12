@@ -13,17 +13,17 @@ var frozenTableUse = regexp.MustCompile(`(?i)\b(from|join|update|into|using)\s+(
 
 func TestNoQueryReadsOrWritesTheFrozenChatTables(t *testing.T) {
 	t.Parallel()
-	root := filepath.Join("..", "db", "queries")
-	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+	queries := os.DirFS(filepath.Join("..", "db", "queries"))
+	err := fs.WalkDir(queries, ".", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".sql") {
 			return err
 		}
-		body, err := os.ReadFile(path)
+		body, err := fs.ReadFile(queries, path)
 		if err != nil {
 			return err
 		}
 		for _, match := range frozenTableUse.FindAllString(string(body), -1) {
-			t.Errorf("%s uses %q, but chats and chat_queued_turns are no longer read or written: a chat is its private conversation", filepath.Base(path), match)
+			t.Errorf("%s uses %q, but chats and chat_queued_turns are no longer read or written: a chat is its private conversation", path, match)
 		}
 		return nil
 	})
