@@ -69,17 +69,32 @@ export function markOfAuthor(
   }
 }
 
+export function isObserverActor(
+  actor: Pick<Actor, "run_id"> & Partial<Pick<Actor, "agent">>
+): boolean {
+  const kind = actor.agent?.kind
+  return kind === undefined ? actor.run_id !== null : kind === "builtin"
+}
+
 export function markOf(
   actor: Pick<Actor, "kind" | "id" | "name" | "origin" | "client" | "run_id"> &
     Partial<Pick<Actor, "agent">>
 ): AuthorMarkModel {
-  switch (actor.agent?.kind) {
+  const { agent } = actor
+  switch (agent?.kind) {
+    case "builtin":
+      return observeAgentMark
     case "saved":
-      return savedAgentMark(actor.agent.name)
+      return savedAgentMark(agent.name)
     case "service_account":
-      return keyAgentMark(actor.agent.name)
+      return keyAgentMark(agent.name)
     case "a2a":
-      return a2aAgentMark(actor.agent.name)
+      return a2aAgentMark(agent.name)
+    case "mcp":
+      return clientMark(
+        actor.client ?? agent.client ?? "MCP",
+        personTint(actor.id)
+      )
     default:
       break
   }

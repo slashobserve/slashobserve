@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { actingLine, actorText } from "./author"
+import { actingLine, actorText, isObserverActor, markOf } from "./author"
 
 const priya = { kind: "user" as const, id: "u1", name: "Priya" }
 
@@ -54,5 +54,83 @@ describe("actingLine", () => {
     expect(actorText({ label: "Priya", acting_for: null, agent: null })).toBe(
       "Priya"
     )
+  })
+})
+
+describe("markOf", () => {
+  const who = { kind: "user" as const, id: "u1", name: "Priya" }
+
+  it.each([
+    [
+      { kind: "builtin" as const, name: "Observer", client: null },
+      "observe-agent",
+    ],
+    [
+      { kind: "saved" as const, name: "Checkout watcher", client: null },
+      "saved-agent",
+    ],
+    [{ kind: "a2a" as const, name: "Incident bot", client: null }, "a2a-agent"],
+    [
+      { kind: "service_account" as const, name: "pager", client: null },
+      "key-agent",
+    ],
+    [
+      { kind: "mcp" as const, name: "Cursor", client: "Cursor" },
+      "client-agent",
+    ],
+    [
+      { kind: "mcp" as const, name: "Claude Code", client: "Claude Code" },
+      "claude-agent",
+    ],
+  ])("draws the mark of %j on an actor with a run", (agent, kind) => {
+    expect(
+      markOf({
+        ...who,
+        origin: agent.kind === "mcp" ? "mcp" : "web",
+        client: agent.client,
+        run_id: "r1",
+        agent,
+      })
+    ).toMatchObject({ kind })
+  })
+
+  it("draws the client mark for a connected agent even with no run", () => {
+    expect(
+      markOf({
+        ...who,
+        origin: "mcp",
+        client: "Cursor",
+        run_id: null,
+        agent: { kind: "mcp", name: "Cursor", client: "Cursor" },
+      })
+    ).toMatchObject({ kind: "client-agent", text: "CU" })
+  })
+
+  it("falls back to the run and the origin when no agent is sent", () => {
+    const base = { ...who, origin: null, client: null, agent: null }
+    expect(markOf({ ...base, run_id: "r1" })).toMatchObject({
+      kind: "observe-agent",
+    })
+    expect(markOf({ ...base, run_id: null })).toMatchObject({
+      kind: "person",
+      text: "PR",
+    })
+  })
+})
+
+describe("isObserverActor", () => {
+  it.each([
+    [{ kind: "builtin" as const, name: "Observer", client: null }, true],
+    [{ kind: "saved" as const, name: "Checkout watcher", client: null }, false],
+    [{ kind: "a2a" as const, name: "Incident bot", client: null }, false],
+    [{ kind: "service_account" as const, name: "pager", client: null }, false],
+    [{ kind: "mcp" as const, name: "Cursor", client: "Cursor" }, false],
+  ])("reads a run of the %j agent as the Observer: %s", (agent, observer) => {
+    expect(isObserverActor({ run_id: "r1", agent })).toBe(observer)
+  })
+
+  it("falls back to the run when no agent is sent", () => {
+    expect(isObserverActor({ run_id: "r1" })).toBe(true)
+    expect(isObserverActor({ run_id: null })).toBe(false)
   })
 })

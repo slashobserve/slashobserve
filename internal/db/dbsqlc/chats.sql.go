@@ -18,27 +18,23 @@ WITH chat AS (
   DELETE FROM messages m
   USING chat c
   WHERE m.conversation_id = c.id AND m.state = 'queued'
-), archived AS (
-  UPDATE chats SET archived_at = coalesce(chats.archived_at, clock_timestamp())
-  FROM chat c WHERE chats.id = c.id
-  RETURNING chats.id
 ), archived_for_agent AS (
   UPDATE conversations v SET archived_at = coalesce(v.archived_at, clock_timestamp())
-  FROM chat c JOIN archived a ON a.id = c.id
+  FROM chat c
   WHERE v.id = c.id AND c.owner_kind = 'service_account'
 ), archived_for_owner AS (
   INSERT INTO person_state (user_id, kind, target_kind, target_id, archived_at)
-  SELECT c.owner_id, 'archive', 'conversation', c.id, clock_timestamp() FROM chat c JOIN archived a ON a.id = c.id
+  SELECT c.owner_id, 'archive', 'conversation', c.id, clock_timestamp() FROM chat c
   WHERE c.owner_kind = 'user'
   ON CONFLICT (workspace_id, user_id, kind, target_kind, target_id) DO NOTHING
 ), turns AS (
   INSERT INTO person_state (user_id, kind, target_kind, target_id, archived_at)
   SELECT r.requested_by_id, 'archive', 'run', r.id, clock_timestamp()
-  FROM archived a JOIN runs r ON r.conversation_id = a.id
+  FROM chat c JOIN runs r ON r.conversation_id = c.id
   WHERE r.requested_by_kind = 'user'
   ON CONFLICT (workspace_id, user_id, kind, target_kind, target_id) DO NOTHING
 )
-SELECT c.id, c.owner_kind, c.owner_id, c.title, c.dashboard_id, c.observation_id, c.pinned_at, c.archived_at, c.created_at, c.last_turn_at, c.scope, c.workspace_id FROM chat c JOIN archived a ON a.id = c.id
+SELECT c.id, c.owner_kind, c.owner_id, c.title, c.dashboard_id, c.observation_id, c.pinned_at, c.archived_at, c.created_at, c.last_turn_at, c.scope, c.workspace_id FROM chat c
 `
 
 type ArchiveChatParams struct {
@@ -83,18 +79,12 @@ func (q *Queries) ArchiveChat(ctx context.Context, arg ArchiveChatParams) (Archi
 }
 
 const attachRunChatToDashboard = `-- name: AttachRunChatToDashboard :exec
-WITH chat AS (
-  UPDATE chats SET dashboard_id = $1
-  FROM runs r
-  WHERE r.id = $2 AND chats.id = r.conversation_id
-    AND chats.dashboard_id IS NULL AND chats.observation_id IS NULL
-    AND EXISTS (SELECT 1 FROM conversations v WHERE v.id = chats.id AND v.proposal_id IS NULL AND v.agent_id IS NULL)
-    AND EXISTS (SELECT 1 FROM chat_rows x WHERE x.id = chats.id AND x.owner_kind = $3 AND x.owner_id = $4)
-  RETURNING chats.id
-)
 UPDATE conversations SET subject_kind = 'dashboard', dashboard_id = $1
-FROM chat WHERE conversations.id = chat.id AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL
+FROM runs r
+WHERE r.id = $2 AND conversations.id = r.conversation_id AND conversations.visibility = 'private'
+  AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL
   AND conversations.proposal_id IS NULL AND conversations.agent_id IS NULL
+  AND EXISTS (SELECT 1 FROM chat_rows x WHERE x.id = conversations.id AND x.owner_kind = $3 AND x.owner_id = $4)
 `
 
 type AttachRunChatToDashboardParams struct {
@@ -230,62 +220,15 @@ func (q *Queries) CountChats(ctx context.Context, arg CountChatsParams) (int64, 
 	return count, err
 }
 
-const createChat = `-- name: CreateChat :one
-INSERT INTO chats (id, owner_kind, owner_id, title, dashboard_id, observation_id, scope)
-VALUES ($1, $2::text, $3::uuid, $4::text, $5::uuid, $6::uuid, $7::jsonb)
-RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope, workspace_id
-`
-
-type CreateChatParams struct {
-	ID            pgtype.UUID
-	OwnerKind     string
-	OwnerID       pgtype.UUID
-	Title         pgtype.Text
-	DashboardID   pgtype.UUID
-	ObservationID pgtype.UUID
-	Scope         []byte
-}
-
-func (q *Queries) CreateChat(ctx context.Context, arg CreateChatParams) (Chat, error) {
-	row := q.db.QueryRow(ctx, createChat,
-		arg.ID,
-		arg.OwnerKind,
-		arg.OwnerID,
-		arg.Title,
-		arg.DashboardID,
-		arg.ObservationID,
-		arg.Scope,
-	)
-	var i Chat
-	err := row.Scan(
-		&i.ID,
-		&i.OwnerKind,
-		&i.OwnerID,
-		&i.Title,
-		&i.DashboardID,
-		&i.ObservationID,
-		&i.PinnedAt,
-		&i.ArchivedAt,
-		&i.CreatedAt,
-		&i.LastTurnAt,
-		&i.Scope,
-		&i.WorkspaceID,
-	)
-	return i, err
-}
-
 const deleteChatsEmptiedByDashboardDelete = `-- name: DeleteChatsEmptiedByDashboardDelete :one
 WITH emptied AS (
-  DELETE FROM chats c
-  WHERE c.dashboard_id = $1
-    AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = c.id AND r.dashboard_id IS DISTINCT FROM $1)
-  RETURNING c.id
-), private_emptied AS (
-  SELECT v.id FROM conversations v JOIN emptied e ON e.id = v.id WHERE v.visibility = 'private'
+  SELECT v.id FROM conversations v
+  WHERE v.visibility = 'private' AND v.dashboard_id = $1
+    AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = v.id AND r.dashboard_id IS DISTINCT FROM $1)
 ), threads_cleared AS (
-  UPDATE runs r SET thread_id = NULL FROM private_emptied g WHERE r.conversation_id = g.id AND r.thread_id IS NOT NULL
+  UPDATE runs r SET thread_id = NULL FROM emptied g WHERE r.conversation_id = g.id AND r.thread_id IS NOT NULL
 ), conversations_gone AS (
-  DELETE FROM conversations v USING private_emptied g WHERE v.id = g.id
+  DELETE FROM conversations v USING emptied g WHERE v.id = g.id
 )
 SELECT count(*) AS deleted FROM emptied
 `
@@ -750,13 +693,10 @@ func (q *Queries) LockConversation(ctx context.Context, id pgtype.UUID) (pgtype.
 
 const setChatScope = `-- name: SetChatScope :one
 WITH chat AS (
-  UPDATE chats SET scope = $1::jsonb
-  WHERE chats.id = $2 AND EXISTS (
-    SELECT 1 FROM chat_rows x WHERE x.id = chats.id AND x.owner_kind = $3 AND x.owner_id = $4 AND x.archived_at IS NULL)
-  RETURNING chats.id
-), conversation AS (
   UPDATE conversations SET scope = $1::jsonb
-  WHERE conversations.id IN (SELECT id FROM chat)
+  WHERE conversations.id = $2 AND EXISTS (
+    SELECT 1 FROM chat_rows x WHERE x.id = conversations.id AND x.owner_kind = $3 AND x.owner_id = $4 AND x.archived_at IS NULL)
+  RETURNING conversations.id
 )
 SELECT x.id, x.owner_kind, x.owner_id, x.title, x.dashboard_id, x.observation_id, x.pinned_at, x.archived_at, x.created_at, x.last_turn_at, x.scope, x.workspace_id FROM chat_rows x JOIN chat ON chat.id = x.id
 `
@@ -794,14 +734,8 @@ func (q *Queries) SetChatScope(ctx context.Context, arg SetChatScopeParams) (Cha
 }
 
 const setChatSubjectDashboard = `-- name: SetChatSubjectDashboard :exec
-WITH chat AS (
-  UPDATE chats SET dashboard_id = $1
-  WHERE chats.id = $2 AND chats.dashboard_id IS NULL AND chats.observation_id IS NULL
-    AND EXISTS (SELECT 1 FROM conversations v WHERE v.id = chats.id AND v.proposal_id IS NULL AND v.agent_id IS NULL)
-  RETURNING chats.id
-)
 UPDATE conversations SET subject_kind = 'dashboard', dashboard_id = $1
-FROM chat WHERE conversations.id = chat.id AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL
+WHERE conversations.id = $2 AND conversations.visibility = 'private' AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL
   AND conversations.proposal_id IS NULL AND conversations.agent_id IS NULL
 `
 
@@ -817,13 +751,10 @@ func (q *Queries) SetChatSubjectDashboard(ctx context.Context, arg SetChatSubjec
 
 const touchChat = `-- name: TouchChat :one
 WITH chat AS (
-  UPDATE chats SET last_turn_at = clock_timestamp()
-  WHERE chats.id = $1 AND EXISTS (
-    SELECT 1 FROM chat_rows x WHERE x.id = chats.id AND x.owner_kind = $2 AND x.owner_id = $3 AND x.archived_at IS NULL)
-  RETURNING chats.id
-), conversation AS (
   UPDATE conversations SET last_message_at = clock_timestamp()
-  WHERE conversations.id IN (SELECT id FROM chat)
+  WHERE conversations.id = $1 AND EXISTS (
+    SELECT 1 FROM chat_rows x WHERE x.id = conversations.id AND x.owner_kind = $2 AND x.owner_id = $3 AND x.archived_at IS NULL)
+  RETURNING conversations.id
 )
 SELECT x.id, x.owner_kind, x.owner_id, x.title, x.dashboard_id, x.observation_id, x.pinned_at, x.archived_at, x.created_at, x.last_turn_at, x.scope, x.workspace_id FROM chat_rows x JOIN chat ON chat.id = x.id
 `
@@ -861,12 +792,9 @@ WITH latest AS (
   ORDER BY l.last_turn_at DESC, l.id DESC
   LIMIT 1
 ), chat AS (
-  UPDATE chats SET last_turn_at = clock_timestamp()
-  WHERE chats.id = (SELECT id FROM latest)
-  RETURNING chats.id
-), conversation AS (
   UPDATE conversations SET last_message_at = clock_timestamp()
-  WHERE conversations.id IN (SELECT id FROM chat)
+  WHERE conversations.id = (SELECT id FROM latest)
+  RETURNING conversations.id
 )
 SELECT x.id, x.owner_kind, x.owner_id, x.title, x.dashboard_id, x.observation_id, x.pinned_at, x.archived_at, x.created_at, x.last_turn_at, x.scope, x.workspace_id FROM chat_rows x JOIN chat ON chat.id = x.id
 `

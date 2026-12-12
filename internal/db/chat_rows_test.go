@@ -137,13 +137,9 @@ func TestArchivingAnAgentsChatMarksItsConversation(t *testing.T) {
 	if err := q.InsertChatConversation(w.a, dbsqlc.InsertChatConversationParams{ID: id, OwnerKind: "service_account", OwnerID: account}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.CreateChat(w.a, dbsqlc.CreateChatParams{ID: id, OwnerKind: "service_account", OwnerID: account}); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := q.ArchiveChat(w.a, dbsqlc.ArchiveChatParams{ID: id, OwnerKind: "service_account", OwnerID: account}); err != nil {
 		t.Fatal(err)
 	}
-	raw.Exec(t, `UPDATE chats SET archived_at = NULL WHERE id = $1`, id)
 	if !rawScalar[bool](t, raw, `SELECT archived_at IS NOT NULL FROM chat_rows WHERE id = $1`, id) {
 		t.Error("chat_rows reads the agent's chat as not archived")
 	}
@@ -164,16 +160,16 @@ func TestAChatWhoseDashboardIsDeletedTakesTheNextOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := q.SetChatSubjectDashboard(w.a, dbsqlc.SetChatSubjectDashboardParams{ID: chat.ID, DashboardID: first.ID}); err != nil {
+	if err := q.SetChatSubjectDashboard(w.a, dbsqlc.SetChatSubjectDashboardParams{ID: chat, DashboardID: first.ID}); err != nil {
 		t.Fatal(err)
 	}
 	raw.Exec(t, `DELETE FROM dashboards WHERE id = $1`, first.ID)
-	if err := q.SetChatSubjectDashboard(w.a, dbsqlc.SetChatSubjectDashboardParams{ID: chat.ID, DashboardID: next.ID}); err != nil {
+	if err := q.SetChatSubjectDashboard(w.a, dbsqlc.SetChatSubjectDashboardParams{ID: chat, DashboardID: next.ID}); err != nil {
 		t.Fatal(err)
 	}
 	want := uuid.UUID(next.ID.Bytes).String()
-	for _, table := range []string{"chats", "conversations", "chat_rows"} {
-		if got := rawScalar[string](t, raw, `SELECT coalesce(dashboard_id::text, '') FROM `+table+` WHERE id = $1`, chat.ID); got != want {
+	for _, table := range []string{"conversations", "chat_rows"} {
+		if got := rawScalar[string](t, raw, `SELECT coalesce(dashboard_id::text, '') FROM `+table+` WHERE id = $1`, chat); got != want {
 			t.Errorf("%s reads dashboard %q, want the next one", table, got)
 		}
 	}
@@ -205,12 +201,12 @@ func TestASecondSubjectDashboardThatWaitedOnTheFirstChangesNothing(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := dbsqlc.New(tx).SetChatSubjectDashboard(ctx, dbsqlc.SetChatSubjectDashboardParams{ID: chat.ID, DashboardID: first.ID}); err != nil {
+	if err := dbsqlc.New(tx).SetChatSubjectDashboard(ctx, dbsqlc.SetChatSubjectDashboardParams{ID: chat, DashboardID: first.ID}); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
 	go func() {
-		done <- dbsqlc.New(two).SetChatSubjectDashboard(ctx, dbsqlc.SetChatSubjectDashboardParams{ID: chat.ID, DashboardID: second.ID})
+		done <- dbsqlc.New(two).SetChatSubjectDashboard(ctx, dbsqlc.SetChatSubjectDashboardParams{ID: chat, DashboardID: second.ID})
 	}()
 	deadline := time.Now().Add(10 * time.Second)
 	for rawScalar[int](t, raw, `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%SetChatSubjectDashboard%'`) == 0 {
@@ -226,8 +222,8 @@ func TestASecondSubjectDashboardThatWaitedOnTheFirstChangesNothing(t *testing.T)
 		t.Fatal(err)
 	}
 	want := uuid.UUID(first.ID.Bytes).String()
-	for _, table := range []string{"chats", "conversations", "chat_rows"} {
-		if got := rawScalar[string](t, raw, `SELECT coalesce(dashboard_id::text, '') FROM `+table+` WHERE id = $1`, chat.ID); got != want {
+	for _, table := range []string{"conversations", "chat_rows"} {
+		if got := rawScalar[string](t, raw, `SELECT coalesce(dashboard_id::text, '') FROM `+table+` WHERE id = $1`, chat); got != want {
 			t.Errorf("%s reads dashboard %q, want the first one", table, got)
 		}
 	}
@@ -242,9 +238,6 @@ func TestSettingAnAgentsChatStateWritesItsConversationAndRestoresIt(t *testing.T
 	raw.Exec(t, `INSERT INTO agents (workspace_id, name, owner_kind, cost_cap_usd, service_account_id) VALUES ($1, 'Bot', 'user', 1, $2)`, w.aID, account)
 	id := pgUUID2()
 	if err := q.InsertChatConversation(w.a, dbsqlc.InsertChatConversationParams{ID: id, OwnerKind: "service_account", OwnerID: account}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := q.CreateChat(w.a, dbsqlc.CreateChatParams{ID: id, OwnerKind: "service_account", OwnerID: account}); err != nil {
 		t.Fatal(err)
 	}
 	pinned := func() bool {
@@ -265,9 +258,6 @@ func TestSettingAnAgentsChatStateWritesItsConversationAndRestoresIt(t *testing.T
 	}
 	if _, err := q.UnarchiveChat(w.a, dbsqlc.UnarchiveChatParams{ID: id, OwnerKind: "service_account", OwnerID: account}); err != nil || archived() {
 		t.Fatalf("archived = %v, err %v, want restored", archived(), err)
-	}
-	if rawScalar[bool](t, raw, `SELECT archived_at IS NOT NULL FROM chats WHERE id = $1`, id) {
-		t.Error("the chats row is still archived after the restore")
 	}
 	if n := rawScalar[int](t, raw, `SELECT count(*) FROM person_state WHERE target_id = $1`, id); n != 0 {
 		t.Errorf("person_state holds %d rows for an agent's chat", n)

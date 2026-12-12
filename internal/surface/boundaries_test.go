@@ -118,7 +118,7 @@ var conversationLocks = []string{
 }
 
 var oldThreadWrites = []string{
-	"CreateThread", "CreateChat", "CreateMessage", "InsertRunReply", "EditMessage", "SetThreadStatus", "SetThreadAgent", "SetMessageRunRefusal",
+	"CreateThread", "CreateMessage", "InsertRunReply", "EditMessage", "SetThreadStatus", "SetThreadAgent", "SetMessageRunRefusal",
 	"DeleteMentions", "InsertMention", "DeleteThread", "DeleteMessage",
 }
 
@@ -163,7 +163,7 @@ func TestOnlyTheLockOrderTakesConversationLocks(t *testing.T) {
 func TestOnlyTheMirrorWritesTheOldTables(t *testing.T) {
 	t.Parallel()
 	for _, call := range callersOf(t, oldThreadWrites, "internal/conversations/mirror.go") {
-		t.Errorf("%s, but only internal/conversations/mirror.go writes threads, thread_messages, thread_mentions and new chats", call)
+		t.Errorf("%s, but only internal/conversations/mirror.go writes threads, thread_messages and thread_mentions", call)
 	}
 }
 

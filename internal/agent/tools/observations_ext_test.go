@@ -207,3 +207,24 @@ func TestABuiltInFindingKeepsTheAgentsOwnFieldsAndCaveats(t *testing.T) {
 	}
 	wantCode(t, w.callIn(w.editor, tools.Run{Mode: tools.ModeInvestigate, RequestID: w.request(w.editor, "ask", nil)}, "save_answer", map[string]any{"markdown": "x", "suggested_change": "Do it."}), "invalid_request")
 }
+
+func TestAnObservationReadInARunNeverCarriesAPrivateAgentName(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	team := w.folder(w.editor, "Team").String()
+	created := w.ok(w.editor, "create_observation", map[string]any{"title": "Checkout", "folder_id": team, "from": "2026-12-04T00:00:00Z", "to": "2026-12-04T01:00:00Z"})
+	oid := created.str("observation_id")
+	agent := w.uuid(`INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd) VALUES ('00000000-0000-0000-0000-000000000001', 'Checkout watcher', 'user', $1, 'x', 1) RETURNING id`, w.editor.ID)
+	made := w.request(w.editor, "ask", nil)
+	w.exec(`UPDATE runs SET agent_id = $2 WHERE id = $1`, mustID(t, made), agent)
+	w.exec(`UPDATE observations SET run_id = $2 WHERE id = $1`, mustID(t, oid), mustID(t, made))
+
+	outside := w.ok(w.editor, "get_observation", map[string]any{"observation_id": oid})
+	if !strings.Contains(outside.raw, "Checkout watcher") {
+		t.Errorf("the owner reading outside a run: %s", outside.raw)
+	}
+	inside := w.okIn(w.editor, tools.Run{Mode: tools.ModeInvestigate, RequestID: w.request(w.editor, "ask", nil)}, "get_observation", map[string]any{"observation_id": oid})
+	if strings.Contains(inside.raw, "Checkout watcher") || !strings.Contains(inside.raw, "Saved agent") {
+		t.Errorf("a run reading the observation: %s", inside.raw)
+	}
+}

@@ -2,6 +2,7 @@ package actor
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 
@@ -136,7 +137,55 @@ func TestTheJSONNamesTheAgentAndWhoItActedFor(t *testing.T) {
 			JSON{
 				Kind: "service_account", ID: userID, Name: "ci", Origin: s("mcp"), Label: "ci",
 				ActingFor: &ActingForJSON{Kind: "service_account", ID: userID, Name: "ci"},
-				Agent:     &AgentJSON{Kind: "mcp", Name: "MCP"},
+				Agent:     &AgentJSON{Kind: "service_account", Name: "ci"},
+			},
+		},
+		{
+			Actor{Kind: auth.KindServiceAccount, ID: userID, Origin: origin.Origin{Kind: origin.MCP}},
+			JSON{
+				Kind: "service_account", ID: userID, Origin: s("mcp"), Label: "Unknown",
+				ActingFor: &ActingForJSON{Kind: "service_account", ID: userID, Name: "Unknown"},
+				Agent:     &AgentJSON{Kind: "service_account", Name: "Service account"},
+			},
+		},
+		{
+			Actor{Kind: auth.KindUser, ID: userID, Name: "Ada", RunID: runID, Origin: origin.Origin{Kind: origin.Web}, Agent: Agent{Kind: AgentBuiltin, Name: "Observer"}},
+			JSON{
+				Kind: "user", ID: userID, Name: "Ada", Origin: s("web"), RunID: s(runID), Label: "Observer",
+				ActingFor: &ActingForJSON{Kind: "user", ID: userID, Name: "Ada"},
+				Agent:     &AgentJSON{Kind: "builtin", Name: "Observer"},
+			},
+		},
+		{
+			Actor{Kind: auth.KindUser, ID: userID, Name: "Ada", RunID: runID, Origin: origin.Origin{Kind: origin.Web}, Agent: Agent{Kind: AgentSaved, Name: "Checkout watcher"}},
+			JSON{
+				Kind: "user", ID: userID, Name: "Ada", Origin: s("web"), RunID: s(runID), Label: "Checkout watcher",
+				ActingFor: &ActingForJSON{Kind: "user", ID: userID, Name: "Ada"},
+				Agent:     &AgentJSON{Kind: "saved", Name: "Checkout watcher"},
+			},
+		},
+		{
+			Actor{Kind: auth.KindUser, ID: userID, Name: "Ada", RunID: runID, Origin: origin.Origin{Kind: origin.Web}, Agent: Agent{Kind: AgentA2A, Name: "Incident bot"}},
+			JSON{
+				Kind: "user", ID: userID, Name: "Ada", Origin: s("web"), RunID: s(runID), Label: "Incident bot",
+				ActingFor: &ActingForJSON{Kind: "user", ID: userID, Name: "Ada"},
+				Agent:     &AgentJSON{Kind: "a2a", Name: "Incident bot"},
+			},
+		},
+		{
+			Actor{Kind: auth.KindServiceAccount, ID: userID, Name: "pager", RunID: runID, Origin: origin.Origin{Kind: origin.Web}, Agent: Agent{Kind: AgentServiceAccount, Name: "pager"}},
+			JSON{
+				Kind: "service_account", ID: userID, Name: "pager", Origin: s("web"), RunID: s(runID), Label: "pager",
+				ActingFor: &ActingForJSON{Kind: "service_account", ID: userID, Name: "pager"},
+				Agent:     &AgentJSON{Kind: "service_account", Name: "pager"},
+			},
+		},
+		{
+			Actor{Kind: auth.KindUser, ID: userID, Name: "Ada", RunID: runID, Origin: origin.Origin{Kind: origin.MCP, Client: "cursor"}, Agent: Agent{Kind: AgentMCP, Name: "Cursor"}},
+			JSON{
+				Kind: "user", ID: userID, Name: "Ada", Origin: s("mcp"), Client: s("Cursor"), RunID: s(runID), Label: "Ada",
+				ActingFor: &ActingForJSON{Kind: "user", ID: userID, Name: "Ada"},
+				Agent:     &AgentJSON{Kind: "mcp", Name: "Cursor", Client: s("Cursor")},
 			},
 		},
 		{
@@ -157,4 +206,120 @@ func TestTheJSONNamesTheAgentAndWhoItActedFor(t *testing.T) {
 			t.Errorf("JSON(%+v) = %+v, want %+v", c.a, got, c.want)
 		}
 	}
+}
+
+func TestTheLabelNamesTheAgentOfARunByKind(t *testing.T) {
+	t.Parallel()
+	on := func(kind, name string) Actor {
+		return Actor{Name: "Ada", RunID: runID, Agent: Agent{Kind: kind, Name: name}}
+	}
+	cases := []struct {
+		a           Actor
+		label, long string
+	}{
+		{on(AgentBuiltin, "Observer"), "Observer", "Observer for Ada"},
+		{on(AgentSaved, "Checkout watcher"), "Checkout watcher", "Checkout watcher"},
+		{on(AgentA2A, "Incident bot"), "Incident bot", "Incident bot"},
+		{on(AgentServiceAccount, "pager"), "pager", "pager"},
+		{on(AgentMCP, "Cursor"), "Ada", "Ada"},
+		{on(AgentSaved, ""), "Ada", "Ada"},
+	}
+	for _, c := range cases {
+		if got := c.a.Label(); got != c.label {
+			t.Errorf("Label(%+v) = %q, want %q", c.a.Agent, got, c.label)
+		}
+		if got := c.a.LongLabel(); got != c.long {
+			t.Errorf("LongLabel(%+v) = %q, want %q", c.a.Agent, got, c.long)
+		}
+	}
+}
+
+func TestAConnectedAgentIsNamedByItsKindWhateverTheOrigin(t *testing.T) {
+	t.Parallel()
+	a := Actor{Kind: auth.KindUser, ID: userID, Name: "Ada", RunID: runID, Origin: origin.Origin{Kind: origin.Web}, Agent: Agent{Kind: AgentMCP}}
+	if got := a.JSON().Agent; got == nil || got.Kind != "mcp" || got.Name != "MCP" {
+		t.Errorf("agent = %+v", got)
+	}
+}
+
+func TestAReaderSeesASavedOrA2AAgentOnlyWhenItsOwnerAnAdminOrInAVisibleFolder(t *testing.T) {
+	t.Parallel()
+	owner, other, folder := mustUUID(t, userID), mustUUID(t, runID), mustUUID(t, "33333333-3333-3333-3333-333333333333")
+	saved := func(kind string) Actor {
+		return Actor{Name: "Ada", RunID: runID, Agent: Agent{Kind: kind, Name: "Checkout watcher", ownerKind: "user", owner: owner, folder: folder}}
+	}
+	cases := []struct {
+		name   string
+		reader Reader
+		seen   bool
+	}{
+		{"the owner", Reader{Kind: "user", ID: owner}, true},
+		{"an admin", Reader{Kind: "user", ID: other, Admin: true}, true},
+		{"a reader of the agent's folder", Reader{Kind: "user", ID: other, Folders: []pgtype.UUID{folder}}, true},
+		{"someone else", Reader{Kind: "user", ID: other}, false},
+		{"a key with the owner's id", Reader{Kind: "service_account", ID: owner}, false},
+		{"someone with other folders", Reader{Kind: "user", ID: other, Folders: []pgtype.UUID{other}}, false},
+	}
+	for _, kind := range []string{AgentSaved, AgentA2A} {
+		generic := map[string]string{AgentSaved: "Saved agent", AgentA2A: "A2A agent"}[kind]
+		for _, c := range cases {
+			want := generic
+			if c.seen {
+				want = "Checkout watcher"
+			}
+			got := saved(kind).Redacted(c.reader)
+			if got.Label() != want || got.JSON().Agent.Name != want || got.JSON().Agent.Kind != kind {
+				t.Errorf("%s agent, %s: label %q, agent %+v, want %q", kind, c.name, got.Label(), got.JSON().Agent, want)
+			}
+		}
+	}
+	deleted := Actor{RunID: runID, Agent: Agent{Kind: AgentSaved, Name: "Gone"}}
+	if got := deleted.Redacted(Reader{Kind: "user", ID: owner}); got.Agent.Name != "Saved agent" {
+		t.Errorf("the owner of a deleted agent reads %q", got.Agent.Name)
+	}
+	if got := deleted.Redacted(Reader{Admin: true}); got.Agent.Name != "Gone" {
+		t.Errorf("an admin reads %q", got.Agent.Name)
+	}
+	for _, kind := range []string{AgentBuiltin, AgentServiceAccount, AgentMCP} {
+		a := Actor{RunID: runID, Agent: Agent{Kind: kind, Name: "pager"}}
+		if got := a.Redacted(Reader{}); got.Agent.Name != "pager" {
+			t.Errorf("a %s agent was renamed to %q", kind, got.Agent.Name)
+		}
+	}
+}
+
+func TestASightLoadsTheReaderOnceAndOnlyForAPrivateAgent(t *testing.T) {
+	t.Parallel()
+	loads := 0
+	sight := NewSight(func(context.Context) (Reader, error) {
+		loads++
+		return Reader{}, nil
+	})
+	person := Actor{Name: "Ada"}
+	if got, err := sight.Of(t.Context(), person); err != nil || got != person || loads != 0 {
+		t.Fatalf("a person = %+v, %v, loads %d", got, err, loads)
+	}
+	saved := Actor{RunID: runID, Agent: Agent{Kind: AgentSaved, Name: "Checkout watcher"}}
+	for range 2 {
+		got, err := sight.Of(t.Context(), saved)
+		if err != nil || got.Agent.Name != "Saved agent" {
+			t.Fatalf("a saved agent = %+v, %v", got, err)
+		}
+	}
+	if loads != 1 {
+		t.Errorf("the reader was loaded %d times", loads)
+	}
+	broken := NewSight(func(context.Context) (Reader, error) { return Reader{}, context.Canceled })
+	if _, err := broken.Of(t.Context(), saved); !errors.Is(err, context.Canceled) {
+		t.Errorf("a reader that cannot load = %v", err)
+	}
+}
+
+func mustUUID(t *testing.T, raw string) pgtype.UUID {
+	t.Helper()
+	var id pgtype.UUID
+	if err := id.Scan(raw); err != nil {
+		t.Fatal(err)
+	}
+	return id
 }

@@ -1,3 +1,5 @@
+import type { Message } from "@/comments/thread-queries"
+
 import type { DiscussionEntry, DiscussionShow } from "./discussion-model"
 
 export type DiscussionFilter = { show: DiscussionShow; blockId: string | null }
@@ -12,7 +14,8 @@ export function isFiltered(filter: DiscussionFilter): boolean {
 
 export function filterEntries(
   entries: readonly DiscussionEntry[],
-  filter: DiscussionFilter
+  filter: DiscussionFilter,
+  blockOf: (message: Message) => string | null = (message) => message.block_id
 ): DiscussionEntry[] {
   const kept: DiscussionEntry[] = []
   const keptMessages = new Set<string>()
@@ -22,7 +25,7 @@ export function filterEntries(
       const { message } = entry
       const aboutBlock =
         filter.blockId === null ||
-        message.block_id === filter.blockId ||
+        blockOf(message) === filter.blockId ||
         (message.reply_to !== null && keptMessages.has(message.reply_to.id))
       if (!aboutBlock) continue
       keptMessages.add(message.id)

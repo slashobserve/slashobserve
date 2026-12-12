@@ -19,7 +19,7 @@ Before you read the log, check the following:
 
 ## See what changed
 
-In the web app, select **Activity** at the top right of a dashboard to see its comments, agent requests, and saved versions.
+In the web app, select **Activity** at the top right of a dashboard to see its agent requests, saved versions, proposals, and annotations in the **Activity** tab, and its comments in the **Discussion** tab.
 [The activity timeline](review.md#the-activity-timeline) describes that tab.
 An Admin reads the audit trail under **Audit**, as [Audit log](#audit-log) describes.
 
@@ -578,5 +578,5 @@ That stream still carries comment and revision updates for the dashboard that yo
 
 - [Inbox](inbox.md) shows what asks something of you, read over this log.
 - [Webhooks](webhooks.md) sends these events to another system.
-- [Comments, agent requests and versions](review.md) describes the Activity tab of a dashboard.
+- [Comments, agent requests and versions](review.md) describes the Discussion and Activity tabs of a dashboard.
 - [CLI](cli.md#activity) lists the `observe activity` and audit commands.

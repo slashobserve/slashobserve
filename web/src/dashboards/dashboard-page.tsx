@@ -723,10 +723,10 @@ function DashboardView({
           return
         }
         case "panel":
-          commentOnThisPanel(setSearch, action.panelId, onCanvas, composerRef)
+          commentOnThisPanel(setSearch, action.panelId, onCanvas)
           return
         case "pane": {
-          focusComment(setSearch, composerRef)
+          focusComment(setSearch)
           return
         }
       }

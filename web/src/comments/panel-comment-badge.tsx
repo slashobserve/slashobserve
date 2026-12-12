@@ -26,6 +26,7 @@ export function PanelCommentBadge({ panelId, title, count, disabled }: Props) {
         useActivityStore.getState().setOpen(true)
         setSearch((state) => ({
           ...withoutKeys(state, ["edit"]),
+          tab: "discussion",
           panel: panelId,
         }))
       }}

@@ -91,7 +91,4 @@ FROM turn
 RETURNING id;
 
 -- name: TouchQueuedChat :exec
-WITH conversation AS (
-  UPDATE conversations SET last_message_at = clock_timestamp() WHERE conversations.id = @id
-)
-UPDATE chats SET last_turn_at = clock_timestamp() WHERE chats.id = @id;
+UPDATE conversations SET last_message_at = clock_timestamp() WHERE conversations.id = @id;

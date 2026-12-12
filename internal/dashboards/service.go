@@ -479,7 +479,7 @@ func (s *Service) List(ctx context.Context, by auth.Principal, p ListParams) (Li
 		page.Items = items[:p.Limit]
 		page.NextCursor = nextCursor(page.Items[len(page.Items)-1], p)
 	}
-	return page, nil
+	return page, s.withAgents(ctx, by, creatorsOf(page.Items), nil)
 }
 
 func (s *Service) visibleFolders(ctx context.Context, levels folders.Levels, excludeAudit bool) ([]pgtype.UUID, error) {

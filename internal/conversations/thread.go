@@ -159,7 +159,7 @@ func messageOf(row threadMessage, mentions []Mention, reader auth.Principal, can
 			Name:   row.AuthorName,
 			Origin: row.Origin,
 			Client: row.OriginClient,
-			RunID:  builtinRunID(row.RunAssignedKind, row.RunID),
+			RunID:  row.RunID,
 		}),
 		AuthorEmail: row.AuthorEmail.String,
 		CreatedAt:   row.CreatedAt.Time.UTC(),
@@ -186,17 +186,10 @@ func replyToOf(row dbsqlc.ListReplyQuotesRow) *ReplyTo {
 			Name:   row.AuthorName,
 			Origin: row.Origin,
 			Client: row.OriginClient,
-			RunID:  builtinRunID(row.RunAssignedKind, row.RunID),
+			RunID:  row.RunID,
 		}),
 		Excerpt: row.Excerpt,
 	}
-}
-
-func builtinRunID(assignedKind string, runID pgtype.UUID) pgtype.UUID {
-	if assignedKind != string(revisions.AssignBuiltin) {
-		return pgtype.UUID{}
-	}
-	return runID
 }
 
 func actorOf(ctx context.Context, by auth.Principal) actor.Actor {

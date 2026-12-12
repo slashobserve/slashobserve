@@ -3,6 +3,8 @@ package conversations_test
 import (
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -24,6 +26,30 @@ func (w *world) digestOf(t *testing.T, thread string) digest.Digest {
 		t.Fatalf("digest %s: %v", raw, err)
 	}
 	return got
+}
+
+func (w *world) runBackfill(t *testing.T) {
+	t.Helper()
+	files, err := filepath.Glob("../db/migrations/*_backfill_digests_of_ended_thread_runs.sql")
+	if err != nil || len(files) != 1 {
+		t.Fatalf("the digest backfill migration: %v %v", files, err)
+	}
+	raw, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, _, _ := strings.Cut(string(raw), "-- +goose Down")
+	w.exec(t, strings.TrimPrefix(strings.TrimSpace(up), "-- +goose Up"))
+}
+
+func (w *world) backfillMatches(t *testing.T, root any) {
+	t.Helper()
+	want := w.text(t, `SELECT digest::text FROM messages WHERE id = $1`, root)
+	w.exec(t, `UPDATE messages SET digest = NULL WHERE id = $1`, root)
+	w.runBackfill(t)
+	if got := w.text(t, `SELECT coalesce(digest::text, 'none') FROM messages WHERE id = $1`, root); w.text(t, `SELECT ($1::jsonb = $2::jsonb)::text`, got, want) != "true" {
+		t.Errorf("the backfilled digest differs from the one the run wrote:\n got %s\nwant %s", got, want)
+	}
 }
 
 func (w *world) saveAnswer(t *testing.T, run pgtype.UUID, by auth.Principal, title, cause string) string {
@@ -140,6 +166,7 @@ func TestADigestHoldsOnlyWhatTheRunSavedAndNeverModelText(t *testing.T) {
 				t.Errorf("digest = %+v", d)
 			}
 			tc.check(t, d, finding)
+			w.backfillMatches(t, w.uuid(t, `SELECT message_id FROM thread_id_map WHERE thread_id = $1`, thread))
 		})
 	}
 }
@@ -174,4 +201,5 @@ func TestARunPlacedUnderAMessageOnlyThreadLeavesOneRunMessageAndTheDigest(t *tes
 	if d.Root != "Latency rule fired" || d.Run == nil || d.Run.State != "succeeded" || len(d.Refs) != 1 || d.Refs[0] != (digest.Ref{Kind: "panel", ID: "note", Parent: board.String()}) {
 		t.Errorf("digest = %s", got)
 	}
+	w.backfillMatches(t, wake)
 }

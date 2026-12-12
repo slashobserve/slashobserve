@@ -43,6 +43,7 @@ var (
 type Dashboards interface {
 	CreateCopy(ctx context.Context, by auth.Principal, rawSpec []byte, summary string, from placement.Copied) (dashboards.Dashboard, dashboards.Version, error)
 	Get(ctx context.Context, id pgtype.UUID) (dashboards.Dashboard, dashboards.Version, error)
+	Named(ctx context.Context, by auth.Principal, d dashboards.Dashboard, v dashboards.Version, err error) (dashboards.Dashboard, dashboards.Version, error)
 	Delete(ctx context.Context, by auth.Principal, id pgtype.UUID) error
 }
 
@@ -285,6 +286,12 @@ func (s *Service) panelsSpec(parent dbsqlc.Observation, blocks []dbsqlc.Observat
 }
 
 func (s *Service) MakeDashboard(ctx context.Context, by auth.Principal, id, blockID pgtype.UUID, again bool) (dashboards.Dashboard, dashboards.Version, bool, error) {
+	d, v, created, err := s.makeDashboard(ctx, by, id, blockID, again)
+	d, v, err = s.dashboards.Named(ctx, by, d, v, err)
+	return d, v, created, err
+}
+
+func (s *Service) makeDashboard(ctx context.Context, by auth.Principal, id, blockID pgtype.UUID, again bool) (dashboards.Dashboard, dashboards.Version, bool, error) {
 	none := func(err error) (dashboards.Dashboard, dashboards.Version, bool, error) {
 		return dashboards.Dashboard{}, dashboards.Version{}, false, err
 	}

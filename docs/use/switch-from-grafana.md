@@ -180,7 +180,7 @@ For the rules and the API, see [Dashboard health](dashboard-health.md).
 
 Grafana's public dashboards and kiosk mode have counterparts here.
 
-![A dashboard with stat and time series panels, the Share button in its top row and the Activity pane with comments and a saved version beside the panels](images/switch-from-grafana/06-shop-overview.png)
+![A dashboard with stat and time series panels, the Share button in its top row and the side panel with comments and a saved version beside the panels](images/switch-from-grafana/06-shop-overview.png)
 
 ### Give someone without an account a public link
 

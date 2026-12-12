@@ -247,7 +247,8 @@ func (s *Service) open(ctx context.Context, by auth.Principal, sc scope, in Open
 		}
 		thread = threadOf(row, at.latestPanels, sc.rights(true))
 	}
-	return written{thread: thread, message: message}, nil
+	err = s.withAgents(ctx, s.db.Queries(), by, authorsOf(&message)...)
+	return written{thread: thread, message: message}, err
 }
 
 type firstMessage struct {
@@ -405,7 +406,8 @@ func (s *Service) reply(ctx context.Context, by auth.Principal, row dbsqlc.Threa
 		return written{}, threadLookup(err)
 	}
 	thread, err := s.present(ctx, current, by, sc)
-	return written{thread: thread, message: message}, err
+	resolved := s.withAgents(ctx, s.db.Queries(), by, authorsOf(&message)...)
+	return written{thread: thread, message: message}, cmp.Or(err, resolved)
 }
 
 func (s *Service) Edit(ctx context.Context, by auth.Principal, messageID pgtype.UUID, body string) (Thread, Message, bool, error) {
@@ -639,7 +641,40 @@ func (s *Service) presentPage(ctx context.Context, by auth.Principal, sc scope, 
 		message.Reactions = pd.reactions[r.ThreadMessage.ID]
 		page.Messages = append(page.Messages, message)
 	}
-	return page, nil
+	return page, s.withAgents(ctx, s.db.Queries(), by, append(authorsOf(pointers(page.Messages)...), resolversOf(pointers(page.Threads)...)...)...)
+}
+
+func pointers[T any](items []T) []*T {
+	out := make([]*T, len(items))
+	for i := range items {
+		out[i] = &items[i]
+	}
+	return out
+}
+
+func authorsOf(messages ...*Message) []*actor.Actor {
+	authors := make([]*actor.Actor, 0, 2*len(messages))
+	for _, m := range messages {
+		authors = append(authors, &m.Author)
+		if m.ReplyTo != nil {
+			authors = append(authors, &m.ReplyTo.Author)
+		}
+	}
+	return authors
+}
+
+func resolversOf(threads ...*Thread) []*actor.Actor {
+	var resolvers []*actor.Actor
+	for _, t := range threads {
+		if t.ResolvedBy != nil {
+			resolvers = append(resolvers, t.ResolvedBy)
+		}
+	}
+	return resolvers
+}
+
+func (s *Service) withAgents(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, actors ...*actor.Actor) error {
+	return actor.Resolve(ctx, q, s.access.Sight(by), actors...)
 }
 
 type pageData struct {
@@ -836,7 +871,8 @@ func (s *Service) presentMessage(ctx context.Context, row threadMessage, mention
 		return Message{}, err
 	}
 	message.Reactions = reactions[row.ID]
-	return message, nil
+	err = s.withAgents(ctx, s.db.Queries(), reader, authorsOf(&message)...)
+	return message, err
 }
 
 func quotesOf(ctx context.Context, q *dbsqlc.Queries, rows []threadMessage) (map[pgtype.UUID]*ReplyTo, error) {
@@ -962,6 +998,7 @@ func (s *Service) present(ctx context.Context, row dbsqlc.Thread, by auth.Princi
 	}
 	thread, err := s.presentWithPanels(ctx, row, sc.rights(started))
 	thread.Unread = unread[row.ID]
+	err = cmp.Or(err, s.withAgents(ctx, s.db.Queries(), by, resolversOf(&thread)...))
 	return thread, err
 }
 
