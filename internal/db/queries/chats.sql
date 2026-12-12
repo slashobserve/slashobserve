@@ -211,7 +211,7 @@ WHERE (sqlc.narg('dashboard_id')::uuid IS NULL OR c.dashboard_id = sqlc.narg('da
     SELECT 1 FROM run_rows t WHERE t.conversation_id = c.id AND t.prompt ILIKE sqlc.narg('pattern')::text));
 
 -- name: ListChatActivity :many
-SELECT q.id::uuid AS chat_id, th.total, th.running, th.open, th.resolved, p.kinds, p.ids, p.names
+SELECT q.id::uuid AS chat_id, th.total, th.running, th.open, th.resolved, p.kinds, p.ids, p.names, p.agent_kinds, p.clients
 FROM unnest(@chat_ids::uuid[]) AS q(id)
 CROSS JOIN LATERAL (
   SELECT count(*)::integer AS total,
@@ -229,15 +229,30 @@ CROSS JOIN LATERAL (
   ) t
 ) th
 CROSS JOIN LATERAL (
-  SELECT coalesce(array_agg(a.author_kind ORDER BY a.first_at, a.author_id), '{}')::text[] AS kinds,
-    coalesce(array_agg(a.author_id ORDER BY a.first_at, a.author_id), '{}')::uuid[] AS ids,
-    coalesce(array_agg(a.author_name ORDER BY a.first_at, a.author_id), '{}')::text[] AS names
+  SELECT coalesce(array_agg(a.kind ORDER BY a.first_at, a.kind, a.id), '{}')::text[] AS kinds,
+    coalesce(array_agg(a.id ORDER BY a.first_at, a.kind, a.id), '{}')::uuid[] AS ids,
+    coalesce(array_agg(a.name ORDER BY a.first_at, a.kind, a.id), '{}')::text[] AS names,
+    coalesce(array_agg(a.agent_kind ORDER BY a.first_at, a.kind, a.id), '{}')::text[] AS agent_kinds,
+    coalesce(array_agg(a.client ORDER BY a.first_at, a.kind, a.id), '{}')::text[] AS clients
   FROM (
-    SELECT m.author_kind, m.author_id, min(m.created_at) AS first_at, (array_agg(m.author_name ORDER BY m.created_at DESC, m.id DESC))[1] AS author_name
-    FROM messages m
-    WHERE m.conversation_id = q.id AND m.state = 'sent' AND m.kind IN ('message', 'run')
-    GROUP BY m.author_kind, m.author_id
-    ORDER BY min(m.created_at), m.author_id
+    SELECT w.kind, w.id, min(w.created_at) AS first_at,
+      (array_agg(w.name ORDER BY w.created_at DESC, w.message_id DESC))[1] AS name,
+      coalesce(max(w.agent_kind), '')::text AS agent_kind,
+      coalesce((array_agg(w.client ORDER BY w.created_at DESC, w.message_id DESC) FILTER (WHERE w.client IS NOT NULL))[1], '')::text AS client
+    FROM (
+      SELECT m.id AS message_id, m.created_at,
+        (CASE WHEN ra.run_id IS NOT NULL THEN 'agent' ELSE m.author_kind END)::text AS kind,
+        (CASE WHEN ra.run_id IS NOT NULL THEN ra.agent_id ELSE m.author_id END)::uuid AS id,
+        coalesce(ra.name, ai.name, m.author_name)::text AS name,
+        coalesce(ra.kind, ai.kind)::text AS agent_kind,
+        m.origin_client AS client
+      FROM messages m
+      LEFT JOIN run_agents ra ON ra.run_id = m.run_id
+      LEFT JOIN agent_identities ai ON m.run_id IS NULL AND m.author_kind = 'agent' AND ai.agent_id = m.author_id
+      WHERE m.conversation_id = q.id AND m.state = 'sent' AND m.kind IN ('message', 'run')
+    ) w
+    GROUP BY w.kind, w.id
+    ORDER BY min(w.created_at), w.kind, w.id
     LIMIT @participant_limit::integer
   ) a
 ) p;

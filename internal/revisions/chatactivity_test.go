@@ -151,14 +151,17 @@ func TestAChatListsUpToFiveDistinctAuthorsEarliestFirst(t *testing.T) {
 	w := newWorld(t)
 	ada := w.user("Ada", auth.RoleCommenter)
 	dash := w.dashboard("Checkout", pgtype.UUID{})
-	w.threadMessage(dash, ada)
+	root := w.threadMessage(dash, ada)
 	chat := w.sharedChatOf(dash)
+	run := w.inThread(dash, root, ada)
 
-	agent := uuid.New()
-	w.author(chat, "agent", agent, "Observer")
-	for _, name := range []string{"Bea", "Cy", "Dee", "Eli"} {
-		w.author(chat, "user", uuid.New(), name)
-	}
+	helper := uuid.New()
+	w.author(chat, "agent", helper, "Helper")
+	w.author(chat, "user", uuid.New(), "Bea")
+	w.author(chat, "user", uuid.New(), "Cy")
+	w.d.Exec(t, `INSERT INTO messages (workspace_id, conversation_id, kind, run_id, author_kind, author_id, author_name, body)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'run', $2, 'user', $3, 'Ada', 'done')`, chat, run.ID, mustUUID(t, ada.ID))
+	w.author(chat, "user", uuid.New(), "Dee")
 	w.author(chat, "user", uuid.MustParse(ada.ID), "Ada Lovelace")
 	w.d.Exec(t, `INSERT INTO messages (workspace_id, conversation_id, author_kind, author_id, author_name, body, state)
 		VALUES ('00000000-0000-0000-0000-000000000001', $1, 'user', $2, 'Queued', 'later', 'queued')`, chat, uuid.New())
@@ -175,15 +178,18 @@ func TestAChatListsUpToFiveDistinctAuthorsEarliestFirst(t *testing.T) {
 	for _, p := range participants {
 		names = append(names, p.(map[string]any)["name"].(string))
 	}
-	if names[0] != "Ada Lovelace" || names[1] != "Observer" || names[2] != "Bea" || names[4] != "Dee" {
+	if names[0] != "Ada Lovelace" || names[1] != "Helper" || names[2] != "Bea" || names[3] != "Cy" || names[4] != "Observer" {
 		t.Errorf("order and last-written name = %v", names)
 	}
-	first, second := participants[0].(map[string]any), participants[1].(map[string]any)
-	if first["kind"] != "user" || first["id"] != ada.ID || first["tint"] == nil {
-		t.Errorf("a person = %v", first)
+	person, unknown, observer := participants[0].(map[string]any), participants[1].(map[string]any), participants[4].(map[string]any)
+	if person["kind"] != "user" || person["id"] != ada.ID || person["agent_kind"] != nil || person["client"] != nil {
+		t.Errorf("a person = %v", person)
 	}
-	if second["kind"] != "agent" || second["id"] != agent.String() || second["tint"] != nil {
-		t.Errorf("an agent = %v", second)
+	if unknown["kind"] != "agent" || unknown["id"] != helper.String() || unknown["agent_kind"] != nil {
+		t.Errorf("an agent with no row = %v", unknown)
+	}
+	if observer["kind"] != "agent" || observer["id"] != nil || observer["agent_kind"] != "builtin" {
+		t.Errorf("what a run wrote counts for its agent = %v", observer)
 	}
 }
 
@@ -211,29 +217,6 @@ func TestAChatListFiltersByWhatTheChatIsAbout(t *testing.T) {
 	for query, want := range cases {
 		if got := count(query); got != want {
 			t.Errorf("GET /chats%s listed %d, want %d", query, got, want)
-		}
-	}
-}
-
-func TestAPersonTintIsTheOneTheWebDerivesFromTheID(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		kind string
-		id   string
-		want int
-	}{
-		{"user", "e3c85218-b35f-43a4-9e67-ec2baf17d4c4", 1},
-		{"user", "00000000-0000-0000-0000-000000000001", 2},
-	}
-	for _, tc := range tests {
-		got := personTint(tc.kind, tc.id)
-		if got == nil || *got != tc.want {
-			t.Errorf("personTint(%s, %s) = %v, want %d", tc.kind, tc.id, got, tc.want)
-		}
-	}
-	for _, kind := range []string{"service_account", "agent"} {
-		if got := personTint(kind, "e3c85218-b35f-43a4-9e67-ec2baf17d4c4"); got != nil {
-			t.Errorf("personTint(%s) = %d, want none", kind, *got)
 		}
 	}
 }

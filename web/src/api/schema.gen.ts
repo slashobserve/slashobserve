@@ -9452,21 +9452,32 @@ export interface components {
                 open: number;
                 resolved: number;
             };
-            /** @description Up to 5 distinct authors of the chat's sent messages, people and agents, the earliest first. */
+            /** @description Up to 5 distinct authors of the chat's sent messages, people and agents, the earliest first; every message a run wrote counts for that run's agent, not for the person who asked. */
             participants: components["schemas"]["Participant"][];
             /** @description Present only in the answer to a request whose `context` held references the caller cannot read or that no longer exist; how many were left out, with the rest kept. */
             context_dropped?: number;
         };
         /** @description Who wrote in a chat, with what a mark needs. */
         Participant: {
-            /** @enum {string} */
+            /**
+             * @description `agent` when a run wrote the message or an agent posted it, else the kind of the person or key that did.
+             * @enum {string}
+             */
             kind: "user" | "service_account" | "agent";
-            /** Format: uuid */
-            id: string;
-            /** @description The name the author last wrote under. */
+            /**
+             * Format: uuid
+             * @description The person, key or agent; null for Observer, which has no agent row.
+             */
+            id: string | null;
+            /** @description The name last written under, or the agent's name. */
             name: string;
-            /** @description The person's mark tint, the one the web derives from the id; null for a service account or an agent. */
-            tint: number | null;
+            /**
+             * @description The kind of agent, as `agent.kind` of `Actor`; null for a person, a key or an agent that no longer exists.
+             * @enum {string|null}
+             */
+            agent_kind: "builtin" | "saved" | "mcp" | "service_account" | "a2a" | null;
+            /** @description The MCP client's display name last seen on its messages; null when there is none. */
+            client: string | null;
         };
         /** @description A question held on the server for a chat with a queued or running turn, at most one per chat. When the chat's last queued or running turn ends, whether it succeeded, failed or was canceled, the server starts it as the chat's next turn, as the owner, with the checks `POST /observe` makes, and the chat then shows it as a turn instead. */
         QueuedTurn: {

@@ -68,16 +68,24 @@ type chatThreadsJSON struct {
 }
 
 type participantJSON struct {
-	Kind string `json:"kind"`
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Tint *int   `json:"tint"`
+	Kind      string  `json:"kind"`
+	ID        *string `json:"id"`
+	Name      string  `json:"name"`
+	AgentKind *string `json:"agent_kind"`
+	Client    *string `json:"client"`
+}
+
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 func newParticipantsJSON(in []ChatParticipant) []participantJSON {
 	out := make([]participantJSON, len(in))
 	for i, p := range in {
-		out[i] = participantJSON{Kind: p.Kind, ID: p.ID.String(), Name: p.Name, Tint: personTint(p.Kind, p.ID.String())}
+		out[i] = participantJSON{Kind: p.Kind, ID: optionalUUID(p.ID), Name: p.Name, AgentKind: nonEmpty(p.AgentKind), Client: nonEmpty(p.Client)}
 	}
 	return out
 }

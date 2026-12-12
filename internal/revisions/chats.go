@@ -53,27 +53,14 @@ type ChatThreads struct {
 }
 
 type ChatParticipant struct {
-	Kind string
-	ID   pgtype.UUID
-	Name string
+	Kind      string
+	ID        pgtype.UUID
+	Name      string
+	AgentKind string
+	Client    string
 }
 
-const (
-	maxChatParticipants = 5
-	personTintCount     = 6
-)
-
-func personTint(kind, id string) *int {
-	if kind != "user" {
-		return nil
-	}
-	sum := 0
-	for i := 0; i < len(id); i++ {
-		sum += int(id[i])
-	}
-	tint := sum%personTintCount + 1
-	return &tint
-}
+const maxChatParticipants = 5
 
 type ChatSubject struct {
 	Kind string
@@ -347,7 +334,7 @@ func (s *Service) chatActivity(ctx context.Context, ids []pgtype.UUID) (map[pgty
 	for _, row := range rows {
 		participants := make([]ChatParticipant, len(row.Ids))
 		for i, id := range row.Ids {
-			participants[i] = ChatParticipant{Kind: row.Kinds[i], ID: id, Name: row.Names[i]}
+			participants[i] = ChatParticipant{Kind: row.Kinds[i], ID: id, Name: row.Names[i], AgentKind: row.AgentKinds[i], Client: row.Clients[i]}
 		}
 		out[row.ChatID] = ChatActivity{
 			Threads:      ChatThreads{Total: int(row.Total), Running: int(row.Running), Open: int(row.Open), Resolved: int(row.Resolved)},
