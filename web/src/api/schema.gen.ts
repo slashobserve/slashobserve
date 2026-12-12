@@ -9450,8 +9450,39 @@ export interface components {
             scope: components["schemas"]["Scope"] | null;
             /** @description The question the owner queued with `PUT /chats/{id}/queued-turn` to start once every turn of the chat has ended; null when there is none. */
             queued_turn: components["schemas"]["QueuedTurn"] | null;
+            /** @description The chat's threads. In a shared chat a thread is a top-level message of a dashboard, observation, proposal or Home discussion; in a private chat it is a turn a run was placed in a thread of. `running` counts threads with a queued or running run, `open` and `resolved` split the total by whether the thread was resolved, and a running thread is also counted in one of those two. */
+            threads: {
+                total: number;
+                running: number;
+                open: number;
+                resolved: number;
+            };
+            /** @description Up to 5 distinct authors among the chat's latest 200 sent messages, people and agents, the earliest of those first; every message a run wrote counts for that run's agent, not for the person who asked. */
+            participants: components["schemas"]["Participant"][];
             /** @description Present only in the answer to a request whose `context` held references the caller cannot read or that no longer exist; how many were left out, with the rest kept. */
             context_dropped?: number;
+        };
+        /** @description Who wrote in a chat, with what a mark needs. */
+        Participant: {
+            /**
+             * @description `agent` when a run wrote the message or an agent posted it, else the kind of the person or key that did.
+             * @enum {string}
+             */
+            kind: "user" | "service_account" | "agent";
+            /**
+             * Format: uuid
+             * @description The person, key or agent; null when a run's agent has no row.
+             */
+            id: string | null;
+            /** @description The name last written under, or the agent's name. */
+            name: string;
+            /**
+             * @description The kind of agent, as `agent.kind` of `Actor`; null for a person, a key or an agent that no longer exists.
+             * @enum {string|null}
+             */
+            agent_kind: "builtin" | "saved" | "mcp" | "service_account" | "a2a" | null;
+            /** @description The MCP client's display name last seen on its messages; null when there is none. */
+            client: string | null;
         };
         /** @description A question held on the server for a chat with a queued or running turn, at most one per chat. When the chat's last queued or running turn ends, whether it succeeded, failed or was canceled, the server starts it as the chat's next turn, as the owner, with the checks `POST /observe` makes, and the chat then shows it as a turn instead. */
         QueuedTurn: {

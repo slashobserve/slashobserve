@@ -7194,7 +7194,7 @@ components:
     Chat:
       type: object
       additionalProperties: false
-      required: [id, title, visibility, subject, dashboard_id, dashboard_title, observation_id, pinned_at, created_at, last_turn_at, turns, last_turn, owner, read_only, scope, queued_turn]
+      required: [id, title, visibility, subject, dashboard_id, dashboard_title, observation_id, pinned_at, created_at, last_turn_at, turns, last_turn, owner, read_only, scope, queued_turn, threads, participants]
       properties:
         id:
           type: string
@@ -7275,10 +7275,65 @@ components:
           allOf:
             - $ref: "#/components/schemas/QueuedTurn"
           description: The question the owner queued with `PUT /chats/{id}/queued-turn` to start once every turn of the chat has ended; null when there is none.
+        threads:
+          type: object
+          additionalProperties: false
+          required: [total, running, open, resolved]
+          description: >-
+            The chat's threads.
+            In a shared chat a thread is a top-level message of a dashboard, observation, proposal or Home discussion;
+            in a private chat it is a turn a run was placed in a thread of.
+            `running` counts threads with a queued or running run, `open` and `resolved` split the total by whether the thread was resolved, and a running thread is also counted in one of those two.
+          properties:
+            total:
+              type: integer
+              minimum: 0
+            running:
+              type: integer
+              minimum: 0
+            open:
+              type: integer
+              minimum: 0
+            resolved:
+              type: integer
+              minimum: 0
+        participants:
+          type: array
+          maxItems: 5
+          description: Up to 5 distinct authors among the chat's latest 200 sent messages, people and agents, the earliest of those first; every message a run wrote counts for that run's agent, not for the person who asked.
+          items:
+            $ref: "#/components/schemas/Participant"
         context_dropped:
           type: integer
           minimum: 1
           description: Present only in the answer to a request whose `context` held references the caller cannot read or that no longer exist; how many were left out, with the rest kept.
+    Participant:
+      type: object
+      additionalProperties: false
+      required: [kind, id, name, agent_kind, client]
+      description: Who wrote in a chat, with what a mark needs.
+      properties:
+        kind:
+          type: string
+          enum: [user, service_account, agent]
+          description: "`agent` when a run wrote the message or an agent posted it, else the kind of the person or key that did."
+        id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The person, key or agent; null when a run's agent has no row.
+        name:
+          type: string
+          description: The name last written under, or the agent's name.
+        agent_kind:
+          type: string
+          nullable: true
+          enum: [builtin, saved, mcp, service_account, a2a]
+          description: The kind of agent, as `agent.kind` of `Actor`; null for a person, a key or an agent that no longer exists.
+        client:
+          type: string
+          nullable: true
+          description: The MCP client's display name last seen on its messages; null when there is none.
     QueuedTurn:
       type: object
       additionalProperties: false
