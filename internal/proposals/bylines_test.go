@@ -53,5 +53,9 @@ func TestAProposalNamesTheAgentOfItsRunToWhoMaySeeIt(t *testing.T) {
 				t.Errorf("%s lists the proposal of a %s run: %s", as, c.Kind, msg)
 			}
 		}
+		closed := decode[bylined](t, e.api.do(t, "admin", http.MethodPost, "/api/v1/proposals/"+ref.ID+"/discard", `{"reason":"not needed"}`))
+		if msg := c.Wrong("cy", true, bylineOf(closed.Actor)); msg != "" {
+			t.Errorf("an admin discards the proposal of a %s run, and the response reads: %s", c.Kind, msg)
+		}
 	}
 }

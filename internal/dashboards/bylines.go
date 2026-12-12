@@ -30,8 +30,14 @@ func (s *Service) withAgents(ctx context.Context, by auth.Principal, creators []
 	return err
 }
 
-func (s *Service) named(ctx context.Context, by auth.Principal, d Dashboard, v Version, err error) (Dashboard, Version, error) {
-	return d, v, cmp.Or(err, s.withAgents(ctx, by, []*Creator{&d.Creator}, []*VersionMeta{&v.VersionMeta}))
+func (s *Service) Named(ctx context.Context, by auth.Principal, d Dashboard, v Version, err error) (Dashboard, Version, error) {
+	err = cmp.Or(err, s.withAgents(ctx, by, []*Creator{&d.Creator}, []*VersionMeta{&v.VersionMeta}))
+	return d, v, err
+}
+
+func (s *Service) namedSave(ctx context.Context, by auth.Principal, res SaveResult, err error) (SaveResult, error) {
+	res.Dashboard, res.Version, err = s.Named(ctx, by, res.Dashboard, res.Version, err)
+	return res, err
 }
 
 func pointersOf(versions []VersionMeta) []*VersionMeta {

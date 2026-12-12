@@ -7,6 +7,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 )
 
@@ -28,13 +29,19 @@ func TestAnImportNamesTheAgentOfTheRunThatMadeItToWhoMaySeeIt(t *testing.T) {
 	for i, c := range dbtest.AgentCases {
 		agent := e.d.AgentOfKind(t, eddie.ID, c)
 		run := e.d.RunOfAgent(t, eddie.ID, agent)
-		imported, err := e.svc.Import(e.ctx(eddie), eddie, Request{JSON: []byte(grafanaJSON(fmt.Sprintf("g%d", i), "Checkout", "prom")), RequestID: run})
+		uid := fmt.Sprintf("g%d", i)
+		imported, err := e.svc.ImportFrom(e.ctx(eddie), eddie, func() (Request, error) {
+			return Request{JSON: []byte(grafanaJSON(uid, "Checkout", "prom")), RequestID: run}, nil
+		})
 		if err != nil {
 			t.Fatalf("%s: %v", c.Kind, err)
 		}
 		if c.Origin == "" {
-			if msg := c.Wrong("ed", true, bylineOf(imported.Record.Actor.JSON())); msg != "" {
-				t.Errorf("a fresh import, %s run: %s", c.Kind, msg)
+			saved := dashboards.NewDashboardVersionJSON(imported.Dashboard, imported.Version)
+			for what, got := range map[string]actor.JSON{"record": imported.Record.Actor.JSON(), "creator": saved.Dashboard.Creator.Actor, "version": saved.Version.Actor} {
+				if msg := c.Wrong("ed", true, bylineOf(got)); msg != "" {
+					t.Errorf("a fresh import, %s run, %s: %s", c.Kind, what, msg)
+				}
 			}
 		} else {
 			e.d.Exec(t, `UPDATE dashboard_versions SET origin = $2, origin_client = $3 WHERE dashboard_id = $1`, uuid(t, imported.Dashboard.ID), c.Origin, c.Client)
@@ -55,5 +62,21 @@ func TestAnImportNamesTheAgentOfTheRunThatMadeItToWhoMaySeeIt(t *testing.T) {
 		if served.code != http.StatusOK || path(served.body, "actor", "agent", "kind") != c.Kind {
 			t.Errorf("the import route, %s run: %d %s", c.Kind, served.code, served.raw)
 		}
+		if c.Origin != "" {
+			e.d.Exec(t, `UPDATE dashboards SET created_origin = $2, created_origin_client = $3 WHERE id = $1`, uuid(t, imported.Dashboard.ID), c.Origin, c.Client)
+		}
+		updated := e.do(admin, http.MethodPost, "/api/v1/imports", map[string]any{"json": grafanaJSON(uid, "Checkout again", "prom"), "update_dashboard": imported.Dashboard.ID})
+		if updated.code != http.StatusOK {
+			t.Fatalf("the import route updating a dashboard made by a %s run: %d %s", c.Kind, updated.code, updated.raw)
+		}
+		wanted := c.Wrong("ed", true, dbtest.Byline{Kind: str(path(updated.body, "dashboard", "creator", "actor", "agent", "kind")), Name: str(path(updated.body, "dashboard", "creator", "actor", "agent", "name")), Label: str(path(updated.body, "dashboard", "creator", "actor", "label")), HasAgent: path(updated.body, "dashboard", "creator", "actor", "agent") != nil, HasRunID: path(updated.body, "dashboard", "creator", "actor", "run_id") != nil})
+		if wanted != "" {
+			t.Errorf("an admin updates the import of a %s run, and the creator reads: %s", c.Kind, wanted)
+		}
 	}
+}
+
+func str(v any) string {
+	s, _ := v.(string)
+	return s
 }

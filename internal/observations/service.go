@@ -274,7 +274,8 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (O
 	if o.Confinement, err = placement.ObservationConfinement(ctx, s.store.db.Queries(), id); err != nil {
 		return Observation{}, err
 	}
-	return o, actor.Resolve(ctx, s.store.db.Queries(), sight, &o.Actor)
+	err = actor.Resolve(ctx, s.store.db.Queries(), sight, &o.Actor)
+	return o, err
 }
 
 func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter, page httpapi.PageRequest) (Listing, error) {
@@ -644,7 +645,8 @@ func (s *Service) Snapshot(ctx context.Context, by auth.Principal, id pgtype.UUI
 		return Snapshot{}, ErrNotFound
 	}
 	snapshot := snapshotOf(row)
-	return snapshot, actor.Resolve(ctx, s.store.db.Queries(), s.access.Sight(by), &snapshot.Actor)
+	err = actor.Resolve(ctx, s.store.db.Queries(), s.access.Sight(by), &snapshot.Actor)
+	return snapshot, err
 }
 
 func snapshotShown(abilities folders.Abilities, viewer actor.Actor, blocks []dbsqlc.ObservationBlock, inRCA func() (bool, error)) (bool, error) {

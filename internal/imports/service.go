@@ -225,7 +225,9 @@ func (s *Service) Import(ctx context.Context, by auth.Principal, req Request) (I
 }
 
 func (s *Service) named(ctx context.Context, by auth.Principal, imported Imported, err error) (Imported, error) {
-	return imported, cmp.Or(err, actor.Resolve(ctx, s.db.Queries(), s.access.Sight(by), &imported.Record.Actor))
+	err = cmp.Or(err, actor.Resolve(ctx, s.db.Queries(), s.access.Sight(by), &imported.Record.Actor))
+	imported.Dashboard, imported.Version, err = s.dashboard.Named(ctx, by, imported.Dashboard, imported.Version, err)
+	return imported, err
 }
 
 func (s *Service) importRequest(ctx context.Context, by auth.Principal, req Request) (Imported, error) {
@@ -605,7 +607,8 @@ func (s *Service) List(ctx context.Context, by auth.Principal, p ListParams) ([]
 
 func (s *Service) ReadForDashboard(ctx context.Context, by auth.Principal, dashboardID pgtype.UUID) (Record, error) {
 	record, err := s.ForDashboard(ctx, dashboardID)
-	return record, cmp.Or(err, actor.Resolve(ctx, s.db.Queries(), s.access.Sight(by), &record.Actor))
+	err = cmp.Or(err, actor.Resolve(ctx, s.db.Queries(), s.access.Sight(by), &record.Actor))
+	return record, err
 }
 
 func (s *Service) ForDashboard(ctx context.Context, dashboardID pgtype.UUID) (Record, error) {

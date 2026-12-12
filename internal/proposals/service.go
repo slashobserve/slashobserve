@@ -360,7 +360,8 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (P
 		}
 		p.Conflicts = append(p.Conflicts, merge.Conflicts...)
 	}
-	return p, s.withAgents(ctx, by, &p.Item)
+	err = s.withAgents(ctx, by, &p.Item)
+	return p, err
 }
 
 func (s *Service) withAgents(ctx context.Context, by auth.Principal, items ...*Item) error {

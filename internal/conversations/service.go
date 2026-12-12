@@ -871,7 +871,8 @@ func (s *Service) presentMessage(ctx context.Context, row threadMessage, mention
 		return Message{}, err
 	}
 	message.Reactions = reactions[row.ID]
-	return message, s.withAgents(ctx, s.db.Queries(), reader, authorsOf(&message)...)
+	err = s.withAgents(ctx, s.db.Queries(), reader, authorsOf(&message)...)
+	return message, err
 }
 
 func quotesOf(ctx context.Context, q *dbsqlc.Queries, rows []threadMessage) (map[pgtype.UUID]*ReplyTo, error) {
@@ -997,7 +998,8 @@ func (s *Service) present(ctx context.Context, row dbsqlc.Thread, by auth.Princi
 	}
 	thread, err := s.presentWithPanels(ctx, row, sc.rights(started))
 	thread.Unread = unread[row.ID]
-	return thread, cmp.Or(err, s.withAgents(ctx, s.db.Queries(), by, resolversOf(&thread)...))
+	err = cmp.Or(err, s.withAgents(ctx, s.db.Queries(), by, resolversOf(&thread)...))
+	return thread, err
 }
 
 func (s *Service) presentWithPanels(ctx context.Context, row dbsqlc.Thread, r rights) (Thread, error) {

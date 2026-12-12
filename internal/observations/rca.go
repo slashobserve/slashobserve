@@ -313,7 +313,8 @@ func (s *Service) Publish(ctx context.Context, by auth.Principal, observationID 
 	}
 	rca.RevisionState = RCAPublished
 	rca.AllowedActions = allowedRCAActions(RCAPublished, folder, abilities)
-	return rca, actor.Resolve(ctx, s.store.db.Queries(), s.access.Sight(by), &rca.Actor)
+	err = actor.Resolve(ctx, s.store.db.Queries(), s.access.Sight(by), &rca.Actor)
+	return rca, err
 }
 
 func (s *Service) publish(ctx context.Context, by auth.Principal, row dbsqlc.Observation, folder folders.Folder, abilities folders.Abilities) (RCA, error) {
@@ -534,7 +535,8 @@ func (s *Service) GetRCA(ctx context.Context, by auth.Principal, observationID p
 	}
 	rca.RevisionState = rcaState(int(links), revision, int(next.Revision)-1)
 	rca.AllowedActions = allowedRCAActions(rca.RevisionState, folder, abilities)
-	return rca, actor.Resolve(ctx, q, s.access.Sight(by), &rca.Actor)
+	err = actor.Resolve(ctx, q, s.access.Sight(by), &rca.Actor)
+	return rca, err
 }
 
 func (s *Service) RCASnapshotFrames(ctx context.Context, observationID pgtype.UUID, revision int, snapshotID pgtype.UUID) (json.RawMessage, error) {

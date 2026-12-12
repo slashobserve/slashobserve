@@ -1,12 +1,14 @@
 package dashboards
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 )
 
 func bylineOf(a actor.JSON) dbtest.Byline {
@@ -55,7 +57,7 @@ func TestADashboardAndItsVersionsNameTheAgentOfTheRunThatMadeThemToWhoMaySeeIt(t
 				t.Errorf("%s lists the version made by a %s run: %s", as, c.Kind, msg)
 			}
 		}
-		for as, sees := range map[string]bool{"Ed": true, "Vic": false} {
+		for as, sees := range map[string]bool{"Ed": true, "Ada": true, "Vic": false} {
 			listed := decode[dashboardListJSON](t, e.do(as, http.MethodGet, "", ""), http.StatusOK).Dashboards
 			var found bool
 			for _, item := range listed {
@@ -69,6 +71,14 @@ func TestADashboardAndItsVersionsNameTheAgentOfTheRunThatMadeThemToWhoMaySeeIt(t
 			if !found {
 				t.Errorf("%s does not list the dashboard of the %s run", as, c.Kind)
 			}
+		}
+		audit := foldertest.AdminsOnly(t, e.d, "Audit "+c.Kind)
+		moved := decode[DashboardVersionJSON](t, e.do("Ada", http.MethodPatch, "/"+dash.ID, fmt.Sprintf(`{"folder_id":%q}`, audit)), http.StatusOK)
+		if msg := c.Wrong("Ed", true, bylineOf(moved.Dashboard.Creator.Actor)); msg != "" {
+			t.Errorf("Ada moves the dashboard made by a %s run, and its creator reads: %s", c.Kind, msg)
+		}
+		if msg := c.Wrong("Ed", true, bylineOf(moved.Version.Actor)); msg != "" {
+			t.Errorf("Ada moves the dashboard made by a %s run, and its version reads: %s", c.Kind, msg)
 		}
 	}
 }

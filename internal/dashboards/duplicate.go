@@ -95,6 +95,7 @@ func (s *Service) duplicateDashboard(c *gin.Context) {
 		return
 	}
 	dash, ver, err := s.Duplicate(c.Request.Context(), httpapi.Caller(c), id, folderID, title)
+	dash, ver, err = s.Named(c.Request.Context(), httpapi.Caller(c), dash, ver, err)
 	if err != nil {
 		s.fail(c, "duplicate dashboard", err)
 		return
