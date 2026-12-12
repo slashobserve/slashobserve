@@ -49,8 +49,17 @@ func TestAThreadWhoseIdDiffersFromItsRootMessageIsListedAndWrittenByTheIdTheList
 		t.Error("a reply is marked as the root of its thread")
 	}
 	wantStatus(t, w.api.do(t, "ed", "GET", "/api/v1/threads/"+legacy+"/messages", ""), http.StatusOK)
+	state := func() string {
+		return w.text(t, `SELECT concat_ws('|', (SELECT resolved_at IS NOT NULL FROM messages WHERE id = $2), (SELECT status FROM thread_roots WHERE id = $1))`, legacy, root.Message.ID)
+	}
 	wantStatus(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+legacy+"/resolve", `{}`), http.StatusOK)
+	if got := state(); got != "t|resolved" {
+		t.Errorf("after resolving by the legacy id the root and the thread read %q, want t|resolved", got)
+	}
 	wantStatus(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+legacy+"/reopen", `{}`), http.StatusOK)
+	if got := state(); got != "f|open" {
+		t.Errorf("after reopening by the legacy id the root and the thread read %q, want f|open", got)
+	}
 	wantStatus(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+legacy+"/read", ""), http.StatusNoContent)
 	if n := w.count(t, `SELECT count(*) FROM messages WHERE thread_id = $1`, root.Thread.ID); n != 1 {
 		t.Errorf("%d replies hang on the root message, want 1", n)
@@ -163,5 +172,26 @@ func TestAPostInASharedChatRepliesToAThreadWithALegacyIdByItsRootMessage(t *test
 	wantStatus(t, rec, http.StatusCreated)
 	if n := w.count(t, `SELECT count(*) FROM messages WHERE thread_id = $1`, root.Message.ID); n != 1 {
 		t.Errorf("%d replies hang on the root message, want 1", n)
+	}
+}
+
+func TestAnAgentChangeOnAThreadWithALegacyIdIsKeptOnItsRootMessage(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+	root := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"Why is this flat?"}`)
+	legacy := w.giveLegacyID(t, root.Thread.ID)
+	state := func() string {
+		return w.text(t, `SELECT concat_ws('|', (SELECT agent_id IS NOT NULL FROM messages WHERE id = $2), (SELECT agent_off FROM thread_roots WHERE id = $1))`, legacy, root.Message.ID)
+	}
+
+	w.reply(t, "ed", legacy, `{"body":"@observe why?"}`)
+	if got := state(); got != "t|f" {
+		t.Errorf("after asking the agent in a thread with a legacy id the root and the thread read %q, want t|f", got)
+	}
+	w.reply(t, "ed", legacy, `{"to":"everyone","body":"I am on it"}`)
+	if got := state(); got != "t|t" {
+		t.Errorf("after a message to everyone the root and the thread read %q, want t|t", got)
 	}
 }
