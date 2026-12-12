@@ -285,28 +285,37 @@ FROM (
       (array_agg(w.name ORDER BY w.created_at DESC, w.message_id DESC))[1] AS name,
       coalesce(max(w.agent_kind), '')::text AS agent_kind,
       coalesce((array_agg(w.client ORDER BY w.created_at DESC, w.message_id DESC) FILTER (WHERE w.client IS NOT NULL))[1], '')::text AS client
-    FROM (
-      SELECT COALESCE(m.thread_id, m.id) AS root_id, m.id AS message_id, m.created_at,
+    FROM unnest($1::uuid[]) AS r(id)
+    CROSS JOIN LATERAL (
+      SELECT COALESCE(m.thread_id, m.message_id) AS root_id, m.message_id, m.created_at,
         (CASE WHEN ra.run_id IS NOT NULL THEN 'agent' ELSE m.author_kind END)::text AS kind,
         (CASE WHEN ra.run_id IS NOT NULL THEN ra.agent_id ELSE m.author_id END)::uuid AS id,
         coalesce(ra.name, ai.name, m.author_name)::text AS name,
         coalesce(ra.kind, ai.kind)::text AS agent_kind,
         m.origin_client AS client
-      FROM messages m
+      FROM (
+        SELECT x.id AS message_id, x.thread_id, x.created_at, x.author_kind, x.author_id, x.author_name, x.origin_client, x.run_id
+        FROM messages x
+        WHERE x.conversation_id = $2 AND (x.id = r.id OR x.thread_id = r.id)
+          AND x.state = 'sent' AND x.kind IN ('message', 'run')
+        ORDER BY x.created_at DESC, x.id DESC
+        LIMIT $3::int
+      ) m
       LEFT JOIN run_agents ra ON ra.run_id = m.run_id
       LEFT JOIN agent_identities ai ON m.run_id IS NULL AND m.author_kind = 'agent' AND ai.agent_id = m.author_id
-      WHERE COALESCE(m.thread_id, m.id) = ANY($1::uuid[]) AND m.state = 'sent' AND m.kind IN ('message', 'run')
     ) w
     GROUP BY w.root_id, w.kind, w.id
   ) g
 ) p
-WHERE p.position <= $2::int
+WHERE p.position <= $4::int
 ORDER BY p.root_id, p.position
 `
 
 type ListThreadParticipantsParams struct {
-	RootIds  []pgtype.UUID
-	RowLimit int32
+	RootIds        []pgtype.UUID
+	ConversationID pgtype.UUID
+	RecentLimit    int32
+	RowLimit       int32
 }
 
 type ListThreadParticipantsRow struct {
@@ -319,7 +328,12 @@ type ListThreadParticipantsRow struct {
 }
 
 func (q *Queries) ListThreadParticipants(ctx context.Context, arg ListThreadParticipantsParams) ([]ListThreadParticipantsRow, error) {
-	rows, err := q.db.Query(ctx, listThreadParticipants, arg.RootIds, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listThreadParticipants,
+		arg.RootIds,
+		arg.ConversationID,
+		arg.RecentLimit,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

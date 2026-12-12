@@ -18,6 +18,7 @@ import (
 const (
 	CodeInvalidResponder     = "invalid_responder"
 	CodeResponderPrivateOnly = "responder_private_only"
+	CodeResponderNotAllowed  = "responder_not_allowed"
 
 	AgentKindBuiltin        = "builtin"
 	AgentKindSaved          = "saved"
@@ -30,6 +31,7 @@ var agentKinds = []string{AgentKindBuiltin, AgentKindSaved, AgentKindMCP, AgentK
 
 var (
 	errInvalidResponder     = &InvalidInputError{Code: CodeInvalidResponder, Message: "responder must be the id and kind of an agent you can choose, as GET /agents lists them"}
+	errResponderNotAllowed  = &InvalidInputError{Code: CodeResponderNotAllowed, Message: "this chat's responder is no longer an agent you may choose; choose another with PUT /chats/{id}/responder, or name an agent for this message"}
 	errResponderPrivateOnly = &InvalidInputError{Code: CodeResponderPrivateOnly, Message: "only a private chat has a responder you set; in a shared chat, mention the agent or pick one for the message"}
 )
 

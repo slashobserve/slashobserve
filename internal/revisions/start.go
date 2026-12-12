@@ -223,7 +223,7 @@ func (s *Service) startKind(ctx context.Context, by auth.Principal, req StartReq
 		if kind != KindAsk {
 			return Run{}, refused("an agent other than Observer takes only an ask")
 		}
-		return s.startInvestigation(ctx, by, req, prompt, turn, investigateParams{private: req.ObservationID == nil})
+		return s.startInvestigation(ctx, by, req, prompt, turn, investigateParams{private: true})
 	}
 	creates := kind == KindAsk && req.DashboardID == nil && req.ObservationID == nil
 	buildNew := req.BuildNew != nil && *req.BuildNew

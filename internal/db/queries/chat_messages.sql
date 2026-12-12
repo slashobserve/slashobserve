@@ -61,17 +61,24 @@ FROM (
       (array_agg(w.name ORDER BY w.created_at DESC, w.message_id DESC))[1] AS name,
       coalesce(max(w.agent_kind), '')::text AS agent_kind,
       coalesce((array_agg(w.client ORDER BY w.created_at DESC, w.message_id DESC) FILTER (WHERE w.client IS NOT NULL))[1], '')::text AS client
-    FROM (
-      SELECT COALESCE(m.thread_id, m.id) AS root_id, m.id AS message_id, m.created_at,
+    FROM unnest(@root_ids::uuid[]) AS r(id)
+    CROSS JOIN LATERAL (
+      SELECT COALESCE(m.thread_id, m.message_id) AS root_id, m.message_id, m.created_at,
         (CASE WHEN ra.run_id IS NOT NULL THEN 'agent' ELSE m.author_kind END)::text AS kind,
         (CASE WHEN ra.run_id IS NOT NULL THEN ra.agent_id ELSE m.author_id END)::uuid AS id,
         coalesce(ra.name, ai.name, m.author_name)::text AS name,
         coalesce(ra.kind, ai.kind)::text AS agent_kind,
         m.origin_client AS client
-      FROM messages m
+      FROM (
+        SELECT x.id AS message_id, x.thread_id, x.created_at, x.author_kind, x.author_id, x.author_name, x.origin_client, x.run_id
+        FROM messages x
+        WHERE x.conversation_id = @conversation_id AND (x.id = r.id OR x.thread_id = r.id)
+          AND x.state = 'sent' AND x.kind IN ('message', 'run')
+        ORDER BY x.created_at DESC, x.id DESC
+        LIMIT @recent_limit::int
+      ) m
       LEFT JOIN run_agents ra ON ra.run_id = m.run_id
       LEFT JOIN agent_identities ai ON m.run_id IS NULL AND m.author_kind = 'agent' AND ai.agent_id = m.author_id
-      WHERE COALESCE(m.thread_id, m.id) = ANY(@root_ids::uuid[]) AND m.state = 'sent' AND m.kind IN ('message', 'run')
     ) w
     GROUP BY w.root_id, w.kind, w.id
   ) g

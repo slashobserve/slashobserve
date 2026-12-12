@@ -58,4 +58,18 @@ func TestAnAgentPickOnANewObserveRequestAssignsItAndMakesItTheNewChatsResponder(
 	wantError(t, post(`{"prompt":"hi","agent":{"kind":"mcp","id":"nope"}}`), http.StatusUnprocessableEntity, "invalid_responder", "")
 	wantError(t, post(`{"prompt":"hi","kind":"revise","dashboard_id":"`+w.dashboard(t, ed, w.general, "Checkout").String()+`","agent":{"kind":"mcp","id":"`+connected.String()+`"}}`), http.StatusBadRequest, "invalid_request", "")
 	wantError(t, post(`{"prompt":"hi"}`), http.StatusServiceUnavailable, "agent_unavailable", "")
+
+	obs := w.observation(t, ed, w.general, "Checkout 5xx")
+	about := post(`{"prompt":"Who owns this?","kind":"ask","observation_id":"` + obs.String() + `","agent":{"kind":"mcp","id":"` + connected.String() + `"}}`)
+	wantStatus(t, about, http.StatusAccepted)
+	aboutStarted := decode[startedBody](t, about)
+	if aboutStarted.Delivery != "waits_for_agent" {
+		t.Errorf("an ask about an observation = %+v", aboutStarted)
+	}
+	if got := w.text(t, `SELECT concat_ws('|', c.visibility, coalesce(c.responder_id::text, '-'), coalesce(r.observation_id::text, '-')) FROM runs u JOIN conversations c ON c.id = u.conversation_id JOIN run_rows r ON r.id = u.id WHERE u.id = $1`, id(t, aboutStarted.Request.ID)); got != "private|"+connected.String()+"|-" {
+		t.Errorf("the chat of an ask about an observation = %q, want private with the agent as responder and no observation opened", got)
+	}
+	if n := w.count(t, `SELECT count(*) FROM conversations WHERE visibility = 'shared' AND responder_id IS NOT NULL`); n != 0 {
+		t.Errorf("%d shared chats have a responder", n)
+	}
 }

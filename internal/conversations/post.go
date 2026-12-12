@@ -149,7 +149,7 @@ func (a *Asks) postPrivate(ctx context.Context, by auth.Principal, chat dbsqlc.G
 		assignee = chosen.Assignee
 	}
 	if assignee.Kind == "" && !a.queue.BuiltIn(ctx) {
-		posted, err := a.postWithoutRun(ctx, by, chat.ID, in)
+		posted, err := a.postWithoutRun(ctx, by, chat, in)
 		if err != nil {
 			return Posted{}, err
 		}
@@ -266,6 +266,15 @@ func (a *Asks) privateResponder(ctx context.Context, by auth.Principal, chat dbs
 			agent = &row
 		case !errors.Is(err, pgx.ErrNoRows):
 			return nil, err
+		}
+		if err == nil && row.Kind != AgentKindBuiltin {
+			may, err := a.service.mayChooseResponder(ctx, by, row, agentsview.PurposePrivateResponder)
+			if err != nil {
+				return nil, err
+			}
+			if !may {
+				return nil, errResponderNotAllowed
+			}
 		}
 	}
 	if agent != nil && agent.Kind == AgentKindSaved {

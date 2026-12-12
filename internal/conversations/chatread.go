@@ -110,7 +110,7 @@ func (s *Service) ChatMessages(ctx context.Context, by auth.Principal, chatID pg
 	if err := s.addReactions(ctx, by, page.Messages); err != nil {
 		return ChatMessagesPage{}, err
 	}
-	participants, err := s.threadParticipants(ctx, page.Messages)
+	participants, err := s.threadParticipants(ctx, chatID, page.Messages)
 	if err != nil {
 		return ChatMessagesPage{}, err
 	}
@@ -146,7 +146,7 @@ func (s *Service) addReactions(ctx context.Context, by auth.Principal, messages 
 	return nil
 }
 
-func (s *Service) threadParticipants(ctx context.Context, messages []ChatMessage) (map[string][]digest.Participant, error) {
+func (s *Service) threadParticipants(ctx context.Context, chatID pgtype.UUID, messages []ChatMessage) (map[string][]digest.Participant, error) {
 	var roots []pgtype.UUID
 	for _, m := range messages {
 		if m.Thread == nil || m.Thread.Digest == nil {
@@ -161,7 +161,7 @@ func (s *Service) threadParticipants(ctx context.Context, messages []ChatMessage
 	if len(roots) == 0 {
 		return nil, nil
 	}
-	rows, err := s.db.Queries().ListThreadParticipants(ctx, dbsqlc.ListThreadParticipantsParams{RootIds: roots, RowLimit: digest.MaxParticipants})
+	rows, err := s.db.Queries().ListThreadParticipants(ctx, dbsqlc.ListThreadParticipantsParams{ConversationID: chatID, RootIds: roots, RecentLimit: digest.ParticipantScan, RowLimit: digest.MaxParticipants})
 	if err != nil {
 		return nil, fmt.Errorf("list thread participants: %w", err)
 	}

@@ -686,7 +686,6 @@ export const componentSchemas = {
   QueuedTurn: schemaQueuedTurn,
   Participant: schemaParticipant,
   Chat: schemaChat,
-  Participant: schemaParticipant,
   QueueTurnInput: schemaQueueTurnInput,
   ChatStateInput: schemaChatStateInput,
   ChatState: schemaChatState,
