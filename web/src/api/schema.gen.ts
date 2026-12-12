@@ -7996,6 +7996,8 @@ export interface components {
             block_id: string | null;
             /** @description The thread's agent, the one a plain reply asks; null until a message asks an agent, and cleared when that agent can no longer take runs. A null agent is the `none` state of `docs/reference/states.md`. */
             agent: {
+                /** @description True while a run of an A2A agent waits in this thread for an answer, so the next reply from someone who may run the agent answers its question instead of starting a run. */
+                asking: boolean;
                 /** @enum {string} */
                 kind: "builtin" | "grant" | "service_account" | "a2a";
                 /**

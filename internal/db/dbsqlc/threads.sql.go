@@ -257,6 +257,38 @@ func (q *Queries) EditMessage(ctx context.Context, arg EditMessageParams) (Threa
 	return i, err
 }
 
+const getConversationSubject = `-- name: GetConversationSubject :one
+SELECT dashboard_id, observation_id FROM conversations WHERE id = $1
+`
+
+type GetConversationSubjectRow struct {
+	DashboardID   pgtype.UUID
+	ObservationID pgtype.UUID
+}
+
+func (q *Queries) GetConversationSubject(ctx context.Context, id pgtype.UUID) (GetConversationSubjectRow, error) {
+	row := q.db.QueryRow(ctx, getConversationSubject, id)
+	var i GetConversationSubjectRow
+	err := row.Scan(&i.DashboardID, &i.ObservationID)
+	return i, err
+}
+
+const getMessageThread = `-- name: GetMessageThread :one
+SELECT conversation_id, thread_id FROM messages WHERE id = $1
+`
+
+type GetMessageThreadRow struct {
+	ConversationID pgtype.UUID
+	ThreadID       pgtype.UUID
+}
+
+func (q *Queries) GetMessageThread(ctx context.Context, id pgtype.UUID) (GetMessageThreadRow, error) {
+	row := q.db.QueryRow(ctx, getMessageThread, id)
+	var i GetMessageThreadRow
+	err := row.Scan(&i.ConversationID, &i.ThreadID)
+	return i, err
+}
+
 const getRunProposalTitle = `-- name: GetRunProposalTitle :one
 SELECT title FROM proposals WHERE run_id = $1 ORDER BY created_at DESC, id LIMIT 1
 `
@@ -662,6 +694,27 @@ func (q *Queries) MentionableServiceAccount(ctx context.Context, id pgtype.UUID)
 	return name, err
 }
 
+const runThreadIsPageDiscussion = `-- name: RunThreadIsPageDiscussion :one
+SELECT EXISTS (
+  SELECT 1 FROM messages m
+  JOIN conversations c ON c.workspace_id = m.workspace_id AND c.id = m.conversation_id
+  WHERE m.id = $1::uuid AND m.conversation_id = $2::uuid
+    AND m.thread_id IS NULL AND NOT (m.refs ? 'anchor') AND c.observation_id IS NOT NULL
+)::boolean
+`
+
+type RunThreadIsPageDiscussionParams struct {
+	ThreadID       pgtype.UUID
+	ConversationID pgtype.UUID
+}
+
+func (q *Queries) RunThreadIsPageDiscussion(ctx context.Context, arg RunThreadIsPageDiscussionParams) (bool, error) {
+	row := q.db.QueryRow(ctx, runThreadIsPageDiscussion, arg.ThreadID, arg.ConversationID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const runsOfMessages = `-- name: RunsOfMessages :many
 SELECT DISTINCT ON (r.input ->> 'thread_message_id') (r.input ->> 'thread_message_id')::uuid AS thread_message_id, r.id,
   (CASE r.state WHEN 'canceling' THEN 'running' WHEN 'canceled' THEN 'failed' ELSE r.state END)::text AS status,
@@ -839,6 +892,38 @@ func (q *Queries) SetThreadStatus(ctx context.Context, arg SetThreadStatusParams
 		&i.WorkspaceID,
 	)
 	return i, err
+}
+
+const threadsWithAWaitingRun = `-- name: ThreadsWithAWaitingRun :many
+SELECT t.id AS thread_id, t.agent_id AS agent_id
+FROM messages t
+JOIN runs r ON r.conversation_id = t.conversation_id AND r.thread_id = t.id AND r.agent_id = t.agent_id
+WHERE t.id = ANY($1::uuid[]) AND t.agent_id IS NOT NULL AND r.state = 'input_required'
+`
+
+type ThreadsWithAWaitingRunRow struct {
+	ThreadID pgtype.UUID
+	AgentID  pgtype.UUID
+}
+
+func (q *Queries) ThreadsWithAWaitingRun(ctx context.Context, threadIds []pgtype.UUID) ([]ThreadsWithAWaitingRunRow, error) {
+	rows, err := q.db.Query(ctx, threadsWithAWaitingRun, threadIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ThreadsWithAWaitingRunRow
+	for rows.Next() {
+		var i ThreadsWithAWaitingRunRow
+		if err := rows.Scan(&i.ThreadID, &i.AgentID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const userMentionNames = `-- name: UserMentionNames :many

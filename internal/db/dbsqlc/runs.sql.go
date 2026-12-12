@@ -2385,6 +2385,27 @@ func (q *Queries) LockParkedRunInThread(ctx context.Context, arg LockParkedRunIn
 	return id, err
 }
 
+const lockParkedRunInThreadNow = `-- name: LockParkedRunInThreadNow :one
+SELECT r.id FROM runs r
+WHERE r.state = 'input_required' AND r.agent_id = $1::uuid AND r.conversation_id = $2::uuid AND r.thread_id = $3::uuid
+ORDER BY r.created_at DESC, r.id DESC
+LIMIT 1
+FOR NO KEY UPDATE OF r NOWAIT
+`
+
+type LockParkedRunInThreadNowParams struct {
+	AgentID        pgtype.UUID
+	ConversationID pgtype.UUID
+	ThreadID       pgtype.UUID
+}
+
+func (q *Queries) LockParkedRunInThreadNow(ctx context.Context, arg LockParkedRunInThreadNowParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockParkedRunInThreadNow, arg.AgentID, arg.ConversationID, arg.ThreadID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockQueuedBuiltInRuns = `-- name: LockQueuedBuiltInRuns :many
 SELECT r.id, (r.cancel_requested_at IS NOT NULL)::boolean AS cancel_requested FROM runs r
 WHERE r.state = 'queued'

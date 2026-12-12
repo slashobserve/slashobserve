@@ -155,6 +155,7 @@ function sendLabel(
   run: { hint: string } | undefined
 ): string {
   if (run !== undefined) return "Queue a follow-up"
+  if (model.answering) return "Send answer"
   if (size === "full" || model.delivery.to !== "agent") return "Send"
   return `Send and ask ${model.recipient}`
 }
@@ -742,6 +743,11 @@ function ComposerBox({
             </span>
           ))}
           <span>Type a space after the command to use it.</span>
+        </p>
+      ) : null}
+      {model.answering ? (
+        <p className="text-xs text-muted-foreground">
+          Your reply answers {model.recipient}&apos;s question.
         </p>
       ) : null}
       {full ? (

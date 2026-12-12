@@ -821,6 +821,56 @@ describe("the one-line composer", () => {
     })
   })
 
+  it("marks a reply that answers the question of a waiting A2A agent", async () => {
+    const api = fakeApi({
+      "GET /agent": agentOn,
+      "GET /agents/connected": pageOf("connected", []),
+      "GET /agents/service-accounts": pageOf("service_accounts", []),
+      "POST /threads/t1/messages": threadSent({ to: "agent", run: true }),
+    })
+    const { user } = await renderSignedIn(
+      <Harness
+        place={threadPlace("t1", {
+          agent: { kind: "a2a", id: "a1", asking: true },
+          agent_off: false,
+        })}
+        subject={dashboard}
+        size="line"
+      />
+    )
+    await user.type(field(), "eu-west")
+    expect(screen.getByText(/Your reply answers .* question\./)).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "Send answer" }))
+    await waitFor(() =>
+      expect(api.sent("POST", "/threads/t1/messages")[0]?.body).toMatchObject({
+        body: "eu-west",
+      })
+    )
+  })
+
+  it("marks no reply as an answer while the agent asks nothing or the reply names another agent", async () => {
+    fakeApi({
+      "GET /agent": agentOn,
+      "GET /agents/connected": pageOf("connected", []),
+      "GET /agents/service-accounts": pageOf("service_accounts", []),
+    })
+    const { user } = await renderSignedIn(
+      <Harness
+        place={threadPlace("t1", {
+          agent: { kind: "a2a", id: "a1", asking: false },
+          agent_off: false,
+        })}
+        subject={dashboard}
+        size="line"
+      />
+    )
+    await user.type(field(), "eu-west")
+    expect(screen.queryByText(/Your reply answers/)).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Send answer" })
+    ).not.toBeInTheDocument()
+  })
+
   it.each([
     [
       problem(422, "unknown_panel"),

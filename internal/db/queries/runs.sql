@@ -278,6 +278,13 @@ ORDER BY r.created_at DESC, r.id DESC
 LIMIT 1
 FOR NO KEY UPDATE OF r;
 
+-- name: LockParkedRunInThreadNow :one
+SELECT r.id FROM runs r
+WHERE r.state = 'input_required' AND r.agent_id = @agent_id::uuid AND r.conversation_id = @conversation_id::uuid AND r.thread_id = @thread_id::uuid
+ORDER BY r.created_at DESC, r.id DESC
+LIMIT 1
+FOR NO KEY UPDATE OF r NOWAIT;
+
 -- name: ResumeRun :one
 UPDATE runs
 SET state = 'queued', attempt = attempt - 1,
