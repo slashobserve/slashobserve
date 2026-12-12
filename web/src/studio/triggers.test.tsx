@@ -122,8 +122,8 @@ const scheduleTrigger = trigger({
   last_firing: null,
 })
 
-function app(routes: Routes = {}, role = asRole("editor"), tab = "setup") {
-  return renderApp(`/agents/saved/${agentId}?tab=${tab}`, {
+function app(routes: Routes = {}, role = asRole("editor")) {
+  return renderApp(`/agents/saved/${agentId}/setup`, {
     principal: role,
     routes: {
       [`GET ${path}`]: savedAgent(),

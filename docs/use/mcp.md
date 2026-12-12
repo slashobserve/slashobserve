@@ -1509,7 +1509,7 @@ It needs an Editor, and a run cannot call it, because a run's cost is counted on
   Its fields, `build_new` included, are those of `create_saved_agent`, so save it by passing them as they are.
   The model does not pick who to tell or the model, so a new draft leaves them empty and a revision keeps what `previous` holds; a draft of a change starts from the agent's.
 - The draft is kept on a hidden `draft` run, named by the draft's `run_id`.
-  No run list, the Runs tab, the Observer's run counts or the Inbox shows it, it makes no chat message, and it never expires; deleting the agent it changes deletes it.
+  No run list, the agent's chat, the Observer's run counts or the Inbox shows it, it makes no chat message, and it never expires; deleting the agent it changes deletes it.
   Its model usage counts toward the daily spend limits and the Observer's month spend.
   A person edits it with `PATCH /api/v1/saved-agents/drafts/{run_id}`, and `merge_agent_draft` takes the edited draft by `run_id`.
 - It picks only datasources, folders and tools the caller can use.

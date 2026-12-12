@@ -165,7 +165,7 @@ export function ChatPage({
   )
 }
 
-function DayRow({ label }: { label: string }) {
+export function DayRow({ label }: { label: string }) {
   return (
     <div
       role="separator"

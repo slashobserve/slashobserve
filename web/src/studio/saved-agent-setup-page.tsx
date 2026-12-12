@@ -4,9 +4,8 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { BotIcon, FileIcon, PauseIcon, PlayIcon } from "lucide-react"
 import { toast } from "sonner"
 
-import { ApiError, loadProblemText, problemText } from "@/api/errors"
+import { problemText } from "@/api/errors"
 import { AuthorMark } from "@/components/author-mark"
-import { LoadProblem } from "@/components/load-problem"
 import { PageHeader } from "@/components/page-header"
 import { RelativeTime } from "@/components/relative-time"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -22,8 +21,6 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { datasourcesQuery } from "@/datasources/queries"
 import { foldersQuery } from "@/folders/queries"
 import { markOfAuthor } from "@/lib/author"
@@ -32,7 +29,6 @@ import { cn } from "@/lib/utils"
 
 import {
   savedAgentProblems,
-  savedAgentQuery,
   useDeleteSavedAgent,
   usePauseSavedAgent,
   useResumeSavedAgent,
@@ -49,10 +45,9 @@ import { EditA2AButton } from "./a2a-edit"
 import { ModifyButton } from "./modify-panel"
 import { RunNowButton } from "./run-now-button"
 import { AgentHistory } from "./agent-history"
+import { SavedAgentGate } from "./saved-agent-gate"
 import { Card, CardRow, Muted, Section } from "./section"
 import { budgetText, mayDo, monthText, SavedAgentStatus } from "./state"
-import { AgentAskDock, AgentChat } from "./agent-chat"
-import { RunThreads } from "./run-threads"
 import { TriggersCard } from "./triggers-section"
 
 function Chips({
@@ -229,66 +224,17 @@ function A2ABody({ agent, a2a }: { agent: SavedAgent; a2a: A2AConnection }) {
   )
 }
 
-function Body({ agent, ...tabs }: { agent: SavedAgent } & TabProps) {
+function Body({ agent }: { agent: SavedAgent }) {
   if (agent.a2a !== null) return <A2ABody agent={agent} a2a={agent.a2a} />
-  return <ScopedBody agent={agent} {...tabs} />
+  return <ScopedBody agent={agent} />
 }
 
-const agentTabs = ["runs", "setup", "history"] as const
-
-export type AgentTab = (typeof agentTabs)[number]
-
-export function agentTabSearch(search: Record<string, unknown>): {
-  tab?: AgentTab | undefined
-} {
-  const tab = agentTabs.find((t) => t === search.tab)
-  return { tab: tab === "runs" ? undefined : tab }
-}
-
-type TabProps = { tab: AgentTab; onTab: (tab: AgentTab) => void }
-
-function ScopedBody({ agent, tab, onTab }: { agent: SavedAgent } & TabProps) {
+function ScopedBody({ agent }: { agent: SavedAgent }) {
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-[820px] flex-col">
+    <div className="mx-auto flex min-h-full w-full max-w-[820px] flex-col gap-4">
       <Facts agent={agent} />
-      <Tabs
-        value={tab}
-        onValueChange={(value) => {
-          const next = agentTabs.find((t) => t === value)
-          if (next !== undefined) onTab(next)
-        }}
-        className="flex-1 gap-4"
-      >
-        <TabsList variant="line">
-          <TabsTrigger value="runs">Runs</TabsTrigger>
-          <TabsTrigger value="setup">Setup</TabsTrigger>
-          <TabsTrigger value="history">History</TabsTrigger>
-        </TabsList>
-        <TabsContent value="runs">
-          <RunThreads
-            agentId={agent.id}
-            asking={{
-              chatId: agent.chat_id,
-              agentName: agent.name,
-              mayAnswer: mayDo(agent, "run"),
-            }}
-          />
-          <AgentChat chatId={agent.chat_id} />
-        </TabsContent>
-        <TabsContent value="setup">
-          <Setup agent={agent} />
-        </TabsContent>
-        <TabsContent value="history">
-          <AgentHistory agent={agent} />
-        </TabsContent>
-      </Tabs>
-      {tab === "runs" ? (
-        <AgentAskDock
-          chatId={agent.chat_id}
-          agentName={agent.name}
-          answersQuestions={agent.protocol !== "a2a"}
-        />
-      ) : null}
+      <Setup agent={agent} />
+      <AgentHistory agent={agent} />
     </div>
   )
 }
@@ -409,43 +355,15 @@ function Setup({ agent }: { agent: SavedAgent }) {
   )
 }
 
-function NotFound() {
+export function SavedAgentSetupPage({ id }: { id: string }) {
   return (
-    <div className="flex min-h-full flex-col items-center justify-center gap-4 text-center">
-      <h1 className="text-2xl font-semibold">Saved agent not found</h1>
-      <p className="text-sm text-muted-foreground">
-        This saved agent does not exist or is not yours to see.
-      </p>
-      <Link to="/agents" className={cn(buttonVariants({ variant: "outline" }))}>
-        Back to Agent Studio
-      </Link>
-    </div>
-  )
-}
-
-export function SavedAgentPage({ id, ...tabs }: { id: string } & TabProps) {
-  const query = useQuery(savedAgentQuery(id))
-  const agent = query.data
-  if (agent === undefined) {
-    if (query.error instanceof ApiError && query.error.status === 404) {
-      return <NotFound />
-    }
-    if (query.isError) {
-      return (
-        <LoadProblem
-          title="Could not load this saved agent"
-          detail={loadProblemText(query.error)}
-          retrying={query.isFetching}
-          onRetry={() => void query.refetch()}
-        />
-      )
-    }
-    return <Skeleton aria-busy="true" className="h-40 rounded-card" />
-  }
-  return (
-    <>
-      <PageHeader title={agent.name} actions={<Actions agent={agent} />} />
-      <Body agent={agent} {...tabs} />
-    </>
+    <SavedAgentGate id={id}>
+      {(agent) => (
+        <>
+          <PageHeader title={agent.name} actions={<Actions agent={agent} />} />
+          <Body agent={agent} />
+        </>
+      )}
+    </SavedAgentGate>
   )
 }

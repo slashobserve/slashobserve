@@ -20,7 +20,7 @@ import {
   type EditSavedAgentDraft,
   type SavedAgentDraft,
 } from "./queries"
-import { SavedAgentStatus, savedAgentLink } from "./state"
+import { SavedAgentStatus, savedAgentLink, savedAgentSetupLink } from "./state"
 import { useDescribe, type Existing } from "./use-describe"
 
 function ExistingAgents({
@@ -96,12 +96,7 @@ export function NewSavedAgentPage() {
     create.mutate(
       { draft_run_id: draft.run_id },
       {
-        onSuccess: (saved) =>
-          void navigate({
-            to: "/agents/saved/$savedAgentId",
-            params: { savedAgentId: saved.id },
-            search: { tab: "setup" },
-          }),
+        onSuccess: (saved) => void navigate(savedAgentSetupLink(saved.id)),
         onError: (error) =>
           setSaveProblem(problemText(error, savedAgentProblems)),
       }

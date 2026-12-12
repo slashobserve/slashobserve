@@ -624,7 +624,6 @@ export const savedAgentKeys = {
   versions: (id: string) => ["saved-agents", "versions", id] as const,
   threads: (id: string, show: string) =>
     ["saved-agents", "threads", id, show] as const,
-  chat: (chatId: string) => ["saved-agents", "chat", chatId] as const,
   draftBacktests: ["saved-agents", "draft-backtest"] as const,
   draftBacktest: (body: object, windowSeconds: number) =>
     ["saved-agents", "draft-backtest", body, windowSeconds] as const,

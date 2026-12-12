@@ -11,7 +11,7 @@ export const savedAgentStateText: Record<SavedAgentState, string> = {
   unreachable: "Unreachable",
 }
 
-const stateTone: Record<SavedAgentState, StatusTone> = {
+export const savedAgentTone: Record<SavedAgentState, StatusTone> = {
   active: "ok",
   paused: "none",
   paused_budget: "warning",
@@ -22,7 +22,7 @@ const stateTone: Record<SavedAgentState, StatusTone> = {
 
 export function SavedAgentStatus({ state }: { state: SavedAgentState }) {
   return (
-    <StatusLabel tone={stateTone[state]}>
+    <StatusLabel tone={savedAgentTone[state]}>
       {savedAgentStateText[state]}
     </StatusLabel>
   )
@@ -56,6 +56,13 @@ export function monthText(spentUsd: number, monthlyCapUsd: number): string {
 export function savedAgentLink(id: string) {
   return {
     to: "/agents/saved/$savedAgentId",
+    params: { savedAgentId: id },
+  } as const
+}
+
+export function savedAgentSetupLink(id: string) {
+  return {
+    to: "/agents/saved/$savedAgentId/setup",
     params: { savedAgentId: id },
   } as const
 }

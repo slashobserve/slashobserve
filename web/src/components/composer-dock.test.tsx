@@ -27,6 +27,15 @@ const answered = fixture(componentSchemas.AgentRequest, {
   redacted: false,
 })
 
+const savedAgent = fixture(componentSchemas.SavedAgent, {
+  id: "a1",
+  name: "Checkout watcher",
+  chat_id: "c1",
+  protocol: "mcp",
+  a2a: null,
+  runs: null,
+})
+
 function dockClass(): Promise<string> {
   return waitFor(() => {
     const dock = document.querySelector("[data-slot=composer-dock]")
@@ -59,11 +68,7 @@ describe("the docked composer", () => {
     const home = await dockOf(<ChatHome />, "/")
     const chat = await dockOf(<ChatPage chatId="r9" />, "/chats/r9")
     const agentPage = await dockOf(
-      <AgentAskDock
-        chatId="c1"
-        agentName="Checkout watcher"
-        answersQuestions
-      />,
+      <AgentAskDock agent={savedAgent} />,
       "/agents/a1"
     )
     const studio = await dockOf(<EmptyStudio agents={[]} />, "/agents")

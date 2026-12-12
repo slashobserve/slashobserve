@@ -189,14 +189,14 @@ afterEach(() => {
 
 describe("Modify agent", () => {
   it("is offered on the agent page to someone who may update a scoped agent", async () => {
-    app(`/agents/saved/${agentId}`)
+    app(`/agents/saved/${agentId}/setup`)
     expect(
       await screen.findByRole("button", { name: "Modify agent" })
     ).toBeInTheDocument()
   })
 
   it("opens as a panel on the agent page with a link to the full page", async () => {
-    const { user, router } = app(`/agents/saved/${agentId}`)
+    const { user, router } = app(`/agents/saved/${agentId}/setup`)
     await user.click(
       await screen.findByRole("button", { name: "Modify agent" })
     )
@@ -213,13 +213,15 @@ describe("Modify agent", () => {
         screen.queryByRole("complementary", { name: "Modify agent" })
       ).toBeNull()
     })
-    expect(router.state.location.pathname).toBe(`/agents/saved/${agentId}`)
+    expect(router.state.location.pathname).toBe(
+      `/agents/saved/${agentId}/setup`
+    )
   })
 
   it("drafts and applies inside the panel, then closes it on the agent page at the new version", async () => {
     const made = draft()
     let applied = false
-    const { user, calls, router } = app(`/agents/saved/${agentId}`, {
+    const { user, calls, router } = app(`/agents/saved/${agentId}/setup`, {
       [`GET /saved-agents/${agentId}`]: () =>
         Response.json(
           applied
@@ -267,7 +269,9 @@ describe("Modify agent", () => {
     expect(
       must(calls("POST", `/saved-agents/${agentId}/apply-draft`)[0]).body
     ).toEqual({ draft: made })
-    expect(router.state.location.pathname).toBe(`/agents/saved/${agentId}`)
+    expect(router.state.location.pathname).toBe(
+      `/agents/saved/${agentId}/setup`
+    )
     expect(
       await screen.findByText("Applied the change to Checkout guardian")
     ).toBeInTheDocument()
@@ -279,7 +283,7 @@ describe("Modify agent", () => {
     const answered = new Promise<Response>((resolve) => {
       release = resolve
     })
-    const { user } = app(`/agents/saved/${agentId}`, {
+    const { user } = app(`/agents/saved/${agentId}/setup`, {
       "POST /saved-agents/draft": answer(draft()),
       [`POST /saved-agents/${agentId}/apply-draft`]: () => answered,
     })
@@ -320,7 +324,7 @@ describe("Modify agent", () => {
 
   it("carries the requests and the draft from the panel to the full page", async () => {
     const made = draft()
-    const { user, calls, router } = app(`/agents/saved/${agentId}`, {
+    const { user, calls, router } = app(`/agents/saved/${agentId}/setup`, {
       "POST /saved-agents/draft": answer(made),
       [`POST /saved-agents/${agentId}/apply-draft`]: Response.json(
         savedAgent({ version: 4 })
@@ -383,7 +387,7 @@ describe("Modify agent", () => {
       problem(409, "version_conflict", "Moved from version 3 to 4"),
       answer(draft({ change: change({ base_version: 4 }) })),
     ]
-    const { user, calls, router } = app(`/agents/saved/${agentId}`, {
+    const { user, calls, router } = app(`/agents/saved/${agentId}/setup`, {
       [`GET /saved-agents/${agentId}`]: () =>
         Response.json(savedAgent({ version })),
       "POST /saved-agents/draft": () => replies.shift(),
@@ -435,7 +439,7 @@ describe("Modify agent", () => {
   })
 
   it("starts the full page empty when nothing was drafted in the panel", async () => {
-    const { user } = app(`/agents/saved/${agentId}`)
+    const { user } = app(`/agents/saved/${agentId}/setup`)
     await user.click(
       await screen.findByRole("button", { name: "Modify agent" })
     )
@@ -455,7 +459,7 @@ describe("Modify agent", () => {
       answer(draft()),
       answer(draft({ change: change({ base_version: 4 }) })),
     ]
-    const { user } = app(`/agents/saved/${agentId}`, {
+    const { user } = app(`/agents/saved/${agentId}/setup`, {
       [`GET /saved-agents/${agentId}`]: () =>
         Response.json(savedAgent({ version })),
       "POST /saved-agents/draft": () => replies.shift(),
@@ -492,15 +496,15 @@ describe("Modify agent", () => {
   })
 
   it("is not offered without the update action", async () => {
-    app(`/agents/saved/${agentId}`, {
+    app(`/agents/saved/${agentId}/setup`, {
       [`GET /saved-agents/${agentId}`]: savedAgent({ allowed_actions: [] }),
     })
-    await screen.findByRole("tab", { name: "Setup" })
+    await screen.findByRole("heading", { name: "Checkout watcher" })
     expect(screen.queryByRole("button", { name: "Modify agent" })).toBeNull()
   })
 
   it("is not offered on a connected agent that may be updated", async () => {
-    app(`/agents/saved/${agentId}`, {
+    app(`/agents/saved/${agentId}/setup`, {
       [`GET /saved-agents/${agentId}`]: savedAgent({
         a2a: connection,
         allowed_actions: ["update"],
@@ -589,9 +593,10 @@ describe("Modify agent", () => {
       draft: { change: { remove_triggers: [deployTriggerId] } },
     })
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe(`/agents/saved/${agentId}`)
+      expect(router.state.location.pathname).toBe(
+        `/agents/saved/${agentId}/setup`
+      )
     })
-    expect(router.state.location.search).toMatchObject({ tab: "setup" })
   })
 
   it("says the agent changed when applying meets a newer version, and drafts again from it", async () => {

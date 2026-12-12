@@ -213,8 +213,13 @@ afterEach(() => {
 
 describe("Agent Studio list", () => {
   it("lists every agent with its kind, owner, state, last run and month", async () => {
-    const { user, calls } = agentsApp("/agents", {
-      [`POST /saved-agents/${savedId}/run`]: { run_id: "r9", state: "queued" },
+    const { user, calls, router } = agentsApp("/agents", {
+      [`POST /saved-agents/${savedId}/run`]: {
+        run_id: "r9",
+        state: "queued",
+        chat_id: "c9",
+        thread_id: "t9",
+      },
     })
     const grid = await screen.findByRole("grid", { name: "Agents" })
     expect(
@@ -273,13 +278,18 @@ describe("Agent Studio list", () => {
     expect(
       within(grid).getAllByRole("button", { name: /Run .* now/ })
     ).toHaveLength(1)
+    expect(document.title).toBe("Agent Studio - SlashObserve")
     await user.click(
       within(grid).getByRole("button", { name: "Run Checkout watcher now" })
     )
     await waitFor(() => {
       expect(calls("POST", `/saved-agents/${savedId}/run`)).toHaveLength(1)
     })
-    expect(document.title).toBe("Agent Studio - SlashObserve")
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        `/agents/saved/${savedId}/runs/t9`
+      )
+    })
   })
 
   it("fills a spent budget's bar in the warning color", async () => {

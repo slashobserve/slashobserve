@@ -7,8 +7,9 @@ import {
 
 import { api } from "@/api/client"
 import { unwrap, type ProblemTexts } from "@/api/errors"
-import { agentKeys, savedAgentKeys } from "@/api/keys"
+import { agentKeys, chatKeys, savedAgentKeys } from "@/api/keys"
 import type { components, operations } from "@/api/schema.gen"
+import { isWorking } from "@/chat/chat-messages"
 import { followCursor } from "@/lib/follow-cursor"
 import { noCursor } from "@/lib/paging"
 
@@ -25,6 +26,7 @@ export type DraftSavedAgent = components["schemas"]["DraftSavedAgentRequest"]
 export type DraftBacktestRequest =
   components["schemas"]["BacktestDraftSavedAgentTriggerRequest"]
 
+const runPollMs = 5_000
 const everyPageSize = 250
 const maxPages = 100
 
@@ -86,7 +88,7 @@ export function savedAgentVersionsQuery(id: string) {
 }
 
 export type RunThread = components["schemas"]["SavedAgentRunThread"]
-export type RunThreadShow = NonNullable<
+type RunThreadShow = NonNullable<
   NonNullable<
     operations["listSavedAgentRunThreads"]["parameters"]["query"]
   >["show"]
@@ -109,41 +111,19 @@ export function savedAgentRunThreadsQuery(id: string, show: RunThreadShow) {
     initialPageParam: noCursor,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     staleTime: 5_000,
-  })
-}
-
-export type AgentChatMessage = components["schemas"]["ChatMessage"]
-
-const chatPollMs = 10_000
-
-export function agentChatQuery(chatId: string) {
-  return infiniteQueryOptions({
-    queryKey: savedAgentKeys.chat(chatId),
-    queryFn: ({ pageParam, signal }) =>
-      api
-        .GET("/chats/{id}/messages", {
-          params: {
-            path: { id: chatId },
-            query: pageParam === undefined ? {} : { cursor: pageParam },
-          },
-          signal,
-        })
-        .then(unwrap),
-    initialPageParam: noCursor,
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
-    refetchInterval: chatPollMs,
+    refetchInterval: (query) =>
+      query.state.data?.pages.some((page) =>
+        page.threads.some((thread) => isWorking(thread.run?.state))
+      )
+        ? runPollMs
+        : false,
   })
 }
 
 export function useAskInAgentChat(chatId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: {
-      body: string
-      clientId: string
-      timeZone: string
-      threadId?: string
-    }) =>
+    mutationFn: (input: { body: string; clientId: string; timeZone: string }) =>
       api
         .POST("/chats/{id}/messages", {
           params: { path: { id: chatId } },
@@ -151,17 +131,12 @@ export function useAskInAgentChat(chatId: string) {
             body: input.body,
             client_id: input.clientId,
             time_zone: input.timeZone,
-            ...(input.threadId === undefined
-              ? {}
-              : { thread_id: input.threadId }),
           },
         })
         .then(unwrap),
     onSettled: () =>
       Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: savedAgentKeys.chat(chatId),
-        }),
+        queryClient.invalidateQueries({ queryKey: chatKeys.messages(chatId) }),
         queryClient.invalidateQueries({
           queryKey: [...savedAgentKeys.all, "threads"],
         }),

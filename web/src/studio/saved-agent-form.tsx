@@ -43,6 +43,7 @@ import {
   useUpdateSavedAgent,
   type SavedAgent,
 } from "./queries"
+import { savedAgentSetupLink } from "./state"
 
 type Choice = { id: string; label: string; note?: string }
 
@@ -249,12 +250,7 @@ export function SavedAgentForm({ agent, initial }: Props) {
       return
     }
     update.mutate(updateBody(form), {
-      onSuccess: () =>
-        void navigate({
-          to: "/agents/saved/$savedAgentId",
-          params: { savedAgentId: agent.id },
-          search: { tab: "setup" },
-        }),
+      onSuccess: () => void navigate(savedAgentSetupLink(agent.id)),
       onError: (error) => setShown(problemText(error, savedAgentProblems)),
     })
   }
@@ -433,9 +429,7 @@ export function SavedAgentForm({ agent, initial }: Props) {
           Save changes
         </Button>
         <Link
-          to="/agents/saved/$savedAgentId"
-          params={{ savedAgentId: agent.id }}
-          search={{ tab: "setup" }}
+          {...savedAgentSetupLink(agent.id)}
           className={cn(buttonVariants({ variant: "outline" }))}
         >
           Cancel

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 
-import { AgentRunRoute } from "@/chat/thread/agent-run-route"
 import { useDocumentTitle } from "@/lib/document-title"
+import { AgentRunPage } from "@/studio/agent-run-page"
 import { requireStudio } from "@/studio/require-studio"
 
 export const Route = createFileRoute(
@@ -12,11 +12,11 @@ export const Route = createFileRoute(
     pageTitle: true,
   },
   beforeLoad: requireStudio,
-  component: AgentRunPage,
+  component: AgentRunRouteComponent,
 })
 
-function AgentRunPage() {
+function AgentRunRouteComponent() {
   useDocumentTitle("Run - SlashObserve")
   const { savedAgentId, threadId } = Route.useParams()
-  return <AgentRunRoute savedAgentId={savedAgentId} threadId={threadId} />
+  return <AgentRunPage savedAgentId={savedAgentId} threadId={threadId} />
 }
