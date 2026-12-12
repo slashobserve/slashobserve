@@ -566,6 +566,7 @@ function ComposerBox({
   const sendDisabled =
     model.pending ||
     model.responder.resolving ||
+    model.responder.failed ||
     model.holding ||
     unavailable ||
     model.sendBlock !== null ||
