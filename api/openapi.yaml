@@ -7300,7 +7300,7 @@ components:
         participants:
           type: array
           maxItems: 5
-          description: Up to 5 distinct authors of the chat's sent messages, people and agents, the earliest first; every message a run wrote counts for that run's agent, not for the person who asked.
+          description: Up to 5 distinct authors among the chat's latest 200 sent messages, people and agents, the earliest of those first; every message a run wrote counts for that run's agent, not for the person who asked.
           items:
             $ref: "#/components/schemas/Participant"
         context_dropped:

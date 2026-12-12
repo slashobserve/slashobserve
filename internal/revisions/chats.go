@@ -60,7 +60,10 @@ type ChatParticipant struct {
 	Client    string
 }
 
-const maxChatParticipants = 5
+const (
+	maxChatParticipants   = 5
+	chatParticipantWindow = 200
+)
 
 type ChatSubject struct {
 	Kind string
@@ -326,7 +329,7 @@ func (s *Service) chatActivity(ctx context.Context, ids []pgtype.UUID) (map[pgty
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	rows, err := s.db.Queries().ListChatActivity(ctx, dbsqlc.ListChatActivityParams{ChatIds: ids, ParticipantLimit: maxChatParticipants})
+	rows, err := s.db.Queries().ListChatActivity(ctx, dbsqlc.ListChatActivityParams{ChatIds: ids, ParticipantLimit: maxChatParticipants, RecentMessages: chatParticipantWindow})
 	if err != nil {
 		return nil, fmt.Errorf("list chat activity: %w", err)
 	}

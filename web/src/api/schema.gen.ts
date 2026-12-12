@@ -9457,7 +9457,7 @@ export interface components {
                 open: number;
                 resolved: number;
             };
-            /** @description Up to 5 distinct authors of the chat's sent messages, people and agents, the earliest first; every message a run wrote counts for that run's agent, not for the person who asked. */
+            /** @description Up to 5 distinct authors among the chat's latest 200 sent messages, people and agents, the earliest of those first; every message a run wrote counts for that run's agent, not for the person who asked. */
             participants: components["schemas"]["Participant"][];
             /** @description Present only in the answer to a request whose `context` held references the caller cannot read or that no longer exist; how many were left out, with the rest kept. */
             context_dropped?: number;

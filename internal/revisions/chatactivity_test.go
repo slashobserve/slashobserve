@@ -220,3 +220,96 @@ func TestAChatListFiltersByWhatTheChatIsAbout(t *testing.T) {
 		}
 	}
 }
+
+func (w *world) messageAs(chat pgtype.UUID, thread any, kind, state string, by auth.Principal) pgtype.UUID {
+	w.t.Helper()
+	var message pgtype.UUID
+	err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `INSERT INTO messages (workspace_id, conversation_id, thread_id, kind, state, author_kind, author_id, author_name, body)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, $3, $4, 'user', $5, $6, 'text') RETURNING id`, chat, thread, kind, state, mustUUID(w.t, by.ID), by.Name).Scan(&message)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return message
+}
+
+func TestOnlyAReadableReplyMakesATurnAThread(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleEditor)
+	chat := w.start(ada, map[string]any{"prompt": "Why is checkout slow?"})["chat_id"].(string)
+	chatID := mustUUID(t, chat)
+	w.d.Exec(t, `UPDATE runs SET state = 'succeeded', finished_at = now() WHERE conversation_id = $1`, chatID)
+	counts := func() map[string]any {
+		t.Helper()
+		return threadsOf(t, w.want(ada, http.MethodGet, "/chats/"+chat, nil, http.StatusOK)["chat"].(map[string]any))
+	}
+	before := counts()["total"]
+
+	queued := w.messageAs(chatID, nil, "message", "sent", ada)
+	w.messageAs(chatID, queued, "message", "queued", ada)
+	waking := w.messageAs(chatID, nil, "message", "sent", ada)
+	w.messageAs(chatID, waking, "wake", "sent", ada)
+	system := w.messageAs(chatID, nil, "message", "sent", ada)
+	w.messageAs(chatID, system, "system", "sent", ada)
+	if got := counts()["total"]; got != before {
+		t.Errorf("a queued, wake or system reply opened a thread: %v -> %v", before, got)
+	}
+
+	replied := w.messageAs(chatID, nil, "run", "sent", ada)
+	if got := counts()["total"]; got != before {
+		t.Errorf("a top-level run message alone opened a thread: %v -> %v", before, got)
+	}
+	w.messageAs(chatID, replied, "run", "sent", ada)
+	if got := counts()["total"]; got != before.(float64)+1 {
+		t.Errorf("a top-level run message with a run reply is a thread: %v -> %v", before, got)
+	}
+}
+
+func TestAPersonWhoCannotReadTheSubjectNeitherListsTheChatNorLearnsItsThreads(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada, root := w.user("Ada", auth.RoleEditor), w.user("Root", auth.RoleAdmin)
+	var secret pgtype.UUID
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO folders (workspace_id, title, admins_only) VALUES ('00000000-0000-0000-0000-000000000001', 'Secret', true) RETURNING id`).Scan(&secret); err != nil {
+		t.Fatal(err)
+	}
+	hidden, shown := w.dashboard("Audit", secret), w.dashboard("Checkout", pgtype.UUID{})
+	w.threadMessage(hidden, ada)
+	w.threadMessage(shown, ada)
+	w.threadMessage(hidden, root)
+
+	adaSees := w.sharedChats(ada, "")
+	if len(adaSees) != 1 || adaSees[0]["dashboard_title"] != "Checkout" {
+		t.Fatalf("a person without access lists %v", adaSees)
+	}
+	if got := threadsOf(t, adaSees[0])["total"]; got != 1.0 {
+		t.Errorf("visible chat threads = %v", got)
+	}
+	rootSees := w.sharedChats(root, "")
+	if len(rootSees) != 1 || rootSees[0]["dashboard_title"] != "Audit" {
+		t.Fatalf("an Admin who took part lists %v", rootSees)
+	}
+	if got := threadsOf(t, rootSees[0])["total"]; got != 2.0 {
+		t.Errorf("the Admin's view of the hidden chat counts %v threads, want both people's", got)
+	}
+}
+
+func TestParticipantsComeFromTheMostRecentTwoHundredMessages(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleCommenter)
+	dash := w.dashboard("Checkout", pgtype.UUID{})
+	w.threadMessage(dash, ada)
+	chat := w.sharedChatOf(dash)
+	w.d.Exec(t, `INSERT INTO messages (workspace_id, conversation_id, author_kind, author_id, author_name, body)
+		SELECT '00000000-0000-0000-0000-000000000001', $1, 'user', $2, 'Zed', 'noise' FROM generate_series(1, $3::int)`, chat, uuid.New(), chatParticipantWindow)
+
+	listed := w.sharedChats(ada, "")
+	if len(listed) != 1 {
+		t.Fatalf("listed %v", listed)
+	}
+	participants := listed[0]["participants"].([]any)
+	if len(participants) != 1 || participants[0].(map[string]any)["name"] != "Zed" {
+		t.Errorf("participants = %v, want only the author of the latest window", participants)
+	}
+}
