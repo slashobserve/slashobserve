@@ -9466,7 +9466,7 @@ export interface components {
             kind: "user" | "service_account" | "agent";
             /**
              * Format: uuid
-             * @description The person, key or agent; null for Observer, which has no agent row.
+             * @description The person, key or agent; null when a run's agent has no row.
              */
             id: string | null;
             /** @description The name last written under, or the agent's name. */

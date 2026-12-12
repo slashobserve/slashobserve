@@ -7316,7 +7316,7 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: The person, key or agent; null for Observer, which has no agent row.
+          description: The person, key or agent; null when a run's agent has no row.
         name:
           type: string
           description: The name last written under, or the agent's name.

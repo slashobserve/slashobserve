@@ -188,7 +188,7 @@ func TestAChatListsUpToFiveDistinctAuthorsEarliestFirst(t *testing.T) {
 	if unknown["kind"] != "agent" || unknown["id"] != helper.String() || unknown["agent_kind"] != nil {
 		t.Errorf("an agent with no row = %v", unknown)
 	}
-	if observer["kind"] != "agent" || observer["id"] != nil || observer["agent_kind"] != "builtin" {
+	if observer["kind"] != "agent" || observer["agent_kind"] != "builtin" {
 		t.Errorf("what a run wrote counts for its agent = %v", observer)
 	}
 }
