@@ -48,6 +48,14 @@ func (s *Service) recordChatView(ctx context.Context, chat Chat) {
 	})
 }
 
+func (s *Service) RecordSharedChatView(ctx context.Context, chat pgtype.UUID) {
+	s.recordFirstRead(ctx, chat.String(), audit.Event{
+		Action: actionChatView,
+		Target: audit.Target{Kind: "chat", ID: chat.String()},
+		Chat:   nullUUID(chat),
+	})
+}
+
 func (s *Service) recordRefusedBuildRead(ctx context.Context, run pgtype.UUID, err error) {
 	if !errors.Is(err, ErrBuildNotFound) || errors.Is(err, ErrNoBuild) {
 		return

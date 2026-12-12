@@ -71,6 +71,7 @@ type AgentJSON struct {
 	StateReason    *string    `json:"state_reason"`
 	StateChangedAt string     `json:"state_changed_at"`
 	ObservationID  *string    `json:"observation_id"`
+	ChatID         *string    `json:"chat_id"`
 	Version        int        `json:"version"`
 	AllowedActions []Action   `json:"allowed_actions"`
 	Runs           *[]runJSON `json:"runs"`
@@ -153,6 +154,7 @@ func JSONOf(a Agent) AgentJSON {
 		StateReason:    httpapi.OptionalString(a.StateReason),
 		StateChangedAt: httpapi.FormatTime(a.StateChangedAt),
 		ObservationID:  httpapi.OptionalString(a.ObservationID),
+		ChatID:         httpapi.OptionalString(a.ChatID),
 		Version:        a.Version,
 		AllowedActions: a.AllowedActions,
 		CreatedAt:      httpapi.FormatTime(a.CreatedAt),
