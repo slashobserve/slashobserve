@@ -423,8 +423,9 @@ The loop of an agent that takes runs:
      `claim_epoch` is a number that grows every time the run is claimed, while `attempt` is reused when a claim is handed back.
    - Its target: `dashboard_id`, `base_version`, `panel_id`, `from` and `to`, each null when the run has none.
    - `continue_note`, and `requested_by`, the person it acts for, with their `kind`, `id` and `name`.
-   - `thread_context`, the earlier messages of the thread oldest first, when a message in a comment thread started the run; read it before you answer.
-     It is `null` for any other run.
+   - `thread_context`, the earlier messages of the chat and thread as text, written from the thread and chat layers of `run_input`; read it before you answer.
+     It is `null` when those layers are empty and the run stored no text, or when the run has no `run_input`; a run started before v0.1.8 returns the text it stored when its layers are empty.
+     It carries the answer of the chat's last turn, cut to 1200 bytes, unless that answer stays with Admins.
    - `anchor` and `block_id`, when the question points at a spot on a panel or an observation block.
      `anchor` is shaped as `start_run` takes it.
      `block_id` is the observation block the anchor sits on, or alone the whole block the question is about.

@@ -58,7 +58,7 @@
       "prompt": "check the payment errors",
       "services": [],
       "source": "investigate",
-      "thread_context": null,
+      "thread_context": "Other threads in this chat:\n- @observe what changed in checkout today? [succeeded, observation] - Nothing changed today (thread 11d1b6b9-e0ea-468e-8eb3-4f7b41f750aa)\n\nEarlier in this chat (oldest first):\n\n[11d1b6b9-e0ea-468e-8eb3-4f7b41f750aa] Observer: No version or datasource changed today.",
       "time_zone": null,
       "to": null,
       "zone": null
@@ -101,6 +101,7 @@
         "chat": {
           "digests": [
             {
+              "leading_cause": "",
               "result_kind": "observation",
               "state": "succeeded",
               "text": "@observe what changed in checkout today?",
@@ -108,7 +109,17 @@
               "title": "Nothing changed today"
             }
           ],
-          "messages": [],
+          "messages": [
+            {
+              "author": "Observer",
+              "body": "No version or datasource changed today.",
+              "created_at": "<time>",
+              "digested": false,
+              "id": "11d1b6b9-e0ea-468e-8eb3-4f7b41f750aa",
+              "kind": "run",
+              "reactions": ""
+            }
+          ],
           "root": null
         },
         "definition": {
@@ -120,6 +131,7 @@
         "references": [],
         "siblings": [
           {
+            "leading_cause": "",
             "result_kind": "",
             "state": "",
             "text": "Are these notes current?",

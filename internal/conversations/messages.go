@@ -1,12 +1,10 @@
 package conversations
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -376,23 +374,6 @@ func readMessageByClient(ctx context.Context, q *dbsqlc.Queries, kind string, au
 		return threadMessage{}, err
 	}
 	return readMessage(ctx, q, id)
-}
-
-func readTranscript(ctx context.Context, q *dbsqlc.Queries, thread, before pgtype.UUID, limit int32) ([]threadMessage, error) {
-	ids, err := q.TranscriptMessageIDs(ctx, dbsqlc.TranscriptMessageIDsParams{ThreadID: thread, BeforeID: before, RowLimit: limit})
-	if err != nil {
-		return nil, err
-	}
-	rows, err := readMessages(ctx, q, ids)
-	if err != nil {
-		return nil, err
-	}
-	position := make(map[pgtype.UUID]int, len(ids))
-	for i, id := range ids {
-		position[id] = i
-	}
-	slices.SortFunc(rows, func(a, b threadMessage) int { return cmp.Compare(position[a.ID], position[b.ID]) })
-	return rows, nil
 }
 
 func readThreadMessages(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.ListThreadMessageIDsParams) ([]listedMessage, error) {

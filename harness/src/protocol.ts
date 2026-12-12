@@ -210,6 +210,7 @@ const runInputDigest = z.object({
   state: z.string(),
   result_kind: z.string(),
   title: z.string(),
+  leading_cause: z.string().default(""),
 })
 
 export const runInput = z.object({

@@ -129,14 +129,6 @@ WHERE m.id = ANY(@ids::uuid[]) AND m.kind IN ('message', 'run') AND m.state = 's
 -- name: ThreadMessageIDByClient :one
 SELECT id FROM messages WHERE author_kind = @author_kind AND author_id = @author_id AND client_id = @client_id::text AND message_thread_id(messages.id, messages.conversation_id, messages.thread_id) IS NOT NULL;
 
--- name: TranscriptMessageIDs :many
-SELECT m.id FROM messages m
-WHERE m.id IN (SELECT thread_message_ids(@thread_id::uuid)) AND m.kind IN ('message', 'run') AND m.state = 'sent'
-  AND (sqlc.narg('before_id')::uuid IS NULL
-    OR (m.created_at, m.id) < (SELECT b.created_at, b.id FROM messages b WHERE b.id = sqlc.narg('before_id')::uuid))
-ORDER BY m.created_at DESC, m.id DESC
-LIMIT @row_limit;
-
 -- name: ListThreadMessageIDs :many
 SELECT sqlc.embed(t), m.id AS message_id, m.created_at AS message_created_at
 FROM thread_roots t

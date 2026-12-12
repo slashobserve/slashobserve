@@ -742,38 +742,3 @@ func (q *Queries) TouchThread(ctx context.Context, arg TouchThreadParams) error 
 	_, err := q.db.Exec(ctx, touchThread, arg.At, arg.RootID, arg.ConversationID)
 	return err
 }
-
-const transcriptMessageIDs = `-- name: TranscriptMessageIDs :many
-SELECT m.id FROM messages m
-WHERE m.id IN (SELECT thread_message_ids($1::uuid)) AND m.kind IN ('message', 'run') AND m.state = 'sent'
-  AND ($2::uuid IS NULL
-    OR (m.created_at, m.id) < (SELECT b.created_at, b.id FROM messages b WHERE b.id = $2::uuid))
-ORDER BY m.created_at DESC, m.id DESC
-LIMIT $3
-`
-
-type TranscriptMessageIDsParams struct {
-	ThreadID pgtype.UUID
-	BeforeID pgtype.UUID
-	RowLimit int32
-}
-
-func (q *Queries) TranscriptMessageIDs(ctx context.Context, arg TranscriptMessageIDsParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, transcriptMessageIDs, arg.ThreadID, arg.BeforeID, arg.RowLimit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []pgtype.UUID
-	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}

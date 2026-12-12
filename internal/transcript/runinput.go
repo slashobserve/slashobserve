@@ -125,11 +125,12 @@ type Cause struct {
 }
 
 type Digest struct {
-	ThreadID   string `json:"thread_id"`
-	Text       string `json:"text"`
-	State      string `json:"state"`
-	ResultKind string `json:"result_kind"`
-	Title      string `json:"title"`
+	ThreadID     string `json:"thread_id"`
+	Text         string `json:"text"`
+	State        string `json:"state"`
+	ResultKind   string `json:"result_kind"`
+	Title        string `json:"title"`
+	LeadingCause string `json:"leading_cause"`
 }
 
 type Chat struct {

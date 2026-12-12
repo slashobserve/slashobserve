@@ -520,39 +520,100 @@
       },
       "digests": [
         {
+          "thread_id": "thre0000-0000-4f6c-8c0e-2a7f0f6f9a11",
+          "text": "is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is t",
+          "state": "resolved",
+          "result_kind": "answer",
+          "title": "answer number 0",
+          "leading_cause": ""
+        },
+        {
+          "thread_id": "thre0001-0000-4f6c-8c0e-2a7f0f6f9a11",
+          "text": "is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is t",
+          "state": "resolved",
+          "result_kind": "answer",
+          "title": "answer number 1",
+          "leading_cause": ""
+        },
+        {
+          "thread_id": "thre0002-0000-4f6c-8c0e-2a7f0f6f9a11",
+          "text": "is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is t",
+          "state": "resolved",
+          "result_kind": "answer",
+          "title": "answer number 2",
+          "leading_cause": ""
+        },
+        {
+          "thread_id": "thre0003-0000-4f6c-8c0e-2a7f0f6f9a11",
+          "text": "is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is t",
+          "state": "resolved",
+          "result_kind": "answer",
+          "title": "answer number 3",
+          "leading_cause": ""
+        },
+        {
+          "thread_id": "thre0004-0000-4f6c-8c0e-2a7f0f6f9a11",
+          "text": "is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is t",
+          "state": "resolved",
+          "result_kind": "answer",
+          "title": "answer number 4",
+          "leading_cause": ""
+        },
+        {
+          "thread_id": "thre0005-0000-4f6c-8c0e-2a7f0f6f9a11",
+          "text": "is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is t",
+          "state": "resolved",
+          "result_kind": "answer",
+          "title": "answer number 5",
+          "leading_cause": ""
+        },
+        {
+          "thread_id": "thre0006-0000-4f6c-8c0e-2a7f0f6f9a11",
+          "text": "is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is t",
+          "state": "resolved",
+          "result_kind": "answer",
+          "title": "answer number 6",
+          "leading_cause": ""
+        },
+        {
           "thread_id": "thre0007-0000-4f6c-8c0e-2a7f0f6f9a11",
           "text": "is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is t",
           "state": "resolved",
           "result_kind": "answer",
-          "title": "answer number 7"
+          "title": "answer number 7",
+          "leading_cause": ""
         },
         {
           "thread_id": "thre0008-0000-4f6c-8c0e-2a7f0f6f9a11",
           "text": "is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is t",
           "state": "resolved",
           "result_kind": "answer",
-          "title": "answer number 8"
+          "title": "answer number 8",
+          "leading_cause": ""
         },
         {
           "thread_id": "thre0009-0000-4f6c-8c0e-2a7f0f6f9a11",
           "text": "is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is t",
           "state": "resolved",
           "result_kind": "answer",
-          "title": "answer number 9"
+          "title": "answer number 9",
+          "leading_cause": ""
         },
         {
           "thread_id": "thre0010-0000-4f6c-8c0e-2a7f0f6f9a11",
           "text": "is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is t",
           "state": "resolved",
           "result_kind": "answer",
-          "title": "answer number 10"
+          "title": "answer number 10",
+          "leading_cause": ""
         },
         {
           "thread_id": "thre0011-0000-4f6c-8c0e-2a7f0f6f9a11",
           "text": "is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is t",
           "state": "resolved",
           "result_kind": "answer",
-          "title": "answer number 11"
+          "title": "answer number 11",
+          "leading_cause": ""
         }
       ],
       "messages": []
@@ -563,35 +624,40 @@
         "text": "is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is t",
         "state": "resolved",
         "result_kind": "answer",
-        "title": "answer number 100"
+        "title": "answer number 100",
+        "leading_cause": ""
       },
       {
         "thread_id": "thre0101-0000-4f6c-8c0e-2a7f0f6f9a11",
         "text": "is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is t",
         "state": "resolved",
         "result_kind": "answer",
-        "title": "answer number 101"
+        "title": "answer number 101",
+        "leading_cause": ""
       },
       {
         "thread_id": "thre0102-0000-4f6c-8c0e-2a7f0f6f9a11",
         "text": "is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is t",
         "state": "resolved",
         "result_kind": "answer",
-        "title": "answer number 102"
+        "title": "answer number 102",
+        "leading_cause": ""
       },
       {
         "thread_id": "thre0103-0000-4f6c-8c0e-2a7f0f6f9a11",
         "text": "is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is t",
         "state": "resolved",
         "result_kind": "answer",
-        "title": "answer number 103"
+        "title": "answer number 103",
+        "leading_cause": ""
       },
       {
         "thread_id": "thre0104-0000-4f6c-8c0e-2a7f0f6f9a11",
         "text": "is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is the cart service healthy is t",
         "state": "resolved",
         "result_kind": "answer",
-        "title": "answer number 104"
+        "title": "answer number 104",
+        "leading_cause": ""
       }
     ],
     "references": [
@@ -649,7 +715,7 @@
     "subject": 12,
     "cause": 14,
     "thread": 0,
-    "chat": 7,
+    "chat": 0,
     "siblings": 7,
     "references": 4,
     "changes": 13

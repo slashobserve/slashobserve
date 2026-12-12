@@ -44,7 +44,7 @@ func TestTheBudgetsAreTheOneTable(t *testing.T) {
 	t.Parallel()
 	want := map[Layer]int{
 		LayerDefinition: 2500, LayerSubject: 2000, LayerCause: 1500, LayerThread: 6000,
-		LayerChat: 2000, LayerSiblings: 1500, LayerReferences: 2500, LayerChanges: 1500,
+		LayerChat: 4000, LayerSiblings: 1500, LayerReferences: 2500, LayerChanges: 1500,
 	}
 	for l, n := range want {
 		if Budget(l) != n {
@@ -80,7 +80,7 @@ func TestEachLayerIsCutToItsOwnBudget(t *testing.T) {
 			in.Layers.Thread = []Message{message("a", 4000, ""), message("b", 4000, "")}
 		}, func(l LeftOut) int { return l.Thread }},
 		{"chat", LayerChat, func(in *RunInput) {
-			in.Layers.Chat.Messages = []Message{message("a", 1500, ""), message("b", 1500, "")}
+			in.Layers.Chat.Messages = []Message{message("a", 2500, ""), message("b", 2500, "")}
 		}, func(l LeftOut) int { return l.Chat }},
 		{"siblings", LayerSiblings, func(in *RunInput) {
 			in.Layers.Siblings = []Digest{digest(1000), digest(1000)}

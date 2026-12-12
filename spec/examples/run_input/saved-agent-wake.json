@@ -73,7 +73,8 @@
         "text": "p99 latency rule fired",
         "state": "resolved",
         "result_kind": "answer",
-        "title": "cart-service deploy raised latency"
+        "title": "cart-service deploy raised latency",
+        "leading_cause": ""
       }
     ],
     "references": [],

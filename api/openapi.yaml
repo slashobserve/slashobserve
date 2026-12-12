@@ -13415,7 +13415,7 @@ components:
     RunInputDigest:
       type: object
       additionalProperties: false
-      required: [thread_id, text, state, result_kind, title]
+      required: [thread_id, text, state, result_kind, title, leading_cause]
       properties:
         thread_id:
           type: string
@@ -13426,6 +13426,8 @@ components:
         result_kind:
           type: string
         title:
+          type: string
+        leading_cause:
           type: string
     RunInputChat:
       type: object
