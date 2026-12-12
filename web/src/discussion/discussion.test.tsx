@@ -655,6 +655,40 @@ describe("Discussion", () => {
     ).toBeInTheDocument()
   })
 
+  it("highlights the root of a focused thread whose id is not its root message id", async () => {
+    serveThreads({
+      threads: [thread({ id: "legacy" })],
+      messages: [
+        message({
+          id: "m1",
+          thread_id: "legacy",
+          is_root: true,
+          body: "The root",
+        }),
+        message({
+          id: "m2",
+          thread_id: "legacy",
+          is_root: false,
+          body: "A reply",
+        }),
+      ],
+      can_comment: true,
+    })
+    renderAuthed(
+      <DiscussionFeed
+        target={target}
+        hint=""
+        emptyText="Nothing yet"
+        focusedThreadId="legacy"
+      />
+    )
+    const root = (await screen.findByText("The root")).closest("li")
+    expect(root).toHaveAttribute("aria-current", "true")
+    expect(screen.getByText("A reply").closest("li")).not.toHaveAttribute(
+      "aria-current"
+    )
+  })
+
   it("says so when every thread is resolved and folded", async () => {
     serveThreads({
       threads: [

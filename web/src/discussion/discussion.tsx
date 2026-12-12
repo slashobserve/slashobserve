@@ -425,7 +425,8 @@ export function DiscussionFeed({
                   edited={message.edited_at !== null}
                   focused={
                     focusedThreadId !== undefined &&
-                    message.id === focusedThreadId
+                    message.is_root &&
+                    message.thread_id === focusedThreadId
                   }
                 >
                   {message.reply_to === null ? null : (
