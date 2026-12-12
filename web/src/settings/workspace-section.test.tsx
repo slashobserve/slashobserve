@@ -63,15 +63,13 @@ describe("Workspace settings", () => {
     expect(screen.getByRole("button", { name: "Discard" })).toBeDisabled()
   })
 
-  it("shows the agent limits and the install Admin's limit", async () => {
+  it("shows the agent limits without the install Admin's limit as text", async () => {
     open()
     expect(await screen.findByLabelText("Spend a day")).toHaveValue("50")
     expect(screen.getByLabelText("Spend a run")).toHaveValue("2")
     expect(screen.getByLabelText("Run time limit")).toHaveValue("")
     expect(screen.queryByLabelText("Name")).not.toBeInTheDocument()
-    expect(
-      screen.getByText("Up to $100, the install Admin's limit")
-    ).toBeInTheDocument()
+    expect(screen.queryByText(/the install Admin's limit/)).toBeNull()
   })
 
   it("is listed only for an Admin", async () => {

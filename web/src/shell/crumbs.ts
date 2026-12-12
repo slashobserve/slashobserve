@@ -1,7 +1,8 @@
 import { createContext } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { useMatches } from "@tanstack/react-router"
 
-import { studioName, useServerOffers } from "@/api/me"
+import { meQuery, studioName } from "@/api/me"
 
 import type { NavPath } from "./nav"
 
@@ -23,7 +24,8 @@ declare module "@tanstack/react-router" {
 type RouteCrumbs = { crumbs: Crumb[]; pageTitle: boolean }
 
 export function useCrumbs(): RouteCrumbs {
-  const { studio } = useServerOffers()
+  const studio =
+    useQuery({ ...meQuery(), enabled: false }).data?.studio !== false
   const shown = useMatches({
     select: (matches): RouteCrumbs => {
       const match = matches.findLast((candidate) => candidate.staticData.crumbs)

@@ -847,14 +847,21 @@ describe("Settings with the built-in agent off", () => {
     expect(toggle).not.toHaveAttribute("aria-disabled", "true")
   })
 
-  it("flips a switch at once and puts it back with the server's reason when the save fails", async () => {
+  it("flips a switch at once and puts it back when the save fails", async () => {
+    let refuse: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      refuse = resolve
+    })
     const { user } = settings("/settings#agents-and-models", {
       "GET /model-providers": modelProviders,
       "GET /grants": { grants: [], next_cursor: null, total_count: 0 },
       "GET /workspace/settings": switchEntries([
         ["builtin_agent", "on", "default", "SLASHOBSERVE_BUILTIN_AGENT"],
       ]),
-      "PATCH /workspace/settings": problem(500, "internal", "Down"),
+      "PATCH /workspace/settings": async () => {
+        await held
+        return problem(500, "internal", "Down")
+      },
     })
     const card = await screen.findByRole("region", { name: "Built-in agent" })
     const toggle = within(card).getByRole("switch", {
@@ -862,7 +869,8 @@ describe("Settings with the built-in agent off", () => {
     })
     await waitFor(() => expect(toggle).toBeChecked())
     await user.click(toggle)
-    expect(toggle).not.toBeChecked()
+    await waitFor(() => expect(toggle).not.toBeChecked())
+    refuse()
     await waitFor(() => expect(toggle).toBeChecked())
   })
 
