@@ -384,7 +384,7 @@ func (th *Threads) open(c *gin.Context) {
 	if !ok {
 		return
 	}
-	sent, err := th.asks.Open(ctx, httpapi.Caller(c), OpenInput{
+	sent, err := th.asks.OpenThread(ctx, httpapi.Caller(c), OpenInput{
 		Target: target, Version: req.Version, PanelID: req.PanelID, BlockID: req.BlockID, Anchor: req.Anchor, ClientID: clientID, Body: req.Body,
 	}, to)
 	if err != nil {

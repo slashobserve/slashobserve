@@ -16,7 +16,7 @@ Chats, queued turns, evidence pins and the chat stream are written by `revisions
 
 - A reply's `thread_id` is a message of the same conversation (the `messages_thread_id_fkey` key) and a reply holds no resolved, `digest` or `last_reply_at` column (`messages_reply_check`).
 - A private chat's top-level messages are its turns; a thread there exists when a run is placed in one (`place.For`).
-  In a shared chat every top-level message is a thread, opened by `Asks.Open`.
+  In a shared chat every top-level message is a thread, opened by `Asks.OpenThread`.
 - New code reads `messages`: a thread's root is `COALESCE(thread_id, id)` of any message of the chat (`GetThreadRootInChat`).
   A thread's root state (`GetThread`, status, agent) and the thread a message is in (`GetThreadOfMessage`) come from the `thread_roots` view over `thread_homes`, the root message and its conversation, and no longer from `threads`; the resolver's origin is in the root's `refs.resolution`.
   `thread_homes` says where a thread lives: a top-level message of a shared dashboard, observation (with an anchor of its own in its refs, since a page message that mentions a block carries only `block_id`), proposal or Home conversation is its own thread root, and an observation's page discussion is the conversation whose `page_thread_id` names it.
@@ -66,7 +66,7 @@ Chats, queued turns, evidence pins and the chat stream are written by `revisions
   Any other run started without a chat opens a private Home chat for whoever it runs as, the person or the service account's agent row.
 - `client_id` is unique per author: a resend is `ON CONFLICT DO NOTHING`, re-reads the stored message with `replayed`, and starts nothing.
 - A thread's read mark is a `person_state` row of kind `read` on its root message, or on the conversation for an observation's page discussion, found through `thread_homes`.
-- An observation has one page thread, named once by `SetConversationPageThread` under the conversation's row lock; `Asks.Open` turns a lost race for it into a reply.
+- An observation has one page thread, named once by `SetConversationPageThread` under the conversation's row lock; `Asks.OpenThread` turns a lost race for it into a reply.
 - Deleting a dashboard, observation or saved agent calls `subject.Deleting` first, in its transaction, which deletes the subject's shared conversations (a dashboard's proposals' too) with their messages, reactions and read marks, as v0.1.7 deleted their threads; private chats about the subject stay with the subject unlinked.
   An annotation's threads live in a conversation that stays, so `DeletingAnnotation` and `Done` delete only their messages and read marks.
 
@@ -79,12 +79,12 @@ Chats, queued turns, evidence pins and the chat stream are written by `revisions
 
 ## Posting
 
-- `POST /chats/{id}/messages`, the MCP tool `post_message` and `observe chats post` are one call, `Asks.Post` (`post.go`, `post_http.go`), audited as `message.post`; the thread routes (`POST /threads`, `POST /threads/{thread_id}/messages`) are `Asks.Open` and `Asks.Reply` and take the same `to`, mentions and `client_id`.
+- `POST /chats/{id}/messages`, the MCP tool `post_message` and `observe chats post` are one call, `Asks.Post` (`post.go`, `post_http.go`), audited as `message.post`; the thread routes (`POST /threads`, `POST /threads/{thread_id}/messages`) are `Asks.OpenThread` and `Asks.Reply` and take the same `to`, mentions and `client_id`.
 - `Post` finds the chat from `chat_id`, or from `thread_id` alone through `GetMessagePlace`, and answers `not_found` for an unknown chat or message (`TestAPostByThreadAloneFindsItsChat`).
 - A private chat's post is its next turn: `postPrivate` refuses `block_id` and `reply_to_id` with `field_not_allowed`, hands the chat id and `thread_id` to `revisions.Service.Start`, and the answer carries the `run` or the `run_refusal`.
   `kind` is `ask` or `investigate`, `to` is always `agent`, and a resent `client_id` answers 200 with `replayed` and starts nothing (`TestAPostInAPrivateChatIsATurnForItsResponder`).
 - A shared chat's post goes to `postShared`: a saved agent's chat is `postAgentChat` (see Asks), a chat with no dashboard, observation or proposal (Home) answers 422 `chat_not_postable`, and `kind` is `field_not_allowed` there.
-  Without `thread_id` it is `Open` on the chat's subject, with one it is `Reply` (`TestAPostInASharedChatOpensOrRepliesToOneOfItsThreads`).
+  Without `thread_id` it is `OpenThread` on the chat's subject, with one it is `Reply` (`TestAPostInASharedChatOpensOrRepliesToOneOfItsThreads`).
 - `thread_id` takes the root message or any message of the thread: `GetThreadRootInChat` resolves it to the root inside this chat's conversation from `messages`, and the answer's `thread_id` is always the root.
   An id that is not a message of one of this chat's threads is 422 `invalid_thread`; the old `reply_to_comment` reaches the same code through `commentIDAsThreadID` (`renamed.go`, `TestTheOldNamesOfTheThreadToolsAnswerLikeTheNewOnes`).
 - `model`, `effort` and `context` are checked before anything is written (`withChoice`), so a refused choice leaves no message (`model_not_allowed` in `TestAPostByThreadAloneFindsItsChat`).

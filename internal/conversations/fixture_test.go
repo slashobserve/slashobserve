@@ -156,7 +156,7 @@ func newWorld(t *testing.T, builtin bool) *world {
 	w.svc = conversations.NewService(d.DB, access, w.dash, w.ann, w.obs, w.props)
 	w.props.OnClosed(w.svc)
 	w.answers.ReadThreadsWith(func(ctx context.Context, by auth.Principal, messageID pgtype.UUID) error {
-		_, err := w.svc.ReadMessage(ctx, by, messageID)
+		_, err := w.svc.Get(ctx, by, messageID)
 		return err
 	})
 	opts := []revisions.Option{revisions.WithAccess(access), revisions.WithConversations(conversations.NewRuns()), revisions.WithMentionables(contextMentionables{w.svc})}
@@ -166,7 +166,7 @@ func newWorld(t *testing.T, builtin bool) *world {
 	w.queue = revisions.NewService(d.DB, quiet, opts...)
 	w.queue.ObjectsWith(objects.New(slices.Concat(w.dash.Objects(), w.obs.Objects(), registry.Objects(), signals.New(signals.Deps{Datasources: registry}).Objects())...))
 	w.queue.ReadThreadsWith(func(ctx context.Context, by auth.Principal, messageID pgtype.UUID) error {
-		_, err := w.svc.ReadMessage(ctx, by, messageID)
+		_, err := w.svc.Get(ctx, by, messageID)
 		return err
 	})
 	w.svc.ReadAnswersWith(w.queue, threadAnswers{findings: w.answers})

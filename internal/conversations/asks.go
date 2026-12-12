@@ -68,7 +68,7 @@ func NewAsks(service *Service, queue *revisions.Service) *Asks {
 	return &Asks{service: service, queue: queue}
 }
 
-func (a *Asks) Open(ctx context.Context, by auth.Principal, in OpenInput, to To) (Sent, error) {
+func (a *Asks) OpenThread(ctx context.Context, by auth.Principal, in OpenInput, to To) (Sent, error) {
 	sc, err := a.service.scopeOf(ctx, by, in.Target)
 	if err != nil {
 		return Sent{}, err
