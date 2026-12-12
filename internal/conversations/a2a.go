@@ -128,15 +128,19 @@ func (r *ask) withA2AScope(agent revisions.Assignee) (context.Context, error) {
 	if agent.Kind != revisions.AssignA2A {
 		return r.ctx, nil
 	}
-	if r.asks.service.a2a == nil {
+	return r.asks.service.withA2AScope(r.ctx, r.by, agent.ID)
+}
+
+func (s *Service) withA2AScope(ctx context.Context, by auth.Principal, agent pgtype.UUID) (context.Context, error) {
+	if s.a2a == nil {
 		return nil, errA2AUnavailable
 	}
-	scope, ok, err := r.asks.service.a2a.A2ARunScope(r.ctx, r.by, agent.ID)
+	scope, ok, err := s.a2a.A2ARunScope(ctx, by, agent)
 	if err != nil {
 		return nil, fmt.Errorf("read the A2A agent's scope: %w", err)
 	}
 	if !ok {
 		return nil, errA2AUnavailable
 	}
-	return revisions.WithAgent(r.ctx, scope), nil
+	return revisions.WithAgent(ctx, scope), nil
 }

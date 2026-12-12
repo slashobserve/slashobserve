@@ -13,6 +13,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/conversations/digest"
+	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/objects"
@@ -56,6 +57,7 @@ type ChatMessage struct {
 	Context   json.RawMessage
 	Run       *ChatMessageRun
 	Thread    *ChatMessageThread
+	Reactions []Reaction
 }
 
 type ChatMessageRun struct {
@@ -102,14 +104,72 @@ func (s *Service) ChatMessages(ctx context.Context, by auth.Principal, chatID pg
 		last := rows[len(rows)-1]
 		page.NextCursor = httpapi.EncodeTimeCursor(last.CreatedAt.Time, last.ID.String())
 	}
-	authors := make([]*actor.Actor, 0, len(rows))
 	for _, row := range rows {
 		page.Messages = append(page.Messages, chatMessageOf(row))
 	}
+	if err := s.addReactions(ctx, by, page.Messages); err != nil {
+		return ChatMessagesPage{}, err
+	}
+	participants, err := s.threadParticipants(ctx, chatID, page.Messages)
+	if err != nil {
+		return ChatMessagesPage{}, err
+	}
+	authors := make([]*actor.Actor, 0, len(page.Messages))
 	for i := range page.Messages {
 		authors = append(authors, &page.Messages[i].Author)
+		if thread := page.Messages[i].Thread; thread != nil && thread.Digest != nil {
+			thread.Digest.Participants = participants[page.Messages[i].ID]
+		}
 	}
-	return page, actor.Resolve(ctx, s.db.Queries(), s.access.Sight(by), authors...)
+	if err := actor.Resolve(ctx, s.db.Queries(), s.access.Sight(by), authors...); err != nil {
+		return ChatMessagesPage{}, err
+	}
+	return page, nil
+}
+
+func (s *Service) addReactions(ctx context.Context, by auth.Principal, messages []ChatMessage) error {
+	ids := make([]pgtype.UUID, 0, len(messages))
+	for _, m := range messages {
+		id, err := db.ParseUUID(m.ID)
+		if err != nil {
+			return fmt.Errorf("message id: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	reactions, err := s.reactionsFor(ctx, by, ids)
+	if err != nil {
+		return err
+	}
+	for i, id := range ids {
+		messages[i].Reactions = nonNilReactions(reactions[id])
+	}
+	return nil
+}
+
+func (s *Service) threadParticipants(ctx context.Context, chatID pgtype.UUID, messages []ChatMessage) (map[string][]digest.Participant, error) {
+	var roots []pgtype.UUID
+	for _, m := range messages {
+		if m.Thread == nil || m.Thread.Digest == nil {
+			continue
+		}
+		id, err := db.ParseUUID(m.ID)
+		if err != nil {
+			return nil, fmt.Errorf("message id: %w", err)
+		}
+		roots = append(roots, id)
+	}
+	if len(roots) == 0 {
+		return nil, nil
+	}
+	rows, err := s.db.Queries().ListThreadParticipants(ctx, dbsqlc.ListThreadParticipantsParams{ConversationID: chatID, RootIds: roots, RecentLimit: digest.ParticipantScan, RowLimit: digest.MaxParticipants})
+	if err != nil {
+		return nil, fmt.Errorf("list thread participants: %w", err)
+	}
+	out := map[string][]digest.Participant{}
+	for _, row := range rows {
+		out[row.RootID.String()] = append(out[row.RootID.String()], digest.Participant{Kind: row.Kind, ID: optionalUUID(row.ID), Name: row.Name, AgentKind: nonEmpty(row.AgentKind), Client: nonEmpty(row.Client)})
+	}
+	return out, nil
 }
 
 func (s *Service) readableChatMessages(ctx context.Context, by auth.Principal, chatID pgtype.UUID) (bool, error) {
@@ -178,4 +238,19 @@ func timeOf(t pgtype.Timestamptz) *time.Time {
 	}
 	at := t.Time.UTC()
 	return &at
+}
+
+func optionalUUID(id pgtype.UUID) *string {
+	if !id.Valid {
+		return nil
+	}
+	text := id.String()
+	return &text
+}
+
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }

@@ -24,6 +24,7 @@ type postMessageRequest struct {
 	Model     *string `json:"model"`
 	Effort    *string `json:"effort"`
 
+	Agent   *agentRefJSON          `json:"agent"`
 	Context []revisions.ContextRef `json:"context"`
 }
 
@@ -36,6 +37,8 @@ type postedJSON struct {
 	RunRefusal     *runRefusalJSON `json:"run_refusal"`
 	Replayed       bool            `json:"replayed"`
 	ContextDropped int             `json:"context_dropped,omitempty"`
+	Delivery       *string         `json:"delivery"`
+	Agent          *responderJSON  `json:"agent"`
 }
 
 var errInvalidPostThread = errors.New("thread_id must be a UUID")
@@ -75,9 +78,14 @@ func (th *Threads) postMessage(c *gin.Context) {
 		th.fail(c, "post message", err)
 		return
 	}
+	agent, err := parseAgentRef(req.Agent)
+	if err != nil {
+		th.fail(c, "post message", err)
+		return
+	}
 	in := PostInput{
 		ChatID: chatID, ThreadID: threadID, Body: req.Body, Kind: req.Kind, BlockID: req.BlockID, ReplyToID: req.ReplyToID,
-		To: to, ClientID: clientID, Model: req.Model, Effort: req.Effort, TimeZone: req.TimeZone, Context: req.Context,
+		To: to, ClientID: clientID, Model: req.Model, Effort: req.Effort, TimeZone: req.TimeZone, Context: req.Context, Agent: agent,
 	}
 	posted, err := th.asks.Post(c.Request.Context(), httpapi.Caller(c), in)
 	if err != nil {
@@ -114,6 +122,10 @@ func NewPostedJSON(p Posted) any {
 	}
 	if p.Refusal != nil {
 		out.RunRefusal = &runRefusalJSON{Code: p.Refusal.Code, Message: p.Refusal.Message}
+	}
+	out.Delivery = httpapi.OptionalString(p.Delivery)
+	if p.Agent != nil {
+		out.Agent = &responderJSON{Kind: p.Agent.Kind, ID: p.Agent.ID, Name: p.Agent.Name}
 	}
 	return out
 }

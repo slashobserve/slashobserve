@@ -7,9 +7,11 @@ import (
 )
 
 const (
-	Version = 1
-	MaxText = 200
-	MaxRefs = 20
+	Version         = 1
+	MaxText         = 200
+	MaxRefs         = 20
+	MaxParticipants = 5
+	ParticipantScan = 200
 )
 
 type Ref struct {
@@ -33,6 +35,14 @@ type Proposal struct {
 	Title string `json:"title"`
 }
 
+type Participant struct {
+	Kind      string  `json:"kind"`
+	ID        *string `json:"id"`
+	Name      string  `json:"name"`
+	AgentKind *string `json:"agent_kind"`
+	Client    *string `json:"client"`
+}
+
 type Digest struct {
 	V        int       `json:"v"`
 	Root     string    `json:"root"`
@@ -42,6 +52,8 @@ type Digest struct {
 	Refs     []Ref     `json:"refs,omitempty"`
 	Links    []Ref     `json:"links,omitempty"`
 	Resolved bool      `json:"resolved,omitempty"`
+
+	Participants []Participant `json:"participants,omitempty"`
 }
 
 type AnswerFacts struct {
