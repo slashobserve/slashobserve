@@ -312,6 +312,18 @@ func (s *sse) expect(event string) frame {
 	return f
 }
 
+func (s *sse) expectClosed() frame {
+	s.t.Helper()
+	f := s.next()
+	for f.event == "activity" {
+		f = s.next()
+	}
+	if f.event != "closed" {
+		s.t.Fatalf("frame = %+v, want closed", f)
+	}
+	return f
+}
+
 func (s *sse) ends() {
 	s.t.Helper()
 	select {
@@ -604,11 +616,7 @@ func TestTheActivityStreamSendsWhatTheCallerMaySeeAndResumes(t *testing.T) {
 
 	log.fail(nil, nil, errors.New("relation activity: secret detail"))
 	e.dashboard(eddie, "Breaks", pgtype.UUID{})
-	closed := live.next()
-	for closed.event == "activity" {
-		closed = live.next()
-	}
-	if closed.event != "closed" || closed.data["reason"] != "read_failed" {
+	if closed := live.expectClosed(); closed.data["reason"] != "read_failed" {
 		t.Errorf("failed read = %+v", closed)
 	}
 	for _, r := range e.logs.Records(t) {
@@ -629,7 +637,7 @@ func TestTheActivityStreamSendsWhatTheCallerMaySeeAndResumes(t *testing.T) {
 	s := open(t, e.serve(pinged), "eddie", "/api/v1/activity/stream")
 	s.expect("ready")
 	log.fail(nil, errors.New("levels: audience detail"), nil)
-	if f := s.expect("closed"); f.data["reason"] != "check_failed" {
+	if f := s.expectClosed(); f.data["reason"] != "check_failed" {
 		t.Errorf("failing audience = %v", f.data)
 	}
 	e.twoFailedChecks("re-check activity stream access", "stream_access_check_failed")
