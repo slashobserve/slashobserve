@@ -818,6 +818,9 @@ describe("composer recipients", () => {
 
   it("keys each place", () => {
     expect(placeKey({ kind: "chat", chatId: null })).toBe("chat:")
+    expect(placeKey({ kind: "chat", chatId: "c1", threadId: "t1" })).toBe(
+      "chat:c1:t1"
+    )
     expect(placeKey(threadPlace("t1"))).toBe("thread:t1")
     expect(placeKey({ kind: "canvas", tool: "comment" })).toBe("canvas:comment")
   })

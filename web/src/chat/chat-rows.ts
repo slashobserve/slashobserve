@@ -1,15 +1,15 @@
+import { markOf, savedAgentMark, type AuthorMarkModel } from "@/lib/author"
+
 import type { Chat } from "./chats-queries"
-import type { ChatAbout } from "./chats-search"
+
+type Participant = Chat["participants"][number]
+type Threads = Chat["threads"]
 
 export const noSubjectLabel = "No dashboard or observation"
 const unseenDashboardLabel = "A dashboard you cannot see"
 const unseenObservationLabel = "An observation you cannot see"
 const untitledObservationLabel = "An observation"
 const chosenDashboardLabel = "Chosen dashboard"
-
-export function turnsText(turns: number): string {
-  return `${turns.toLocaleString()} ${turns === 1 ? "turn" : "turns"}`
-}
 
 export function dashboardLabel(
   chat: Pick<Chat, "dashboard_id" | "dashboard_title">
@@ -40,7 +40,7 @@ export function subjectLabel(subject: Subject): string | null {
   }
 }
 
-export const aboutKindLabels: Record<ChatAbout, string> = {
+export const aboutKindLabels: Record<Chat["subject"]["kind"], string> = {
   home: "Home",
   dashboard: "Dashboard",
   observation: "Observation",
@@ -55,6 +55,62 @@ export function aboutLabel(
     return dashboardLabel(chat) ?? unseenDashboardLabel
   }
   return aboutKindLabels[chat.subject.kind]
+}
+
+export function newestChat(chats: readonly Chat[]): Chat | undefined {
+  return chats.reduce<Chat | undefined>(
+    (newest, chat) =>
+      newest === undefined ||
+      Date.parse(chat.last_turn_at) > Date.parse(newest.last_turn_at)
+        ? chat
+        : newest,
+    undefined
+  )
+}
+
+export function chatToAutoOpen(
+  chatId: string | undefined,
+  newestId: string | undefined,
+  drafting: boolean
+): string | undefined {
+  return chatId === undefined && !drafting ? newestId : undefined
+}
+
+export function threadsText({ total, running, open, resolved }: Threads) {
+  if (running > 0) {
+    return running === total
+      ? `${total} · running`
+      : `${total} · ${running} running`
+  }
+  if (total > 0 && resolved === total) return `${total} · resolved`
+  if (open > 0) return `${total} · ${open} open`
+  return String(total)
+}
+
+export function participantMark(participant: Participant): AuthorMarkModel {
+  const { agent_kind: agentKind, client, name } = participant
+  const id = participant.id ?? name
+  if (participant.kind === "agent") {
+    if (agentKind === null) return savedAgentMark(name)
+    return markOf({
+      kind: "user",
+      id,
+      name,
+      origin: null,
+      client,
+      run_id: null,
+      agent: { kind: agentKind, name, client },
+    })
+  }
+  return markOf({
+    kind: participant.kind,
+    id,
+    name,
+    origin: null,
+    client,
+    run_id: null,
+    agent: null,
+  })
 }
 
 export function readersLabel(
@@ -83,49 +139,4 @@ export function dashboardChoices(
   return [...labels]
     .map(([id, label]) => ({ id, label }))
     .toSorted((a, b) => a.label.localeCompare(b.label))
-}
-
-const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-const months = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-]
-const dayMs = 86_400_000
-const weekDays = 6
-
-function startOfDay(date: Date): number {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
-}
-
-function clock(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0")
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-export function chatWhen(iso: string, now: number): string {
-  const at = new Date(iso)
-  const days = Math.round((startOfDay(new Date(now)) - startOfDay(at)) / dayMs)
-  const day =
-    days <= 0
-      ? "Today"
-      : days === 1
-        ? "Yesterday"
-        : days <= weekDays
-          ? weekdays[at.getDay()]
-          : `${months[at.getMonth()]} ${at.getDate()}`
-  return `${day} ${clock(at)}`
-}
-
-export function chatOptionMeta(chat: Chat, now: number): string {
-  return `${chatWhen(chat.last_turn_at, now)} · ${turnsText(chat.turns)}`
 }
