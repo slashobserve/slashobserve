@@ -25,7 +25,6 @@ type CustomForm = {
   label: string
   input: string
   maxLength: number
-  hint: string
 }
 
 const customForms: Record<CustomUnitKind, CustomForm> = {
@@ -33,37 +32,31 @@ const customForms: Record<CustomUnitKind, CustomForm> = {
     label: "Custom suffix",
     input: "Suffix",
     maxLength: 20,
-    hint: "Text after the number, for example req",
   },
   prefix: {
     label: "Custom prefix",
     input: "Prefix",
     maxLength: 20,
-    hint: "Text before the number, for example $",
   },
   time: {
     label: "Custom date format",
     input: "Date format",
     maxLength: 40,
-    hint: "Date format, for example YYYY-MM-DD",
   },
   si: {
     label: "Custom SI unit",
     input: "SI symbol",
     maxLength: 40,
-    hint: "SI symbol, for example mF",
   },
   count: {
     label: "Custom count",
     input: "Count text",
     maxLength: 40,
-    hint: "Scaled with K, Mil and Bil, then this text, for example req",
   },
   currency: {
     label: "Custom currency",
     input: "Currency symbol",
     maxLength: 40,
-    hint: "Symbol before the scaled number, for example €",
   },
 }
 
@@ -113,7 +106,6 @@ export function UnitSelect({
 }) {
   const selectId = useId()
   const textId = useId()
-  const hintId = useId()
   const [pending, setPending] = useState<CustomUnitKind | null>(null)
   const [text, setText] = useState(customText(unit))
   const [synced, setSynced] = useState(unit)
@@ -194,24 +186,18 @@ export function UnitSelect({
         </Combobox>
       </Field>
       {kind ? (
-        <>
-          <Field label={customForms[kind].input} htmlFor={textId}>
-            <Input
-              id={textId}
-              value={text}
-              maxLength={customForms[kind].maxLength}
-              readOnly={readOnly}
-              aria-describedby={hintId}
-              onChange={(event) => {
-                setText(event.target.value)
-                apply(customUnit(kind, event.target.value))
-              }}
-            />
-          </Field>
-          <p id={hintId} className="text-xs text-muted-foreground">
-            {customForms[kind].hint}
-          </p>
-        </>
+        <Field label={customForms[kind].input} htmlFor={textId}>
+          <Input
+            id={textId}
+            value={text}
+            maxLength={customForms[kind].maxLength}
+            readOnly={readOnly}
+            onChange={(event) => {
+              setText(event.target.value)
+              apply(customUnit(kind, event.target.value))
+            }}
+          />
+        </Field>
       ) : null}
     </div>
   )

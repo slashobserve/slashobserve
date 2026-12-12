@@ -43,7 +43,6 @@ export const rowLimit: DisplayOption = {
   kind: "number",
   key: "limit",
   label: "Row limit",
-  hint: "Rows shown per field when every value is shown",
   rule: { min: 1, max: 5000, integer: true },
 }
 
@@ -105,7 +104,6 @@ export const legendWidth: DisplayOption = {
   kind: "number",
   key: "legendWidth",
   label: "Legend width",
-  hint: "Pixels, for a legend on the right",
   rule: { min: 40, max: 2000, integer: true },
 }
 
@@ -159,7 +157,6 @@ export const tooltipMaxWidth: DisplayOption = {
   kind: "number",
   key: "tooltipMaxWidth",
   label: "Tooltip max width",
-  hint: "Pixels",
   rule: { min: 100, max: 2000, integer: true },
 }
 
@@ -167,7 +164,6 @@ export const tooltipMaxHeight: DisplayOption = {
   kind: "number",
   key: "tooltipMaxHeight",
   label: "Tooltip max height",
-  hint: "Pixels",
   rule: { min: 100, max: 2000, integer: true },
 }
 
@@ -207,7 +203,6 @@ export const rowHeight: DisplayOption = {
   kind: "number",
   key: "rowHeight",
   label: "Row height",
-  hint: "Share of the row, from 0.1 to 1",
   rule: { min: 0.1, max: 1 },
 }
 

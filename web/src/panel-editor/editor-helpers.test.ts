@@ -10,7 +10,12 @@ import {
   type AskEvent,
   type AskPhase,
 } from "./ask-agent-state"
-import { parseNames, parseNumber, parseTags } from "./display-options/parse"
+import {
+  numberProblem,
+  parseNames,
+  parseNumber,
+  parseTags,
+} from "./display-options/parse"
 import {
   entryHint,
   entryPlaceholder,
@@ -107,6 +112,15 @@ describe("display option entries", () => {
     [".5", { min: 0, max: 1 }, 0.5],
   ])("reads %s under %j", (entry, rule, value) => {
     expect(parseNumber(entry, rule)).toBe(value)
+  })
+
+  it.each([
+    [{ min: 1, max: 100, integer: true }, "A whole number from 1 to 100."],
+    [{ min: -85, max: 85 }, "A number from -85 to 85."],
+    [{ min: 0, max: 1, minExclusive: true }, "A number above 0, at most 1."],
+    [{ min: 0, max: Infinity, minExclusive: true }, "A number above 0."],
+  ])("names the range of %j", (rule, text) => {
+    expect(numberProblem(rule)).toBe(text)
   })
 
   it("reads tag and name lists", () => {

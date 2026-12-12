@@ -13,7 +13,6 @@ export const dashlist: readonly DisplayOption[] = [
     kind: "number",
     key: "limit",
     label: "Limit",
-    hint: "A whole number from 1 to 100.",
     rule: { min: 1, max: 100, integer: true },
   },
   { kind: "toggle", key: "keepTime", label: "Keep the time range" },

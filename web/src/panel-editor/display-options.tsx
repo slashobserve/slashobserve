@@ -8,7 +8,12 @@ import {
 } from "@/spec"
 
 import { displayOptions } from "./display-options/index"
-import { parseNames, parseNumber, parseTags } from "./display-options/parse"
+import {
+  numberProblem,
+  parseNames,
+  parseNumber,
+  parseTags,
+} from "./display-options/parse"
 import { reducerOptions } from "./display-options/shared"
 import type {
   DisplayOption,
@@ -221,13 +226,11 @@ export function useEntry(stored: string) {
 
 export function EntryField({
   label,
-  hint,
-  invalid,
+  error,
   children,
 }: {
   label: string
-  hint?: string | undefined
-  invalid: boolean
+  error?: string | undefined
   children: (props: {
     id: string
     "aria-invalid": boolean
@@ -239,19 +242,12 @@ export function EntryField({
     <Field label={label} htmlFor={id}>
       {children({
         id,
-        "aria-invalid": invalid,
-        "aria-describedby": hint === undefined ? undefined : `${id}-hint`,
+        "aria-invalid": error !== undefined,
+        "aria-describedby": error === undefined ? undefined : `${id}-error`,
       })}
-      {hint === undefined ? null : (
-        <span
-          id={`${id}-hint`}
-          className={
-            invalid
-              ? "text-xs text-status-critical"
-              : "text-xs text-muted-foreground"
-          }
-        >
-          {hint}
+      {error === undefined ? null : (
+        <span id={`${id}-error`} className="text-xs text-status-critical">
+          {error}
         </span>
       )}
     </Field>
@@ -262,13 +258,11 @@ function NumberOption({
   controls,
   label,
   name,
-  hint,
   rule,
 }: {
   controls: Controls
   label: string
   name: string
-  hint: string
   rule: NumberRule
 }) {
   const stored = controls.display[name]
@@ -278,7 +272,7 @@ function NumberOption({
   const trimmed = entry.trim()
   const invalid = trimmed !== "" && parse(trimmed) === null
   return (
-    <EntryField label={label} hint={hint} invalid={invalid}>
+    <EntryField label={label} error={invalid ? numberProblem(rule) : undefined}>
       {(props) => (
         <Input
           {...props}
@@ -318,7 +312,7 @@ function TextOption({
 }) {
   const { entry, edit } = useEntry(text(controls.display, name))
   return (
-    <EntryField label={label} invalid={false}>
+    <EntryField label={label}>
       {(props) => (
         <Input
           {...props}
@@ -354,14 +348,10 @@ function BucketsOption({
   controls,
   label,
   name,
-  sizeHint,
-  countHint,
 }: {
   controls: Controls
   label: string
   name: string
-  sizeHint: string
-  countHint: string
 }) {
   const stored = controls.display[name]
   const shape = typeof stored === "object" && stored !== null ? stored : {}
@@ -397,8 +387,7 @@ function BucketsOption({
       {mode === "" ? null : (
         <EntryField
           label={`${label} value`}
-          hint={mode === "size" ? sizeHint : countHint}
-          invalid={invalid}
+          error={invalid ? numberProblem(bucketValueRule) : undefined}
         >
           {(props) => (
             <Input
@@ -468,9 +457,11 @@ function ListOption({
     return items !== null && items.length <= max ? items : null
   }
   const invalid = itemsOf(entry) === null
-  const hint = `Separated by commas. ${allowed} At most ${max}.`
   return (
-    <EntryField label={label} hint={hint} invalid={invalid}>
+    <EntryField
+      label={label}
+      error={invalid ? `${allowed} At most ${max}.` : undefined}
+    >
       {(props) => (
         <Input
           {...props}
@@ -553,7 +544,6 @@ function OptionControl({
           controls={controls}
           label={option.label}
           name={option.key}
-          hint={option.hint}
           rule={option.rule}
         />
       )
@@ -573,8 +563,6 @@ function OptionControl({
           controls={controls}
           label={option.label}
           name={option.key}
-          sizeHint={option.sizeHint}
-          countHint={option.countHint}
         />
       )
     case "tags":
@@ -598,8 +586,6 @@ function OptionControl({
           placeholder={option.placeholder}
         />
       )
-    case "note":
-      return <p className="text-xs text-muted-foreground">{option.text}</p>
   }
 }
 

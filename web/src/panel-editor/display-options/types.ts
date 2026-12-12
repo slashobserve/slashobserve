@@ -34,7 +34,6 @@ export type DisplayOption =
       kind: "number"
       key: string
       label: string
-      hint: string
       rule: NumberRule
     }
   | {
@@ -48,8 +47,6 @@ export type DisplayOption =
       kind: "buckets"
       key: string
       label: string
-      sizeHint: string
-      countHint: string
     }
   | { kind: "tags"; key: string; label: string; max: number }
   | {
@@ -59,4 +56,3 @@ export type DisplayOption =
       max: number
       placeholder?: string
     }
-  | { kind: "note"; text: string }
