@@ -6394,7 +6394,7 @@ export interface components {
             name: string;
             /** @enum {string} */
             state: "active" | "paused" | "paused_budget" | "paused_admin" | "stopped_lost_access" | "unreachable";
-            /** @description Null for Observer and for a service account, which owns itself. A connected agent's owner is the person who connected it. */
+            /** @description Null for Observer, and for a service account whose creator is gone. A connected agent's owner is the person who connected it, and a service account's owner is the person who created it. */
             owner: {
                 /** @enum {string} */
                 kind: "user" | "service_account";

@@ -145,7 +145,7 @@ FROM (SELECT x.id, x.workspace_id, x.name, x.owner_kind, x.owner_id, x.instructi
         OR o.folder_id = ANY($4::uuid[]))))
     AND ($5::text IS NULL OR a.kind = $5::text)
     AND ($6::text IS NULL OR (CASE WHEN $7::boolean AND a.kind = 'saved' AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = $6::text)
-    AND ($8::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = $8::uuid)
+    AND ($8::uuid IS NULL OR coalesce(a.owner_id, g.user_id, sa.created_by) = $8::uuid)
     AND ($9::text IS NULL OR strpos(lower(a.name), lower($9::text)) > 0)
     AND ($10::text[] IS NULL OR a.kind = ANY($10::text[]))
     AND ($10::text[] IS NULL OR a.kind <> 'a2a' OR a.state IN ('active', 'paused_admin'))
@@ -346,8 +346,8 @@ const listAgents = `-- name: ListAgents :many
 WITH listed AS (
   SELECT a.id, a.name, a.kind, (CASE WHEN $5::boolean AND a.kind = 'saved' AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END)::text AS state, a.updated_at, a.grant_id, a.service_account_id,
          a.monthly_cap_usd, a.write_mode, a.endpoint_url, coalesce(sa.role, a.role, '')::text AS role, g.created_at AS connected_at,
-         coalesce(a.owner_id, g.user_id) AS owner_id,
-         (CASE WHEN a.owner_id IS NOT NULL THEN a.owner_kind WHEN g.user_id IS NOT NULL THEN 'user' END)::text AS owner_kind
+         coalesce(a.owner_id, g.user_id, sa.created_by) AS owner_id,
+         (CASE WHEN a.owner_id IS NOT NULL THEN a.owner_kind WHEN g.user_id IS NOT NULL OR sa.created_by IS NOT NULL THEN 'user' END)::text AS owner_kind
   FROM (SELECT x.id, x.workspace_id, x.name, x.owner_kind, x.owner_id, x.instructions, x.datasource_uids, x.folder_ids, x.tools, x.tell_user_ids, x.tell_team_ids, x.model, x.effort, x.activation, x.cost_cap_usd, x.state, x.observation_id, x.created_at, x.updated_at, x.monthly_cap_usd, x.state_changed_at, x.version, x.seen_xid, x.seen_seq, x.protocol, x.builtin, x.grant_id, x.service_account_id, x.role, x.write_mode, x.allow_private, x.card_url, x.card, x.card_fetched_at, x.skills, x.binding, x.endpoint_url, x.auth_kind, x.secret, CASE
         WHEN x.protocol = 'a2a' THEN 'a2a'
         WHEN x.grant_id IS NOT NULL THEN 'mcp'
@@ -366,7 +366,7 @@ WITH listed AS (
         OR o.folder_id = ANY($6::uuid[]))))
     AND ($7::text IS NULL OR a.kind = $7::text)
     AND ($8::text IS NULL OR (CASE WHEN $5::boolean AND a.kind = 'saved' AND a.state IN ('active', 'paused_budget', 'paused_admin') THEN 'paused_admin' ELSE a.state END) = $8::text)
-    AND ($9::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = $9::uuid)
+    AND ($9::uuid IS NULL OR coalesce(a.owner_id, g.user_id, sa.created_by) = $9::uuid)
     AND ($10::text IS NULL OR strpos(lower(a.name), lower($10::text)) > 0)
     AND ($11::text[] IS NULL OR a.kind = ANY($11::text[]))
     AND ($11::text[] IS NULL OR a.kind <> 'a2a' OR a.state IN ('active', 'paused_admin'))
