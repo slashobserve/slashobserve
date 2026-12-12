@@ -375,12 +375,14 @@ describe("Discussion", () => {
       }
       const api = serveApi({
         "GET /threads": async () => {
-          const answer = held.stale ?? current
-          if (held.stale !== null) {
+          const stale = held.stale
+          held.stale = null
+          if (stale !== null) {
             await new Promise<void>((resolve) => {
               held.release = resolve
             })
           }
+          const answer = stale ?? current
           return {
             threads: [thread({ id: "m1" })],
             messages: [
@@ -496,7 +498,6 @@ describe("Discussion", () => {
       held.stale = graceThumb
       void queryClient.invalidateQueries({ queryKey: threadKeys.list(target) })
       await user.click(chip)
-      held.stale = null
       held.release()
       expect(
         await screen.findByRole("button", {

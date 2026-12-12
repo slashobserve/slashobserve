@@ -58,7 +58,7 @@ export function SidePanelTabs({
                 <span aria-hidden="true">
                   <Count value={openThreads} />
                 </span>
-                <span className="sr-only">, {openThreads} open</span>
+                <span className="sr-only">{openThreads} open</span>
               </>
             ) : null}
           </TabsTrigger>
