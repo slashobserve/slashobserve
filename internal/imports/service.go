@@ -220,6 +220,15 @@ func (s *Service) existingOf(ctx context.Context, by auth.Principal, dashboardID
 }
 
 func (s *Service) Import(ctx context.Context, by auth.Principal, req Request) (Imported, error) {
+	imported, err := s.importRequest(ctx, by, req)
+	return s.named(ctx, by, imported, err)
+}
+
+func (s *Service) named(ctx context.Context, by auth.Principal, imported Imported, err error) (Imported, error) {
+	return imported, cmp.Or(err, actor.Resolve(ctx, s.db.Queries(), s.access.Sight(by), &imported.Record.Actor))
+}
+
+func (s *Service) importRequest(ctx context.Context, by auth.Principal, req Request) (Imported, error) {
 	if req.RequestID.Valid {
 		dash, ver, found, err := s.dashboard.CreatedByRequest(ctx, req.RequestID)
 		if err != nil {
@@ -229,10 +238,15 @@ func (s *Service) Import(ctx context.Context, by auth.Principal, req Request) (I
 			return s.replay(ctx, dash, ver)
 		}
 	}
-	return s.ImportFrom(ctx, by, fixed(req))
+	return s.importFrom(ctx, by, fixed(req))
 }
 
 func (s *Service) ImportFrom(ctx context.Context, by auth.Principal, load LoadFunc) (Imported, error) {
+	imported, err := s.importFrom(ctx, by, load)
+	return s.named(ctx, by, imported, err)
+}
+
+func (s *Service) importFrom(ctx context.Context, by auth.Principal, load LoadFunc) (Imported, error) {
 	release, ok := s.importSlots.acquire(principalKey(by))
 	if !ok {
 		return Imported{}, ErrBusy
@@ -587,6 +601,11 @@ func (s *Service) List(ctx context.Context, by auth.Principal, p ListParams) ([]
 	items = items[:limit]
 	last := items[len(items)-1]
 	return items, httpapi.EncodeTimeCursor(last.CreatedAt, last.ID), nil
+}
+
+func (s *Service) ReadForDashboard(ctx context.Context, by auth.Principal, dashboardID pgtype.UUID) (Record, error) {
+	record, err := s.ForDashboard(ctx, dashboardID)
+	return record, cmp.Or(err, actor.Resolve(ctx, s.db.Queries(), s.access.Sight(by), &record.Actor))
 }
 
 func (s *Service) ForDashboard(ctx context.Context, dashboardID pgtype.UUID) (Record, error) {

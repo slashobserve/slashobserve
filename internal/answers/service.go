@@ -128,7 +128,8 @@ func (s *Service) Save(ctx context.Context, by auth.Principal, in SaveInput) (An
 	if chatOnly {
 		conclude = func(*dbsqlc.Queries) (pgtype.UUID, bool, error) { return pgtype.UUID{}, false, nil }
 	}
-	return s.store.insert(ctx, actor.In(ctx, by, in.AgentRequestID.String()), in, inheritingRestricted(ctx, in.AgentRequestID, conclude), s.holding(ctx, by))
+	f, existing, err := s.store.insert(ctx, actor.In(ctx, by, in.AgentRequestID.String()), in, inheritingRestricted(ctx, in.AgentRequestID, conclude), s.holding(ctx, by))
+	return f, existing, cmp.Or(err, actor.Resolve(ctx, s.store.db.Queries(), s.access.Sight(by), &f.Actor))
 }
 
 func (s *Service) holding(ctx context.Context, by auth.Principal) hold {
@@ -338,7 +339,8 @@ func (s *Service) resolved(ctx context.Context, by auth.Principal, f Answer) (An
 	if err != nil {
 		return Answer{}, err
 	}
-	return s.existingIfViewable(ctx, by, f), nil
+	f = s.existingIfViewable(ctx, by, f)
+	return f, actor.Resolve(ctx, s.store.db.Queries(), s.access.Sight(by), &f.Actor)
 }
 
 func (s *Service) askOnIfViewable(ctx context.Context, by auth.Principal, f Answer) (Answer, error) {
