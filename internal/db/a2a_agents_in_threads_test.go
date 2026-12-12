@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/db"
-	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 )
 
 const mirrorCheckSource = `SELECT prosrc FROM pg_proc WHERE proname = 'conversation_mirror_problems'`
