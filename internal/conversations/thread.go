@@ -154,12 +154,14 @@ func messageOf(row threadMessage, mentions []Mention, reader auth.Principal, can
 		ThreadID: row.ThreadID.String(),
 		Body:     row.Body,
 		Author: actor.FromColumns(actor.Columns{
-			Kind:   row.AuthorKind,
-			ID:     row.AuthorID,
-			Name:   row.AuthorName,
-			Origin: row.Origin,
-			Client: row.OriginClient,
-			RunID:  builtinRunID(row.RunAssignedKind, row.RunID),
+			Kind:      row.AuthorKind,
+			ID:        row.AuthorID,
+			Name:      row.AuthorName,
+			Origin:    row.Origin,
+			Client:    row.OriginClient,
+			RunID:     row.RunID,
+			AgentKind: row.RunAgentKind,
+			AgentName: row.RunAgentName,
 		}),
 		AuthorEmail: row.AuthorEmail.String,
 		CreatedAt:   row.CreatedAt.Time.UTC(),
@@ -181,22 +183,17 @@ func replyToOf(row dbsqlc.ListReplyQuotesRow) *ReplyTo {
 	return &ReplyTo{
 		ID: row.QuotedID.String(),
 		Author: actor.FromColumns(actor.Columns{
-			Kind:   row.AuthorKind,
-			ID:     row.AuthorID,
-			Name:   row.AuthorName,
-			Origin: row.Origin,
-			Client: row.OriginClient,
-			RunID:  builtinRunID(row.RunAssignedKind, row.RunID),
+			Kind:      row.AuthorKind,
+			ID:        row.AuthorID,
+			Name:      row.AuthorName,
+			Origin:    row.Origin,
+			Client:    row.OriginClient,
+			RunID:     row.RunID,
+			AgentKind: row.RunAgentKind,
+			AgentName: row.RunAgentName,
 		}),
 		Excerpt: row.Excerpt,
 	}
-}
-
-func builtinRunID(assignedKind string, runID pgtype.UUID) pgtype.UUID {
-	if assignedKind != string(revisions.AssignBuiltin) {
-		return pgtype.UUID{}
-	}
-	return runID
 }
 
 func actorOf(ctx context.Context, by auth.Principal) actor.Actor {

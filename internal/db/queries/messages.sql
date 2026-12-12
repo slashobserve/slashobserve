@@ -118,16 +118,15 @@ SELECT m.id,
   m.body, m.author_kind, m.author_id, m.author_name, m.author_email, m.origin, m.origin_client,
   m.created_at, COALESCE(m.edited_at, m.created_at)::timestamptz AS updated_at, m.edited_at,
   m.run_id,
-  CASE WHEN m.run_id IS NULL THEN '' WHEN a.grant_id IS NOT NULL THEN 'grant' WHEN a.service_account_id IS NOT NULL THEN 'service_account'
-    WHEN r.agent_id IS NULL OR a.builtin OR a.owner_id IS NOT NULL THEN 'builtin' ELSE '' END::text AS run_assigned_kind,
+  COALESCE(ra.kind, '')::text AS run_agent_kind,
+  COALESCE(ra.name, '')::text AS run_agent_name,
   m.reply_to_id,
   (m.refs #>> '{anchor,block_id}')::uuid AS observation_block_id,
   m.client_id::uuid AS client_id,
   COALESCE(m.refs #>> '{run_refusal,code}', '')::text AS run_refusal_code,
   COALESCE(m.refs #>> '{run_refusal,message}', '')::text AS run_refusal_message
 FROM messages m
-LEFT JOIN runs r ON r.id = m.run_id
-LEFT JOIN agents a ON a.id = r.agent_id
+LEFT JOIN run_agents ra ON ra.run_id = m.run_id
 WHERE m.id = ANY(@ids::uuid[]) AND m.kind IN ('message', 'run') AND m.state = 'sent' AND message_thread_id(m.id, m.conversation_id, m.thread_id) IS NOT NULL;
 
 -- name: ThreadMessageIDByClient :one
@@ -163,13 +162,12 @@ SELECT id FROM messages WHERE id = @id AND message_thread_id(messages.id, messag
 -- name: ListReplyQuotes :many
 SELECT m.id AS message_id, q.id AS quoted_id, q.author_kind, q.author_id, q.author_name, q.origin, q.origin_client,
   q.run_id,
-  CASE WHEN q.run_id IS NULL THEN '' WHEN a.grant_id IS NOT NULL THEN 'grant' WHEN a.service_account_id IS NOT NULL THEN 'service_account'
-    WHEN r.agent_id IS NULL OR a.builtin OR a.owner_id IS NOT NULL THEN 'builtin' ELSE '' END::text AS run_assigned_kind,
+  COALESCE(ra.kind, '')::text AS run_agent_kind,
+  COALESCE(ra.name, '')::text AS run_agent_name,
   left(q.body, 200)::text AS excerpt
 FROM messages m
 JOIN messages q ON q.id = m.reply_to_id
-LEFT JOIN runs r ON r.id = q.run_id
-LEFT JOIN agents a ON a.id = r.agent_id
+LEFT JOIN run_agents ra ON ra.run_id = q.run_id
 WHERE m.id = ANY(@message_ids::uuid[]);
 
 -- name: ListMentions :many

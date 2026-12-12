@@ -106,17 +106,15 @@ func (s *Service) ChatMessages(ctx context.Context, by auth.Principal, chatID pg
 }
 
 func chatMessageOf(row dbsqlc.ListChatMessagesRow) ChatMessage {
-	var writer pgtype.UUID
+	author := actor.Columns{Kind: row.AuthorKind, ID: row.AuthorID, Name: row.AuthorName, Origin: row.Origin, Client: row.OriginClient}
 	if row.WrittenByRun {
-		writer = builtinRunID(row.RunAssignedKind, row.RunID)
+		author.RunID, author.AgentKind, author.AgentName = row.RunID, row.RunAgentKind, row.RunAgentName
 	}
 	m := ChatMessage{
-		ID:   row.ID.String(),
-		Kind: row.Kind,
-		Body: row.Body,
-		Author: actor.FromColumns(actor.Columns{
-			Kind: row.AuthorKind, ID: row.AuthorID, Name: row.AuthorName, Origin: row.Origin, Client: row.OriginClient, RunID: writer,
-		}),
+		ID:        row.ID.String(),
+		Kind:      row.Kind,
+		Body:      row.Body,
+		Author:    actor.FromColumns(author),
 		CreatedAt: row.CreatedAt.Time.UTC(),
 		EditedAt:  timeOf(row.EditedAt),
 		Context:   contextOf(row.Refs),

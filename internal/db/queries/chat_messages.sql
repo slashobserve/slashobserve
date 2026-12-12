@@ -5,14 +5,12 @@ SELECT m.id, m.kind, m.author_kind, m.author_id, m.author_name, m.origin, m.orig
   (SELECT count(*) FROM messages x WHERE x.thread_id = m.id AND x.state = 'sent')::integer AS replies,
   (SELECT count(*) FROM messages t WHERE t.conversation_id = m.conversation_id AND t.thread_id IS NULL AND t.state = 'sent')::integer AS total,
   run.id AS run_id, COALESCE(run.kind, '')::text AS run_kind, COALESCE(run.state, '')::text AS run_state,
-  COALESCE(run.assigned_kind, '')::text AS run_assigned_kind
+  COALESCE(run.agent_kind, '')::text AS run_agent_kind, COALESCE(run.agent_name, '')::text AS run_agent_name
 FROM messages m
 LEFT JOIN LATERAL (
-  SELECT r.id, r.kind, r.state,
-    CASE WHEN a.grant_id IS NOT NULL THEN 'grant' WHEN a.service_account_id IS NOT NULL THEN 'service_account'
-      WHEN r.agent_id IS NULL OR a.builtin OR a.owner_id IS NOT NULL THEN 'builtin' ELSE '' END AS assigned_kind
+  SELECT r.id, r.kind, r.state, ra.kind AS agent_kind, ra.name AS agent_name
   FROM runs r
-  LEFT JOIN agents a ON a.id = r.agent_id
+  JOIN run_agents ra ON ra.run_id = r.id
   WHERE r.id = m.run_id OR (m.run_id IS NULL AND r.message_id = m.id)
   ORDER BY r.created_at DESC, r.id DESC
   LIMIT 1

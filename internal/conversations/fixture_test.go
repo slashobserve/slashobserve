@@ -360,8 +360,9 @@ type message struct {
 		Name string `json:"name"`
 	} `json:"mentions"`
 	ReplyTo *struct {
-		ID      string `json:"id"`
-		Excerpt string `json:"excerpt"`
+		ID      string   `json:"id"`
+		Excerpt string   `json:"excerpt"`
+		Actor   actorOut `json:"actor"`
 	} `json:"reply_to"`
 	BlockID *string `json:"block_id"`
 	Run     *struct {
@@ -377,12 +378,20 @@ type message struct {
 		CanSave bool            `json:"can_save"`
 		Finding json.RawMessage `json:"finding"`
 	} `json:"answer"`
-	Actor struct {
-		Kind  string  `json:"kind"`
-		Name  string  `json:"name"`
-		RunID *string `json:"run_id"`
-	} `json:"actor"`
+	Actor     actorOut      `json:"actor"`
 	Reactions []reactionOut `json:"reactions"`
+}
+
+type actorOut struct {
+	Kind  string  `json:"kind"`
+	Name  string  `json:"name"`
+	Label string  `json:"label"`
+	RunID *string `json:"run_id"`
+	Agent *struct {
+		Kind   string  `json:"kind"`
+		Name   string  `json:"name"`
+		Client *string `json:"client"`
+	} `json:"agent"`
 }
 
 type reactionOut struct {
