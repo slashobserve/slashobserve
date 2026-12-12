@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { componentSchemas } from "@/api/schema.zod.gen"
 import { fixture } from "@/test/api-fixtures"
-import { editor, fakeApi, renderSignedIn } from "@/test/signed-in"
+import { created, editor, fakeApi, renderSignedIn } from "@/test/signed-in"
 
 import { Composer, type ComposerSize } from "./composer"
 import { ungated, type Place } from "./delivery"
@@ -362,7 +362,7 @@ describe("what became of a message", () => {
         default_agent_id: null,
         agents: [],
       }),
-      "POST /chats": fixture(componentSchemas.Chat, { id: "c10" }),
+      "POST /chats": created(fixture(componentSchemas.Chat, { id: "c10" })),
       "POST /chats/c10/messages": posted("no_run", "Observer"),
     })
     const { user } = await renderSignedIn(<Harness place={newChat} />)

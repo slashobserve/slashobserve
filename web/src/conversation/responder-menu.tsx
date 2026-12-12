@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils"
 import { markOfResponder, responderOf, type Responder } from "./responder"
 import type { ResponderState } from "./use-responder"
 
-export const connectAgentText = "Connect an agent"
+const connectAgentText = "Connect an agent"
 const chooseAgentText = "Choose who answers"
 
 function ResponderMark({ responder }: { responder: Responder }) {

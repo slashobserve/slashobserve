@@ -32,7 +32,7 @@ type ChatResponder = components["schemas"]["ChatResponder"]
 
 const responderPageSize = 250
 
-export function responderOptionsQuery(subject: string | undefined) {
+function responderOptionsQuery(subject: string | undefined) {
   return queryOptions({
     queryKey: agentKeys.responders(subject ?? ""),
     queryFn: ({ signal }) =>
@@ -53,7 +53,7 @@ export function responderOptionsQuery(subject: string | undefined) {
   })
 }
 
-export function chatResponderQuery(chatId: string) {
+function chatResponderQuery(chatId: string) {
   return queryOptions({
     queryKey: chatKeys.responder(chatId),
     queryFn: ({ signal }) =>
@@ -107,7 +107,7 @@ const idle: ResponderState = {
   pick: null,
 }
 
-export function chatIdOf(place: Place): string | null {
+function chatIdOf(place: Place): string | null {
   if (place.kind === "chat") return place.chatId
   if (place.kind === "canvas" && place.tool === "ask") return place.chatId
   return null

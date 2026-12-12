@@ -14,7 +14,7 @@ import type { Place } from "./delivery"
 
 export type AgentListItem = components["schemas"]["AgentListItem"]
 export type AgentRef = components["schemas"]["AgentRef"]
-export type AgentKind = AgentRef["kind"]
+type AgentKind = AgentRef["kind"]
 
 export type Responder = {
   kind: AgentKind
@@ -23,7 +23,7 @@ export type Responder = {
   ownerId: string | null
 }
 
-export type ResponderOption = {
+type ResponderOption = {
   agent: AgentListItem
   isDefault: boolean
   detail: string
