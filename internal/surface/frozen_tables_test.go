@@ -27,35 +27,17 @@ func TestNothingReadsOrWritesTheFrozenChatTables(t *testing.T) {
 			t.Errorf("%s uses %q, but chats and chat_queued_turns are no longer read or written: a chat is its private conversation", where, strings.Join(strings.Fields(match), " "))
 		}
 	}
-	walk := func(root string, visit func(path string, body []byte)) {
-		fsys := os.DirFS(root)
-		err := fs.WalkDir(fsys, ".", func(path string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() {
-				return err
-			}
-			body, err := fs.ReadFile(fsys, path)
-			if err != nil {
-				return err
-			}
-			visit(filepath.Join(root, path), body)
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	walk(filepath.Join("..", "db", "queries"), func(path string, body []byte) {
+	walk(t, filepath.Join("..", "db", "queries"), func(path string, body []byte) {
 		check(path, string(body))
 	})
-	walk(filepath.Join("..", "db", "migrations"), func(path string, body []byte) {
+	walk(t, filepath.Join("..", "db", "migrations"), func(path string, body []byte) {
 		version, _, _ := strings.Cut(filepath.Base(path), "_")
 		if n, err := strconv.Atoi(version); err == nil && n > lastChatMigration {
 			check(path, string(body))
 		}
 	})
 	for _, root := range []string{filepath.Join("..", "..", "cmd"), filepath.Join("..", "..", "pkg"), ".."} {
-		walk(root, func(path string, body []byte) {
+		walk(t, root, func(path string, body []byte) {
 			if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || strings.Contains(path, "dbsqlc") || strings.Contains(path, filepath.Join("db", "dbtest")) {
 				return
 			}
@@ -63,5 +45,24 @@ func TestNothingReadsOrWritesTheFrozenChatTables(t *testing.T) {
 				check(path, literal)
 			}
 		})
+	}
+}
+
+func walk(t *testing.T, root string, visit func(path string, body []byte)) {
+	t.Helper()
+	fsys := os.DirFS(root)
+	err := fs.WalkDir(fsys, ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		body, err := fs.ReadFile(fsys, path)
+		if err != nil {
+			return err
+		}
+		visit(filepath.Join(root, path), body)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
