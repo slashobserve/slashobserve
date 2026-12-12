@@ -164,6 +164,7 @@ observe:
       While a request applying that finding is queued or running, or after it succeeded, another one answers 200 with `replayed` true and that request when it is yours, and 409 `already_applied` when it is someone else's.
       A revision whose prompt only asks a question may also end with a finding: the request succeeds with `finding` set, keeps its `dashboard_id`, and `result_version` stays null; it too makes no observation until its requester saves it.
       Every request you start here is a turn of a chat, which you and Admins can read and nobody else sees.
+      `agent` names who answers: a connected agent, a service account or an A2A agent gets a run only it claims, as an `ask` (anything else answers 400 `invalid_request`), and the response says `delivery` `waits_for_agent`; Observer takes it as without `agent`. In a new chat the chosen agent becomes the chat's responder, as `PUT /chats/{id}/responder` sets it; with `chat_id` or `thread_id` it answers this turn only.
       With `chat_id` the request is the next turn of that chat of yours (404 `not_found` when it is someone else's, archived or unknown, and 403 `chat_read_only` for an Admin who can read it, because only its owner asks in it), and the chat must be about the same dashboard or observation as the request, or about none on both sides (400 `invalid_request`).
       Without `chat_id` a new chat starts under the request's own id, except a `revise`, which joins your most recent live chat on that dashboard when there is one; `new_chat` true always starts a new chat and excludes `chat_id` (400 `invalid_request`).
       `thread_id` names a top-level message of a chat, and the request is posted and answered in that message's thread rather than wherever the chat would place it; `chat_id` defaults to that message's chat and must name it when sent, the same checks as `chat_id` then apply, and `thread_id` with `new_chat`, or one that is not a top-level message of a chat, answers 400 `invalid_request`.
@@ -277,6 +278,8 @@ observe:
                 type: string
                 format: uuid
                 description: A UUID the client picks once per message; resending it returns the request it started instead of queueing another.
+              agent:
+                $ref: "../openapi.yaml#/components/schemas/AgentRef"
               anchor:
                 $ref: "../openapi.yaml#/components/schemas/Anchor"
               block_id:
@@ -301,7 +304,7 @@ observe:
         content:
           application/json:
             schema:
-              $ref: "../openapi.yaml#/components/schemas/AgentRequestEnvelope"
+              $ref: "../openapi.yaml#/components/schemas/AgentRequestStarted"
       "202":
         description: The queued agent request.
         headers:
@@ -312,7 +315,7 @@ observe:
         content:
           application/json:
             schema:
-              $ref: "../openapi.yaml#/components/schemas/AgentRequestEnvelope"
+              $ref: "../openapi.yaml#/components/schemas/AgentRequestStarted"
       "400":
         $ref: "../openapi.yaml#/components/responses/BadRequest"
       "401":

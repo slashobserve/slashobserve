@@ -136,9 +136,17 @@ func (a *Asks) postPrivate(ctx context.Context, by auth.Principal, chat dbsqlc.G
 	if err != nil {
 		return Posted{}, err
 	}
-	assignee, err := a.service.assigneeOf(ctx, agent)
-	if err != nil {
-		return Posted{}, err
+	var assignee revisions.Assignee
+	if agent != nil {
+		var chosen revisions.ChosenAgent
+		if ctx, chosen, err = a.service.responderRun(ctx, by, *agent); err != nil {
+			var invalid *InvalidInputError
+			if errors.As(err, &invalid) {
+				return Posted{}, err
+			}
+			return Posted{}, &StartFailure{Err: err}
+		}
+		assignee = chosen.Assignee
 	}
 	if assignee.Kind == "" && !a.queue.BuiltIn(ctx) {
 		posted, err := a.postWithoutRun(ctx, by, chat.ID, in)
@@ -152,14 +160,6 @@ func (a *Asks) postPrivate(ctx context.Context, by auth.Principal, chat dbsqlc.G
 	if in.ThreadID.Valid {
 		thread := in.ThreadID.String()
 		req.ThreadID = &thread
-	}
-	if assignee.Kind == revisions.AssignA2A {
-		if ctx, err = a.service.withA2AScope(ctx, by, assignee.ID); err != nil {
-			if errors.Is(err, errA2AUnavailable) {
-				err = revisions.ErrAssigneeUnavailable
-			}
-			return Posted{}, &StartFailure{Err: err}
-		}
 	}
 	if in.ClientID.Valid {
 		client := in.ClientID.String()
