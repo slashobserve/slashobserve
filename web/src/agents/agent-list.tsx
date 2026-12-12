@@ -12,6 +12,7 @@ import { toast } from "sonner"
 
 import { ApiError, loadProblemText, problemText } from "@/api/errors"
 import { useServerOffers } from "@/api/me"
+import { AuthorMark } from "@/components/author-mark"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { EmptyState } from "@/components/empty-state"
 import { FilterToolbar } from "@/components/filter-toolbar"
@@ -19,7 +20,6 @@ import { LoadProblem } from "@/components/load-problem"
 import { Pager } from "@/components/pager"
 import { RelativeTime } from "@/components/relative-time"
 import { SearchField } from "@/components/search-field"
-import { StatusLabel } from "@/components/status-label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -39,8 +39,10 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { foldersQuery } from "@/folders/queries"
+import { markOfAuthor } from "@/lib/author"
 import { offsetPageState, pagingOf, pagingSearch } from "@/lib/paging"
 import { roleAtLeast } from "@/lib/roles"
+import { cn } from "@/lib/utils"
 import {
   everySavedAgentQuery,
   savedAgentProblems,
@@ -51,12 +53,7 @@ import {
   type SavedAgent,
 } from "@/studio/queries"
 import { RunNowButton } from "@/studio/run-now-button"
-import {
-  SavedAgentStatus,
-  mayDo,
-  savedAgentStateText,
-  usdText,
-} from "@/studio/state"
+import { mayDo, savedAgentStateText, usdText } from "@/studio/state"
 
 import {
   agentKinds,
@@ -70,6 +67,8 @@ import { AgentRowMark } from "./agent-marks"
 import {
   agentKindText,
   agentSummary,
+  budgetSpent,
+  capText,
   isWorking,
   lastRunText,
   monthSpend,
@@ -77,6 +76,7 @@ import {
   spentShare,
   type SummaryPart,
 } from "./agent-rows"
+import { AgentStateLabel } from "./agent-state"
 import { agentListPageQuery, type AgentListItem } from "./queries"
 
 const noSavedAgents: SavedAgent[] = []
@@ -262,25 +262,17 @@ function agentColumns(
     {
       id: "owner",
       header: "Owner",
-      width: 130,
-      cell: (row) =>
-        row.kind === "builtin" ? (
-          <span className="text-muted-foreground">Workspace</span>
-        ) : (
-          <span className="truncate">{row.owner?.name ?? ""}</span>
-        ),
+      width: 110,
+      cell: (row) => <OwnerCell row={row} />,
     },
     {
       id: "state",
       header: "State",
       width: 190,
       status: true,
-      cell: (row) =>
-        row.state === "active" && isWorking(row) ? (
-          <StatusLabel tone="running">Running</StatusLabel>
-        ) : (
-          <SavedAgentStatus state={row.state} />
-        ),
+      cell: (row) => (
+        <AgentStateLabel state={row.state} working={isWorking(row)} />
+      ),
     },
     {
       id: "last-run",
@@ -310,7 +302,7 @@ function agentColumns(
       header: "Actions",
       action: true,
       align: "right",
-      width: 84,
+      width: 76,
       cell: (row) => (
         <RowActions
           row={row}
@@ -376,6 +368,19 @@ function AgentName({
   )
 }
 
+function OwnerCell({ row }: { row: AgentListItem }) {
+  if (row.kind === "builtin") {
+    return <span className="text-muted-foreground">Workspace</span>
+  }
+  if (row.owner === null) return null
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5">
+      <AuthorMark mark={markOfAuthor(row.owner)} size={20} />
+      <span className="truncate">{row.owner.name}</span>
+    </span>
+  )
+}
+
 function MonthCell({ row }: { row: AgentListItem }) {
   const spend = monthSpend(row)
   switch (spend.kind) {
@@ -391,7 +396,7 @@ function MonthCell({ row }: { row: AgentListItem }) {
             <span className="font-medium">{usdText(spend.spent)}</span>
             <span className="text-muted-foreground">
               {" "}
-              of {usdText(spend.cap)}
+              of {capText(spend.cap)}
             </span>
           </span>
           <span
@@ -399,7 +404,12 @@ function MonthCell({ row }: { row: AgentListItem }) {
             className="h-1 overflow-hidden rounded-full bg-muted"
           >
             <span
-              className="block h-full bg-primary"
+              className={cn(
+                "block h-full",
+                budgetSpent(spend.spent, spend.cap)
+                  ? "bg-status-warning"
+                  : "bg-primary"
+              )}
               style={{ width: `${spentShare(spend.spent, spend.cap)}%` }}
             />
           </span>
@@ -427,21 +437,6 @@ function RowActions({
     items.push(
       <DropdownMenuLinkItem key="open" render={<Link {...link} />}>
         Open
-      </DropdownMenuLinkItem>
-    )
-  }
-  if (saved !== null && mayDo(saved, "update")) {
-    items.push(
-      <DropdownMenuLinkItem
-        key="edit"
-        render={
-          <Link
-            to="/agents/saved/$savedAgentId/edit"
-            params={{ savedAgentId: saved.id }}
-          />
-        }
-      >
-        Edit
       </DropdownMenuLinkItem>
     )
   }
@@ -573,8 +568,7 @@ function PausedByAdmin({ agents }: { agents: readonly SavedAgent[] }) {
           {held.length === 1
             ? "1 saved agent is paused by an Admin"
             : `${held.length} saved agents are paused by an Admin`}{" "}
-          since <RelativeTime iso={since} />. No trigger wakes them until an
-          Admin resumes them all; people can still run one by hand.
+          since <RelativeTime iso={since} />
         </span>
         {roleAtLeast(principal.role, "admin") ? (
           <Button

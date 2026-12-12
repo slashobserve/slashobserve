@@ -162,3 +162,31 @@ export function markOfParty(party: NamedParty): AuthorMarkModel {
       return markOfAuthor({ kind: "user", id: party.id, name: party.name })
   }
 }
+
+export type Participant = components["schemas"]["Participant"]
+
+export function markOfParticipant(participant: Participant): AuthorMarkModel {
+  const tint = personTint(participant.id ?? participant.name)
+  switch (participant.agent_kind) {
+    case "builtin":
+      return observeAgentMark
+    case "saved":
+      return savedAgentMark(participant.name)
+    case "service_account":
+      return keyAgentMark(participant.name)
+    case "a2a":
+      return a2aAgentMark(participant.name)
+    case "mcp":
+      return clientMark(participant.client ?? participant.name, tint)
+    case null:
+      break
+  }
+  switch (participant.kind) {
+    case "agent":
+      return savedAgentMark(participant.name)
+    case "service_account":
+      return keyAgentMark(participant.name)
+    case "user":
+      return { kind: "person", text: initials(participant.name), tint }
+  }
+}

@@ -8,6 +8,8 @@ import { savedAgentLink } from "@/studio/state"
 import { agentLink } from "./agent-ref"
 import {
   agentSummary,
+  budgetSpent,
+  capText,
   isWorking,
   lastRunText,
   monthSpend,
@@ -82,10 +84,7 @@ describe("agentSummary", () => {
   })
 
   it.each([
-    [
-      row({ kind: "saved", trigger_count: 0 }),
-      ["Runs when someone presses Run now"],
-    ],
+    [row({ kind: "saved", trigger_count: 0 }), ["No triggers"]],
     [row({ kind: "builtin" }), ["Answers chats, comments and mentions"]],
     [
       row({ kind: "mcp", connected_at: "2026-12-02T10:00:00Z" }),
@@ -191,6 +190,28 @@ describe("spentShare", () => {
     [1, 3, 33],
   ])("takes %d of %d as %d%%", (spent, cap, share) => {
     expect(spentShare(spent, cap)).toBe(share)
+  })
+})
+
+describe("capText", () => {
+  it.each([
+    [40, "$40"],
+    [15, "$15"],
+    [7.5, "$7.50"],
+    [1200, "$1,200"],
+  ])("writes a cap of %d as %s", (cap, text) => {
+    expect(capText(cap)).toBe(text)
+  })
+})
+
+describe("budgetSpent", () => {
+  it.each([
+    [14.99, 15, false],
+    [15, 15, true],
+    [16, 15, true],
+    [0, 0, true],
+  ])("is %d of %d spent: %s", (spent, cap, done) => {
+    expect(budgetSpent(spent, cap)).toBe(done)
   })
 })
 

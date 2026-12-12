@@ -19,6 +19,8 @@ export type CreateSavedAgent = components["schemas"]["CreateSavedAgentRequest"]
 export type UpdateSavedAgent = components["schemas"]["UpdateSavedAgentRequest"]
 export type SavedAgentDraft = components["schemas"]["SavedAgentDraft"]
 export type ExistingSavedAgent = components["schemas"]["ExistingSavedAgent"]
+export type EditSavedAgentDraft =
+  components["schemas"]["EditSavedAgentDraftRequest"]
 export type DraftSavedAgent = components["schemas"]["DraftSavedAgentRequest"]
 export type DraftBacktestRequest =
   components["schemas"]["BacktestDraftSavedAgentTriggerRequest"]
@@ -167,13 +169,13 @@ export function useAskInAgentChat(chatId: string) {
   })
 }
 
-export function savedAgentToolsQuery(agentId: string) {
+export function savedAgentToolsQuery(agentId?: string) {
   return queryOptions({
     queryKey: savedAgentKeys.tools(agentId),
     queryFn: ({ signal }) =>
       api
         .GET("/saved-agent-tools", {
-          params: { query: { agent_id: agentId } },
+          params: { query: agentId === undefined ? {} : { agent_id: agentId } },
           signal,
         })
         .then(unwrap)
@@ -237,6 +239,18 @@ export function useDraftSavedAgent() {
   return useMutation({
     mutationFn: (body: DraftSavedAgent) =>
       api.POST("/saved-agents/draft", { body }).then(unwrap),
+  })
+}
+
+export function useEditSavedAgentDraft() {
+  return useMutation({
+    mutationFn: (input: { runId: string; edit: EditSavedAgentDraft }) =>
+      api
+        .PATCH("/saved-agents/drafts/{run_id}", {
+          params: { path: { run_id: input.runId } },
+          body: input.edit,
+        })
+        .then(unwrap),
   })
 }
 
@@ -335,6 +349,9 @@ export function useDeleteSavedAgent() {
 
 export const savedAgentProblems: ProblemTexts = {
   codes: {
+    draft_changed:
+      "The draft changed while you were editing it. Discard it, or ask Observer again.",
+    cannot_draft: "This edit leaves nothing to change.",
     saved_agent_name_taken: "Another saved agent already has this name.",
     saved_agent_stopped:
       "The owner can no longer read everything this agent is scoped to.",

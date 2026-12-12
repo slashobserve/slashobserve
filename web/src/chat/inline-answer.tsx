@@ -252,8 +252,8 @@ export function InlineAnswer({
               key={panel.id}
               answerId={finding.id}
               panel={panel}
-              from={item?.from ?? finding.from}
-              to={item?.to ?? finding.to}
+              from={item.from}
+              to={item.to}
               height={evidenceHeight}
             />
           ))}

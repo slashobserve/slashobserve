@@ -9,7 +9,7 @@ import { noCursor } from "@/lib/paging"
 import { uniqueById } from "@/lib/unique-by-id"
 
 export type ChatMessage = components["schemas"]["ChatMessage"]
-export type ChatMessagesPage = components["schemas"]["ChatMessages"]
+type ChatMessagesPage = components["schemas"]["ChatMessages"]
 
 const pageSize = 50
 const livePollMs = 5000
@@ -51,7 +51,7 @@ function chatMessagesPage(
     .then(unwrap)
 }
 
-export function chatMessagesQuery(chatId: string) {
+function chatMessagesQuery(chatId: string) {
   return infiniteQueryOptions({
     queryKey: chatKeys.messages(chatId),
     queryFn: ({ pageParam, signal }) =>

@@ -412,6 +412,6 @@ describe("Conversation", () => {
     })
     expect(
       await screen.findByRole("textbox", { name: "Message the agent" })
-    ).toHaveAttribute("placeholder", "Ask about Checkout board")
+    ).toHaveAttribute("placeholder", "Ask about this dashboard")
   })
 })

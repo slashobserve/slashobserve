@@ -85,8 +85,20 @@ function thread(patch: Record<string, unknown> = {}) {
       run: { id: "r2", state: "succeeded", result_kind: "answer" },
       answer: { title: "Deploy raised latency" },
       participants: [
-        { kind: "user", id: "u1", name: "Ada", tint: null },
-        { kind: "agent", id: "a1", name: "Observer", tint: null },
+        {
+          kind: "user",
+          id: "u1",
+          name: "Ada",
+          agent_kind: null,
+          client: null,
+        },
+        {
+          kind: "agent",
+          id: null,
+          name: "Observer",
+          agent_kind: "builtin",
+          client: null,
+        },
       ],
     }),
     ...patch,
@@ -254,7 +266,7 @@ describe("ChatPage", () => {
     })
     expect(await screen.findByText("The deploy raised latency.")).toBeVisible()
     expect(
-      screen.getByRole("button", { name: "Save as observation" })
+      await screen.findByRole("button", { name: "Save as observation" })
     ).toBeVisible()
     await user.click(
       screen.getByRole("button", { name: "Continue in a thread" })
@@ -339,7 +351,9 @@ describe("ChatPage", () => {
         actors: [{ kind: "person" as const, id: "u2", name: "Grace" }],
       },
     ]
-    const api = serve([chatMessage({ reactions })], {
+    const api = serve([], {
+      "GET /chats/c1/messages": () =>
+        chatMessages([chatMessage({ reactions })]),
       [`PUT /messages/m1/reactions/${thumbs}`]: () => {
         reactions = [
           {
@@ -366,7 +380,6 @@ describe("ChatPage", () => {
         return { message_id: "m1", reactions }
       },
     })
-    api.requests.length = 0
     const { user } = await renderSignedIn(<ChatPage chatId="c1" />)
     const chip = await screen.findByRole("button", {
       name: "1 reacted 👍, Grace",

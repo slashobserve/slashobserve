@@ -85,11 +85,12 @@ func (h *Handler) draft(c *gin.Context) {
 }
 
 type draftAgentRequest struct {
-	Request     string            `json:"request"`
-	Previous    *tools.AgentDraft `json:"previous"`
-	BuildNew    bool              `json:"build_new"`
-	AgentID     string            `json:"agent_id"`
-	BaseVersion *int              `json:"base_version"`
+	Request       string            `json:"request"`
+	Previous      *tools.AgentDraft `json:"previous"`
+	BuildNew      bool              `json:"build_new"`
+	AgentID       string            `json:"agent_id"`
+	BaseVersion   *int              `json:"base_version"`
+	WindowSeconds *int64            `json:"window_seconds"`
 }
 
 func (h *Handler) draftAgent(c *gin.Context) {
@@ -97,7 +98,7 @@ func (h *Handler) draftAgent(c *gin.Context) {
 	if !httpapi.DecodeBody(c, &body, maxAgentBodyBytes) {
 		return
 	}
-	result, err := h.drafter.DraftAgent(c.Request.Context(), tools.AgentDraftInput{Request: body.Request, Previous: body.Previous, BuildNew: body.BuildNew, AgentID: body.AgentID, BaseVersion: body.BaseVersion})
+	result, err := h.drafter.DraftAgent(c.Request.Context(), tools.AgentDraftInput{Request: body.Request, Previous: body.Previous, BuildNew: body.BuildNew, AgentID: body.AgentID, BaseVersion: body.BaseVersion, WindowSeconds: body.WindowSeconds})
 	if err != nil {
 		h.failAgent(c, err)
 		return

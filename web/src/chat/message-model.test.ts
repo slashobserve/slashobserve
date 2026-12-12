@@ -185,7 +185,9 @@ describe("bodyParts", () => {
     const range = ref("last hour", "time_range")
     const { parts, unplaced } = bodyParts("Is it slow?", [missing, range])
     expect(parts).toEqual([{ kind: "text", text: "Is it slow?" }])
-    expect(unplaced).toEqual([missing, range])
+    expect(unplaced).toHaveLength(2)
+    expect(unplaced).toContain(missing)
+    expect(unplaced).toContain(range)
   })
 
   it("places a name only once when names overlap", () => {

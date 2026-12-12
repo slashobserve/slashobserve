@@ -202,6 +202,7 @@ var exceptions = map[string]missing{
 	"POST /provision/apply":                                           {mcp: notBuilt},
 	"POST /provision/run":                                             {mcp: notBuilt, cli: notBuilt},
 	"POST /repairs":                                                   {mcp: notBuilt, cli: notBuilt},
+	"POST /saved-agents/a2a-card":                                     {mcp: a2aAdminOnly, cli: notBuilt},
 	"POST /saved-agents/pause-all":                                    {mcp: adminPausesAll},
 	"POST /saved-agents/{id}/apply-draft":                             {cli: notBuilt},
 	"POST /saved-agents/resume-all":                                   {mcp: adminPausesAll},

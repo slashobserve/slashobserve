@@ -244,7 +244,9 @@ describe("RequestTurn", () => {
     await user.click(
       screen.getByRole("button", { name: "Add the missing panels" })
     )
-    await waitFor(() => expect(router.state.location.pathname).toBe("/c/r2"))
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/chats/c1")
+    )
     expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
       kind: "revise",
       dashboard_id: "d1",

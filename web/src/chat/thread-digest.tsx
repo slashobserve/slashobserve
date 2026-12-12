@@ -12,7 +12,7 @@ import { toast } from "sonner"
 import { AuthorMark } from "@/components/author-mark"
 import { Button } from "@/components/ui/button"
 import { applyHint, applyLabel } from "@/bench/proposal-model"
-import { markOfParty } from "@/lib/author"
+import { markOfParticipant } from "@/lib/author"
 import { chatThreadLink } from "@/lib/links"
 import { cn } from "@/lib/utils"
 import { observeRequestQuery } from "@/observe/queries"
@@ -178,8 +178,8 @@ export function ThreadDigestCard({
           <span aria-hidden="true" className="inline-flex pl-1">
             {participants.map((participant) => (
               <AuthorMark
-                key={`${participant.kind}:${participant.id}`}
-                mark={markOfParty(participant)}
+                key={`${participant.kind}:${participant.id ?? participant.name}`}
+                mark={markOfParticipant(participant)}
                 size={20}
                 className="-ml-1"
               />
