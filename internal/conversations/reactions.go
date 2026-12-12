@@ -197,7 +197,7 @@ func (s *Service) reactionTarget(ctx context.Context, by auth.Principal, message
 		}
 		return nil, nil
 	}
-	thread, err := q.GetThreadOfMessage(ctx, messageID)
+	thread, err := getThreadOfMessage(ctx, q, messageID)
 	if err != nil {
 		return nil, threadLookup(err)
 	}

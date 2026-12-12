@@ -121,6 +121,15 @@ func (s *stack) getGolden(name string, p person, path string) {
 	s.golden(name, r.body)
 }
 
+func (s *stack) getGoldenNaming(name string, p person, path, id, label string) {
+	s.t.Helper()
+	r := s.as(p, "GET", path, nil)
+	if r.status != 200 {
+		s.t.Fatalf("GET %s as %s = %s", path, p.name, statusText(r))
+	}
+	s.golden(name, []byte(strings.ReplaceAll(string(r.body), id, label)))
+}
+
 func (s *stack) toolGolden(name, token, tool string, args map[string]any) {
 	s.t.Helper()
 	r := s.tool(token, tool, args)
@@ -176,8 +185,9 @@ func TestTheFixtureAnswersAsRecorded(t *testing.T) {
 	w.getGolden("http-threads-observation", w.bea, "/threads?target=observation:"+observation)
 	w.getGolden("http-threads-proposal", w.ada, "/threads?target=proposal:"+proposal)
 	w.getGolden("http-observe-ask", w.ada, "/observe/"+ask)
-	w.getGolden("http-inbox-ada", w.ada, "/inbox")
-	w.getGolden("http-inbox-bea", w.bea, "/inbox")
+	shared := w.idOf(`SELECT id::text FROM conversations WHERE visibility = 'shared' AND dashboard_id = $1`, dashboard)
+	w.getGoldenNaming("http-inbox-ada", w.ada, "/inbox", shared, "the shared conversation of the dashboard")
+	w.getGoldenNaming("http-inbox-bea", w.bea, "/inbox", shared, "the shared conversation of the dashboard")
 
 	w.toolGolden("mcp-list-chats", grant, "list_chats", nil)
 	w.toolGolden("mcp-get-chat", grant, "get_chat", map[string]any{"id": chat})

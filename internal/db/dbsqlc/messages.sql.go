@@ -11,25 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const countThreadPeopleNotAdmins = `-- name: CountThreadPeopleNotAdmins :one
-SELECT count(*)::int FROM users u
-LEFT JOIN workspace_members wm ON wm.user_id = u.id AND wm.state = 'active' AND wm.workspace_id = current_setting('slashobserve.workspace_id')::uuid
-WHERE coalesce(wm.role, '') <> 'admin' AND u.deactivated_at IS NULL AND u.id IN (
-  SELECT m.author_id FROM messages m WHERE m.id IN (SELECT thread_message_ids($1::uuid)) AND m.kind IN ('message', 'run') AND m.state = 'sent' AND m.author_kind = 'user'
-  UNION
-  SELECT (e.mention ->> 'id')::uuid FROM messages m
-  CROSS JOIN LATERAL jsonb_array_elements(COALESCE(m.refs -> 'mentions', '[]'::jsonb)) AS e(mention)
-  WHERE m.id IN (SELECT thread_message_ids($1::uuid)) AND m.kind IN ('message', 'run') AND m.state = 'sent' AND e.mention ->> 'kind' = 'user'
-)
-`
-
-func (q *Queries) CountThreadPeopleNotAdmins(ctx context.Context, threadID pgtype.UUID) (int32, error) {
-	row := q.db.QueryRow(ctx, countThreadPeopleNotAdmins, threadID)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const deleteMessagesByID = `-- name: DeleteMessagesByID :exec
 DELETE FROM messages WHERE id = ANY($1::uuid[])
 `
@@ -61,6 +42,22 @@ type EditMessageBodyParams struct {
 func (q *Queries) EditMessageBody(ctx context.Context, arg EditMessageBodyParams) error {
 	_, err := q.db.Exec(ctx, editMessageBody, arg.Body, arg.ID)
 	return err
+}
+
+const getDigestRoot = `-- name: GetDigestRoot :one
+SELECT body, refs FROM messages WHERE id = $1
+`
+
+type GetDigestRootRow struct {
+	Body string
+	Refs []byte
+}
+
+func (q *Queries) GetDigestRoot(ctx context.Context, id pgtype.UUID) (GetDigestRootRow, error) {
+	row := q.db.QueryRow(ctx, getDigestRoot, id)
+	var i GetDigestRootRow
+	err := row.Scan(&i.Body, &i.Refs)
+	return i, err
 }
 
 const getSharedConversation = `-- name: GetSharedConversation :one
@@ -288,12 +285,13 @@ SELECT m.id AS message_id,
   (CASE WHEN e.mention ->> 'kind' = 'agent' AND a.builtin AND a.owner_id IS NULL THEN 'observe' ELSE '' END)::text AS agent,
   (e.mention ->> 'name')::text AS name,
   a.grant_id AS agent_grant_id,
-  a.service_account_id AS agent_service_account_id
+  a.service_account_id AS agent_service_account_id,
+  (CASE WHEN a.protocol = 'a2a' THEN a.id END)::uuid AS a2a_agent_id
 FROM messages m
 CROSS JOIN LATERAL jsonb_array_elements(COALESCE(m.refs -> 'mentions', '[]'::jsonb)) AS e(mention)
 LEFT JOIN agents a ON e.mention ->> 'kind' = 'agent' AND a.id = (e.mention ->> 'id')::uuid
 WHERE m.id = ANY($1::uuid[])
-  AND (e.mention ->> 'kind' = 'user' OR (a.builtin AND a.owner_id IS NULL) OR a.grant_id IS NOT NULL OR a.service_account_id IS NOT NULL)
+  AND (e.mention ->> 'kind' = 'user' OR (a.builtin AND a.owner_id IS NULL) OR a.grant_id IS NOT NULL OR a.service_account_id IS NOT NULL OR a.protocol = 'a2a')
 ORDER BY m.id, e.mention ->> 'kind', e.mention ->> 'name', e.mention ->> 'id'
 `
 
@@ -304,6 +302,7 @@ type ListMentionsRow struct {
 	Name                  string
 	AgentGrantID          pgtype.UUID
 	AgentServiceAccountID pgtype.UUID
+	A2aAgentID            pgtype.UUID
 }
 
 func (q *Queries) ListMentions(ctx context.Context, messageIds []pgtype.UUID) ([]ListMentionsRow, error) {
@@ -322,6 +321,7 @@ func (q *Queries) ListMentions(ctx context.Context, messageIds []pgtype.UUID) ([
 			&i.Name,
 			&i.AgentGrantID,
 			&i.AgentServiceAccountID,
+			&i.A2aAgentID,
 		); err != nil {
 			return nil, err
 		}
@@ -392,7 +392,7 @@ func (q *Queries) ListReplyQuotes(ctx context.Context, messageIds []pgtype.UUID)
 
 const listThreadMessageIDs = `-- name: ListThreadMessageIDs :many
 SELECT t.id, t.dashboard_id, t.dashboard_version, t.panel_id, t.finding_id, t.annotation_id, t.status, t.resolved_at, t.resolved_by_kind, t.resolved_by_id, t.resolved_by_name, t.resolved_origin, t.resolved_origin_client, t.resolved_run_id, t.resolved_by_version, t.created_at, t.updated_at, t.observation_id, t.proposal_id, t.agent_kind, t.agent_id, t.agent_off, t.anchor, t.block_id, t.workspace_id, m.id AS message_id, m.created_at AS message_created_at
-FROM threads t
+FROM thread_roots t
 CROSS JOIN LATERAL thread_message_ids(t.id) AS tm(id)
 JOIN messages m ON m.id = tm.id AND m.kind IN ('message', 'run') AND m.state = 'sent'
 WHERE (t.dashboard_id = $1::uuid
@@ -420,7 +420,7 @@ type ListThreadMessageIDsParams struct {
 }
 
 type ListThreadMessageIDsRow struct {
-	Thread           Thread
+	ThreadRoot       ThreadRoot
 	MessageID        pgtype.UUID
 	MessageCreatedAt pgtype.Timestamptz
 }
@@ -445,31 +445,31 @@ func (q *Queries) ListThreadMessageIDs(ctx context.Context, arg ListThreadMessag
 	for rows.Next() {
 		var i ListThreadMessageIDsRow
 		if err := rows.Scan(
-			&i.Thread.ID,
-			&i.Thread.DashboardID,
-			&i.Thread.DashboardVersion,
-			&i.Thread.PanelID,
-			&i.Thread.FindingID,
-			&i.Thread.AnnotationID,
-			&i.Thread.Status,
-			&i.Thread.ResolvedAt,
-			&i.Thread.ResolvedByKind,
-			&i.Thread.ResolvedByID,
-			&i.Thread.ResolvedByName,
-			&i.Thread.ResolvedOrigin,
-			&i.Thread.ResolvedOriginClient,
-			&i.Thread.ResolvedRunID,
-			&i.Thread.ResolvedByVersion,
-			&i.Thread.CreatedAt,
-			&i.Thread.UpdatedAt,
-			&i.Thread.ObservationID,
-			&i.Thread.ProposalID,
-			&i.Thread.AgentKind,
-			&i.Thread.AgentID,
-			&i.Thread.AgentOff,
-			&i.Thread.Anchor,
-			&i.Thread.BlockID,
-			&i.Thread.WorkspaceID,
+			&i.ThreadRoot.ID,
+			&i.ThreadRoot.DashboardID,
+			&i.ThreadRoot.DashboardVersion,
+			&i.ThreadRoot.PanelID,
+			&i.ThreadRoot.FindingID,
+			&i.ThreadRoot.AnnotationID,
+			&i.ThreadRoot.Status,
+			&i.ThreadRoot.ResolvedAt,
+			&i.ThreadRoot.ResolvedByKind,
+			&i.ThreadRoot.ResolvedByID,
+			&i.ThreadRoot.ResolvedByName,
+			&i.ThreadRoot.ResolvedOrigin,
+			&i.ThreadRoot.ResolvedOriginClient,
+			&i.ThreadRoot.ResolvedRunID,
+			&i.ThreadRoot.ResolvedByVersion,
+			&i.ThreadRoot.CreatedAt,
+			&i.ThreadRoot.UpdatedAt,
+			&i.ThreadRoot.ObservationID,
+			&i.ThreadRoot.ProposalID,
+			&i.ThreadRoot.AgentKind,
+			&i.ThreadRoot.AgentID,
+			&i.ThreadRoot.AgentOff,
+			&i.ThreadRoot.Anchor,
+			&i.ThreadRoot.BlockID,
+			&i.ThreadRoot.WorkspaceID,
 			&i.MessageID,
 			&i.MessageCreatedAt,
 		); err != nil {
@@ -596,6 +596,21 @@ func (q *Queries) ReadThreadMessages(ctx context.Context, ids []pgtype.UUID) ([]
 	return items, nil
 }
 
+const setMessageDigest = `-- name: SetMessageDigest :exec
+UPDATE messages SET digest = CASE WHEN resolved_at IS NULL THEN $1::jsonb ELSE $1::jsonb || '{"resolved": true}'::jsonb END
+WHERE id = $2
+`
+
+type SetMessageDigestParams struct {
+	Digest []byte
+	ID     pgtype.UUID
+}
+
+func (q *Queries) SetMessageDigest(ctx context.Context, arg SetMessageDigestParams) error {
+	_, err := q.db.Exec(ctx, setMessageDigest, arg.Digest, arg.ID)
+	return err
+}
+
 const setMessageRefusalRef = `-- name: SetMessageRefusalRef :exec
 UPDATE messages SET refs = refs || jsonb_build_object('run_refusal', jsonb_build_object('code', $1::text, 'message', $2::text)) WHERE id = $3
 `
@@ -631,7 +646,7 @@ const syncMessageMentions = `-- name: SyncMessageMentions :exec
 UPDATE messages m SET refs = (m.refs - 'mentions') || COALESCE((SELECT jsonb_build_object('mentions', jsonb_agg(
     CASE WHEN x.user_id IS NOT NULL THEN jsonb_build_object('kind', 'user', 'id', x.user_id, 'name', x.name)
     ELSE jsonb_strip_nulls(jsonb_build_object('kind', 'agent', 'name', x.name, 'id', (SELECT a.id FROM agents a WHERE a.workspace_id = x.workspace_id AND (
-        (x.agent IS NOT NULL AND a.builtin AND a.owner_id IS NULL) OR a.grant_id = x.agent_grant_id OR a.service_account_id = x.agent_service_account_id))))
+        (x.agent IS NOT NULL AND a.builtin AND a.owner_id IS NULL) OR a.grant_id = x.agent_grant_id OR a.service_account_id = x.agent_service_account_id OR a.id = x.a2a_agent_id))))
     END ORDER BY x.name, x.user_id))
   FROM thread_mentions x WHERE x.workspace_id = m.workspace_id AND x.message_id = m.id HAVING count(*) > 0), '{}'::jsonb)
 WHERE m.id = $1
@@ -646,11 +661,17 @@ const syncThreadRoot = `-- name: SyncThreadRoot :exec
 UPDATE messages m SET
   resolved_by_version = t.resolved_by_version, resolved_at = t.resolved_at, resolved_by_kind = t.resolved_by_kind, resolved_by_id = t.resolved_by_id,
   resolved_by_name = t.resolved_by_name, resolved_run_id = (SELECT n.id FROM runs n WHERE n.workspace_id = t.workspace_id AND n.id = t.resolved_run_id),
-  agent_id = (SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND (
+  agent_id = COALESCE((SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND (
       (t.agent_kind = 'builtin' AND a.builtin AND a.owner_id IS NULL)
       OR (t.agent_kind = 'grant' AND a.grant_id = t.agent_id)
-      OR (t.agent_kind = 'service_account' AND a.service_account_id = t.agent_id))),
-  agent_off = t.agent_off
+      OR (t.agent_kind = 'service_account' AND a.service_account_id = t.agent_id)
+      OR (t.agent_kind = 'a2a' AND a.id = t.agent_id))),
+    (SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND a.id = m.agent_id AND t.agent_kind IN ('grant', 'service_account')
+      AND NOT a.builtin AND a.owner_id IS NULL AND a.grant_id IS NULL AND a.service_account_id IS NULL)),
+  agent_off = t.agent_off,
+  refs = CASE WHEN t.resolved_origin IS NULL AND t.resolved_origin_client IS NULL THEN m.refs - 'resolution'
+    ELSE m.refs || jsonb_build_object('resolution', jsonb_strip_nulls(jsonb_build_object('origin', t.resolved_origin, 'client', t.resolved_origin_client))) END,
+  digest = CASE WHEN m.digest IS NULL THEN NULL WHEN t.resolved_at IS NULL THEN m.digest - 'resolved' ELSE m.digest || '{"resolved": true}'::jsonb END
 FROM threads t JOIN thread_id_map mp ON mp.thread_id = t.id
 WHERE t.id = $1 AND m.id = mp.message_id
 `

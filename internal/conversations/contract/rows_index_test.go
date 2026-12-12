@@ -13,7 +13,6 @@ import (
 var pinnedBy = map[string][]string{
 	"R1":  {"TestAPrivateAskIsReadOnlyByItsRequesterAndReadOnlyForAdmins", "TestTheFixtureAnswersAsRecorded"},
 	"R2":  {"TestAnInvestigationFromAChatWithoutAnObservationStaysPrivateUntilSaved"},
-	"R3":  {"TestSharingAnAnswerDoesWhatItsPreviewShowsAndAWithdrawKeepsASavedAnswer"},
 	"R4":  {"TestAThreadMessageAsksWhoTheRecipientRuleSays", "internal/conversations/recipient_test.go:TestTheRecipientRuleMatchesTheSharedCases"},
 	"R5":  {"TestAMentionRunRepliesOnceAndNeverResolvesItsThread", "internal/conversations/runreply_test.go:TestAMentionRunPostsOneServerWrittenReplyThatSaysHowItEnded"},
 	"R6":  {"TestResendingWithTheSameClientIDStoresNothingNewAndStartsNothing"},
@@ -37,10 +36,13 @@ var pinnedBy = map[string][]string{
 	"R24": {"TestTheFixtureAnswersAsRecorded"},
 }
 
+var removedRows = map[string]string{
+	"R3": "sharing a private answer into a thread",
+}
+
 var needsTheBuiltInAgent = map[string]string{
 	"R1":  "a private ask is a run of the built-in agent",
 	"R2":  "the investigation is a run of the built-in agent",
-	"R3":  "the shared answer is the built-in agent's",
 	"R4":  "the steps wake the built-in agent; the shared cases also run without a server in internal/conversations",
 	"R5":  "the mention run is the built-in agent's",
 	"R6":  "a resend repeats an ask to the built-in agent",
@@ -134,6 +136,9 @@ func TestEveryContractRowIsPinnedByATestThatExists(t *testing.T) {
 	}
 	for i := 1; i <= 24; i++ {
 		row := "R" + itoa(i)
+		if _, removed := removedRows[row]; removed {
+			continue
+		}
 		tests := pinnedBy[row]
 		if len(tests) == 0 {
 			t.Errorf("%s names no test", row)
@@ -148,7 +153,7 @@ func TestEveryContractRowIsPinnedByATestThatExists(t *testing.T) {
 			}
 		}
 	}
-	if len(pinnedBy) != 24 {
-		t.Errorf("the contract has 24 rows, the index names %d", len(pinnedBy))
+	if len(pinnedBy)+len(removedRows) != 24 {
+		t.Errorf("the contract has 24 rows, the index names %d and %d are removed", len(pinnedBy), len(removedRows))
 	}
 }

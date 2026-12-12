@@ -229,28 +229,36 @@ func writeRunReply(ctx context.Context, q *dbsqlc.Queries, r runReply) (threadMe
 	if err != nil {
 		return threadMessage{}, err
 	}
-	stamp, err := q.NewMessageStamp(ctx)
-	if err != nil {
-		return threadMessage{}, fmt.Errorf("stamp message: %w", err)
-	}
-	at, err := q.InsertRunReplyMessage(ctx, dbsqlc.InsertRunReplyMessageParams{
-		ID: stamp.ID, ConversationID: home.conversation, ThreadID: home.root, RunID: r.run,
-		AuthorKind: cols.Kind, AuthorID: cols.ID, AuthorName: cols.Name, Origin: cols.Origin, OriginClient: cols.Client, Body: r.body,
-	})
+	id, at, err := insertRunMessage(ctx, q, home, cols, r.run, r.body)
 	if err != nil {
 		return threadMessage{}, err
 	}
-	if err := q.TouchThread(ctx, dbsqlc.TouchThreadParams{At: at, RootID: home.root, ConversationID: home.conversation}); err != nil {
-		return threadMessage{}, fmt.Errorf("touch conversation: %w", err)
-	}
 	err = mirrorRunReply(ctx, q, dbsqlc.InsertRunReplyParams{
-		ID: stamp.ID, CreatedAt: at, ThreadID: r.thread.ID, Body: r.body, AuthorKind: cols.Kind, AuthorID: cols.ID, AuthorName: cols.Name,
+		ID: id, CreatedAt: at, ThreadID: r.thread.ID, Body: r.body, AuthorKind: cols.Kind, AuthorID: cols.ID, AuthorName: cols.Name,
 		Origin: cols.Origin, OriginClient: cols.Client, RunID: r.run, RunAssignedKind: r.assignedKind, RunFailed: r.failed,
 	})
 	if err != nil {
 		return threadMessage{}, err
 	}
-	return readMessage(ctx, q, stamp.ID)
+	return readMessage(ctx, q, id)
+}
+
+func insertRunMessage(ctx context.Context, q *dbsqlc.Queries, home threadHome, author actor.Columns, run pgtype.UUID, body string) (pgtype.UUID, pgtype.Timestamptz, error) {
+	stamp, err := q.NewMessageStamp(ctx)
+	if err != nil {
+		return pgtype.UUID{}, pgtype.Timestamptz{}, fmt.Errorf("stamp message: %w", err)
+	}
+	at, err := q.InsertRunReplyMessage(ctx, dbsqlc.InsertRunReplyMessageParams{
+		ID: stamp.ID, ConversationID: home.conversation, ThreadID: home.root, RunID: run,
+		AuthorKind: author.Kind, AuthorID: author.ID, AuthorName: author.Name, Origin: author.Origin, OriginClient: author.Client, Body: body,
+	})
+	if err != nil {
+		return pgtype.UUID{}, pgtype.Timestamptz{}, err
+	}
+	if err := q.TouchThread(ctx, dbsqlc.TouchThreadParams{At: at, RootID: home.root, ConversationID: home.conversation}); err != nil {
+		return pgtype.UUID{}, pgtype.Timestamptz{}, fmt.Errorf("touch conversation: %w", err)
+	}
+	return stamp.ID, at, nil
 }
 
 func writeEdit(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, body string) (threadMessage, error) {
@@ -336,14 +344,6 @@ func deleteMessage(ctx context.Context, q *dbsqlc.Queries, message pgtype.UUID) 
 	return mirrorDeleteMessage(ctx, q, message)
 }
 
-func deleteSharedMessages(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.DeleteSharedMessagesParams) ([]pgtype.UUID, error) {
-	deleted, err := mirrorDeleteShared(ctx, q, params)
-	if err != nil {
-		return nil, err
-	}
-	return deleted, q.DeleteMessagesByID(ctx, deleted)
-}
-
 type threadMessage = dbsqlc.ReadThreadMessagesRow
 
 type listedMessage struct {
@@ -415,7 +415,7 @@ func readThreadMessages(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.Li
 	out := make([]listedMessage, 0, len(found))
 	for _, f := range found {
 		if row, ok := byID[f.MessageID]; ok {
-			out = append(out, listedMessage{ThreadMessage: row, Thread: f.Thread})
+			out = append(out, listedMessage{ThreadMessage: row, Thread: dbsqlc.Thread(f.ThreadRoot)})
 		}
 	}
 	return out, nil
