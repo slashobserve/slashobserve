@@ -198,6 +198,9 @@ func (s *Service) fail(c *gin.Context, action string, err error, idAttrs ...any)
 var missingForFail = []error{ErrNotFound, ErrDashboardNotFound, ErrObservationNotFound, ErrDashboardVersionNotFound, ErrChatNotFound, ErrChatSubjectNotFound, ErrRequestNotFound, ErrFindingNotFound, ErrNoQueuedTurn}
 
 func failureReplyFor(err error) (Reply, bool) {
+	if reply, known := refusalReplyFor(err); known {
+		return reply, true
+	}
 	switch {
 	case slices.ContainsFunc(missingForFail, func(target error) bool { return errors.Is(err, target) }):
 		return Reply{Status: http.StatusNotFound, Code: "not_found", Message: err.Error()}, true

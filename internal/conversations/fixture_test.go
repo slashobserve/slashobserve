@@ -122,6 +122,7 @@ type world struct {
 	queue   *revisions.Service
 	asks    *conversations.Asks
 	api     *client
+	observe *client
 	general pgtype.UUID
 }
 
@@ -177,6 +178,8 @@ func newWorld(t *testing.T, builtin bool) *world {
 	w.asks = conversations.NewAsks(w.svc, w.queue)
 	w.general = w.uuid(t, `SELECT general_folder_id()`)
 	w.api = newClient(conversations.NewThreads(w.svc, w.asks).Register)
+	w.queue.RespondersWith(w.svc)
+	w.observe = newClient(revisions.NewObserveHandler(w.queue, revisions.ObserveOptions{Provider: "anthropic", Model: "claude"}).Register)
 	return w
 }
 
@@ -233,6 +236,7 @@ func (w *world) user(t *testing.T, name string, role auth.Role, groups ...string
 	w.exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2) ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = EXCLUDED.role`, row.ID, string(role))
 	p := auth.Principal{Kind: auth.KindUser, ID: row.ID.String(), Email: row.Email, Name: name, Role: role, Groups: groups}
 	w.api.as(name, p)
+	w.observe.as(name, p)
 	return p
 }
 
@@ -244,6 +248,7 @@ func (w *world) key(t *testing.T, name string, role auth.Role) auth.Principal {
 	}
 	p := auth.Principal{Kind: auth.KindServiceAccount, ID: row.ID.String(), Name: name, Role: role}
 	w.api.as(name, p)
+	w.observe.as(name, p)
 	return p
 }
 

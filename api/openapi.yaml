@@ -7993,6 +7993,22 @@ components:
       properties:
         request:
           $ref: "#/components/schemas/AgentRequest"
+    AgentRequestStarted:
+      type: object
+      additionalProperties: false
+      required: [request, delivery, agent]
+      properties:
+        request:
+          $ref: "#/components/schemas/AgentRequest"
+        delivery:
+          type: string
+          enum: [run, waits_for_agent]
+          description: "`waits_for_agent` when the run is assigned to a connected agent, a service account or an A2A agent and waits for it to claim it; `run` when the built-in agent takes it."
+        agent:
+          nullable: true
+          description: The agent the request named, or null when it named none.
+          allOf:
+            - $ref: "#/components/schemas/ChatResponderAgent"
     FindingAuthor:
       type: object
       additionalProperties: false
