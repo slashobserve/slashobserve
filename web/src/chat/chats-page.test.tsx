@@ -255,15 +255,6 @@ describe("ChatsPage", () => {
           dashboard_title: "Checkout board",
           owner: { kind: "workspace", name: "" },
         }),
-        chat({
-          id: "c4",
-          title: "Agent chat",
-          visibility: "shared",
-          subject: { kind: "agent", id: "a1" },
-          dashboard_id: null,
-          dashboard_title: null,
-          owner: { kind: "workspace", name: "" },
-        }),
       ]),
     })
     await renderSignedIn(page({ scope: "all" }).ui, {
@@ -274,15 +265,13 @@ describe("ChatsPage", () => {
     expect(screen.getByText("Checkout board")).toBeVisible()
     expect(screen.getByText("Observation")).toBeVisible()
     expect(screen.getByText("Proposal")).toBeVisible()
-    expect(screen.getByText("Saved agent")).toBeVisible()
     expect(screen.getByText("Only you")).toBeVisible()
-    expect(screen.getAllByText("Everyone here")).toHaveLength(4)
+    expect(screen.getAllByText("Everyone here")).toHaveLength(3)
     const href = (name: string) =>
       screen.getByRole("link", { name }).getAttribute("href")
     expect(href("Cart cache")).toBe("/c/c1")
     expect(href("Checkout 5xx")).toBe("/o/o1")
     expect(href("Add 5xx panel")).toBe("/proposals/p1")
-    expect(href("Agent chat")).toBe("/agents/saved/a1")
     expect(href("Dashboard chat")).toBe(
       `/d/${uuid}/checkout-board?tab=discussion`
     )

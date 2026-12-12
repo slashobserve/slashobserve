@@ -43,10 +43,10 @@ describe("chatTarget", () => {
     ).toEqual({ kind: "observation", id: "o1" })
   })
 
-  it("opens a saved agent's shared chat on the saved agent", () => {
+  it("opens a saved agent's chat on its own page", () => {
     expect(
       chatTarget({ ...chat, subject: { kind: "agent", id: "a1" } })
-    ).toEqual({ kind: "agent", id: "a1" })
+    ).toEqual({ kind: "chat", id: "c1" })
   })
 
   it("opens a proposal's shared chat on the proposal", () => {

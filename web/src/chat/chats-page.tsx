@@ -49,7 +49,6 @@ import {
 import { isOneOf } from "@/lib/parse"
 import { roleAtLeast } from "@/lib/roles"
 import { cn } from "@/lib/utils"
-import { savedAgentLink } from "@/studio/state"
 
 import { ChatRenameForm, ChatRowMenu, chatRowId } from "./chat-row-menu"
 import {
@@ -445,12 +444,6 @@ function ChatLink({ chat, children }: { chat: Chat; children: ReactNode }) {
     case "observation":
       return (
         <Link id={id} {...observationLink(target.id)} className={chatLinkClass}>
-          {children}
-        </Link>
-      )
-    case "agent":
-      return (
-        <Link id={id} {...savedAgentLink(target.id)} className={chatLinkClass}>
           {children}
         </Link>
       )
