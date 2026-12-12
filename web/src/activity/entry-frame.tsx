@@ -10,6 +10,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import type { AuthorMarkModel } from "@/lib/author"
 import { lowerFirst } from "@/lib/text"
 import { cn } from "@/lib/utils"
+import { runLink } from "@/lib/links"
 
 import { EntryTime } from "./entry-time"
 
@@ -228,8 +229,7 @@ export function DetailsLink({
 }) {
   return (
     <Link
-      to="/c/$requestId"
-      params={{ requestId }}
+      {...runLink(requestId)}
       target="_blank"
       rel="noopener"
       aria-label={label}

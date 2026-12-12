@@ -19,7 +19,7 @@ import { offsetPageState, pagingOf, pagingSearch } from "@/lib/paging"
 import { actingLine } from "@/lib/author"
 import { formatDateTime, formatRelative } from "@/lib/time"
 import { cn } from "@/lib/utils"
-import { dashboardLink } from "@/lib/links"
+import { dashboardLink, runLink } from "@/lib/links"
 
 import { RestoreVersionButton } from "./restore-version-button"
 import type { HistorySearch } from "./search"
@@ -45,8 +45,7 @@ function Author({ meta }: { meta: VersionMeta }) {
       <AgentMark className="size-3.5" />
       <BylineName name={meta.actor.label} acting={actingLine(meta.actor)} />
       <Link
-        to="/c/$requestId"
-        params={{ requestId: meta.agent_request_id }}
+        {...runLink(meta.agent_request_id)}
         aria-label={`From chat for version ${meta.version}`}
         className="rounded-sm font-medium underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
       >

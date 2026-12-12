@@ -3,7 +3,7 @@ import { useId, useState } from "react"
 
 import { CopyButton } from "@/components/copy-button"
 import { StatusIcon } from "@/components/status-label"
-import { observationLink } from "@/lib/links"
+import { observationLink, runLink } from "@/lib/links"
 import { shortRequestId } from "@/observe/conversation"
 import {
   isSavedAnswerStep,
@@ -114,8 +114,7 @@ function RequestIdLine({ id, pane }: { id: string; pane: boolean }) {
       <CopyButton size="icon-xs" text={id} label="Copy request ID" />
       {pane ? (
         <Link
-          to="/c/$requestId"
-          params={{ requestId: id }}
+          {...runLink(id)}
           target="_blank"
           rel="noopener"
           className="rounded-control outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"

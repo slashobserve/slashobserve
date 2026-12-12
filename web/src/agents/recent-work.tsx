@@ -10,7 +10,7 @@ import { LoadProblem } from "@/components/load-problem"
 import { RelativeTime } from "@/components/relative-time"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { dashboardLink, observationLink } from "@/lib/links"
+import { dashboardLink, observationLink, runLink } from "@/lib/links"
 
 import type { AgentRef } from "./agent-ref"
 import { costText } from "./stats"
@@ -74,8 +74,7 @@ function RunRow({ run, showPerson }: { run: AgentRun; showPerson: boolean }) {
       <div className="flex min-w-0 items-baseline justify-between gap-3">
         {run.openable ? (
           <Link
-            to="/c/$requestId"
-            params={{ requestId: run.id }}
+            {...runLink(run.id)}
             className="min-w-0 text-13 font-medium wrap-anywhere underline-offset-4 hover:underline"
           >
             {run.title}

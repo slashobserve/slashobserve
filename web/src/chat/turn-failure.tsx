@@ -12,7 +12,7 @@ import {
   useRetryRequest,
   type ObserveRequest,
 } from "@/observe/queries"
-import { dashboardLink } from "@/lib/links"
+import { dashboardLink, runLink } from "@/lib/links"
 import {
   ConcludeStoppedButton,
   MoreCallsButton,
@@ -102,14 +102,10 @@ export type RunOpens = "chat" | "build"
 function newRunPage(
   request: OriginFields & Pick<ObserveRequest, "dashboard_id">,
   opens: RunOpens
-): "/b/$requestId" | "/c/$requestId" | null {
+): RunOpens | null {
   const origin = requestOrigin(request)
-  if (origin === "observe") {
-    return opens === "build" ? "/b/$requestId" : "/c/$requestId"
-  }
-  if (origin === "investigate" && request.dashboard_id === null) {
-    return "/c/$requestId"
-  }
+  if (origin === "observe") return opens
+  if (origin === "investigate" && request.dashboard_id === null) return "chat"
   return null
 }
 
@@ -123,8 +119,9 @@ export function useOpenNewRun(
   return async (next) => {
     if (page !== null) {
       await navigate({
-        to: page,
-        params: { requestId: next.id },
+        ...(page === "build"
+          ? { to: "/b/$requestId", params: { requestId: next.id } }
+          : runLink(next.id)),
         replace: true,
       })
     } else {
@@ -145,8 +142,7 @@ function NextRunNote({
   if (runId === null) return null
   return origin === "observe" ? (
     <Link
-      to="/c/$requestId"
-      params={{ requestId: runId }}
+      {...runLink(runId)}
       className="rounded-sm text-foreground underline outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {children}

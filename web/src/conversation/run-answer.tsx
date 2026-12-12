@@ -6,6 +6,7 @@ import type { Message, Thread } from "@/comments/thread-queries"
 import { observeRequestQuery } from "@/observe/queries"
 import { StopRequestButton } from "@/observe/request-actions"
 import { cn } from "@/lib/utils"
+import { runLink } from "@/lib/links"
 
 import { reviseBlock, threadPlace, type AgentGate } from "./delivery"
 import { subjectOf } from "./send-plan"
@@ -24,11 +25,7 @@ export function RunLink({
   className?: string
 }) {
   return (
-    <Link
-      to="/c/$requestId"
-      params={{ requestId: runId }}
-      className={cn(runLinkClass, className)}
-    >
+    <Link {...runLink(runId)} className={cn(runLinkClass, className)}>
       View the run
     </Link>
   )
