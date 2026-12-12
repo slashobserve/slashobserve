@@ -217,6 +217,7 @@ func TestATranscriptKeepsTheNewestTextAndClipsLongAnswers(t *testing.T) {
 		m := threadMessage{ID: mustUUID(t, "11111111-1111-4111-8111-111111111111"), Body: body, AuthorKind: "user", AuthorName: name}
 		if run {
 			m.RunID = mustUUID(t, "99999999-9999-4999-8999-999999999999")
+			m.RunAgentKind = "mcp"
 		}
 		return m
 	}
