@@ -1562,7 +1562,7 @@ components:
           additionalProperties: false
           nullable: true
           required: [kind, id, name]
-          description: Null for Observer and for a service account, which owns itself. A connected agent's owner is the person who connected it.
+          description: Null for Observer, and for a service account whose creator is gone. A connected agent's owner is the person who connected it, and a service account's owner is the person who created it.
           properties:
             kind:
               type: string
