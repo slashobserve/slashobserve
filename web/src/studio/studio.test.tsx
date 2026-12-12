@@ -502,9 +502,7 @@ describe("Saved agent chat", () => {
       routes({ [`GET ${messagesPath}`]: chatPage([]) }),
       asRole("viewer")
     )
-    await screen.findByText(
-      "No questions yet. Ask about what this agent has found."
-    )
+    await screen.findByText("No questions yet.")
     expect(screen.queryByRole("textbox", { name: /Ask about/ })).toBeNull()
   })
 
@@ -520,9 +518,7 @@ describe("Saved agent chat", () => {
         [`GET ${messagesPath}`]: chatPage([]),
       })
     )
-    await screen.findByText(
-      "No questions yet. Ask about what this agent has found."
-    )
+    await screen.findByText("No questions yet.")
     expect(screen.queryByRole("textbox", { name: /Ask about/ })).toBeNull()
   })
 

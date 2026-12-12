@@ -141,7 +141,7 @@ function ChatMessages({ chatId }: { chatId: string }) {
         />
       ) : null}
       {messages.length === 0 ? (
-        <Muted>No questions yet. Ask about what this agent has found.</Muted>
+        <Muted>No questions yet.</Muted>
       ) : (
         <ol aria-label="Chat" className="flex flex-col">
           {withDayBreaks(
