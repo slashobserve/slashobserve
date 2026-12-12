@@ -17,6 +17,8 @@ const changedText: Record<SavedAgentDraft["changed"][number], string> = {
   datasources: "datasources",
   folders: "folders",
   tools: "tools",
+  tell: "who to tell",
+  model: "model",
   triggers: "triggers",
   budget: "budget",
 }
