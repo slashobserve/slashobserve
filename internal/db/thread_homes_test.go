@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -166,5 +167,27 @@ func TestTheThreadViewsReadFromMessagesAsTheIdMapReadThem(t *testing.T) {
 	}
 	if got := rawScalar[string](t, raw, `SELECT coalesce(page_thread_id::text, '') FROM conversations WHERE id = $1`, obsTalk); got != page.String() {
 		t.Errorf("the page thread = %q, want %s", got, page)
+	}
+}
+
+func TestTheMigrationRefusesAThreadRootTheIdMapAndTheMessagesDisagreeOn(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.NewUnmigrated(t)
+	d := open(t, db.Config{URL: raw.URL()})
+	if err := db.MigrateTo(t.Context(), d, mustVersion(t, "read_threads_from_messages")-1); err != nil {
+		t.Fatal(err)
+	}
+	s := &oldShapes{t: t, ws: workspace.DefaultID, by: uuid.New()}
+	observation := uuid.New()
+	talk := s.conversation("observation", "observation_id", observation, "shared")
+	odd := s.root(oldMessage{conversation: talk, refs: `{"anchor":{}}`})
+	s.seed(raw)
+
+	_, err := d.Migrate(t.Context())
+	if err == nil {
+		t.Fatal("the migration passed over a thread root the map holds and the messages do not")
+	}
+	if want := "first " + odd.String(); !strings.Contains(err.Error(), want) {
+		t.Errorf("the migration failed with %v, want it to name the thread (%q)", err, want)
 	}
 }

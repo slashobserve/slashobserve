@@ -43,6 +43,29 @@ FROM messages m
 JOIN conversations v ON v.workspace_id = m.workspace_id AND v.id = m.conversation_id
 WHERE v.visibility = 'private' AND m.thread_id IS NULL AND m.kind = 'message';
 
+-- +goose StatementBegin
+DO $$
+DECLARE
+    disagreements integer;
+    first_thread uuid;
+BEGIN
+    WITH mapped AS (
+        SELECT workspace_id, thread_id, conversation_id, message_id FROM thread_id_map
+    ), derived AS (
+        SELECT workspace_id, thread_id, conversation_id, message_id FROM thread_homes
+    ), differ AS (
+        (SELECT * FROM mapped EXCEPT SELECT * FROM derived)
+        UNION ALL
+        (SELECT * FROM derived EXCEPT SELECT * FROM mapped)
+    )
+    SELECT count(*), min(thread_id::text)::uuid INTO disagreements, first_thread FROM differ;
+    IF disagreements > 0 THEN
+        RAISE EXCEPTION 'thread_homes disagrees with thread_id_map on % thread(s), first %: a message is a thread root under one and not the other', disagreements, first_thread;
+    END IF;
+END
+$$;
+-- +goose StatementEnd
+
 CREATE OR REPLACE VIEW thread_roots WITH (security_invoker = true) AS
 SELECT mp.thread_id AS id,
     (CASE WHEN m.refs #>> '{anchor,kind}' IS DISTINCT FROM 'answer' THEN m.dashboard_id END)::uuid AS dashboard_id,
