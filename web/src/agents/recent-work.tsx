@@ -26,6 +26,7 @@ const stateWords: Record<AgentRun["state"], string> = {
   queued: "Queued",
   running: "Running",
   canceling: "Stopping",
+  input_required: "Waiting for input",
   succeeded: "Done",
   failed: "Failed",
   canceled: "Canceled",

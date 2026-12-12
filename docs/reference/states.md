@@ -15,6 +15,7 @@ A run is one agent request, started by `POST /observe`, a comment, a prompt, an 
 | `queued` | Waiting for a worker. | `cancel`, `pin`, `archive` |
 | `running` | A worker holds its lease and runs the agent. | `cancel`, `conclude`, `pin`, `archive` |
 | `canceling` | The requester canceled it and its worker is stopping. | `cancel`, `pin`, `archive` |
+| `input_required` | An A2A agent asked a question in the run's thread and holds the run's task until someone answers there; no worker holds a lease. | `cancel`, `pin`, `archive` |
 | `succeeded` | It saved its result: a version, a suggestion, or an answer written into the investigation's observation or kept on the run until its requester saves it. Final. | `retry`, `rerun`, `pin`, `archive` |
 | `failed` | It stopped without a result; a build it left can be kept or continued. Final. | `conclude`, `keep_build`, `continue`, `resume`, `retry`, `rerun`, `pin`, `archive` |
 | `canceled` | The requester canceled it; a build it left can be kept or continued. Final. | `keep_build`, `continue`, `retry`, `rerun`, `pin`, `archive` |
@@ -24,20 +25,22 @@ A run is one agent request, started by `POST /observe`, a comment, a prompt, an 
 | `enqueue` | - | `queued` | `run.queued` | requester |
 | `claim` | `queued`, `running` | `running` | `run.started` | server |
 | `release` | `running` | `queued` | `run.released` | server |
-| `cancel` | `queued`, `running`, `canceling` | `canceling`, `canceled`, `succeeded` | `run.canceling` or `run.canceled` or `run.succeeded` | requester |
+| `await_input` | `running` | `input_required` | `run.input_requested` | server |
+| `answer` | `input_required` | `queued` | `run.queued` | server |
+| `cancel` | `queued`, `running`, `canceling`, `input_required` | `canceling`, `canceled`, `succeeded` | `run.canceling` or `run.canceled` or `run.succeeded` | requester |
 | `conclude` | `running`, `failed` | - | - | requester |
 | `succeed` | `running`, `canceling` | `succeeded` | `run.succeeded` | server |
 | `fail` | `running` | `failed` | `run.failed` | server |
 | `settle` | `queued`, `canceling` | `canceled`, `succeeded` | `run.canceled` or `run.succeeded` | server |
 | `exhaust` | `running` | `failed`, `succeeded` | `run.failed` or `run.succeeded` | server |
-| `expire` | `queued`, `running` | `failed`, `succeeded` | `run.failed` or `run.succeeded` | server |
+| `expire` | `queued`, `running`, `input_required` | `failed`, `succeeded` | `run.failed` or `run.succeeded` | server |
 | `keep_build` | `failed`, `canceled` | - | `run.kept` | requester |
 | `continue` | `failed`, `canceled` | - | - | requester |
 | `resume` | `failed` | - | - | requester |
 | `retry` | `succeeded`, `failed`, `canceled` | - | - | anyone who may start one |
 | `rerun` | `succeeded`, `failed`, `canceled` | - | - | requester |
-| `pin` | `queued`, `running`, `canceling`, `succeeded`, `failed`, `canceled` | - | - | requester |
-| `archive` | `queued`, `running`, `canceling`, `succeeded`, `failed`, `canceled` | - | - | requester |
+| `pin` | `queued`, `running`, `canceling`, `input_required`, `succeeded`, `failed`, `canceled` | - | - | requester |
+| `archive` | `queued`, `running`, `canceling`, `input_required`, `succeeded`, `failed`, `canceled` | - | - | requester |
 
 ## Comment thread
 

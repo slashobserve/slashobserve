@@ -57,6 +57,7 @@ type Service struct {
 	datasourceReadable DatasourceReadable
 	savedAgents        SavedAgents
 	a2aRunners         A2ARunners
+	heldTasks          HeldTasks
 	settings           Settings
 	catalogue          catalogue.Source
 	queuedKick         chan queuedStart

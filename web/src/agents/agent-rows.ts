@@ -96,6 +96,8 @@ export function lastRunText(run: LastRun): string {
       return run.investigation ? "Investigating" : "Running"
     case "canceling":
       return "Stopping"
+    case "input_required":
+      return "Waiting for input"
     case "failed":
       return "Failed"
     case "canceled":

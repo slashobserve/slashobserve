@@ -16,12 +16,13 @@ type runStateView struct {
 }
 
 var runStates = map[string]runStateView{
-	"queued":     {word: "Queued"},
-	"running":    {word: "Running"},
-	"canceling":  {word: "Stopping"},
-	runSucceeded: {word: "Done", settled: true},
-	"failed":     {word: "Failed", settled: true},
-	runCanceled:  {word: "Canceled", settled: true},
+	"queued":         {word: "Queued"},
+	"running":        {word: "Running"},
+	"canceling":      {word: "Stopping"},
+	"input_required": {word: "Waiting for input"},
+	runSucceeded:     {word: "Done", settled: true},
+	"failed":         {word: "Failed", settled: true},
+	runCanceled:      {word: "Canceled", settled: true},
 }
 
 func requestStateWord(state string) string {

@@ -25,6 +25,7 @@ const liveStates: ReadonlySet<string> = new Set([
   "queued",
   "running",
   "canceling",
+  "input_required",
 ])
 
 export function useProposalEdit(runId: string | null): ProposalEdit | null {

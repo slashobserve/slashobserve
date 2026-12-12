@@ -11,6 +11,7 @@ export function chatState(state: RequestSummary["state"]): {
     case "queued":
     case "running":
     case "canceling":
+    case "input_required":
       return { word: "Running", tone: "running" }
     case "succeeded":
       return { word: "Done", tone: "ok" }
@@ -218,6 +219,7 @@ export function chatOutcome(request: RequestSummary): string {
     case "queued":
     case "running":
     case "canceling":
+    case "input_required":
       return buildStatusText({
         status: request.status,
         build: request.build,

@@ -16,19 +16,25 @@ import (
 const protocolA2A = "a2a"
 
 func (a *Asks) postAgentChat(ctx context.Context, by auth.Principal, chat dbsqlc.GetPostConversationRow, in PostInput) (Posted, error) {
-	observation, err := a.agentObservation(ctx, by, chat.AgentID)
+	agent, err := a.agentRow(ctx, by, chat.AgentID)
 	if err != nil {
 		return Posted{}, err
 	}
-	switch {
-	case in.ThreadID.Valid:
+	if in.ThreadID.Valid && agent.Protocol == protocolA2A {
+		if err := agentChatFields(in); err != nil {
+			return Posted{}, err
+		}
+		return a.answerAgent(ctx, by, chat, agent, in)
+	}
+	observation, err := observationOf(agent)
+	if err != nil {
+		return Posted{}, err
+	}
+	if in.ThreadID.Valid {
 		return Posted{}, &InvalidInputError{Code: CodeChatNotPostable, Message: "a saved agent's chat takes questions at its top level; its run threads take no replies"}
-	case in.Kind != nil:
-		return Posted{}, fieldNotAllowed("kind applies only to a private chat; a question in a saved agent's chat is an ask")
-	case in.BlockID != nil || in.ReplyToID != nil:
-		return Posted{}, fieldNotAllowed("block_id and reply_to_id apply only to an observation's shared chat threads")
-	case in.To == ToEveryone:
-		return Posted{}, fieldNotAllowed("a message in a saved agent's chat is a question for Observer; to everyone is not supported")
+	}
+	if err := agentChatFields(in); err != nil {
+		return Posted{}, err
 	}
 	id, kind := observation.String(), revisions.KindAsk
 	req := revisions.StartRequest{
@@ -52,27 +58,43 @@ func (a *Asks) postAgentChat(ctx context.Context, by auth.Principal, chat dbsqlc
 	}, nil
 }
 
-func (a *Asks) agentObservation(ctx context.Context, by auth.Principal, agent pgtype.UUID) (pgtype.UUID, error) {
+func agentChatFields(in PostInput) error {
+	switch {
+	case in.Kind != nil:
+		return fieldNotAllowed("kind applies only to a private chat; a question in a saved agent's chat is an ask")
+	case in.BlockID != nil || in.ReplyToID != nil:
+		return fieldNotAllowed("block_id and reply_to_id apply only to an observation's shared chat threads")
+	case in.To == ToEveryone:
+		return fieldNotAllowed("a message in a saved agent's chat is a question for Observer; to everyone is not supported")
+	}
+	return nil
+}
+
+func (a *Asks) agentRow(ctx context.Context, by auth.Principal, agent pgtype.UUID) (dbsqlc.Agent, error) {
 	row, err := a.service.db.Queries().GetSavedAgent(ctx, agent)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return pgtype.UUID{}, ErrNotFound
+		return dbsqlc.Agent{}, ErrNotFound
 	}
 	if err != nil {
-		return pgtype.UUID{}, fmt.Errorf("read the chat's saved agent: %w", err)
+		return dbsqlc.Agent{}, fmt.Errorf("read the chat's saved agent: %w", err)
 	}
 	owner := string(by.Kind) == row.OwnerKind && by.ID == row.OwnerID.String()
 	if !owner && by.Role != auth.RoleAdmin {
 		if !row.ObservationID.Valid {
-			return pgtype.UUID{}, ErrNotFound
+			return dbsqlc.Agent{}, ErrNotFound
 		}
 		placed, err := a.service.observations.Access(ctx, by, row.ObservationID)
 		switch {
 		case isHidden(err), err == nil && !placed.Abilities.View:
-			return pgtype.UUID{}, ErrNotFound
+			return dbsqlc.Agent{}, ErrNotFound
 		case err != nil:
-			return pgtype.UUID{}, err
+			return dbsqlc.Agent{}, err
 		}
 	}
+	return row, nil
+}
+
+func observationOf(row dbsqlc.Agent) (pgtype.UUID, error) {
 	if row.Protocol == protocolA2A || !row.ObservationID.Valid {
 		return pgtype.UUID{}, &InvalidInputError{Code: CodeChatNotPostable, Message: "this agent's chat takes no questions: it answers through its own runs"}
 	}

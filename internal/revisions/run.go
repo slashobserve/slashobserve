@@ -89,7 +89,7 @@ func RunOf(row dbsqlc.RunRow) (Run, error) {
 	input.Prompt, input.SubjectObservationID = row.Prompt, row.SubjectObservationID
 	return Run{
 		ID: row.ID, WorkspaceID: row.WorkspaceID, DashboardID: row.DashboardID, CommentID: row.CommentID,
-		Status: row.Status, State: row.State, Attempts: row.Attempts, CheckFailures: row.CheckFailures, LeaseUntil: row.LeaseUntil,
+		Status: statusOf(row), State: row.State, Attempts: row.Attempts, CheckFailures: row.CheckFailures, LeaseUntil: row.LeaseUntil,
 		ResultVersion: row.ResultVersion, ResultKind: row.ResultKind, BuildSavedAt: row.BuildSavedAt,
 		CommittedKind: row.CommittedKind, CommittedVersion: row.CommittedVersion, CommittedDashboardID: row.CommittedDashboardID,
 		Error: row.Error, FailureCode: row.FailureCode,
