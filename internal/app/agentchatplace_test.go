@@ -89,9 +89,7 @@ func TestAnAgentsChatIsReadByWhoCanSeeTheAgentAndTheFolderItsObservationIsIn(t *
 		t.Fatal(err)
 	}
 	audit := foldertest.AdminsOnly(t, d, "Audit")
-	if _, err := notes.Move(t.Context(), admin, observation, audit); err != nil {
-		t.Fatalf("move the observation: %v", err)
-	}
+	d.Exec(t, `UPDATE observations SET folder_id = $1 WHERE id = $2`, audit, observation)
 	place, err := read(t.Context(), admin, agent)
 	if err != nil || !place.AdminsOnly || place.Folder != audit.String() {
 		t.Errorf("an Admin reads the chat of an agent in an admins-only folder as %+v, %v", place, err)
