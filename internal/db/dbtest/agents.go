@@ -24,7 +24,7 @@ var AgentCases = []AgentCase{
 	{Kind: "saved", Name: "Checkout watcher", WantName: "Checkout watcher", WantLabel: "Checkout watcher"},
 	{Kind: "a2a", Name: "Incident bot", WantName: "Incident bot", WantLabel: "Incident bot"},
 	{Kind: "service_account", Name: "pager", WantName: "pager", WantLabel: "pager"},
-	{Kind: "mcp", Name: "claude-code", WantName: "Claude Code", WantLabel: "", Origin: "mcp", Client: "claude-code"},
+	{Kind: "mcp", Name: "claude-code", WantName: "Claude Code", WantLabel: "Claude Code", Origin: "mcp", Client: "claude-code"},
 }
 
 func (c AgentCase) Private() bool {
@@ -84,12 +84,9 @@ type Byline struct {
 	HasRunID bool
 }
 
-func (c AgentCase) Wrong(person string, seesPrivate bool, got Byline) string {
+func (c AgentCase) Wrong(seesPrivate bool, got Byline) string {
 	want := c.WantName
 	label := c.WantLabel
-	if c.Kind == "mcp" {
-		label = person
-	}
 	if c.Private() && !seesPrivate {
 		want, label = c.Generic(), c.Generic()
 	}

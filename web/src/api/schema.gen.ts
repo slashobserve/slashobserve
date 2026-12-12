@@ -7315,7 +7315,7 @@ export interface components {
              * @description The agent request that made the change for this person or key, whatever kind of agent ran it; else null.
              */
             run_id: string | null;
-            /** @description The one display text: `Observer` when the built-in agent acted, the agent's name when a saved agent, an A2A agent or a service account acted through a run, else the name of the person or key, over MCP too. */
+            /** @description The one display text: `Observer` when the built-in agent acted, the agent's name when a saved agent, a connected agent, an A2A agent or a service account acted through a run, else the name of the person or key, over MCP too. */
             label: string;
             /** @description The person or key an agent acted for; null when they acted themselves. */
             acting_for: {

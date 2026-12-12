@@ -3214,7 +3214,7 @@ components:
         label:
           type: string
           minLength: 1
-          description: "The one display text: `Observer` when the built-in agent acted, the agent's name when a saved agent, an A2A agent or a service account acted through a run, else the name of the person or key, over MCP too."
+          description: "The one display text: `Observer` when the built-in agent acted, the agent's name when a saved agent, a connected agent, an A2A agent or a service account acted through a run, else the name of the person or key, over MCP too."
         acting_for:
           type: object
           nullable: true

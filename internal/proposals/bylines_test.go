@@ -42,19 +42,19 @@ func TestAProposalNamesTheAgentOfItsRunToWhoMaySeeIt(t *testing.T) {
 		}
 		for as, sees := range map[string]bool{"editor": true, "admin": true, "viewer": false} {
 			one := decode[bylined](t, e.api.do(t, as, http.MethodGet, "/api/v1/proposals/"+ref.ID, ""))
-			if msg := c.Wrong("cy", sees, bylineOf(one.Actor)); msg != "" {
+			if msg := c.Wrong(sees, bylineOf(one.Actor)); msg != "" {
 				t.Errorf("%s reads the proposal of a %s run: %s", as, c.Kind, msg)
 			}
 			listed := decode[struct{ Proposals []bylined }](t, e.api.do(t, as, http.MethodGet, "/api/v1/dashboards/"+e.board.String()+"/proposals?run_id="+run.String(), "")).Proposals
 			if len(listed) != 1 {
 				t.Fatalf("%s lists %d proposals of the %s run", as, len(listed), c.Kind)
 			}
-			if msg := c.Wrong("cy", sees, bylineOf(listed[0].Actor)); msg != "" {
+			if msg := c.Wrong(sees, bylineOf(listed[0].Actor)); msg != "" {
 				t.Errorf("%s lists the proposal of a %s run: %s", as, c.Kind, msg)
 			}
 		}
 		closed := decode[bylined](t, e.api.do(t, "admin", http.MethodPost, "/api/v1/proposals/"+ref.ID+"/discard", `{"reason":"not needed"}`))
-		if msg := c.Wrong("cy", true, bylineOf(closed.Actor)); msg != "" {
+		if msg := c.Wrong(true, bylineOf(closed.Actor)); msg != "" {
 			t.Errorf("an admin discards the proposal of a %s run, and the response reads: %s", c.Kind, msg)
 		}
 	}

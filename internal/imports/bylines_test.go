@@ -39,7 +39,7 @@ func TestAnImportNamesTheAgentOfTheRunThatMadeItToWhoMaySeeIt(t *testing.T) {
 		if c.Origin == "" {
 			saved := dashboards.NewDashboardVersionJSON(imported.Dashboard, imported.Version)
 			for what, got := range map[string]actor.JSON{"record": imported.Record.Actor.JSON(), "creator": saved.Dashboard.Creator.Actor, "version": saved.Version.Actor} {
-				if msg := c.Wrong("ed", true, bylineOf(got)); msg != "" {
+				if msg := c.Wrong(true, bylineOf(got)); msg != "" {
 					t.Errorf("a fresh import, %s run, %s: %s", c.Kind, what, msg)
 				}
 			}
@@ -54,7 +54,7 @@ func TestAnImportNamesTheAgentOfTheRunThatMadeItToWhoMaySeeIt(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: %v", c.Kind, err)
 			}
-			if msg := c.Wrong("ed", reader.sees, bylineOf(read.Actor.JSON())); msg != "" {
+			if msg := c.Wrong(reader.sees, bylineOf(read.Actor.JSON())); msg != "" {
 				t.Errorf("%s reads the import of a %s run: %s", reader.who.Name, c.Kind, msg)
 			}
 		}
@@ -69,7 +69,7 @@ func TestAnImportNamesTheAgentOfTheRunThatMadeItToWhoMaySeeIt(t *testing.T) {
 		if updated.code != http.StatusOK {
 			t.Fatalf("the import route updating a dashboard made by a %s run: %d %s", c.Kind, updated.code, updated.raw)
 		}
-		wanted := c.Wrong("ed", true, dbtest.Byline{Kind: str(path(updated.body, "dashboard", "creator", "actor", "agent", "kind")), Name: str(path(updated.body, "dashboard", "creator", "actor", "agent", "name")), Label: str(path(updated.body, "dashboard", "creator", "actor", "label")), HasAgent: path(updated.body, "dashboard", "creator", "actor", "agent") != nil, HasRunID: path(updated.body, "dashboard", "creator", "actor", "run_id") != nil})
+		wanted := c.Wrong(true, dbtest.Byline{Kind: str(path(updated.body, "dashboard", "creator", "actor", "agent", "kind")), Name: str(path(updated.body, "dashboard", "creator", "actor", "agent", "name")), Label: str(path(updated.body, "dashboard", "creator", "actor", "label")), HasAgent: path(updated.body, "dashboard", "creator", "actor", "agent") != nil, HasRunID: path(updated.body, "dashboard", "creator", "actor", "run_id") != nil})
 		if wanted != "" {
 			t.Errorf("the importer updates the import of a %s run, and the creator reads: %s", c.Kind, wanted)
 		}

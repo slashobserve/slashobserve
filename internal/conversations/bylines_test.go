@@ -25,7 +25,7 @@ var bylineCases = []bylineCase{
 	{kind: "saved", agent: "Checkout watcher", wantKind: "saved", wantName: "Checkout watcher", wantLabel: "Checkout watcher"},
 	{kind: "a2a", agent: "Incident bot", wantKind: "a2a", wantName: "Incident bot", wantLabel: "Incident bot"},
 	{kind: "service_account", agent: "pager", wantKind: "service_account", wantName: "pager", wantLabel: "pager"},
-	{kind: "mcp", agent: "claude-code", wantKind: "mcp", wantName: "Claude Code", wantLabel: "ed", origin: "mcp", client: "claude-code"},
+	{kind: "mcp", agent: "claude-code", wantKind: "mcp", wantName: "Claude Code", wantLabel: "Claude Code", origin: "mcp", client: "claude-code"},
 }
 
 func (w *world) agentOfKind(t *testing.T, owner auth.Principal, c bylineCase) pgtype.UUID {
