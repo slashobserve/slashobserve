@@ -138,10 +138,17 @@ function LoadedObservation({
     [permissions.comment, editing, replaceEditor]
   )
   const closeEditor = useCallback(() => setEditing(null), [])
-  const savedFromEditor = useCallback((blockId: string) => {
-    setEditing(null)
-    setReveal({ id: blockId, focus: true })
-  }, [])
+  const closeInspect = inspect.close
+  const setRcaOpen = rca.onOpenChange
+  const savedFromEditor = useCallback(
+    (blockId: string) => {
+      setEditing(null)
+      closeInspect()
+      setPanelShown(true)
+      setReveal({ id: blockId, focus: true })
+    },
+    [closeInspect]
+  )
 
   useEffect(() => {
     const target = focusAfterToggle.current
@@ -155,14 +162,27 @@ function LoadedObservation({
     (blockId: string) => setReveal({ id: blockId, focus: true }),
     []
   )
-  const onShowBlock = useCallback((blockId: string) => {
-    setPanelShown(true)
-    setReveal({ id: blockId, focus: true })
-  }, [])
-  const addedFromDiscussion = useCallback((blockId: string) => {
-    setPanelShown(true)
-    setReveal({ id: blockId, focus: false })
-  }, [])
+  const showBlock = useCallback(
+    (blockId: string, focus: boolean) =>
+      replaceEditor(() => {
+        setEditing(null)
+        setPicking(false)
+        setMoving(false)
+        closeInspect()
+        setRcaOpen(false)
+        setPanelShown(true)
+        setReveal({ id: blockId, focus })
+      }),
+    [replaceEditor, closeInspect, setRcaOpen]
+  )
+  const onShowBlock = useCallback(
+    (blockId: string) => showBlock(blockId, true),
+    [showBlock]
+  )
+  const addedFromDiscussion = useCallback(
+    (blockId: string) => showBlock(blockId, false),
+    [showBlock]
+  )
 
   function onToggle() {
     if (panelShown) {
