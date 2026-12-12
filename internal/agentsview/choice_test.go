@@ -13,7 +13,9 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
+	"github.com/slashobserve/slashobserve/internal/workspacesettings"
 )
 
 var moduleOff = Observe{ModuleOn: func(context.Context) bool { return false }}
@@ -27,7 +29,7 @@ type roster struct {
 func newRoster(t *testing.T) roster {
 	t.Helper()
 	f := newFixture(t)
-	r := roster{f: f, ada: f.user("ada", auth.RoleEditor), bob: f.user("bob", auth.RoleEditor)}
+	r := roster{f: f, ada: f.user("ada", auth.RoleAdmin), bob: f.user("bob", auth.RoleEditor)}
 	open := foldertest.Open(t, f.d, "Checkout")
 	f.savedAgentWatching(r.ada, "Nightly", open.String())
 	f.grantAgent("Claude", f.grant(r.ada, "Claude Code", true))
@@ -37,6 +39,11 @@ func newRoster(t *testing.T) roster {
 	f.a2aAgent(r.ada, "Remote")
 	r.observer = f.one(`SELECT id FROM agents WHERE builtin AND owner_id IS NULL`)
 	return r
+}
+
+func newHandler(d *dbtest.Database, observe Observe) *Handler {
+	logger := slog.New(slog.DiscardHandler)
+	return NewHandler(d.DB, observe, workspacesettings.New(d.DB, logger, nil), logger)
 }
 
 func mustUUID(t *testing.T, s string) pgtype.UUID {
@@ -109,8 +116,10 @@ func TestTheSettingsLeaveASharedChatAndACommentAgentAlone(t *testing.T) {
 	t.Parallel()
 	r := newRoster(t)
 	r.turnOff("private_chat_connected_agents", "private_chat_service_accounts", "private_chat_a2a_agents")
-	want := []string{"Claude", "Nightly", "Observer", "Remote", "ci"}
-	for _, purpose := range []string{"shared_responder", "comment_agent"} {
+	for purpose, want := range map[string][]string{
+		"shared_responder": {"Claude", "Nightly", "Observer", "Remote", "ci"},
+		"comment_agent":    {"Claude", "Nightly", "Observer", "Remote"},
+	} {
 		if got := names(r.choose(r.ada, Observe{}, "?purpose="+purpose)); !slices.Equal(got, want) {
 			t.Errorf("%s offers %v, want %v", purpose, got, want)
 		}
@@ -122,7 +131,11 @@ func TestWithTheModuleOffNoPurposeOffersObserverOrASavedAgentAndThereIsNoDefault
 	r := newRoster(t)
 	for _, purpose := range []string{"private_responder", "shared_responder", "comment_agent"} {
 		got := r.choose(r.ada, moduleOff, "?purpose="+purpose)
-		if want := []string{"Claude", "Remote", "ci"}; !slices.Equal(names(got), want) {
+		want := []string{"Claude", "Remote", "ci"}
+		if purpose == "comment_agent" {
+			want = []string{"Claude", "Remote"}
+		}
+		if !slices.Equal(names(got), want) {
 			t.Errorf("%s offers %v, want %v", purpose, names(got), want)
 		}
 		if got.DefaultAgentID != nil {
@@ -203,7 +216,7 @@ func TestTheCheckAnswersWhatTheListOffers(t *testing.T) {
 	t.Parallel()
 	r := newRoster(t)
 	r.turnOff("private_chat_a2a_agents")
-	h := NewHandler(r.f.d.DB, Observe{}, slog.New(slog.DiscardHandler))
+	h := newHandler(r.f.d, Observe{})
 	id := func(name string) string { return r.f.one(`SELECT id FROM agents WHERE name = $1`, name) }
 	hidden := foldertest.AdminsOnly(t, r.f.d, "Private")
 	dashboard := r.f.dashboard("Hidden", r.ada)
@@ -231,6 +244,9 @@ func TestTheCheckAnswersWhatTheListOffers(t *testing.T) {
 		{r.bob, PurposePrivateResponder, &subject, "Observer", false},
 		{root, PurposeCommentAgent, &subject, "Observer", true},
 		{r.ada, PurposeCommentAgent, nil, "idle", false},
+		{r.ada, PurposeCommentAgent, nil, "ci", false},
+		{r.ada, PurposeSharedResponder, nil, "ci", true},
+		{r.bob, PurposeSharedResponder, nil, "Remote", false},
 	} {
 		got, err := h.MayChoose(t.Context(), c.who, c.subject, c.purpose, mustUUID(t, id(c.agent)))
 		if err != nil || got != c.want {
@@ -278,12 +294,36 @@ func TestACallerWhoLeftBeforeTheAnswerIsNotToldOfAFailure(t *testing.T) {
 func TestACallerWhoseIdIsNotAnIdCannotChooseAnything(t *testing.T) {
 	t.Parallel()
 	r := newRoster(t)
-	h := NewHandler(r.f.d.DB, Observe{}, slog.New(slog.DiscardHandler))
+	h := newHandler(r.f.d, Observe{})
 	nobody := auth.Principal{Kind: auth.KindUser, ID: "nobody", Role: auth.RoleEditor}
 	subject := Subject{Kind: SubjectDashboard, ID: mustUUID(t, r.f.dashboard("Any", r.ada))}
 	for _, s := range []*Subject{nil, &subject} {
 		if _, err := h.MayChoose(t.Context(), nobody, s, PurposeCommentAgent, mustUUID(t, r.observer)); err == nil {
 			t.Errorf("subject %v: a caller with no id was accepted", s)
 		}
+	}
+}
+
+func TestAnA2AAgentIsOfferedOnlyToWhoCouldStartItsRun(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	root := f.user("root", auth.RoleAdmin)
+	ed := f.user("ed", auth.RoleEditor)
+	for _, state := range []string{"active", "paused_admin", "paused", "paused_budget", "stopped_lost_access", "unreachable"} {
+		id := f.a2aAgent(ed, "Agent "+state)
+		f.d.Exec(t, `UPDATE agents SET state = $2 WHERE id = $1`, id, state)
+	}
+	r := roster{f: f}
+	want := []string{"Agent active", "Agent paused_admin", "Observer"}
+	for _, purpose := range []string{"private_responder", "shared_responder", "comment_agent"} {
+		if got := names(r.choose(root, Observe{}, "?purpose="+purpose)); !slices.Equal(got, want) {
+			t.Errorf("an Admin is offered %v for %s, want %v", got, purpose, want)
+		}
+		if got := names(r.choose(ed, Observe{}, "?purpose="+purpose)); !slices.Equal(got, []string{"Observer"}) {
+			t.Errorf("the owner, an Editor, is offered %v for %s, want only Observer", got, purpose)
+		}
+	}
+	if got := names(r.choose(root, Observe{}, "")); len(got) != 7 {
+		t.Errorf("the plain list holds %v: it must keep every A2A agent", got)
 	}
 }

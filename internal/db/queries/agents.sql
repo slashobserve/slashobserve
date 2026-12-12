@@ -40,6 +40,7 @@ WITH listed AS (
     AND (sqlc.narg('owner')::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = sqlc.narg('owner')::uuid)
     AND (sqlc.narg('q')::text IS NULL OR strpos(lower(a.name), lower(sqlc.narg('q')::text)) > 0)
     AND (sqlc.narg('kinds')::text[] IS NULL OR a.kind = ANY(sqlc.narg('kinds')::text[]))
+    AND (sqlc.narg('kinds')::text[] IS NULL OR a.kind <> 'a2a' OR a.state IN ('active', 'paused_admin'))
     AND (sqlc.narg('agent_id')::uuid IS NULL OR a.id = sqlc.narg('agent_id')::uuid)
   ORDER BY (a.kind = 'builtin') DESC, a.updated_at DESC, a.id DESC
   LIMIT @row_limit OFFSET @row_offset
@@ -123,6 +124,7 @@ FROM (SELECT x.*, CASE
     AND (sqlc.narg('owner')::uuid IS NULL OR coalesce(a.owner_id, g.user_id) = sqlc.narg('owner')::uuid)
     AND (sqlc.narg('q')::text IS NULL OR strpos(lower(a.name), lower(sqlc.narg('q')::text)) > 0)
     AND (sqlc.narg('kinds')::text[] IS NULL OR a.kind = ANY(sqlc.narg('kinds')::text[]))
+    AND (sqlc.narg('kinds')::text[] IS NULL OR a.kind <> 'a2a' OR a.state IN ('active', 'paused_admin'))
     AND (sqlc.narg('agent_id')::uuid IS NULL OR a.id = sqlc.narg('agent_id')::uuid);
 
 -- name: ConnectedGrantsOf :many

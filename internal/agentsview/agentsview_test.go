@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -162,7 +161,7 @@ func router(d *dbtest.Database, p auth.Principal, observe Observe, mw ...gin.Han
 		c.Request = c.Request.WithContext(auth.WithPrincipal(c.Request.Context(), p))
 		c.Next()
 	})
-	NewHandler(d.DB, observe, slog.New(slog.DiscardHandler)).Register(auth.NewRoutes(g))
+	newHandler(d, observe).Register(auth.NewRoutes(g))
 	return r
 }
 

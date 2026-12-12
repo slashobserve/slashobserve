@@ -107,8 +107,8 @@ type serviceAccountListJSON struct {
 	httpapi.Page
 }
 
-func NewHandler(database *db.DB, observe Observe, logger *slog.Logger) *Handler {
-	return &Handler{db: database, observe: observe, logger: logger, reads: audit.NewRepeats(), settings: workspacesettings.New(database, logger, nil)}
+func NewHandler(database *db.DB, observe Observe, settings *workspacesettings.Store, logger *slog.Logger) *Handler {
+	return &Handler{db: database, observe: observe, logger: logger, reads: audit.NewRepeats(), settings: settings}
 }
 
 func (h *Handler) Register(api auth.Routes) {

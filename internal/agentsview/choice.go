@@ -87,7 +87,7 @@ func (h *Handler) Choice(ctx context.Context, caller auth.Principal, subject *Su
 			return Choice{}, err
 		}
 	}
-	kinds, err := h.kindsFor(ctx, purpose)
+	kinds, err := h.kindsFor(ctx, caller, purpose)
 	if err != nil {
 		return Choice{}, err
 	}
@@ -114,7 +114,7 @@ func (h *Handler) MayChoose(ctx context.Context, caller auth.Principal, subject 
 	return total > 0, nil
 }
 
-func (h *Handler) kindsFor(ctx context.Context, purpose Purpose) ([]string, error) {
+func (h *Handler) kindsFor(ctx context.Context, caller auth.Principal, purpose Purpose) ([]string, error) {
 	settings, err := h.settings.For(ctx)
 	if err != nil {
 		return nil, err
@@ -128,10 +128,10 @@ func (h *Handler) kindsFor(ctx context.Context, purpose Purpose) ([]string, erro
 	if !private || responders.ConnectedAgents {
 		kinds = append(kinds, KindMCP)
 	}
-	if !private || responders.ServiceAccounts {
+	if purpose != PurposeCommentAgent && (!private || responders.ServiceAccounts) {
 		kinds = append(kinds, KindServiceAccount)
 	}
-	if !private || responders.A2AAgents {
+	if caller.Role == auth.RoleAdmin && (!private || responders.A2AAgents) {
 		kinds = append(kinds, KindA2A)
 	}
 	return kinds, nil
