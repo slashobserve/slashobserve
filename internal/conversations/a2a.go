@@ -85,22 +85,25 @@ func mentionOfAgentRow(ctx context.Context, q *dbsqlc.Queries, m Mention) (Menti
 		return Mention{ServiceAccountID: row.ServiceAccountID, Name: m.Name}, nil
 	case row.A2a:
 		return Mention{A2AAgentID: m.AgentRowID, Name: m.Name}, nil
+	case row.Saved:
+		return Mention{SavedAgentID: m.AgentRowID, Name: m.Name}, nil
 	}
 	return Mention{}, errInvalidMention
 }
 
 type mentionedAgentRow struct {
-	name string
-	a2a  bool
+	name  string
+	a2a   bool
+	saved bool
 }
 
 func readMentionedAgent(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, lock bool) (mentionedAgentRow, error) {
 	if lock {
 		row, err := q.LockMentionableAgentRow(ctx, id)
-		return mentionedAgentRow{name: row.Name, a2a: row.A2a}, err
+		return mentionedAgentRow{name: row.Name, a2a: row.A2a, saved: row.Saved}, err
 	}
 	row, err := q.MentionableAgentRow(ctx, id)
-	return mentionedAgentRow{name: row.Name, a2a: row.A2a}, err
+	return mentionedAgentRow{name: row.Name, a2a: row.A2a, saved: row.Saved}, err
 }
 
 func (s *Service) mentionableA2A(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, m Mention, lock bool) (string, error) {

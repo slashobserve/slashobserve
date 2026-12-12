@@ -1175,7 +1175,7 @@ func (s *Service) recordMentions(ctx context.Context, q *dbsqlc.Queries, by auth
 		switch m.Kind() {
 		case mentionAgent:
 			params.Agent = pgtype.Text{String: m.Agent, Valid: true}
-		case mentionGrant, mentionServiceAccount, mentionA2A:
+		case mentionGrant, mentionServiceAccount, mentionA2A, mentionSaved:
 			agent, err := s.agentMentionParams(ctx, q, by, m, &params)
 			if err != nil {
 				return nil, err
@@ -1212,6 +1212,7 @@ type mentionRow struct {
 	GrantID          pgtype.UUID `json:"grant_id"`
 	ServiceAccountID pgtype.UUID `json:"service_account_id"`
 	A2AAgentID       pgtype.UUID `json:"a2a_agent_id"`
+	SavedAgentID     pgtype.UUID `json:"saved_agent_id"`
 	Name             string      `json:"name"`
 }
 
@@ -1236,6 +1237,14 @@ func (s *Service) agentMentionParams(ctx context.Context, q *dbsqlc.Queries, by 
 		m.Name = capName(name)
 		params.ServiceAccountID, params.Name = m.ServiceAccountID, m.Name
 		return m, mentionedAgent(ctx, q, revisions.AssignServiceAccount, m.ServiceAccountID)
+	case mentionSaved:
+		name, err := s.mentionableSaved(ctx, q, by, m, true)
+		if err != nil {
+			return m, err
+		}
+		m.Name = cmp.Or(capName(name), m.Name)
+		params.SavedAgentID, params.Name = m.SavedAgentID, m.Name
+		return m, nil
 	}
 	name, err := s.mentionableA2A(ctx, q, by, m, true)
 	if err != nil {
@@ -1318,7 +1327,7 @@ func (s *Service) mentionsByMessage(ctx context.Context, q *dbsqlc.Queries, mess
 	}
 	byMessage := make(map[pgtype.UUID][]Mention, len(messageIDs))
 	for _, r := range rows {
-		byMessage[r.MessageID] = append(byMessage[r.MessageID], Mention{UserID: r.UserID, Agent: r.Agent, GrantID: r.AgentGrantID, ServiceAccountID: r.AgentServiceAccountID, A2AAgentID: r.A2aAgentID, Name: r.Name})
+		byMessage[r.MessageID] = append(byMessage[r.MessageID], Mention{UserID: r.UserID, Agent: r.Agent, GrantID: r.AgentGrantID, ServiceAccountID: r.AgentServiceAccountID, A2AAgentID: r.A2aAgentID, SavedAgentID: r.SavedAgentID, Name: r.Name})
 	}
 	for _, mentions := range byMessage {
 		sortMentions(mentions)

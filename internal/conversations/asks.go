@@ -234,6 +234,8 @@ func (r *ask) reachOf(q *dbsqlc.Queries, agent revisions.Assignee) (reach, error
 		}
 	case revisions.AssignA2A:
 		return r.a2aReach(q, agent)
+	case assignSaved:
+		return r.savedReach(q, agent)
 	}
 	return reachable, nil
 }
@@ -260,8 +262,11 @@ func (r *ask) a2aReach(q *dbsqlc.Queries, agent revisions.Assignee) (reach, erro
 }
 
 func notYourAgentMessage(agent revisions.Assignee) string {
-	if agent.Kind == revisions.AssignA2A {
+	switch agent.Kind {
+	case revisions.AssignA2A:
 		return "this thread's agent is an A2A agent you may not run; mention your own agent or @observer to ask, the message was saved without a run"
+	case assignSaved:
+		return "this thread's agent is a saved agent you may not run now; mention your own agent or @observer to ask, the message was saved without a run"
 	}
 	return "this thread's agent is someone else's connected agent; mention your own agent or @observer to ask, the message was saved without a run"
 }
@@ -425,6 +430,11 @@ func (r *ask) enqueue(q *dbsqlc.Queries, thread Thread, message Message, agent r
 	if err != nil {
 		return revisions.Run{}, err
 	}
+	var picked pgtype.UUID
+	if agent.Kind == assignSaved {
+		picked = agent.ID
+		agent = revisions.Assignee{Kind: revisions.AssignBuiltin}
+	}
 	params := revisions.InvestigateParams{
 		Prompt:          prompt,
 		By:              r.by,
@@ -446,6 +456,9 @@ func (r *ask) enqueue(q *dbsqlc.Queries, thread Thread, message Message, agent r
 	ctx, err := r.withA2AScope(agent)
 	if err != nil {
 		return revisions.Run{}, err
+	}
+	if picked.Valid {
+		ctx = revisions.WithPickedAgent(ctx, picked)
 	}
 	return r.asks.queue.EnqueueAssignedInvestigate(ctx, q, params)
 }

@@ -65,11 +65,13 @@ WHERE g.id = @id AND g.user_id = @user_id AND oauth_grant_live(g);
 SELECT name FROM service_accounts WHERE id = @id AND takes_runs;
 
 -- name: MentionableAgentRow :one
-SELECT a.name, (a.builtin AND a.owner_id IS NULL)::boolean AS observer, a.grant_id, a.service_account_id, (a.protocol = 'a2a')::boolean AS a2a
+SELECT a.name, (a.builtin AND a.owner_id IS NULL)::boolean AS observer, a.grant_id, a.service_account_id, (a.protocol = 'a2a')::boolean AS a2a,
+  (a.owner_id IS NOT NULL AND a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol <> 'a2a')::boolean AS saved
 FROM agents a WHERE a.id = @id;
 
 -- name: LockMentionableAgentRow :one
-SELECT a.name, (a.protocol = 'a2a')::boolean AS a2a
+SELECT a.name, (a.protocol = 'a2a')::boolean AS a2a,
+  (a.owner_id IS NOT NULL AND a.grant_id IS NULL AND a.service_account_id IS NULL AND a.protocol <> 'a2a')::boolean AS saved
 FROM agents a WHERE a.id = @id FOR KEY SHARE;
 
 -- name: CountObservationMessages :many

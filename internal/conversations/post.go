@@ -20,14 +20,10 @@ const (
 	CodeFieldNotAllowed = "field_not_allowed"
 	CodeChatNotPostable = "chat_not_postable"
 
-	CodeAgentNotSupported = "agent_not_supported"
-
 	DeliveryRun           = "run"
 	DeliveryWaitsForAgent = "waits_for_agent"
 	DeliveryNoRun         = "no_run"
 )
-
-var errAgentNotSupported = &InvalidInputError{Code: CodeAgentNotSupported, Message: "saved agents are not offered in a shared chat yet"}
 
 type PostInput struct {
 	ChatID    pgtype.UUID
@@ -95,9 +91,6 @@ func (a *Asks) Post(ctx context.Context, by auth.Principal, in PostInput) (Poste
 		purpose := agentsview.PurposeCommentAgent
 		if chat.Visibility == visibilityPrivate {
 			purpose = agentsview.PurposePrivateResponder
-		}
-		if purpose == agentsview.PurposeCommentAgent && in.Agent.Kind == AgentKindSaved {
-			return Posted{}, errAgentNotSupported
 		}
 		agent, err := a.service.chosenAgent(ctx, by, *in.Agent, purpose)
 		if err != nil {

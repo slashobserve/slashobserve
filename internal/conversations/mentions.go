@@ -25,6 +25,7 @@ const (
 	mentionGrant          = "grant"
 	mentionServiceAccount = "service_account"
 	mentionA2A            = "a2a"
+	mentionSaved          = "saved"
 	mentionAgentRow       = "agent_row"
 )
 
@@ -36,6 +37,7 @@ type Mention struct {
 	GrantID          pgtype.UUID
 	ServiceAccountID pgtype.UUID
 	A2AAgentID       pgtype.UUID
+	SavedAgentID     pgtype.UUID
 	AgentRowID       pgtype.UUID
 	Name             string
 }
@@ -50,6 +52,8 @@ func (m Mention) Kind() string {
 		return mentionServiceAccount
 	case m.A2AAgentID.Valid:
 		return mentionA2A
+	case m.SavedAgentID.Valid:
+		return mentionSaved
 	case m.AgentRowID.Valid:
 		return mentionAgentRow
 	}
@@ -66,6 +70,8 @@ func (m Mention) RefID() string {
 		return m.ServiceAccountID.String()
 	case m.A2AAgentID.Valid:
 		return m.A2AAgentID.String()
+	case m.SavedAgentID.Valid:
+		return m.SavedAgentID.String()
 	case m.AgentRowID.Valid:
 		return m.AgentRowID.String()
 	}

@@ -6,7 +6,7 @@ export type Delivery = {
 }
 
 export type ThreadAgent = {
-  kind: "builtin" | "grant" | "service_account" | "a2a"
+  kind: "builtin" | "grant" | "service_account" | "a2a" | "saved"
   id: string | null
   asking?: boolean
 }
