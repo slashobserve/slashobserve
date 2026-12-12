@@ -328,12 +328,6 @@ func (h *ObserveHandler) createObserve(c *gin.Context) {
 		h.service.fail(c, "enqueue agent request", err, principalAttrs(c)...)
 		return
 	}
-	if chosen != nil && req.ChatID == nil && req.ThreadID == nil {
-		if err := h.service.rememberResponder(ctx, started, *chosen); err != nil {
-			h.service.fail(c, "set the responder of a new chat", err, slog.String("agent_request_id", started.ID.String()))
-			return
-		}
-	}
 	view, err := h.runs.renderStarted(c.Request.Context(), started, httpapi.Caller(c))
 	if err != nil {
 		h.service.fail(c, "render agent request", err, slog.String("agent_request_id", started.ID.String()))

@@ -115,6 +115,9 @@ func takeChat(ctx context.Context, conversations Conversations, q *dbsqlc.Querie
 	if err := conversations.OpenChat(ctx, q, opening); err != nil {
 		return chatSlot{}, fmt.Errorf("create chat: %w", err)
 	}
+	if err := rememberNewChatResponder(ctx, q, id); err != nil {
+		return chatSlot{}, err
+	}
 	return chatSlot{chat: id, turn: id, created: true, subject: subject}, nil
 }
 
