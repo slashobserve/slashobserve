@@ -196,7 +196,11 @@ func TestAClaimsInputIsTheInputOfItsBriefAndKeepsWhatItSaw(t *testing.T) {
 		t.Errorf("claim input %s\nbrief input %s", fromClaim, fromBrief)
 	}
 	w.finish(req, tools.RunFinish{Outcome: "failed"})
-	if at, want := w.chatBookmark(claimed.Run.Place.ChatID), fmt.Sprintf("%d/%d", claimed.Seen.Xid, claimed.Seen.Seq); at != want {
+	briefSeen := got.Brief.RunInput.Seen
+	if briefSeen == nil {
+		t.Fatal("the brief kept nothing it saw")
+	}
+	if at, want := w.chatBookmark(claimed.Run.Place.ChatID), fmt.Sprintf("%d/%d", briefSeen.Xid, briefSeen.Seq); at != want {
 		t.Errorf("bookmark %s, want %s", at, want)
 	}
 
