@@ -138,7 +138,7 @@ export function ChatHome({
     (dashboards.isPending || lookup.isLoading)
 
   return (
-    <div className="flex min-h-full w-full flex-col items-start min-[1440px]:items-center">
+    <div className="flex min-h-full w-full flex-col items-center">
       <div className="flex w-full max-w-[820px] flex-1 flex-col gap-7 pb-8 narrow:gap-5">
         <div className="-mt-1 narrow:-mt-[5px]">
           <ScopeBar

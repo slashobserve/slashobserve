@@ -6,7 +6,7 @@ import { componentSchemas } from "@/api/schema.zod.gen"
 import { EmptyStudio } from "@/agents/empty-studio"
 import { ChatHome } from "@/chat/chat-home"
 import { Conversation } from "@/chat/conversation"
-import { AgentChat } from "@/studio/agent-chat"
+import { AgentAskDock } from "@/studio/agent-chat"
 import { fixture } from "@/test/api-fixtures"
 import { fakeApi, renderSignedIn } from "@/test/signed-in"
 
@@ -54,7 +54,11 @@ describe("the docked composer", () => {
       "/c/r9"
     )
     const agentPage = await dockOf(
-      <AgentChat chatId="c1" agentName="Checkout watcher" answersQuestions />,
+      <AgentAskDock
+        chatId="c1"
+        agentName="Checkout watcher"
+        answersQuestions
+      />,
       "/agents/a1"
     )
     const studio = await dockOf(<EmptyStudio agents={[]} />, "/agents")
