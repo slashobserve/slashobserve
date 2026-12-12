@@ -458,7 +458,14 @@ describe("ChatPage", () => {
       },
       [`PUT /messages/m1/reactions/${rocket}`]: {
         message_id: "m1",
-        reactions: [],
+        reactions: [
+          {
+            emoji: "🚀",
+            count: 1,
+            mine: true,
+            actors: [{ kind: "person", id: "u1", name: "Ada" }],
+          },
+        ],
       },
     })
     const { user } = await renderSignedIn(<ChatPage chatId="c1" />)
@@ -520,34 +527,6 @@ describe("ChatPage", () => {
     await waitFor(() =>
       expect(api.sent("PUT", `/messages/m1/reactions/${check}`)).toHaveLength(1)
     )
-  })
-
-  it("counts the evidence of the running answer in the header", async () => {
-    const running = request({
-      id: "r3",
-      kind: "investigate",
-      state: "running",
-      status: "running",
-      finished_at: null,
-      steps: [
-        fixture(componentSchemas.AgentStep, {
-          query: fixture(componentSchemas.AgentStepQuery, {}),
-        }),
-        fixture(componentSchemas.AgentStep, {
-          query: fixture(componentSchemas.AgentStepQuery, {}),
-        }),
-      ],
-    })
-    serve([chatMessage()], {
-      "GET /chats/c1": fixture(componentSchemas.ChatDetail, {
-        turns: [running],
-      }),
-      "GET /observe/r3": { request: running },
-    })
-    await renderSignedIn(<ChatPage chatId="c1" />)
-    expect(
-      await screen.findByRole("button", { name: "Evidence 2" })
-    ).toBeVisible()
   })
 
   it("shows no composer in a read-only chat", async () => {

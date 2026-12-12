@@ -4,11 +4,11 @@ import {
   type InfiniteData,
   type QueryKey,
 } from "@tanstack/react-query"
+import { useRouteContext } from "@tanstack/react-router"
 import { toast } from "sonner"
 
 import { api } from "@/api/client"
 import { unwrap } from "@/api/errors"
-import { meQuery } from "@/api/me"
 import type { components } from "@/api/schema.gen"
 
 export type Reaction = components["schemas"]["Reaction"]
@@ -85,6 +85,7 @@ function toggled(
 
 export function useReactToMessage(queryKey: QueryKey) {
   const queryClient = useQueryClient()
+  const { principal } = useRouteContext({ from: "/_authed" })
   const mutationKey = [...queryKey, "react"]
   return useMutation({
     mutationKey,
@@ -105,11 +106,10 @@ export function useReactToMessage(queryKey: QueryKey) {
       const before = queryClient.getQueryData<ReactedCache>(queryKey)
       const current = reactionsOf(before, input.messageId)
       if (current === undefined) return { before }
-      const me = await queryClient.ensureQueryData(meQuery())
       const actor: Actor = {
-        kind: me.kind === "user" ? "person" : "agent",
-        id: me.id,
-        name: me.name,
+        kind: principal.kind === "user" ? "person" : "agent",
+        id: principal.id,
+        name: principal.name,
       }
       queryClient.setQueryData<ReactedCache>(queryKey, (data) =>
         withReactions(
@@ -119,6 +119,12 @@ export function useReactToMessage(queryKey: QueryKey) {
         )
       )
       return { before }
+    },
+    onSuccess: async (body) => {
+      await queryClient.cancelQueries({ queryKey })
+      queryClient.setQueryData<ReactedCache>(queryKey, (data) =>
+        withReactions(data, body.message_id, body.reactions)
+      )
     },
     onError: (_error, _input, context) => {
       if (context?.before !== undefined) {
