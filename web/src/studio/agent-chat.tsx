@@ -58,6 +58,7 @@ function byCreation(a: AgentChatMessage, b: AgentChatMessage): number {
 }
 
 function ChatEntry({ message }: { message: AgentChatMessage }) {
+  const person = writtenByPerson(message.actor)
   const working =
     message.run !== null && workingStates.includes(message.run.state)
   return (
