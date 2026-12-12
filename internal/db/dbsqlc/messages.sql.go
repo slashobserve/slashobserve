@@ -580,8 +580,8 @@ func (q *Queries) ReadThreadMessages(ctx context.Context, ids []pgtype.UUID) ([]
 	return items, nil
 }
 
-const setConversationPageThread = `-- name: SetConversationPageThread :exec
-UPDATE conversations SET page_thread_id = $1::uuid WHERE id = $2::uuid AND page_thread_id IS NULL
+const setConversationPageThread = `-- name: SetConversationPageThread :one
+UPDATE conversations SET page_thread_id = COALESCE(page_thread_id, $1::uuid) WHERE id = $2::uuid RETURNING page_thread_id::uuid
 `
 
 type SetConversationPageThreadParams struct {
@@ -589,9 +589,11 @@ type SetConversationPageThreadParams struct {
 	ConversationID pgtype.UUID
 }
 
-func (q *Queries) SetConversationPageThread(ctx context.Context, arg SetConversationPageThreadParams) error {
-	_, err := q.db.Exec(ctx, setConversationPageThread, arg.ThreadID, arg.ConversationID)
-	return err
+func (q *Queries) SetConversationPageThread(ctx context.Context, arg SetConversationPageThreadParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, setConversationPageThread, arg.ThreadID, arg.ConversationID)
+	var page_thread_id pgtype.UUID
+	err := row.Scan(&page_thread_id)
+	return page_thread_id, err
 }
 
 const setMessageDigest = `-- name: SetMessageDigest :exec

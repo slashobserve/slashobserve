@@ -132,8 +132,12 @@ func writeMessage(ctx context.Context, q *dbsqlc.Queries, author actor.Actor, em
 			return threadMessage{}, fmt.Errorf("map thread: %w", err)
 		}
 		if !home.root.Valid {
-			if err := q.SetConversationPageThread(ctx, dbsqlc.SetConversationPageThreadParams{ThreadID: m.threadID, ConversationID: home.conversation}); err != nil {
+			named, err := q.SetConversationPageThread(ctx, dbsqlc.SetConversationPageThreadParams{ThreadID: m.threadID, ConversationID: home.conversation})
+			if err != nil {
 				return threadMessage{}, fmt.Errorf("name the page thread: %w", err)
+			}
+			if named != m.threadID {
+				return threadMessage{}, fmt.Errorf("name the page thread: conversation %s already has page thread %s", home.conversation.String(), named.String())
 			}
 		}
 	}

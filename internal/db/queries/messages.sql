@@ -35,8 +35,8 @@ SELECT conversation_id, message_id FROM thread_homes WHERE thread_id = @thread_i
 -- name: InsertThreadHome :exec
 INSERT INTO thread_id_map (thread_id, conversation_id, message_id) VALUES (@thread_id, @conversation_id, sqlc.narg('message_id')::uuid);
 
--- name: SetConversationPageThread :exec
-UPDATE conversations SET page_thread_id = @thread_id::uuid WHERE id = @conversation_id::uuid AND page_thread_id IS NULL;
+-- name: SetConversationPageThread :one
+UPDATE conversations SET page_thread_id = COALESCE(page_thread_id, @thread_id::uuid) WHERE id = @conversation_id::uuid RETURNING page_thread_id::uuid;
 
 -- name: InsertThreadMessage :one
 INSERT INTO messages (id, conversation_id, thread_id, reply_to_id, kind, state, author_kind, author_id, author_name, author_email, origin, origin_client,
