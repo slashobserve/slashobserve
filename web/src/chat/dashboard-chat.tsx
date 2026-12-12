@@ -1,31 +1,19 @@
 import { useEffect } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link } from "@tanstack/react-router"
 import { LockIcon, PlusIcon } from "lucide-react"
 
 import { LoadProblem } from "@/components/load-problem"
-import { useNow } from "@/components/relative-time"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
-import { truncatingTriggerClass } from "@/activity/show-filter"
 import { ApiError, loadProblemText } from "@/api/errors"
 import { Composer } from "@/conversation/composer"
 import { ungated } from "@/conversation/delivery"
 import { useComposer } from "@/conversation/use-composer"
 import { observeRequestQuery, type ObserveRequest } from "@/observe/queries"
 
-import { chatOptionMeta, readersLabel } from "./chat-rows"
-import { useChat, useChats, type Chat } from "./chats-queries"
+import { readersLabel } from "./chat-rows"
+import { useChat, useChats } from "./chats-queries"
 import { Conversation } from "./conversation"
 import {
   panelChips,
@@ -35,9 +23,7 @@ import {
   type ChatPanel,
 } from "./panel-target"
 
-const listedChats = 50
-const allChatsValue = "all-chats"
-const chatsHeading = "Your chats on this dashboard"
+const latestOnly = 1
 const newChatId = "new"
 
 export type OpenChat = (chatId: string, options?: { replace?: boolean }) => void
@@ -50,13 +36,6 @@ type Props = {
   panel?: ChatPanel | null
 }
 
-function withOpenChat(chats: readonly Chat[], open: Chat | undefined): Chat[] {
-  if (open === undefined || chats.some((chat) => chat.id === open.id)) {
-    return [...chats]
-  }
-  return [open, ...chats]
-}
-
 export function DashboardChat({
   dashboardId,
   dashboardTitle,
@@ -64,12 +43,10 @@ export function DashboardChat({
   onOpenChat,
   panel = null,
 }: Props) {
-  const navigate = useNavigate()
-  const now = useNow()
   const fresh = chatId === newChatId
   const { chats, query } = useChats(
     { dashboardId, visibility: "private" },
-    listedChats
+    latestOnly
   )
   const latestId = chats.at(0)?.id
   const openId = fresh ? undefined : (chatId ?? latestId)
@@ -91,22 +68,8 @@ export function DashboardChat({
       onOpenChat(turnChatId, { replace: true })
     }
   }, [openId, turnChatId, onOpenChat])
-  const options = withOpenChat(chats, open.data?.chat)
   const elsewhere =
     open.data !== undefined && open.data.chat.dashboard_id !== dashboardId
-  const items = [
-    ...options.map((chat) => ({ value: chat.id, label: chat.title })),
-    { value: allChatsValue, label: "All your chats" },
-  ]
-
-  function choose(next: string | null) {
-    if (next === null) return
-    if (next === allChatsValue) {
-      void navigate({ to: "/chats", search: { dashboard: dashboardId } })
-      return
-    }
-    onOpenChat(next)
-  }
 
   function follow(request: ObserveRequest) {
     if (request.chat_id !== null && request.chat_id !== openId) {
@@ -126,38 +89,6 @@ export function DashboardChat({
           <LockIcon aria-hidden="true" className="size-3" />
           {readers}
         </span>
-        {options.length > 1 ? (
-          <Select items={items} value={openId ?? null} onValueChange={choose}>
-            <SelectTrigger
-              size="sm"
-              aria-label="Chat"
-              className={`min-w-0 flex-1 ${truncatingTriggerClass}`}
-            >
-              <SelectValue placeholder="New chat" />
-            </SelectTrigger>
-            <SelectContent
-              aria-label={chatsHeading}
-              alignItemWithTrigger={false}
-              align="start"
-            >
-              <SelectGroup>
-                <SelectLabel>{chatsHeading}</SelectLabel>
-                {options.map((chat) => (
-                  <SelectItem key={chat.id} value={chat.id}>
-                    <span className="flex min-w-0 flex-col">
-                      <span className="truncate">{chat.title}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {chatOptionMeta(chat, now)}
-                      </span>
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-              <SelectSeparator />
-              <SelectItem value={allChatsValue}>All your chats</SelectItem>
-            </SelectContent>
-          </Select>
-        ) : null}
         <Button
           variant="ghost"
           size="sm"

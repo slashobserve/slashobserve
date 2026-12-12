@@ -67,11 +67,12 @@ describe("DashboardChat", () => {
     expect(onOpenChat).toHaveBeenCalledWith("new")
   })
 
-  it("offers the earlier chats once there is more than one", async () => {
+  it("opens the latest chat and offers no picker for the others", async () => {
     serve([chat({ id: "c1" }), chat({ id: "c2", title: "Older question" })])
     await renderChat()
 
-    expect(await screen.findByRole("combobox", { name: "Chat" })).toBeVisible()
+    expect(await screen.findByText("The conversation")).toBeVisible()
+    expect(screen.queryByRole("combobox")).toBeNull()
     expect(screen.getByRole("button", { name: "New chat" })).toBeEnabled()
   })
 
