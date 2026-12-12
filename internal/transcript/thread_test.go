@@ -226,6 +226,14 @@ func (f failingThreadReads) ListChatLayerMessages(context.Context, dbsqlc.ListCh
 	return nil, errRead
 }
 
+func (f failingThreadReads) GetChatLayerResult(context.Context, dbsqlc.GetChatLayerResultParams) (dbsqlc.GetChatLayerResultRow, error) {
+	return dbsqlc.GetChatLayerResultRow{}, errRead
+}
+
+func (f failingThreadReads) GetLastInlineTurn(context.Context, dbsqlc.GetLastInlineTurnParams) (dbsqlc.GetLastInlineTurnRow, error) {
+	return dbsqlc.GetLastInlineTurnRow{}, errRead
+}
+
 func TestAFailedReadOfTheThreadOrChatIsAnError(t *testing.T) {
 	t.Parallel()
 	place := PlaceRequest{ConversationID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, ThreadID: pgtype.UUID{Bytes: [16]byte{2}, Valid: true}, Before: t0}
@@ -328,4 +336,157 @@ func TestTheChatLayerCutsALongRootAndPicksDigestsByWhenTheirThreadsBegan(t *test
 	if len(chat.Digests) != 2 || chat.Digests[0].Text != "early" || chat.Digests[1].Text != "late" {
 		t.Errorf("digests = %+v, want them in the order their threads began", chat.Digests)
 	}
+}
+
+type resultReads struct {
+	ThreadReads
+	rows   map[pgtype.UUID]dbsqlc.GetChatLayerResultRow
+	asked  []pgtype.UUID
+	inline *dbsqlc.GetLastInlineTurnRow
+}
+
+func (r *resultReads) GetLastInlineTurn(ctx context.Context, arg dbsqlc.GetLastInlineTurnParams) (dbsqlc.GetLastInlineTurnRow, error) {
+	if r.inline == nil {
+		return r.ThreadReads.GetLastInlineTurn(ctx, arg)
+	}
+	return *r.inline, nil
+}
+
+func (r *resultReads) GetChatLayerResult(_ context.Context, arg dbsqlc.GetChatLayerResultParams) (dbsqlc.GetChatLayerResultRow, error) {
+	r.asked = append(r.asked, arg.RunID)
+	row, ok := r.rows[arg.RunID]
+	if !ok {
+		return dbsqlc.GetChatLayerResultRow{}, pgx.ErrNoRows
+	}
+	return row, nil
+}
+
+func turnDigest(root, run, extra string) string {
+	return fmt.Sprintf(`{"v":1,"root":%q,"run":{"id":%q,"state":"succeeded","result_kind":"observation"}%s}`, root, run, extra)
+}
+
+func TestTheChatLayerOfAChatTurnCarriesTheAnswerOfItsLastTurnAndNoOther(t *testing.T) {
+	e := newCauseEnv(t)
+	older, newer := "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+	e.post(t, chatMessage{kind: "message", body: "Is the cart slow?", at: at(1), digest: turnDigest("Is the cart slow?", older, `,"answer":{"title":"Cart is fine"},"links":[{"kind":"answer","id":"a1"}]`)})
+	last := e.post(t, chatMessage{kind: "message", body: "Why is checkout slow?", at: at(2), digest: turnDigest("Why is checkout slow?", newer, `,"answer":{"title":"Payments","leading_cause":"A cold cache"},"links":[{"kind":"answer","id":"a2"}]`)})
+	cause := e.post(t, chatMessage{kind: "message", body: "and the cart?", at: at(3)})
+	prose := strings.Repeat("The payment call is slow. ", 100)
+	reads := &resultReads{ThreadReads: e.d.Queries(), rows: map[pgtype.UUID]dbsqlc.GetChatLayerResultRow{
+		mustUUID(t, newer): {Answer: pgtype.Text{String: prose, Valid: true}},
+		mustUUID(t, older): {Answer: pgtype.Text{String: "Not read.", Valid: true}},
+	}}
+
+	chat, err := ReadChat(t.Context(), reads, PlaceRequest{ConversationID: e.conversationID(t), ThreadID: cause, CauseID: cause, Before: at(3)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reads.asked) != 1 || reads.asked[0] != mustUUID(t, newer) {
+		t.Errorf("results read for %v, want only the last turn's run", reads.asked)
+	}
+	if len(chat.Messages) != 1 {
+		t.Fatalf("chat messages = %+v, want the last turn's answer", chat.Messages)
+	}
+	if m := chat.Messages[0]; m.ID != last.String() || m.Kind != "run" || m.Body != objects.Cut(prose, chatAnswerCut) || len(m.Body) > chatAnswerCut {
+		t.Errorf("answer message = %+v, want the answer prose cut to %d", m, chatAnswerCut)
+	}
+	if got := chat.Digests[1]; got.Title != "Payments" || got.LeadingCause != "A cold cache" {
+		t.Errorf("digest = %+v, want the title and the leading cause", got)
+	}
+}
+
+func TestTheChatLayerCarriesTheSavedVersionOfALastTurnWithNoAnswer(t *testing.T) {
+	e := newCauseEnv(t)
+	run := "33333333-3333-4333-8333-333333333333"
+	e.post(t, chatMessage{kind: "message", body: "Build a dashboard", at: at(1), digest: turnDigest("Build a dashboard", run, "")})
+	cause := e.post(t, chatMessage{kind: "message", body: "Add latency", at: at(2)})
+	reads := &resultReads{ThreadReads: e.d.Queries(), rows: map[pgtype.UUID]dbsqlc.GetChatLayerResultRow{
+		mustUUID(t, run): {ResultVersion: pgtype.Int4{Int32: 3, Valid: true}, VersionSummary: "Created a checkout dashboard"},
+	}}
+	chat, err := ReadChat(t.Context(), reads, PlaceRequest{ConversationID: e.conversationID(t), ThreadID: cause, CauseID: cause, Before: at(2)})
+	if err != nil || len(chat.Messages) != 1 || chat.Messages[0].Body != "Saved version 3 of the dashboard: Created a checkout dashboard" {
+		t.Errorf("chat = %+v, %v", chat, err)
+	}
+}
+
+func TestTheChatLayerLeavesOutTheAnswerOfATurnKeptWithAdminsAndOfAReplyInAnOlderThread(t *testing.T) {
+	e := newCauseEnv(t)
+	run := "44444444-4444-4444-8444-444444444444"
+	e.post(t, chatMessage{kind: "message", body: "Who got paid?", at: at(1), digest: turnDigest("Who got paid?", run, `,"answer":{}`)})
+	root := e.post(t, chatMessage{kind: "message", body: "Older thread", at: at(0)})
+	cause := e.post(t, chatMessage{kind: "message", body: "and the cart?", at: at(3)})
+	reads := &resultReads{ThreadReads: e.d.Queries(), rows: map[pgtype.UUID]dbsqlc.GetChatLayerResultRow{
+		mustUUID(t, run): {Answer: pgtype.Text{String: "Payroll leak", Valid: true}, KeptWithAdmins: true},
+	}}
+	chat, err := ReadChat(t.Context(), reads, PlaceRequest{ConversationID: e.conversationID(t), ThreadID: cause, CauseID: cause, Before: at(3)})
+	if err != nil || len(chat.Messages) != 0 || len(chat.Digests) != 1 {
+		t.Errorf("a turn kept with Admins gave chat %+v, %v", chat, err)
+	}
+	reads.asked = nil
+	reads.rows[mustUUID(t, run)] = dbsqlc.GetChatLayerResultRow{Answer: pgtype.Text{String: "Prose", Valid: true}}
+	chat, err = ReadChat(t.Context(), reads, PlaceRequest{ConversationID: e.conversationID(t), ThreadID: root, CauseID: cause, Before: at(3)})
+	if err != nil || len(chat.Messages) != 0 || len(reads.asked) != 0 {
+		t.Errorf("a reply in an older thread gave chat %+v, asked %v, %v", chat, reads.asked, err)
+	}
+}
+
+func TestTheChatLayerOfAnInlineAnswerCarriesTheAnswerOfItsLastTurn(t *testing.T) {
+	e := newCauseEnv(t)
+	run := "66666666-6666-4666-8666-666666666666"
+	prompt := e.post(t, chatMessage{kind: "message", body: "Why is checkout slow?", at: at(1)})
+	cause := e.post(t, chatMessage{kind: "message", body: "and the cart?", at: at(3)})
+	reads := &resultReads{
+		ThreadReads: e.d.Queries(),
+		rows:        map[pgtype.UUID]dbsqlc.GetChatLayerResultRow{mustUUID(t, run): {Answer: pgtype.Text{String: "The payment call is slow.", Valid: true}}},
+		inline:      &dbsqlc.GetLastInlineTurnRow{RunID: mustUUID(t, run), MessageID: prompt, CreatedAt: timestamp(at(1))},
+	}
+	chat, err := ReadChat(t.Context(), reads, PlaceRequest{ConversationID: e.conversationID(t), CauseID: cause, Before: at(3)})
+	if err != nil || len(chat.Messages) != 2 || chat.Messages[0].Body != "Why is checkout slow?" || chat.Messages[1].Body != "The payment call is slow." || chat.Messages[1].Kind != "run" {
+		t.Errorf("chat = %+v, %v, want the prompt and then its answer", chat, err)
+	}
+}
+
+func TestARootWithNoDigestIsNotInTheChatLayer(t *testing.T) {
+	e := newCauseEnv(t)
+	e.post(t, chatMessage{kind: "message", body: "answered", at: at(1), digest: `{"v":1,"root":"answered"}`})
+	e.post(t, chatMessage{kind: "message", body: "never digested", at: at(2)})
+	cause := e.post(t, chatMessage{kind: "message", body: "next", at: at(3)})
+	chat, err := ReadChat(t.Context(), e.d.Queries(), PlaceRequest{ConversationID: e.conversationID(t), ThreadID: cause, CauseID: cause, Before: at(3)})
+	if err != nil || len(chat.Digests) != 1 || chat.Digests[0].Text != "answered" {
+		t.Errorf("chat = %+v, %v, want only the digested root", chat, err)
+	}
+}
+
+func TestARerunReadsTheRepliesPostedAfterItsRequestAsLaterOnes(t *testing.T) {
+	e := newCauseEnv(t)
+	root := e.post(t, chatMessage{kind: "message", body: "Is checkout slow?", at: at(0)})
+	e.post(t, chatMessage{kind: "message", body: "Since the deploy.", thread: root.String(), at: at(1)})
+	cause := e.post(t, chatMessage{kind: "message", body: "@observe why?", thread: root.String(), at: at(2)})
+	e.post(t, chatMessage{kind: "message", body: "Rolled back.", thread: root.String(), at: at(3)})
+
+	place := PlaceRequest{ConversationID: e.conversationID(t), ThreadID: root, CauseID: cause, Before: at(5)}
+	thread, leftOut, err := ReadThread(t.Context(), e.d.Queries(), place)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := ReadCause(t.Context(), e.d.Queries(), CauseRequest{MessageID: cause})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := RunInput{}
+	in.Layers.Cause, in.Layers.Thread, in.LeftOut.Thread = read, thread, leftOut
+	want := "The request was asked in this thread (earlier messages, oldest first):\n\n[" + thread[0].ID + "] Latency watcher: Since the deploy.\n\n" +
+		"Posted in this thread after the request (oldest first):\n\n[" + thread[1].ID + "] Latency watcher: Rolled back."
+	if got := ThreadContext(in); got != want {
+		t.Errorf("thread context =\n%s\nwant\n%s", got, want)
+	}
+}
+
+func mustUUID(t *testing.T, s string) pgtype.UUID {
+	t.Helper()
+	id, err := db.ParseUUID(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
 }

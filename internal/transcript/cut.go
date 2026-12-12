@@ -262,7 +262,7 @@ func messageSize(m Message) int {
 }
 
 func digestSize(d Digest) int {
-	return len(d.ThreadID) + len(d.Text) + len(d.State) + len(d.ResultKind) + len(d.Title) + digestFraming
+	return len(d.ThreadID) + len(d.Text) + len(d.State) + len(d.ResultKind) + len(d.Title) + len(d.LeadingCause) + digestFraming
 }
 
 func chatSize(c Chat) int {

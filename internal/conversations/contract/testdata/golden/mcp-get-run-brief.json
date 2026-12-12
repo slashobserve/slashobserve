@@ -112,6 +112,7 @@
         "references": [],
         "siblings": [
           {
+            "leading_cause": "",
             "result_kind": "",
             "state": "",
             "text": "Are these notes current?",
@@ -119,6 +120,7 @@
             "title": ""
           },
           {
+            "leading_cause": "",
             "result_kind": "",
             "state": "",
             "text": "@observe what changed in checkout today?",

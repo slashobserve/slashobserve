@@ -56,6 +56,40 @@ func (q *Queries) GetCauseMessage(ctx context.Context, id pgtype.UUID) (GetCause
 	return i, err
 }
 
+const getChatLayerResult = `-- name: GetChatLayerResult :one
+SELECT f.markdown AS answer, r.result_version, coalesce(v.summary, '')::text AS version_summary,
+       run_answer_kept_with_admins(x.id, '{}')::boolean AS kept_with_admins
+FROM runs x
+JOIN run_rows r ON r.id = x.id
+LEFT JOIN run_answers f ON f.run_id = x.id AND f.agent_request_id IS NOT NULL
+LEFT JOIN LATERAL (SELECT d.summary FROM dashboard_versions d WHERE d.run_id = x.id ORDER BY d.version DESC LIMIT 1) v ON true
+WHERE x.id = $1::uuid AND x.conversation_id = $2::uuid AND x.state = 'succeeded'
+`
+
+type GetChatLayerResultParams struct {
+	RunID          pgtype.UUID
+	ConversationID pgtype.UUID
+}
+
+type GetChatLayerResultRow struct {
+	Answer         pgtype.Text
+	ResultVersion  pgtype.Int4
+	VersionSummary string
+	KeptWithAdmins bool
+}
+
+func (q *Queries) GetChatLayerResult(ctx context.Context, arg GetChatLayerResultParams) (GetChatLayerResultRow, error) {
+	row := q.db.QueryRow(ctx, getChatLayerResult, arg.RunID, arg.ConversationID)
+	var i GetChatLayerResultRow
+	err := row.Scan(
+		&i.Answer,
+		&i.ResultVersion,
+		&i.VersionSummary,
+		&i.KeptWithAdmins,
+	)
+	return i, err
+}
+
 const getChatLayerRoot = `-- name: GetChatLayerRoot :one
 SELECT m.id, m.kind, m.author_name, m.created_at, m.body,
        coalesce((SELECT string_agg(r.emoji || ' ' || r.n, ', ' ORDER BY r.n DESC, r.emoji)
@@ -148,6 +182,35 @@ func (q *Queries) GetDefinitionAgent(ctx context.Context, id pgtype.UUID) (GetDe
 	return i, err
 }
 
+const getLastInlineTurn = `-- name: GetLastInlineTurn :one
+SELECT x.id AS run_id, m.id AS message_id, m.created_at
+FROM runs x
+JOIN messages m ON m.id = x.message_id
+WHERE x.conversation_id = $1::uuid AND x.thread_id IS NULL AND x.state = 'succeeded'
+  AND m.id IS DISTINCT FROM $2::uuid AND m.created_at <= $3::timestamptz
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT 1
+`
+
+type GetLastInlineTurnParams struct {
+	ConversationID pgtype.UUID
+	CauseID        pgtype.UUID
+	Before         pgtype.Timestamptz
+}
+
+type GetLastInlineTurnRow struct {
+	RunID     pgtype.UUID
+	MessageID pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetLastInlineTurn(ctx context.Context, arg GetLastInlineTurnParams) (GetLastInlineTurnRow, error) {
+	row := q.db.QueryRow(ctx, getLastInlineTurn, arg.ConversationID, arg.CauseID, arg.Before)
+	var i GetLastInlineTurnRow
+	err := row.Scan(&i.RunID, &i.MessageID, &i.CreatedAt)
+	return i, err
+}
+
 const getSiblingChat = `-- name: GetSiblingChat :one
 SELECT h.subject_kind, s.id AS shared_id
 FROM conversations h
@@ -211,7 +274,7 @@ func (q *Queries) GetWakeFiring(ctx context.Context, id pgtype.UUID) (GetWakeFir
 }
 
 const listChatLayerDigests = `-- name: ListChatLayerDigests :many
-SELECT m.id, m.digest
+SELECT m.id, m.digest, m.created_at
 FROM messages m
 WHERE m.conversation_id = $1::uuid AND m.thread_id IS NULL AND m.digest IS NOT NULL AND m.state = 'sent'
   AND m.id <> $2::uuid AND m.created_at <= $3::timestamptz
@@ -227,8 +290,9 @@ type ListChatLayerDigestsParams struct {
 }
 
 type ListChatLayerDigestsRow struct {
-	ID     pgtype.UUID
-	Digest []byte
+	ID        pgtype.UUID
+	Digest    []byte
+	CreatedAt pgtype.Timestamptz
 }
 
 func (q *Queries) ListChatLayerDigests(ctx context.Context, arg ListChatLayerDigestsParams) ([]ListChatLayerDigestsRow, error) {
@@ -245,7 +309,7 @@ func (q *Queries) ListChatLayerDigests(ctx context.Context, arg ListChatLayerDig
 	var items []ListChatLayerDigestsRow
 	for rows.Next() {
 		var i ListChatLayerDigestsRow
-		if err := rows.Scan(&i.ID, &i.Digest); err != nil {
+		if err := rows.Scan(&i.ID, &i.Digest, &i.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

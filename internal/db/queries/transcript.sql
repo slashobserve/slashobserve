@@ -39,12 +39,30 @@ FROM messages m
 WHERE m.conversation_id = @conversation_id::uuid AND m.id = @id::uuid AND m.thread_id IS NULL AND m.state = 'sent';
 
 -- name: ListChatLayerDigests :many
-SELECT m.id, m.digest
+SELECT m.id, m.digest, m.created_at
 FROM messages m
 WHERE m.conversation_id = @conversation_id::uuid AND m.thread_id IS NULL AND m.digest IS NOT NULL AND m.state = 'sent'
   AND m.id <> @thread_id::uuid AND m.created_at <= @before::timestamptz
 ORDER BY m.created_at DESC, m.id DESC
 LIMIT @most::int;
+
+-- name: GetChatLayerResult :one
+SELECT f.markdown AS answer, r.result_version, coalesce(v.summary, '')::text AS version_summary,
+       run_answer_kept_with_admins(x.id, '{}')::boolean AS kept_with_admins
+FROM runs x
+JOIN run_rows r ON r.id = x.id
+LEFT JOIN run_answers f ON f.run_id = x.id AND f.agent_request_id IS NOT NULL
+LEFT JOIN LATERAL (SELECT d.summary FROM dashboard_versions d WHERE d.run_id = x.id ORDER BY d.version DESC LIMIT 1) v ON true
+WHERE x.id = @run_id::uuid AND x.conversation_id = @conversation_id::uuid AND x.state = 'succeeded';
+
+-- name: GetLastInlineTurn :one
+SELECT x.id AS run_id, m.id AS message_id, m.created_at
+FROM runs x
+JOIN messages m ON m.id = x.message_id
+WHERE x.conversation_id = @conversation_id::uuid AND x.thread_id IS NULL AND x.state = 'succeeded'
+  AND m.id IS DISTINCT FROM sqlc.narg('cause_id')::uuid AND m.created_at <= @before::timestamptz
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT 1;
 
 -- name: ListChatLayerMessages :many
 SELECT m.id, m.kind, m.author_name, m.created_at, m.body,

@@ -108,12 +108,15 @@ function messageLine(m: Message): string {
 
 export function threadText(
   messages: readonly Message[],
-  causeID: string,
+  causeAt: string,
   leftOut: number
 ): string {
-  const at = messages.findIndex((m) => m.id === causeID)
+  const causeTime = Date.parse(causeAt)
+  const at = causeAt.startsWith("0001-")
+    ? -1
+    : messages.findIndex((m) => Date.parse(m.created_at) > causeTime)
   const earlier = at < 0 ? messages : messages.slice(0, at)
-  const later = at < 0 ? [] : messages.slice(at + 1)
+  const later = at < 0 ? [] : messages.slice(at)
   const parts: string[] = []
   if (earlier.length > 0 || leftOut > 0) {
     const more =
@@ -129,7 +132,9 @@ export function threadText(
 function digestLine(d: Digest): string {
   const status = [d.state, d.result_kind].filter((p) => p !== "").join(", ")
   const title = d.title === "" ? "" : ` - ${d.title}`
-  return `- ${d.text}${status === "" ? "" : ` [${status}]`}${title} (thread ${d.thread_id})`
+  const cause =
+    d.leading_cause === "" ? "" : ` - leading cause: ${d.leading_cause}`
+  return `- ${d.text}${status === "" ? "" : ` [${status}]`}${title}${cause} (thread ${d.thread_id})`
 }
 
 export function chatText(c: Layers["chat"], leftOut: number): string {
@@ -213,7 +218,7 @@ export function runInputContext(input: RunInput): string {
     changesText(layers.changes, left_out.changes),
     siblingsText(layers.siblings, left_out.siblings),
     chatText(layers.chat, left_out.chat),
-    threadText(layers.thread, layers.cause.message.id, left_out.thread),
+    threadText(layers.thread, layers.cause.message.created_at, left_out.thread),
   ]
     .filter((p) => p !== "")
     .join("\n\n")

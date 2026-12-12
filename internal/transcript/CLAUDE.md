@@ -11,7 +11,7 @@
 | 2 | `subject` | the card of the conversation's subject | 2000 |
 | 3 | `cause` | the message that started the run with its typed refs, or the wake | 1500 |
 | 4 | `thread` | the replies of the run's thread, oldest first | 6000 |
-| 5 | `chat` | the thread's root and the chat's digests, or an inline run's last messages | 2000 |
+| 5 | `chat` | the thread's root and the chat's digests, or an inline run's last messages | 4000 |
 | 6 | `siblings` | digests of the other threads beside the run | 1500 |
 | 7 | `references` | cards for the objects the cause names | 2500 |
 | 8 | `changes` | what changed in the activity log since the run's bookmark | 1500 |
@@ -39,6 +39,8 @@
 - A saved agent gives its last 5 wakes, then up to 5 earlier wakes of the same trigger through `agent_trigger_firings.message_id`, skipping refused wakes and repeating none (`TestASavedAgentRunSeesItsLastFiveWakesAndEarlierWakesOfItsTrigger`, `TestTheEarlierWakesOfATriggerKeepTiesSkipRefusalsAndRepeatNoWake`).
 - A thread already in layer 5 is dropped from the siblings (`place` in `build.go`).
 - A root with no digest of its own reads as its text cut to `digest.MaxText`.
+- The chat layer of a run that starts a turn also carries the answer of the chat's last succeeded turn as a `run` message cut to `chatAnswerCut`, or `Saved version N of the dashboard: summary` when it has no answer, and nothing when that answer stays with Admins (`lastTurnMessage`, `TestTheChatLayerOfAChatTurnCarriesTheAnswerOfItsLastTurnAndNoOther`).
+- `ThreadContext` splits the thread layer at the cause's time, because `ListThreadLayerMessages` leaves the cause out; a message written after the cause but before the run began reads as posted after the request (`TestARerunReadsTheRepliesPostedAfterItsRequestAsLaterOnes`).
 
 ## Who may see what
 

@@ -20,7 +20,7 @@ var budgets = map[Layer]int{
 	LayerSubject:    2000,
 	LayerCause:      1500,
 	LayerThread:     6000,
-	LayerChat:       2000,
+	LayerChat:       4000,
 	LayerSiblings:   1500,
 	LayerReferences: 2500,
 	LayerChanges:    1500,
