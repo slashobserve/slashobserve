@@ -265,7 +265,9 @@ describe("Modify agent", () => {
     const made = draft()
     const { user, calls, router } = app(`/agents/saved/${agentId}/modify`, {
       "POST /saved-agents/draft": answer(made),
-      [`POST /saved-agents/${agentId}/apply-draft`]: savedAgent({ version: 4 }),
+      [`POST /saved-agents/${agentId}/apply-draft`]: Response.json(
+        savedAgent({ version: 4 })
+      ),
     })
     await ask(user, "Add a p95 trigger")
     await user.click(await screen.findByRole("button", { name: "Apply" }))

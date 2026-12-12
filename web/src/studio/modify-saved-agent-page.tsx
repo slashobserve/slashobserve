@@ -59,7 +59,7 @@ function ModifyBody({ agent }: { agent: SavedAgent }) {
 
   async function redraft() {
     try {
-      const current = await queryClient.fetchQuery({
+      const current = await queryClient.query({
         ...savedAgentQuery(agent.id),
         staleTime: 0,
       })
