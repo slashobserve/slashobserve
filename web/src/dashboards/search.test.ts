@@ -141,6 +141,10 @@ describe("the dashboard address", () => {
     expect(parseAnnotationTags(raw)).toEqual(tags)
   })
 
+  it.each(["chat", "discussion", "activity"])("keeps the %s tab", (tab) => {
+    expect(validateDashboardSearch({ tab }).tab).toBe(tab)
+  })
+
   it("names variables with their prefix", () => {
     expect(withVariables({ a: 1 }, { env: ["prod"] })).toEqual({
       a: 1,
@@ -152,6 +156,7 @@ describe("the dashboard address", () => {
     [{ from: "now-1h" }, undefined],
     [{ tab: "query", from: "now-1h" }, { from: "now-1h" }],
     [{ tab: "chat" }, undefined],
+    [{ tab: "discussion" }, undefined],
   ])("rewrites a legacy tab in %j", (raw, search) => {
     expect(searchWithoutLegacyTab(raw)).toEqual(search)
   })
