@@ -546,7 +546,7 @@ An Admin finds **Everyone's connected agents** in Settings under **Agents and mo
 
 ## Change the theme
 
-The app follows your system's light or dark setting until you choose one.
+The app is dark until you choose another theme.
 
 To change the theme, follow these steps:
 

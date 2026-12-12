@@ -530,16 +530,13 @@ describe("command palette", () => {
 
   it("switches the theme", async () => {
     const { user } = app()
-    const before = document.documentElement.classList.contains("dark")
     const { input } = await openPalette(user)
     await user.type(input, "theme")
     await user.click(
       await screen.findByRole("option", { name: "Switch theme" })
     )
-    expect(document.documentElement.classList.contains("dark")).toBe(!before)
-    expect(localStorage.getItem("slashobserve-theme")).toBe(
-      before ? "light" : "dark"
-    )
+    expect(document.documentElement.classList.contains("dark")).toBe(false)
+    expect(localStorage.getItem("slashobserve-theme")).toBe("light")
   })
 
   it("signs out", async () => {

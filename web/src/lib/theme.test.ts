@@ -13,16 +13,39 @@ beforeEach(async () => {
 })
 
 describe("useTheme", () => {
-  it("follows the system until a theme is chosen and stores the choice", () => {
+  it("is dark until a theme is chosen and stores each choice", () => {
     const { result } = renderHook(() => theme.useTheme())
-    expect(result.current.preference).toBe("system")
-    act(() => result.current.setPreference("dark"))
+    expect(result.current.preference).toBe("dark")
     expect(result.current.resolved).toBe("dark")
+    expect(localStorage.getItem("slashobserve-theme")).toBeNull()
+    act(() => result.current.setPreference("light"))
+    expect(result.current.resolved).toBe("light")
+    expect(localStorage.getItem("slashobserve-theme")).toBe("light")
+    expect(document.documentElement.classList.contains("dark")).toBe(false)
+    expect(document.documentElement.style.colorScheme).toBe("light")
+    act(() => result.current.setPreference("dark"))
     expect(localStorage.getItem("slashobserve-theme")).toBe("dark")
     expect(document.documentElement.classList.contains("dark")).toBe(true)
     expect(document.documentElement.style.colorScheme).toBe("dark")
+  })
+
+  it("stores the system choice and follows the system", async () => {
+    const { result } = renderHook(() => theme.useTheme())
     act(() => result.current.setPreference("system"))
-    expect(localStorage.getItem("slashobserve-theme")).toBeNull()
+    expect(localStorage.getItem("slashobserve-theme")).toBe("system")
+    expect(result.current.resolved).toBe("light")
+    vi.resetModules()
+    theme = await import("./theme")
+    const reread = renderHook(() => theme.useTheme())
+    expect(reread.result.current.preference).toBe("system")
+  })
+
+  it("reads an unknown stored value as dark", async () => {
+    localStorage.setItem("slashobserve-theme", "blue")
+    vi.resetModules()
+    theme = await import("./theme")
+    const { result } = renderHook(() => theme.useTheme())
+    expect(result.current.preference).toBe("dark")
   })
 
   it("reads a stored theme and follows another tab's change", async () => {
