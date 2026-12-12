@@ -136,7 +136,12 @@ export function agentChatQuery(chatId: string) {
 export function useAskInAgentChat(chatId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: { body: string; clientId: string; timeZone: string }) =>
+    mutationFn: (input: {
+      body: string
+      clientId: string
+      timeZone: string
+      threadId?: string
+    }) =>
       api
         .POST("/chats/{id}/messages", {
           params: { path: { id: chatId } },
@@ -144,11 +149,21 @@ export function useAskInAgentChat(chatId: string) {
             body: input.body,
             client_id: input.clientId,
             time_zone: input.timeZone,
+            ...(input.threadId === undefined
+              ? {}
+              : { thread_id: input.threadId }),
           },
         })
         .then(unwrap),
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: savedAgentKeys.chat(chatId) }),
+      Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: savedAgentKeys.chat(chatId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: [...savedAgentKeys.all, "threads"],
+        }),
+      ]),
   })
 }
 

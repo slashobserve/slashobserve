@@ -10634,6 +10634,8 @@ export interface components {
             } | null;
             /** @description Messages in the thread under its root. */
             replies: number;
+            /** @description The latest message the agent posted in the thread while its run is `input_required`, which a person who may run the agent answers with `POST /chats/{id}/messages` and this thread's `thread_id`. Null otherwise. */
+            question: string | null;
         };
         SavedAgentRunThreads: {
             threads: components["schemas"]["SavedAgentRunThread"][];

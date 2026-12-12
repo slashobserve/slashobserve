@@ -9443,7 +9443,7 @@ components:
     SavedAgentRunThread:
       type: object
       additionalProperties: false
-      required: [kind, thread_id, firing_id, root_kind, at, text, by, trigger_id, trigger_kind, reason, reason_text, run, finding, replies]
+      required: [kind, thread_id, firing_id, root_kind, at, text, by, trigger_id, trigger_kind, reason, reason_text, run, finding, replies, question]
       properties:
         kind:
           type: string
@@ -9514,6 +9514,10 @@ components:
         replies:
           type: integer
           description: Messages in the thread under its root.
+        question:
+          type: string
+          nullable: true
+          description: The latest message the agent posted in the thread while its run is `input_required`, which a person who may run the agent answers with `POST /chats/{id}/messages` and this thread's `thread_id`. Null otherwise.
     SavedAgentRunThreads:
       type: object
       additionalProperties: false

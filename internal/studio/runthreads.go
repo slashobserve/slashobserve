@@ -45,6 +45,7 @@ type RunThread struct {
 	RunState    string
 	Finding     *ThreadFinding
 	Replies     int
+	Question    string
 }
 
 func (s *Service) RunThreads(ctx context.Context, by auth.Principal, agentID pgtype.UUID, show, cursor string, limit int) ([]RunThread, string, error) {
@@ -89,7 +90,7 @@ func (s *Service) RunThreads(ctx context.Context, by auth.Principal, agentID pgt
 func runThreadOf(r dbsqlc.ListSavedAgentRunThreadsRow) RunThread {
 	out := RunThread{
 		Kind: r.ItemKind, RootKind: r.RootKind, At: r.At.Time, Text: r.Text, By: r.AuthorName,
-		TriggerID: r.TriggerID, TriggerKind: r.TriggerKind, Reason: r.Reason, RunState: r.RunState, Replies: int(r.Replies),
+		TriggerID: r.TriggerID, TriggerKind: r.TriggerKind, Reason: r.Reason, RunState: r.RunState, Replies: int(r.Replies), Question: r.Question,
 	}
 	if r.ItemKind == NotWokenItem {
 		out.FiringID = r.ID.String()
