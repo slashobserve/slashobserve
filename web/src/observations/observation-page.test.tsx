@@ -139,6 +139,62 @@ describe("ObservationPage", () => {
     ).toBeNull()
   })
 
+  it("keeps the focused thread out of the resolved fold", async () => {
+    const thread = (id: string, status: "open" | "resolved") =>
+      fixture(componentSchemas.Thread, {
+        id,
+        status,
+        allowed_actions: status === "open" ? ["reply", "resolve"] : ["reopen"],
+        anchor: null,
+        block_id: null,
+        created_at: "2026-12-01T10:00:00Z",
+      })
+    const message = (id: string, body: string) =>
+      fixture(componentSchemas.Message, {
+        id,
+        thread_id: id,
+        body,
+        actor,
+        created_at: "2026-12-01T10:00:00Z",
+        block_id: null,
+        reply_to: null,
+        edited_at: null,
+      })
+    fakeApi(
+      routes({
+        "GET /threads": {
+          threads: [
+            thread("m1", "open"),
+            thread("m2", "resolved"),
+            thread("m3", "resolved"),
+          ],
+          messages: [
+            message("m1", "Still open"),
+            message("m2", "Settled one"),
+            message("m3", "Settled two"),
+          ],
+          next_cursor: null,
+          can_comment: true,
+        },
+      })
+    )
+    await renderSignedIn(
+      <ActionsHost>
+        <ObservationPage
+          observationId="o1"
+          focusedThreadId="m2"
+          rca={{ open: false, onOpenChange: vi.fn() }}
+        />
+      </ActionsHost>,
+      { url: "/o/o1" }
+    )
+    expect(await screen.findByText("Settled one")).toBeVisible()
+    expect(screen.queryByText("Settled two")).toBeNull()
+    expect(
+      screen.getByRole("button", { name: "1 resolved thread" })
+    ).toBeVisible()
+  })
+
   it("hides the observation panel and brings it back from the top row", async () => {
     fakeApi(routes())
     const { user } = await renderSignedIn(page(), { url: "/o/o1" })
