@@ -205,6 +205,7 @@ func TestThreadsOfTwoWorkspacesStayApart(t *testing.T) {
 	if tag, err := scoped.Exec(w.b, `DELETE FROM threads WHERE id = $1`, threadB.ID); err != nil || tag.RowsAffected() != 1 {
 		t.Fatalf("workspace B deleted %v of its threads, %v", tag, err)
 	}
+	raw.Exec(t, `DELETE FROM messages WHERE conversation_id = $1`, conversationB)
 	for table, count := range map[string]string{
 		"thread_messages": `SELECT count(*)::int FROM thread_messages WHERE workspace_id = $1`,
 		"thread_mentions": `SELECT count(*)::int FROM thread_mentions WHERE workspace_id = $1`,
@@ -302,8 +303,8 @@ func TestThreadsOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {
 	run := rawScalar[string](t, raw, `INSERT INTO agent_requests (workspace_id, dashboard_id, prompt, intent, base_version, requested_by_kind, requested_by_id, requested_by_name)
 		VALUES ($1, $2, 'why', 'apply', 1, 'user', $3, 'Ed') RETURNING id::text`, workspace.DefaultID, dash, user)
 	thread := rawScalar[string](t, raw, `INSERT INTO threads (dashboard_id, dashboard_version) VALUES ($1, 1) RETURNING id::text`, dash)
-	pageThread := rawScalar[string](t, raw, `INSERT INTO threads (observation_id, anchor, block_id) VALUES ($1, '{}', $2) RETURNING id::text`, obs, block)
-	first := rawScalar[string](t, raw, `INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name, client_id) VALUES ($1, 'one', 'user', $2, 'Ed', gen_random_uuid()) RETURNING id::text`, thread, user)
+	pageThread := rawScalar[string](t, raw, `INSERT INTO threads (observation_id, anchor, block_id) VALUES ($1, '{"kind":"text"}', $2) RETURNING id::text`, obs, block)
+	first := rawScalar[string](t, raw, `INSERT INTO thread_messages (id, thread_id, body, author_kind, author_id, author_name, client_id) VALUES ($1, $1, 'one', 'user', $2, 'Ed', gen_random_uuid()) RETURNING id::text`, thread, user)
 	raw.Exec(t, `INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name, reply_to_id, run_id, observation_block_id) VALUES ($1, 'two', 'user', $2, 'Ed', $3, $4, $5)`, pageThread, user, nil, nil, block)
 	raw.Exec(t, `INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name, reply_to_id, run_id) VALUES ($1, 'three', 'user', $2, 'Ed', $3, $4)`, thread, user, first, run)
 	raw.Exec(t, `INSERT INTO thread_mentions (message_id, user_id, name) VALUES ($1, $2, 'Ed')`, first, user)

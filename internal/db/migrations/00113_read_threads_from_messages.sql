@@ -2,13 +2,16 @@
 ALTER TABLE conversations ADD COLUMN page_thread_id uuid, ADD COLUMN responder_ref jsonb;
 CREATE UNIQUE INDEX conversations_page_thread_key ON conversations USING btree (page_thread_id);
 
-UPDATE conversations v SET page_thread_id = p.thread_id
+UPDATE conversations v
+SET page_thread_id = p.thread_id,
+    responder_ref = CASE WHEN t.agent_kind = 'a2a' THEN jsonb_build_object('kind', 'a2a', 'id', t.agent_id) END
 FROM (
     SELECT DISTINCT ON (mp.workspace_id, mp.conversation_id) mp.workspace_id, mp.conversation_id, mp.thread_id
     FROM thread_id_map mp
     WHERE mp.message_id IS NULL
     ORDER BY mp.workspace_id, mp.conversation_id, mp.thread_id
 ) p
+LEFT JOIN threads t ON t.workspace_id = p.workspace_id AND t.id = p.thread_id
 WHERE v.workspace_id = p.workspace_id AND v.id = p.conversation_id;
 
 UPDATE messages m
@@ -16,11 +19,6 @@ SET refs = m.refs || jsonb_build_object('agent', jsonb_build_object('kind', 'a2a
 FROM threads t
 JOIN thread_id_map mp ON mp.workspace_id = t.workspace_id AND mp.thread_id = t.id AND mp.message_id IS NOT NULL
 WHERE t.agent_kind = 'a2a' AND m.workspace_id = mp.workspace_id AND m.id = mp.message_id;
-
-UPDATE conversations v
-SET responder_ref = jsonb_build_object('kind', 'a2a', 'id', t.agent_id)
-FROM threads t
-WHERE t.agent_kind = 'a2a' AND v.workspace_id = t.workspace_id AND v.page_thread_id = t.id;
 
 CREATE VIEW thread_homes WITH (security_invoker = true) AS
 SELECT m.id AS thread_id, m.conversation_id, m.id AS message_id, m.workspace_id
