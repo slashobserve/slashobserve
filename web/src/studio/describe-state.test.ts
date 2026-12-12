@@ -6,6 +6,7 @@ import { fixture } from "@/test/api-fixtures"
 import {
   changedLine,
   maxDescribeLength,
+  redraftText,
   requestProblem,
 } from "./describe-state"
 import {
@@ -110,5 +111,18 @@ describe("a trigger that is not saved yet", () => {
         () => "Checkout"
       )
     ).toContain("in Checkout")
+  })
+})
+
+describe("redraftText", () => {
+  it("joins every request so the change is drafted again in one call", () => {
+    expect(redraftText(["Add a p95 trigger", "Spend less"])).toBe(
+      "Add a p95 trigger\nSpend less"
+    )
+  })
+
+  it("keeps only the last request when all of them would be too long", () => {
+    const long = "x".repeat(maxDescribeLength - 5)
+    expect(redraftText([long, "Spend less"])).toBe("Spend less")
   })
 })

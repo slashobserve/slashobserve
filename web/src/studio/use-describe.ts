@@ -1,8 +1,13 @@
 import { useState } from "react"
 
-import { problemText } from "@/api/errors"
+import { ApiError, problemText } from "@/api/errors"
 
-import { describeProblems, requestProblem } from "./describe-state"
+import {
+  describeProblems,
+  redraftText,
+  requestProblem,
+  versionConflictCode,
+} from "./describe-state"
 import {
   useDraftSavedAgent,
   type ExistingSavedAgent,
@@ -10,6 +15,8 @@ import {
 } from "./queries"
 
 type DescribeTurn = { request: string; draft: SavedAgentDraft }
+
+type ChangeTarget = { agentId: string; baseVersion: number }
 
 export type Existing = { request: string; agents: ExistingSavedAgent[] }
 
@@ -19,19 +26,42 @@ export type DescribeSession = {
   existing: Existing | null
   pending: boolean
   problem: string | null
+  stale: boolean
   ask: (request: string) => Promise<boolean>
   buildNew: () => Promise<boolean>
   discard: () => void
+  markStale: () => void
+  redraft: (target: ChangeTarget) => Promise<boolean>
 }
 
-export function useDescribe(): DescribeSession {
+type Send = {
+  request: string
+  history: readonly string[]
+  previous: SavedAgentDraft | null
+  target?: ChangeTarget | undefined
+  buildNew?: boolean
+  replace?: boolean
+}
+
+export function useDescribe(target?: ChangeTarget): DescribeSession {
   const draft = useDraftSavedAgent()
   const [turns, setTurns] = useState<readonly DescribeTurn[]>([])
   const [existing, setExisting] = useState<Existing | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [staleRequests, setStaleRequests] = useState<readonly string[] | null>(
+    null
+  )
   const latest = turns.at(-1)?.draft ?? null
+  const requests = turns.map((turn) => turn.request)
 
-  async function send(request: string, buildNew: boolean): Promise<boolean> {
+  async function send({
+    request,
+    history,
+    previous,
+    target: sentTarget,
+    buildNew = false,
+    replace = false,
+  }: Send): Promise<boolean> {
     const invalid = requestProblem(request)
     if (invalid !== null) {
       setProblem(invalid)
@@ -41,7 +71,13 @@ export function useDescribe(): DescribeSession {
     try {
       const result = await draft.mutateAsync({
         request: request.trim(),
-        ...(latest === null ? {} : { previous: latest }),
+        ...(previous === null ? {} : { previous }),
+        ...(previous === null && sentTarget !== undefined
+          ? {
+              agent_id: sentTarget.agentId,
+              base_version: sentTarget.baseVersion,
+            }
+          : {}),
         ...(buildNew ? { build_new: true } : {}),
       })
       if (result.draft === null) {
@@ -50,10 +86,19 @@ export function useDescribe(): DescribeSession {
       }
       const made = result.draft
       setExisting(null)
-      setTurns((current) => [...current, { request, draft: made }])
+      setStaleRequests(null)
+      setTurns((current) =>
+        replace
+          ? [{ request, draft: made }]
+          : [...current, { request, draft: made }]
+      )
       return true
     } catch (error) {
-      setProblem(problemText(error, describeProblems))
+      if (error instanceof ApiError && error.code === versionConflictCode) {
+        setStaleRequests([...history, request])
+      } else {
+        setProblem(problemText(error, describeProblems))
+      }
       return false
     }
   }
@@ -64,13 +109,33 @@ export function useDescribe(): DescribeSession {
     existing,
     pending: draft.isPending,
     problem,
-    ask: (request) => send(request, false),
+    stale: staleRequests !== null,
+    ask: (request) =>
+      send({ request, history: requests, previous: latest, target }),
     buildNew: () =>
-      existing === null ? Promise.resolve(false) : send(existing.request, true),
+      existing === null
+        ? Promise.resolve(false)
+        : send({
+            request: existing.request,
+            history: requests,
+            previous: latest,
+            target,
+            buildNew: true,
+          }),
     discard: () => {
       setTurns([])
       setExisting(null)
       setProblem(null)
+      setStaleRequests(null)
     },
+    markStale: () => setStaleRequests(requests),
+    redraft: (fresh) =>
+      send({
+        request: redraftText(staleRequests ?? requests),
+        history: [],
+        previous: null,
+        target: fresh,
+        replace: true,
+      }),
   }
 }

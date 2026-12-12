@@ -35,3 +35,10 @@ export function requestProblem(request: string): string | null {
   }
   return null
 }
+
+export function redraftText(requests: readonly string[]): string {
+  const all = requests.join("\n")
+  return requestProblem(all) === null ? all : (requests.at(-1) ?? "")
+}
+
+export const versionConflictCode = "version_conflict"
