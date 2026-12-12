@@ -84,19 +84,19 @@ func TestAChatListCountsItsThreadsByState(t *testing.T) {
 	started := w.inThread(payments, running, ada)
 	w.d.Exec(t, `UPDATE runs SET state = 'running', started_at = clock_timestamp(), session = '{"attempt": 1, "live": {"cost_usd": 3}}', attempt = 1 WHERE id = $1`, started.ID)
 
-	byTitle := map[string]map[string]any{}
+	byDashboard := map[string]map[string]any{}
 	for _, chat := range w.sharedChats(ada, "") {
-		byTitle[chat["title"].(string)] = chat
+		byDashboard[chat["dashboard_title"].(string)] = chat
 	}
 	want := map[string]map[string]any{
 		"Checkout": {"total": 4.0, "running": 1.0, "open": 3.0, "resolved": 1.0},
 		"Payments": {"total": 1.0, "running": 1.0, "open": 1.0, "resolved": 0.0},
 	}
-	if len(byTitle) != len(want) {
-		t.Fatalf("listed %d shared chats: %v", len(byTitle), byTitle)
+	if len(byDashboard) != len(want) {
+		t.Fatalf("listed %d shared chats: %v", len(byDashboard), byDashboard)
 	}
 	for title, counts := range want {
-		got := threadsOf(t, byTitle[title])
+		got := threadsOf(t, byDashboard[title])
 		for key, n := range counts {
 			if got[key] != n {
 				t.Errorf("%s threads.%s = %v, want %v (%v)", title, key, got[key], n, got)
@@ -109,35 +109,40 @@ func TestAPrivateChatCountsOnlyTheTurnsThatBecameThreads(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ada := w.user("Ada", auth.RoleEditor)
+	opened := w.want(ada, http.MethodPost, "/chats", map[string]any{"subject": map[string]any{"kind": "home"}}, http.StatusCreated)
+	if got := threadsOf(t, opened); got["total"] != 0.0 || got["running"] != 0.0 || got["open"] != 0.0 || got["resolved"] != 0.0 {
+		t.Errorf("an empty chat counts %v", got)
+	}
+	if got, ok := opened["participants"].([]any); !ok || len(got) != 0 {
+		t.Errorf("an empty chat lists participants %v", opened["participants"])
+	}
+
 	started := w.start(ada, map[string]any{"prompt": "Why is checkout slow?"})
 	chat := started["chat_id"].(string)
-
-	empty := w.want(ada, http.MethodGet, "/chats/"+chat, nil, http.StatusOK)["chat"].(map[string]any)
-	if got := threadsOf(t, empty); got["total"] != 0.0 || got["running"] != 0.0 || got["open"] != 0.0 || got["resolved"] != 0.0 {
-		t.Errorf("a chat with no thread counts %v", got)
+	chatID, me := mustUUID(t, chat), uuid.MustParse(ada.ID)
+	counts := func() map[string]any {
+		t.Helper()
+		return threadsOf(t, w.want(ada, http.MethodGet, "/chats/"+chat, nil, http.StatusOK)["chat"].(map[string]any))
 	}
-	if got, ok := empty["participants"].([]any); !ok || len(got) != 0 {
-		t.Errorf("a chat nobody wrote in lists participants %v", empty["participants"])
+	if got := counts(); got["total"] != 1.0 || got["running"] != 1.0 || got["open"] != 1.0 {
+		t.Errorf("the first turn is a running thread, got %v", got)
 	}
 
-	chatID := mustUUID(t, chat)
-	w.author(chatID, "user", uuid.MustParse(ada.ID), "Ada")
-	root := w.author(chatID, "user", uuid.MustParse(ada.ID), "Ada")
+	w.author(chatID, "user", me, "Ada")
+	if got := counts(); got["total"] != 1.0 {
+		t.Errorf("a message with no reply and no run is no thread, got %v", got)
+	}
+	root := w.author(chatID, "user", me, "Ada")
 	w.reply(chatID, root, ada)
-
+	w.d.Exec(t, `UPDATE runs SET state = 'succeeded', finished_at = now() WHERE id = $1`, mustUUID(t, started["id"].(string)))
 	for name, shown := range map[string]map[string]any{
 		"list":   w.want(ada, http.MethodGet, "/chats", nil, http.StatusOK)["chats"].([]any)[0].(map[string]any),
 		"detail": w.want(ada, http.MethodGet, "/chats/"+chat, nil, http.StatusOK)["chat"].(map[string]any),
 	} {
 		got := threadsOf(t, shown)
-		if got["total"] != 1.0 || got["open"] != 1.0 || got["resolved"] != 0.0 || got["running"] != 0.0 {
-			t.Errorf("%s: a turn with a reply is one open thread, got %v", name, got)
+		if got["total"] != 2.0 || got["open"] != 2.0 || got["resolved"] != 0.0 || got["running"] != 0.0 {
+			t.Errorf("%s: a turn with a reply joins the finished one, got %v", name, got)
 		}
-	}
-
-	w.d.Exec(t, `UPDATE runs SET thread_id = $1 WHERE id = $2`, root, mustUUID(t, started["id"].(string)))
-	if got := threadsOf(t, w.want(ada, http.MethodGet, "/chats/"+chat, nil, http.StatusOK)["chat"].(map[string]any)); got["running"] != 1.0 || got["total"] != 1.0 {
-		t.Errorf("a queued run in the thread = %v", got)
 	}
 }
 

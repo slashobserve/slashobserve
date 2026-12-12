@@ -265,27 +265,7 @@ func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, pa
 	}
 	chats := make([]Chat, len(rows))
 	for i, row := range rows {
-		chats[i] = Chat{
-			ID:             row.ID,
-			Title:          chatTitle(row.Title, row.FirstPrompt, row.SubjectTitle),
-			Visibility:     row.Visibility,
-			Subject:        chatSubjectOf(row.SubjectKind, row.DashboardID, row.ObservationID, row.ProposalID, row.AgentID),
-			DashboardID:    row.DashboardID,
-			DashboardTitle: optionalText(row.DashboardTitle),
-			ObservationID:  row.ObservationID,
-			PinnedAt:       optionalTime(row.PinnedAt),
-			CreatedAt:      row.CreatedAt.Time.UTC(),
-			LastTurnAt:     row.LastTurnAt.Time.UTC(),
-			Turns:          int(row.Turns),
-			Owner:          chatOwnerOf(row.Visibility, row.OwnerKind, row.OwnerID, row.OwnerName),
-			ReadOnly:       row.Visibility == ChatPrivate && !reader.owns(row.OwnerKind, row.OwnerID),
-			Scope:          row.Scope,
-			QueuedTurn:     queued[row.ID],
-		}
-		if row.LastTurnID.Valid {
-			chats[i].LastTurn = &ChatTurn{ID: row.LastTurnID, State: State(row.LastTurnState), Prompt: row.LastTurnPrompt, Investigation: row.LastTurnInvestigation, Subject: row.LastTurnSubjectObservationID}
-			chats[i].LastTurn.Anchor, chats[i].LastTurn.BlockID = pointShownTo(row.OwnerKind, row.OwnerID, row.LastTurnAnchor, row.LastTurnBlockID, by)
-		}
+		chats[i] = chatOfListRow(row, reader, by, queued[row.ID])
 	}
 	activity, err := s.chatActivity(ctx, idsOfChatRows(rows))
 	if err != nil {
@@ -296,6 +276,31 @@ func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, pa
 	}
 	s.recordList(ctx, actionChatList, f.scope())
 	return ChatListing{Chats: chats, NextCursor: next, Total: int(total)}, nil
+}
+
+func chatOfListRow(row dbsqlc.ListChatsRow, reader chatReader, by auth.Principal, queued *QueuedTurn) Chat {
+	chat := Chat{
+		ID:             row.ID,
+		Title:          chatTitle(row.Title, row.FirstPrompt, row.SubjectTitle),
+		Visibility:     row.Visibility,
+		Subject:        chatSubjectOf(row.SubjectKind, row.DashboardID, row.ObservationID, row.ProposalID, row.AgentID),
+		DashboardID:    row.DashboardID,
+		DashboardTitle: optionalText(row.DashboardTitle),
+		ObservationID:  row.ObservationID,
+		PinnedAt:       optionalTime(row.PinnedAt),
+		CreatedAt:      row.CreatedAt.Time.UTC(),
+		LastTurnAt:     row.LastTurnAt.Time.UTC(),
+		Turns:          int(row.Turns),
+		Owner:          chatOwnerOf(row.Visibility, row.OwnerKind, row.OwnerID, row.OwnerName),
+		ReadOnly:       row.Visibility == ChatPrivate && !reader.owns(row.OwnerKind, row.OwnerID),
+		Scope:          row.Scope,
+		QueuedTurn:     queued,
+	}
+	if row.LastTurnID.Valid {
+		chat.LastTurn = &ChatTurn{ID: row.LastTurnID, State: State(row.LastTurnState), Prompt: row.LastTurnPrompt, Investigation: row.LastTurnInvestigation, Subject: row.LastTurnSubjectObservationID}
+		chat.LastTurn.Anchor, chat.LastTurn.BlockID = pointShownTo(row.OwnerKind, row.OwnerID, row.LastTurnAnchor, row.LastTurnBlockID, by)
+	}
+	return chat
 }
 
 func (s *Service) countChats(ctx context.Context, params dbsqlc.ListChatsParams) (int64, error) {
