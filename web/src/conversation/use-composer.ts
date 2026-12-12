@@ -435,7 +435,7 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
         return {
           via: "posted",
           posted: await postChat.mutateAsync({
-            chatId: send.chatId,
+            target: send.target,
             body: send.prompt,
             kind: send.kind,
             clientId: send.clientId,
@@ -864,6 +864,8 @@ export function useComposer(input: ComposerInput): ComposerModel {
           : [],
       toChosen: chosen.to !== undefined,
       outside,
+      unrun:
+        responder.active && builtinOff && !outside && responder.pick === null,
       pick: responder.pick,
     })
     return plan

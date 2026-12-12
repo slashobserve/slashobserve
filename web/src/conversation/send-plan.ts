@@ -5,6 +5,7 @@ import type { Anchor } from "./anchor"
 import type { RunKind } from "./composer-kind"
 import { withContext, type ContextRef } from "./context-refs"
 import { storeOf, type Delivery, type Place } from "./delivery"
+import type { ChatTarget } from "./post-chat-message"
 import type { AgentRef } from "./responder"
 
 const subjectKinds = [
@@ -33,6 +34,7 @@ export type Draft = {
   context?: readonly ContextRef[] | undefined
   toChosen?: boolean
   outside?: boolean
+  unrun?: boolean
   pick?: AgentRef | null
 }
 
@@ -76,7 +78,7 @@ export type Send =
     }
   | {
       via: "chat.post"
-      chatId: string
+      target: ChatTarget
       prompt: string
       kind: "ask" | "investigate"
       clientId: string
@@ -210,6 +212,21 @@ function withPick(send: Send, pick: AgentRef | null): Send {
   return { ...send, input: { ...send.input, agent: pick } }
 }
 
+function postTarget(
+  chatId: string | null,
+  subject: Subject | null,
+  draft: Draft
+): ChatTarget | null {
+  if (chatId !== null) {
+    return draft.outside === true || draft.unrun === true ? { chatId } : null
+  }
+  if (draft.unrun !== true) return null
+  if (subject === null) return { subject: { kind: "home" } }
+  return subject.kind === "annotation"
+    ? null
+    : { subject: { kind: subject.kind, id: subject.id } }
+}
+
 function chatTurn(place: Place, subject: Subject | null, draft: Draft): Send {
   const command = draft.command ?? null
   const turn = turnInput(place, subject, draft)
@@ -217,15 +234,11 @@ function chatTurn(place: Place, subject: Subject | null, draft: Draft): Send {
     draft.kind === "revise" && command === null ? asRevise(turn) : turn
   const chatId = chatOf(place)
   const kind = postedKind(send)
-  if (
-    draft.outside === true &&
-    chatId !== null &&
-    command !== "import" &&
-    kind !== null
-  ) {
+  const target = postTarget(chatId, subject, draft)
+  if (target !== null && command !== "import" && kind !== null) {
     return {
       via: "chat.post",
-      chatId,
+      target,
       prompt: draft.body,
       kind,
       clientId: draft.clientId,

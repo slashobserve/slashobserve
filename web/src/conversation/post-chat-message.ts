@@ -7,8 +7,17 @@ import type { components } from "@/api/schema.gen"
 
 export type ChatPosted = components["schemas"]["ChatPosted"]
 
+export type ChatTarget =
+  | { chatId: string }
+  | {
+      subject: {
+        kind: "home" | "dashboard" | "observation" | "proposal"
+        id?: string
+      }
+    }
+
 type PostInput = {
-  chatId: string
+  target: ChatTarget
   body: string
   kind: "ask" | "investigate"
   clientId: string
@@ -19,15 +28,23 @@ type PostInput = {
 export function usePostChatMessage() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({
-      chatId,
+    mutationFn: async ({
+      target,
       body,
       kind,
       clientId,
       timeZone,
       context,
-    }: PostInput) =>
-      api
+    }: PostInput) => {
+      const chatId =
+        "chatId" in target
+          ? target.chatId
+          : (
+              await api
+                .POST("/chats", { body: { subject: target.subject } })
+                .then(unwrap)
+            ).id
+      return api
         .POST("/chats/{id}/messages", {
           params: { path: { id: chatId } },
           body: {
@@ -40,7 +57,8 @@ export function usePostChatMessage() {
               : { context }),
           },
         })
-        .then(unwrap),
+        .then(unwrap)
+    },
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: observeKeys.mineAll() }),
   })

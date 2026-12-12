@@ -175,6 +175,8 @@ describe("the responder picker", () => {
             id: "r9",
             status: "queued",
           }),
+          delivery: "waits_for_agent",
+          agent: { kind: "mcp", id: "c1", name: "Claude Code" },
         },
       })
     )
@@ -194,6 +196,9 @@ describe("the responder picker", () => {
     const body = api.sent("POST", "/observe")[0]?.body
     expect(body).toMatchObject({ agent: { kind: "mcp", id: "c1" } })
     expect(body).not.toHaveProperty("model")
+    expect(
+      await screen.findByText("Waiting for Claude Code to pick this up.")
+    ).toBeVisible()
   })
 
   it("shows the model picker for Observer", async () => {
@@ -348,6 +353,32 @@ describe("what became of a message", () => {
     expect(
       await screen.findByText(/^Saved without a run\. Connect an agent/)
     ).toBeVisible()
+  })
+
+  it("opens a chat and stores the first message when no agent can answer", async () => {
+    const api = fakeApi({
+      "GET /me": builtinOff,
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {
+        default_agent_id: null,
+        agents: [],
+      }),
+      "POST /chats": fixture(componentSchemas.Chat, { id: "c10" }),
+      "POST /chats/c10/messages": posted("no_run", "Observer"),
+    })
+    const { user } = await renderSignedIn(<Harness place={newChat} />)
+    await screen.findByRole("link", { name: "Connect an agent" })
+    await user.type(field(), "Why did checkout change?{Enter}")
+    expect(
+      await screen.findByText(/^Saved without a run\. Connect an agent/)
+    ).toBeVisible()
+    expect(api.sent("POST", "/chats")[0]?.body).toEqual({
+      subject: { kind: "home" },
+    })
+    expect(api.sent("POST", "/chats/c10/messages")[0]?.body).toMatchObject({
+      body: "Why did checkout change?",
+      kind: "ask",
+    })
+    expect(api.sent("POST", "/observe")).toHaveLength(0)
   })
 
   it("lets a person with a connected agent choose it while the built-in agent is off", async () => {

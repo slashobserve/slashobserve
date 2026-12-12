@@ -222,11 +222,44 @@ describe("where a send goes", () => {
     })
     expect(plan).toEqual({
       via: "chat.post",
-      chatId: "c1",
+      target: { chatId: "c1" },
       prompt: "hi",
       kind: "ask",
       clientId: "k1",
     })
+  })
+
+  it("opens a chat and posts to it when no agent can answer a new chat", () => {
+    const home = planSend({ kind: "chat", chatId: null }, null, delivery, {
+      ...draft,
+      unrun: true,
+      kind: "ask",
+    })
+    expect(home).toMatchObject({
+      via: "chat.post",
+      target: { subject: { kind: "home" } },
+      kind: "ask",
+    })
+    const about = planSend(
+      { kind: "chat", chatId: null },
+      { kind: "dashboard", id: "d1" },
+      delivery,
+      { ...draft, unrun: true }
+    )
+    expect(about).toMatchObject({
+      via: "chat.post",
+      target: { subject: { kind: "dashboard", id: "d1" } },
+    })
+  })
+
+  it("keeps a note about an annotation on the observe path", () => {
+    const plan = planSend(
+      { kind: "chat", chatId: null },
+      { kind: "annotation", id: "a1" },
+      delivery,
+      { ...draft, unrun: true }
+    )
+    expect(plan).toMatchObject({ via: "chat.turn" })
   })
 
   it("keeps a revise and an import on the observe path", () => {
