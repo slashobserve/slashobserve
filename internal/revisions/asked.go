@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
@@ -14,9 +15,12 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
+const lockNotAvailable = "55P03"
+
 var (
 	ErrNoThreadToAsk = errors.New("the run has no thread to ask in")
 	ErrNothingAsked  = errors.New("no run in this thread waits for an answer")
+	ErrAskedBusy     = errors.New("the run waiting in this thread is being changed")
 )
 
 type HeldTasks interface {
@@ -94,11 +98,24 @@ func askedPlace(ctx context.Context, q *dbsqlc.Queries, claimed Run) (subject.Pl
 
 func (s *Service) LockAsked(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, agent, chat, thread pgtype.UUID) (Run, error) {
 	id, err := q.LockParkedRunInThread(ctx, dbsqlc.LockParkedRunInThreadParams{AgentID: agent, ConversationID: chat, ThreadID: thread})
-	if errors.Is(err, pgx.ErrNoRows) {
+	return s.askedRun(ctx, q, by, agent, id, err)
+}
+
+func (s *Service) LockAskedNow(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, agent, chat, thread pgtype.UUID) (Run, error) {
+	id, err := q.LockParkedRunInThreadNow(ctx, dbsqlc.LockParkedRunInThreadNowParams{AgentID: agent, ConversationID: chat, ThreadID: thread})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == lockNotAvailable {
+		return Run{}, ErrAskedBusy
+	}
+	return s.askedRun(ctx, q, by, agent, id, err)
+}
+
+func (s *Service) askedRun(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, agent, id pgtype.UUID, lockErr error) (Run, error) {
+	if errors.Is(lockErr, pgx.ErrNoRows) {
 		return Run{}, ErrNothingAsked
 	}
-	if err != nil {
-		return Run{}, fmt.Errorf("lock the run waiting in the thread: %w", err)
+	if lockErr != nil {
+		return Run{}, fmt.Errorf("lock the run waiting in the thread: %w", lockErr)
 	}
 	if err := s.mayRunA2A(ctx, by, agent); err != nil {
 		return Run{}, err

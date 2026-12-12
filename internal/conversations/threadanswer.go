@@ -20,8 +20,10 @@ func (r *ask) answerAsked(q *dbsqlc.Queries, message Message, agent revisions.As
 	if err != nil || !home.ThreadID.Valid {
 		return false, err
 	}
-	waiting, err := r.asks.queue.LockAsked(r.ctx, q, r.by, agent.ID, home.ConversationID, home.ThreadID)
+	waiting, err := r.asks.queue.LockAskedNow(r.ctx, q, r.by, agent.ID, home.ConversationID, home.ThreadID)
 	switch {
+	case errors.Is(err, revisions.ErrAskedBusy):
+		return false, &InvalidInputError{Code: CodeChatNotPostable, Message: "the agent's run is stopping"}
 	case errors.Is(err, revisions.ErrNothingAsked):
 		return false, nil
 	case errors.Is(err, revisions.ErrAssigneeUnavailable):

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -168,8 +169,9 @@ func TestAReplyAndACancelOfAWaitingRunInACommentThreadEndTheRunOnce(t *testing.T
 	done.Add(2)
 	go func() {
 		defer done.Done()
-		if rec := w.api.do(t, "ada", http.MethodPost, "/api/v1/threads/"+asked.thread+"/messages", `{"body":"eu-west"}`); rec.Code != http.StatusCreated {
-			t.Errorf("reply = %d %s", rec.Code, rec.Body)
+		rec := w.api.do(t, "ada", http.MethodPost, "/api/v1/threads/"+asked.thread+"/messages", `{"body":"eu-west"}`)
+		if rec.Code != http.StatusCreated && (rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "chat_not_postable")) {
+			t.Errorf("reply = %d %s, want it taken or refused as the run stopping", rec.Code, rec.Body)
 		}
 	}()
 	go func() {
