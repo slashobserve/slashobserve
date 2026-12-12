@@ -296,10 +296,7 @@ export function recipientName(
   return "Observer"
 }
 
-export function askedBody(
-  typed: string,
-  ask: CommentAsk | undefined
-): string {
+export function askedBody(typed: string, ask: CommentAsk | undefined): string {
   if (ask?.on !== true || ask.token === null || typed === "") return typed
   return agentMentionsIn(typed) > 0 ? typed : `${typed} ${ask.token}`
 }

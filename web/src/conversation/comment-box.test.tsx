@@ -31,12 +31,14 @@ function item(
   return fixture(componentSchemas.AgentListItem, { id, kind, name, ...extra })
 }
 
+const grant = "11111111-1111-4111-8111-111111111111"
+
 const choices = fixture(componentSchemas.AgentsOverview, {
   default_agent_id: "o1",
   agents: [
     item("o1", "builtin", "Observer"),
     item("s1", "saved", "Checkout watcher"),
-    item("c1", "mcp", "Claude Code", { grant_id: "g1" }),
+    item("c1", "mcp", "Claude Code", { grant_id: grant }),
     item("a1", "a2a", "Incident bot"),
   ],
 })
@@ -167,7 +169,7 @@ describe("the comment box", () => {
     await user.type(field(), "Look at this{Enter}")
     await waitFor(() => expect(api.calls("POST", "/threads")).toHaveLength(1))
     expect(api.calls("POST", "/threads")[0]?.body).toMatchObject({
-      body: "Look at this @[Claude Code](grant:g1)",
+      body: `Look at this @[Claude Code](grant:${grant})`,
       to: "agent",
     })
   })
