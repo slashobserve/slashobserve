@@ -167,10 +167,12 @@ export function ChatMessageRow({
   chatId,
   message,
   highlighted,
+  inThread = false,
 }: {
   chatId: string
   message: ChatMessage
   highlighted: boolean
+  inThread?: boolean
 }) {
   const navigate = useNavigate()
   const [picking, setPicking] = useState(false)
@@ -205,17 +207,19 @@ export function ChatMessageRow({
           onOpenChange={setPicking}
           className="size-[26px]"
         />
-        <Link
-          {...chatThreadLink(chatId, message.id)}
-          aria-label="Reply in thread"
-          title="Reply in thread"
-          className={cn(
-            buttonVariants({ size: "icon-xs" }),
-            "size-[26px] rounded-full"
-          )}
-        >
-          <MessageSquareIcon aria-hidden="true" />
-        </Link>
+        {inThread ? null : (
+          <Link
+            {...chatThreadLink(chatId, message.id)}
+            aria-label="Reply in thread"
+            title="Reply in thread"
+            className={cn(
+              buttonVariants({ size: "icon-xs" }),
+              "size-[26px] rounded-full"
+            )}
+          >
+            <MessageSquareIcon aria-hidden="true" />
+          </Link>
+        )}
       </div>
       <div className="pt-px">
         <AuthorMark mark={markOf(message.actor)} />
@@ -247,7 +251,7 @@ export function ChatMessageRow({
         {message.run !== null && !answer ? (
           <WaitingForAgent runId={message.run.id} />
         ) : null}
-        {message.thread === null ? null : (
+        {message.thread === null || inThread ? null : (
           <ThreadDigestCard
             chatId={chatId}
             message={message}

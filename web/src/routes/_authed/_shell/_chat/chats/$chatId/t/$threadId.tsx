@@ -1,11 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router"
 
-import { ChatBenchHeader } from "@/bench/bench-header"
-import { ThreadPage } from "@/chat/thread-page"
+import {
+  ChatThreadRoute,
+  type ThreadViewSearch,
+} from "@/chat/thread/chat-thread-route"
 
 export const Route = createFileRoute(
   "/_authed/_shell/_chat/chats/$chatId/t/$threadId"
 )({
+  validateSearch: (search: Record<string, unknown>): ThreadViewSearch =>
+    search.view === "page" ? { view: "page" } : {},
   staticData: {
     crumbs: [{ label: "Chats", to: "/chats" }],
     pageTitle: true,
@@ -16,10 +20,6 @@ export const Route = createFileRoute(
 
 function ThreadRoute() {
   const { chatId, threadId } = Route.useParams()
-  return (
-    <>
-      <ChatBenchHeader key={`header-${chatId}`} chatId={chatId} />
-      <ThreadPage key={threadId} chatId={chatId} threadId={threadId} />
-    </>
-  )
+  const { view } = Route.useSearch()
+  return <ChatThreadRoute chatId={chatId} threadId={threadId} view={view} />
 }

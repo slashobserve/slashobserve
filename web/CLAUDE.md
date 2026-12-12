@@ -76,6 +76,8 @@ UI work follows `web/DESIGN.md`, and Playwright specs in `web/e2e` follow `e2e/C
   Where it does not dock, evidence stays inline under each answer, and on a phone the rail's tabs open in the evidence sheet from a citation chip, the "Evidence N" buttons and `useRailStore.getState().openTab`.
   Home and the Ask page render one start page, `ChatHome` (`src/chat/chat-home.tsx`); Home adds only its crumb, **New observation** and its lists below the recent chats.
   Its signals rail (`src/bench/start-rail.tsx`) docks by the same `railDocks` rule and hides while History, the prompt panel or Home's New observation panel is open.
+- A thread (`src/chat/thread/`) is one `ThreadView` in three placements: the 520 px `ThreadPane` beside a plain chat at `/chats/$chatId/t/$threadId` (Thread and Evidence tabs, expand to `?view=page`), the centre page (back button in `TopRowLead`, then status line, title, Thread, Steps and Evidence tabs) for `?view=page` and `/agents/saved/$savedAgentId/runs/$threadId`, and on a phone its own page.
+  Stop, Resolve and Re-run come from `threadActions` over the run's `allowed_actions` and `can_cancel`; a follow-up sent while the run works goes to `PUT /chats/{id}/queued-turn` with `thread_id` and shows "Queued: starts when this step ends".
 - Inspect (`src/inspect/`) sends no request of its own; it reads what `PanelContainer` publishes.
 - Panel PNGs use `html-to-image`, loaded only by the dynamic import in `src/inspect/png.ts`.
 - A lazy module that fails to load offers "Reload page", never "Retry", because the browser caches the failed fetch.

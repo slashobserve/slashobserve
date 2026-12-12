@@ -39,9 +39,11 @@ function MessagesSkeleton() {
 export function ChatPage({
   chatId,
   highlight,
+  evidence = true,
 }: {
   chatId: string
   highlight?: string | undefined
+  evidence?: boolean
 }) {
   const { principal } = useRouteContext({ from: "/_authed" })
   const queryClient = useQueryClient()
@@ -104,7 +106,7 @@ export function ChatPage({
   )
 
   return (
-    <EvidenceRail turns={turns} enabled>
+    <EvidenceRail turns={turns} enabled={evidence}>
       <div className="flex min-h-full flex-col items-center">
         <div
           ref={list}
