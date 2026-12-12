@@ -351,11 +351,13 @@ describe("Appearance", () => {
   it("keeps the chosen theme and time zone in this browser", async () => {
     const { user } = settings("/preferences#appearance")
     const themes = await screen.findByRole("radiogroup", { name: "Theme" })
-    await user.click(within(themes).getByRole("radio", { name: "Dark" }))
+    expect(within(themes).getByRole("radio", { name: "Dark" })).toBeChecked()
+    await user.click(within(themes).getByRole("radio", { name: "Light" }))
     await waitFor(() => {
-      expect(within(themes).getByRole("radio", { name: "Dark" })).toBeChecked()
+      expect(within(themes).getByRole("radio", { name: "Light" })).toBeChecked()
     })
-    expect(document.documentElement).toHaveClass("dark")
+    expect(document.documentElement).not.toHaveClass("dark")
+    expect(localStorage.getItem("slashobserve-theme")).toBe("light")
     const zone = screen.getByRole("combobox", { name: "Time zone" })
     await user.click(zone)
     await user.clear(zone)
