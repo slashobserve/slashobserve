@@ -1012,9 +1012,15 @@ func firstMessagesOf(ctx context.Context, q *dbsqlc.Queries, threads []pgtype.UU
 	if err != nil {
 		return nil, err
 	}
-	byThread := make(map[pgtype.UUID]threadMessage, len(firsts))
+	byID := make(map[pgtype.UUID]threadMessage, len(firsts))
 	for _, first := range firsts {
-		byThread[first.ThreadID] = first
+		byID[first.ID] = first
+	}
+	byThread := make(map[pgtype.UUID]threadMessage, len(firsts))
+	for i, thread := range threads {
+		if first, ok := byID[ids[i]]; ok {
+			byThread[thread] = first
+		}
 	}
 	return byThread, nil
 }
