@@ -39,7 +39,8 @@ func TestAReplyInACommentThreadWhileItsA2AAgentAsksResumesTheSameRun(t *testing.
 			w := newWorld(t, true)
 			ada := w.user(t, "ada", auth.RoleAdmin)
 			w.user(t, "bob", auth.RoleEditor)
-			target := `"target":"dashboard:` + w.dashboard(t, ada, w.general, "Checkout").String() + `"`
+			board := w.dashboard(t, ada, w.general, "Checkout")
+			target, listed := `"target":"dashboard:`+board.String()+`"`, "target=dashboard:"+board.String()
 			if kind == "observation" {
 				o, err := w.obs.Create(ctxAs(t, ada), ada, observations.CreateInput{FolderID: w.general, Title: "Outage", Blocks: []observations.BlockInput{
 					{Kind: observations.KindText, Body: json.RawMessage(`{"markdown":"checkout failed"}`)},
@@ -48,6 +49,7 @@ func TestAReplyInACommentThreadWhileItsA2AAgentAsksResumesTheSameRun(t *testing.
 					t.Fatal(err)
 				}
 				target = `"target":"observation:` + o.ID + `","block_id":"` + o.Blocks[0].ID + `","anchor":{"kind":"text","pos":{"x":0.5,"y":0.5},"quote":"checkout"}`
+				listed = "target=observation:" + o.ID
 			}
 			triage := w.a2aAgent(t, ada, "Triage")
 			gate := &switchableA2A{}
@@ -58,6 +60,9 @@ func TestAReplyInACommentThreadWhileItsA2AAgentAsksResumesTheSameRun(t *testing.
 			w.queue.A2ARunnersWith(gate)
 			asked := w.parkedInThread(t, "ada", target, triage.String())
 
+			if !w.asking(t, "ada", listed) || w.asking(t, "bob", listed) {
+				t.Errorf("asking: ada %v, bob %v; want only the person who may run the agent to be told the thread asks", w.asking(t, "ada", listed), w.asking(t, "bob", listed))
+			}
 			bobs := w.reply(t, "bob", asked.thread, `{"body":"eu-west"}`)
 			if bobs.Message.Run != nil || bobs.Message.RunRefusal == nil || bobs.Message.RunRefusal.Code != "agent_not_yours" {
 				t.Errorf("bob's reply = %+v", bobs.Message)
@@ -65,6 +70,14 @@ func TestAReplyInACommentThreadWhileItsA2AAgentAsksResumesTheSameRun(t *testing.
 			if state := w.text(t, `SELECT state FROM runs WHERE id = $1`, id(t, asked.run)); state != "input_required" {
 				t.Fatalf("after a reply from someone who may not run the agent the run is %s", state)
 			}
+
+			w.exec(t, `UPDATE runs SET cancel_requested_at = now() WHERE id = $1`, id(t, asked.run))
+			wantError(t, w.api.do(t, "ada", http.MethodPost, "/api/v1/threads/"+asked.thread+"/messages", `{"body":"too late"}`),
+				http.StatusUnprocessableEntity, "chat_not_postable", "the agent's run is stopping")
+			if n := w.count(t, `SELECT count(*) FROM messages WHERE body = 'too late'`); n != 0 || w.count(t, `SELECT count(*) FROM runs`) != 1 {
+				t.Fatalf("a reply to a run that is stopping left %d messages and %d runs", n, w.count(t, `SELECT count(*) FROM runs`))
+			}
+			w.exec(t, `UPDATE runs SET cancel_requested_at = NULL WHERE id = $1`, id(t, asked.run))
 
 			answer := w.reply(t, "ada", asked.thread, `{"body":"eu-west"}`)
 			if answer.To != "agent" || answer.Message.Run == nil || answer.Message.Run.ID != asked.run || answer.Message.Run.Status != "queued" || answer.Message.RunRefusal != nil {
@@ -173,4 +186,21 @@ func TestAReplyAndACancelOfAWaitingRunInACommentThreadEndTheRunOnce(t *testing.T
 	if n := held.canceled.Load(); n != 1 {
 		t.Errorf("the agent was told to cancel its task %d times, want once", n)
 	}
+}
+
+func (w *world) asking(t *testing.T, as, query string) bool {
+	t.Helper()
+	listed := w.list(t, as, query)
+	if len(listed.Threads) != 1 {
+		t.Fatalf("threads = %d, want 1", len(listed.Threads))
+	}
+	var thread struct {
+		Agent *struct {
+			Asking bool `json:"asking"`
+		} `json:"agent"`
+	}
+	if err := json.Unmarshal(listed.Threads[0], &thread); err != nil {
+		t.Fatal(err)
+	}
+	return thread.Agent != nil && thread.Agent.Asking
 }

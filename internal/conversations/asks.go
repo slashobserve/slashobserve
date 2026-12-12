@@ -316,7 +316,7 @@ func (r *ask) startOrRefuse(q *dbsqlc.Queries, thread Thread, message Message) e
 }
 
 func (r *ask) answerOrEnqueue(q *dbsqlc.Queries, thread Thread, message Message, agent revisions.Assignee, prompt string) error {
-	if answered, err := r.answerAsked(q, thread, message, agent, prompt); answered || err != nil {
+	if answered, err := r.answerAsked(q, message, agent, prompt); answered || err != nil {
 		return err
 	}
 	row, err := r.enqueue(q, thread, message, agent, prompt)

@@ -77,8 +77,7 @@ func replyAuthor(ctx context.Context, q *dbsqlc.Queries, run revisions.Run) (act
 	return revisions.AssigneeActor(run, name), nil
 }
 
-func lockForReply(ctx context.Context, q *dbsqlc.Queries, thread dbsqlc.Thread) (sc scope, folder pgtype.UUID, held bool, err error) {
-	var place subject.Place
+func scopeOfThread(thread dbsqlc.Thread) (sc scope, place subject.Place, ok bool) {
 	switch {
 	case thread.DashboardID.Valid:
 		place = subject.Place{Kind: subject.Dashboard, ID: thread.DashboardID}
@@ -87,6 +86,14 @@ func lockForReply(ctx context.Context, q *dbsqlc.Queries, thread dbsqlc.Thread) 
 		place = subject.Place{Kind: subject.Observation, ID: thread.ObservationID}
 		sc = scope{target: Target{Kind: KindObservation, ID: thread.ObservationID}, activity: activity.OnObservation(thread.ObservationID)}
 	default:
+		return scope{}, subject.Place{}, false
+	}
+	return sc, place, true
+}
+
+func lockForReply(ctx context.Context, q *dbsqlc.Queries, thread dbsqlc.Thread) (sc scope, folder pgtype.UUID, held bool, err error) {
+	sc, place, ok := scopeOfThread(thread)
+	if !ok {
 		return scope{}, pgtype.UUID{}, false, nil
 	}
 	locked, err := subject.Lock(ctx, q, place, subject.SkipLocked)

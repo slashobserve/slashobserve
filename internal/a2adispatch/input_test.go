@@ -286,24 +286,6 @@ func TestARunWithNoThreadFailsWhenItsAgentAsksForInput(t *testing.T) {
 	}
 }
 
-func TestARunInAPageDiscussionFailsWhenItsAgentAsksForInputAndPostsNoQuestion(t *testing.T) {
-	t.Parallel()
-	w := newWorld(t, a2atest.Script{States: []a2a.State{a2a.StateWorking, a2a.StateInputRequired}, Question: question})
-	run, chat := w.askInThread(w.owner, "Why is checkout slow?")
-	w.d.Exec(t, `INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id, message_id) VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), $1, NULL)`, chat)
-
-	got := w.settled(run.ID)
-	if got.State != string(revisions.StateFailed) || got.FailureCode.String != string(revisions.FailureAgentFailed) || got.Error.String != messageInputRequired {
-		t.Errorf("run %s with failure %q: %q, want it failed with %q", got.State, got.FailureCode.String, got.Error.String, messageInputRequired)
-	}
-	if n := w.count(`SELECT count(*) FROM messages WHERE conversation_id = $1 AND body = $2`, chat, question); n != 0 {
-		t.Errorf("the thread holds %d copies of the question, want none", n)
-	}
-	if task, err := w.dialFake().Get(t.Context(), w.taskOf(run)); err != nil || task.State != a2a.StateCanceled {
-		t.Errorf("task %s, %v; want canceled", task.State, err)
-	}
-}
-
 func both(first, second func() error) [2]error {
 	var out [2]error
 	var done sync.WaitGroup

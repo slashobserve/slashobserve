@@ -8,19 +8,19 @@ import (
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
-func (r *ask) answerAsked(q *dbsqlc.Queries, thread Thread, message Message, agent revisions.Assignee, prompt string) (bool, error) {
+func (r *ask) answerAsked(q *dbsqlc.Queries, message Message, agent revisions.Assignee, prompt string) (bool, error) {
 	if agent.Kind != revisions.AssignA2A || !agent.ID.Valid {
 		return false, nil
 	}
-	threadID, err := db.ParseUUID(thread.ID)
+	messageID, err := db.ParseUUID(message.ID)
 	if err != nil {
 		return false, err
 	}
-	home, err := homeOf(r.ctx, q, threadID)
-	if err != nil || !home.root.Valid {
+	home, err := q.GetMessageThread(r.ctx, messageID)
+	if err != nil || !home.ThreadID.Valid {
 		return false, err
 	}
-	waiting, err := r.asks.queue.LockAsked(r.ctx, q, r.by, agent.ID, home.conversation, home.root)
+	waiting, err := r.asks.queue.LockAsked(r.ctx, q, r.by, agent.ID, home.ConversationID, home.ThreadID)
 	switch {
 	case errors.Is(err, revisions.ErrNothingAsked):
 		return false, nil
@@ -30,14 +30,10 @@ func (r *ask) answerAsked(q *dbsqlc.Queries, thread Thread, message Message, age
 	case err != nil:
 		return false, err
 	}
-	messageID, err := db.ParseUUID(message.ID)
-	if err != nil {
-		return false, err
-	}
 	resumed, err := r.asks.queue.AnswerAsked(r.ctx, q, waiting, revisions.Answer{MessageID: messageID, Text: prompt})
 	switch {
 	case errors.Is(err, revisions.ErrNothingAsked):
-		return false, nil
+		return false, &InvalidInputError{Code: CodeChatNotPostable, Message: "the agent's run is stopping"}
 	case err != nil:
 		return false, err
 	}

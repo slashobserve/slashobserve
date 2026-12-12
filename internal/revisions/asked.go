@@ -40,7 +40,11 @@ func (s *Service) AwaitInput(ctx context.Context, claimed Run, question string) 
 	defer cancel()
 	parked := false
 	err := s.db.InTx(parkCtx, func(q *dbsqlc.Queries) error {
-		if _, err := subject.Lock(parkCtx, q, subject.Place{Conversation: claimed.ConversationID}, subject.Shared); err != nil {
+		place, err := askedPlace(parkCtx, q, claimed)
+		if err != nil {
+			return err
+		}
+		if _, err := subject.Lock(parkCtx, q, place, subject.Shared); err != nil {
 			return fmt.Errorf("lock the conversation of the question: %w", err)
 		}
 		page, err := q.RunThreadIsPageDiscussion(parkCtx, dbsqlc.RunThreadIsPageDiscussionParams{ConversationID: claimed.ConversationID, ThreadID: claimed.ThreadID})
@@ -71,6 +75,21 @@ func (s *Service) AwaitInput(ctx context.Context, claimed Run, question string) 
 		return false, err
 	}
 	return parked, nil
+}
+
+func askedPlace(ctx context.Context, q *dbsqlc.Queries, claimed Run) (subject.Place, error) {
+	owner, err := q.GetConversationSubject(ctx, claimed.ConversationID)
+	if err != nil {
+		return subject.Place{}, fmt.Errorf("read what the conversation of the question is about: %w", err)
+	}
+	place := subject.Place{Conversation: claimed.ConversationID}
+	switch {
+	case owner.DashboardID.Valid:
+		place.Kind, place.ID = subject.Dashboard, owner.DashboardID
+	case owner.ObservationID.Valid:
+		place.Kind, place.ID = subject.Observation, owner.ObservationID
+	}
+	return place, nil
 }
 
 func (s *Service) LockAsked(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, agent, chat, thread pgtype.UUID) (Run, error) {

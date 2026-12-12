@@ -713,7 +713,7 @@ func (s *Service) pageDataOf(ctx context.Context, by auth.Principal, sc scope, r
 	if pd.unread, err = s.unreadAmong(ctx, s.db.Queries(), by, threadIDsOf(rows)); err != nil {
 		return pageData{}, err
 	}
-	if pd.asking, err = s.askingAmong(ctx, s.db.Queries(), threadIDsOf(rows)); err != nil {
+	if pd.asking, err = s.askingAmong(ctx, s.db.Queries(), by, threadIDsOf(rows)); err != nil {
 		return pageData{}, err
 	}
 	if pd.reactions, err = s.reactionsFor(ctx, by, ids); err != nil {
@@ -931,8 +931,8 @@ func (s *Service) unreadAmong(ctx context.Context, q *dbsqlc.Queries, by auth.Pr
 	return unread, nil
 }
 
-func (s *Service) askingAmong(ctx context.Context, q *dbsqlc.Queries, threadIDs []pgtype.UUID) (map[pgtype.UUID]bool, error) {
-	if len(threadIDs) == 0 {
+func (s *Service) askingAmong(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, threadIDs []pgtype.UUID) (map[pgtype.UUID]bool, error) {
+	if len(threadIDs) == 0 || s.a2a == nil {
 		return nil, nil
 	}
 	found, err := q.ThreadsWithAWaitingRun(ctx, threadIDs)
@@ -940,8 +940,12 @@ func (s *Service) askingAmong(ctx context.Context, q *dbsqlc.Queries, threadIDs 
 		return nil, fmt.Errorf("list the threads whose agent waits for an answer: %w", err)
 	}
 	asking := make(map[pgtype.UUID]bool, len(found))
-	for _, id := range found {
-		asking[id] = true
+	for _, f := range found {
+		may, err := s.a2a.MayRunA2A(ctx, by, f.AgentID)
+		if err != nil {
+			return nil, fmt.Errorf("check who may answer the waiting agent: %w", err)
+		}
+		asking[f.ThreadID] = may
 	}
 	return asking, nil
 }
@@ -1012,7 +1016,7 @@ func (s *Service) present(ctx context.Context, row dbsqlc.Thread, by auth.Princi
 	if err != nil {
 		return Thread{}, err
 	}
-	asking, err := s.askingAmong(ctx, s.db.Queries(), []pgtype.UUID{row.ID})
+	asking, err := s.askingAmong(ctx, s.db.Queries(), by, []pgtype.UUID{row.ID})
 	if err != nil {
 		return Thread{}, err
 	}
