@@ -33,7 +33,7 @@ function ModifyPanel({
         <Link
           to="/agents/saved/$savedAgentId/modify"
           params={{ savedAgentId: agent.id }}
-          state={carryState(session.turns)}
+          state={carryState(session.turns, session.staleRequests)}
           className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
         >
           <ExpandIcon aria-hidden="true" />

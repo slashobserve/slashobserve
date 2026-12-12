@@ -29,6 +29,7 @@ export type DescribeSession = {
   problem: string | null
   notice: string | null
   stale: boolean
+  staleRequests: readonly string[] | null
   ask: (request: string) => Promise<boolean>
   buildNew: () => Promise<boolean>
   discard: () => void
@@ -47,11 +48,14 @@ type Send = {
   replace?: boolean
 }
 
-export type CarriedTurns = { turns: readonly DescribeTurn[]; stale: boolean }
+export type CarriedSession = {
+  turns: readonly DescribeTurn[]
+  staleRequests: readonly string[] | null
+}
 
 export function useDescribe(
   target?: ChangeTarget,
-  carried?: CarriedTurns
+  carried?: CarriedSession
 ): DescribeSession {
   const draft = useDraftSavedAgent()
   const [turns, setTurns] = useState<readonly DescribeTurn[]>(
@@ -61,7 +65,7 @@ export function useDescribe(
   const [problem, setProblem] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [staleRequests, setStaleRequests] = useState<readonly string[] | null>(
-    () => (carried?.stale ? carried.turns.map((turn) => turn.request) : null)
+    () => carried?.staleRequests ?? null
   )
   const latest = turns.at(-1)?.draft ?? null
   const requests = turns.map((turn) => turn.request)
@@ -123,6 +127,7 @@ export function useDescribe(
     problem,
     notice,
     stale: staleRequests !== null,
+    staleRequests,
     ask: async (request) => {
       setNotice(null)
       const outcome = await send({

@@ -323,6 +323,64 @@ describe("Modify agent", () => {
     ).toEqual({ draft: made })
   })
 
+  it("carries the requests that conflicted in the panel, and drafts them again on the full page", async () => {
+    let version = 3
+    const replies = [
+      answer(draft()),
+      problem(409, "version_conflict", "Moved from version 3 to 4"),
+      answer(draft({ change: change({ base_version: 4 }) })),
+    ]
+    const { user, calls, router } = app(`/agents/saved/${agentId}`, {
+      [`GET /saved-agents/${agentId}`]: () =>
+        Response.json(savedAgent({ version })),
+      "POST /saved-agents/draft": () => replies.shift(),
+    })
+    await user.click(
+      await screen.findByRole("button", { name: "Modify agent" })
+    )
+    const panel = await screen.findByRole("complementary", {
+      name: "Modify agent",
+    })
+    await user.type(
+      within(panel).getByLabelText("Describe the change"),
+      "Add a p95 trigger"
+    )
+    await user.click(
+      within(panel).getByRole("button", { name: "Ask for the change" })
+    )
+    await within(panel).findByRole("region", {
+      name: "Modify Checkout watcher",
+    })
+    await user.type(
+      within(panel).getByLabelText("Ask for a change"),
+      "Spend less"
+    )
+    await user.click(
+      within(panel).getByRole("button", { name: "Ask for the change" })
+    )
+    await within(panel).findByRole("alert")
+    await user.click(
+      within(panel).getByRole("link", { name: "Open full page" })
+    )
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        `/agents/saved/${agentId}/modify`
+      )
+    })
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent("Checkout watcher changed after this draft")
+    version = 4
+    await user.click(within(alert).getByRole("button", { name: "Draft again" }))
+    await screen.findByText("Version 4 to 5 · not applied")
+    expect(calls("POST", "/saved-agents/draft")).toHaveLength(3)
+    expect(must(calls("POST", "/saved-agents/draft")[2]).body).toEqual({
+      request: "Add a p95 trigger\nSpend less",
+      agent_id: agentId,
+      base_version: 4,
+    })
+  })
+
   it("starts the full page empty when nothing was drafted in the panel", async () => {
     const { user } = app(`/agents/saved/${agentId}`)
     await user.click(

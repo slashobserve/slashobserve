@@ -24,7 +24,7 @@ import {
   type SavedAgent,
   type SavedAgentDraft,
 } from "./queries"
-import { carriedOf, carriedTurns } from "./modify-carry"
+import { carriedOf, carriedSession } from "./modify-carry"
 import { mayDo, savedAgentLink } from "./state"
 import { useDescribe, type DescribeSession, type Outcome } from "./use-describe"
 
@@ -205,7 +205,7 @@ function ModifyPage({ agent }: { agent: SavedAgent }) {
   const state = useLocation({
     select: (location) => carriedOf(location.state),
   })
-  const [carried] = useState(() => carriedTurns(state, agent))
+  const [carried] = useState(() => carriedSession(state, agent))
   const session = useDescribe(
     { agentId: agent.id, baseVersion: agent.version },
     carried
