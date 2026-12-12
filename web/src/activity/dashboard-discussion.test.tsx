@@ -154,7 +154,12 @@ function renderDiscussion(props: Props = {}) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  useActivityStore.setState({ drafts: {}, targets: {}, chats: {} })
+  useActivityStore.setState({
+    drafts: {},
+    targets: {},
+    chats: {},
+    focusUntil: 0,
+  })
 })
 
 describe("DashboardDiscussion", () => {
@@ -166,6 +171,53 @@ describe("DashboardDiscussion", () => {
     expect(composerRef.current).toBe(field)
     await user.type(field, "Hold the release")
     expect(useActivityStore.getState().drafts.d1).toBe("Hold the release")
+  })
+
+  it("focuses the composer once the threads have loaded", async () => {
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    serveApi(
+      routes({
+        "GET /threads": async () => {
+          await held
+          return {
+            threads: [],
+            messages: [],
+            next_cursor: null,
+            can_comment: true,
+          }
+        },
+      })
+    )
+    useActivityStore.getState().requestComposerFocus()
+    renderDiscussion()
+    const field = await screen.findByRole("textbox")
+    expect(field).toBeDisabled()
+    expect(field).not.toHaveFocus()
+    expect(useActivityStore.getState().focusUntil).toBeGreaterThan(0)
+    release()
+    await waitFor(() => expect(field).toHaveFocus())
+    expect(useActivityStore.getState().focusUntil).toBe(0)
+  })
+
+  it("puts the caret after a prefilled draft when it takes the focus", async () => {
+    useActivityStore.getState().setDraft("d1", "Fix the panel")
+    serveApi(routes())
+    useActivityStore.getState().requestComposerFocus()
+    renderDiscussion()
+    const field = await screen.findByRole("textbox")
+    await waitFor(() => expect(field).toHaveFocus())
+    expect(field).toHaveProperty("selectionStart", "Fix the panel".length)
+  })
+
+  it("does not focus on its own when nobody asked", async () => {
+    serveApi(routes())
+    renderDiscussion()
+    const field = await screen.findByRole("textbox")
+    await waitFor(() => expect(field).toBeEnabled())
+    expect(field).not.toHaveFocus()
   })
 
   it("starts from a draft kept in the store", async () => {

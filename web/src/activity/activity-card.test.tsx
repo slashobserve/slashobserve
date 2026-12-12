@@ -188,7 +188,12 @@ function renderCard(url: string, props: Partial<CardProps> = {}) {
 afterEach(() => {
   vi.unstubAllGlobals()
   toast.success.mockReset()
-  useActivityStore.setState({ open: false, drafts: {}, targets: {} })
+  useActivityStore.setState({
+    open: false,
+    drafts: {},
+    targets: {},
+    focusUntil: 0,
+  })
 })
 
 describe("ActivityCard", () => {
@@ -329,6 +334,7 @@ describe("ActivityCard", () => {
       'Fix the unverified panel "Errors" (p1).'
     )
     expect(useActivityStore.getState().targets.d1).toBe("p1")
+    expect(useActivityStore.getState().focusUntil).toBeGreaterThan(0)
   })
 
   it("shows the share pane", async () => {

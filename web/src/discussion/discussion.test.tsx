@@ -406,6 +406,40 @@ describe("Discussion", () => {
     expect(screen.queryByText("Replying to Grace")).not.toBeInTheDocument()
   })
 
+  it("hides the panel to write on while replying to a dashboard message", async () => {
+    serveThreads({
+      threads: [thread({ id: "m1" })],
+      messages: [message({ id: "m1", thread_id: "m1", body: "First" })],
+      can_comment: true,
+    })
+    const { user } = renderAuthed(
+      <DiscussionFeed
+        target="dashboard:d1"
+        hint=""
+        emptyText="Nothing yet"
+        blocks={{
+          items: [{ id: "p1", title: "Errors" }],
+          anchor: "p1",
+          onAnchorChange: () => {},
+          onShow: () => {},
+        }}
+        messageActions={(_, { reply }) =>
+          reply === null ? null : (
+            <button type="button" onClick={reply}>
+              Reply
+            </button>
+          )
+        }
+      />
+    )
+    await user.click(await screen.findByRole("button", { name: "Reply" }))
+    expect(screen.queryByRole("combobox", { name: "Write on" })).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Stop replying" }))
+    expect(
+      screen.getByRole("combobox", { name: "Write on" })
+    ).toBeInTheDocument()
+  })
+
   describe("reactions", () => {
     const thumbs = "%F0%9F%91%8D"
     const rocket = "%F0%9F%9A%80"

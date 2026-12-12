@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from "react"
+import type { ReactNode } from "react"
 import { AtSignIcon, MessageSquarePlusIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -59,7 +59,6 @@ type Props = {
   idle: boolean
   viewing?: boolean | undefined
   onCanvas: boolean
-  composerRef: RefObject<HTMLTextAreaElement | null>
 }
 
 function HoverAction({
@@ -102,7 +101,6 @@ export function PanelHoverActions({
   idle,
   viewing = false,
   onCanvas,
-  composerRef,
 }: Props) {
   const setSearch = useSetDashboardSearch()
   const actions = useConversationActions(panel, canComment)
@@ -133,9 +131,7 @@ export function PanelHoverActions({
         label={`Comment on ${title}`}
         tooltip={`Comment (${shortcutText("comment")})${pause}`}
         disabled={!idle}
-        onClick={() =>
-          commentOnThisPanel(setSearch, ownerId, onCanvas, composerRef)
-        }
+        onClick={() => commentOnThisPanel(setSearch, ownerId, onCanvas)}
       >
         <MessageSquarePlusIcon aria-hidden="true" />
       </HoverAction>

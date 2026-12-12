@@ -98,6 +98,7 @@ type DiscussionFeedProps = {
   readOnlyAction?: ReactNode
   focusedThreadId?: string | undefined
   composerRef?: Ref<HTMLTextAreaElement | null>
+  focus?: { wanted: boolean; onFocused: () => void }
   draft?: { value: string; onChange: (text: string) => void }
   gate?: Partial<GateInput>
   notice?: ReactNode
@@ -190,6 +191,7 @@ export function DiscussionFeed({
   readOnlyAction,
   focusedThreadId,
   composerRef,
+  focus,
   draft,
   gate,
   notice,
@@ -337,6 +339,16 @@ export function DiscussionFeed({
     disabledReason =
       "You can read this discussion. People who can comment write here."
   }
+
+  const focusWanted = focus?.wanted === true
+  const onFocused = focus?.onFocused
+  useEffect(() => {
+    const element = field.current
+    if (!focusWanted || disabledReason !== null || element === null) return
+    element.focus()
+    element.setSelectionRange(element.value.length, element.value.length)
+    onFocused?.()
+  }, [focusWanted, disabledReason, onFocused, field])
 
   let body: ReactNode
   if (isPending) {
@@ -555,7 +567,8 @@ export function DiscussionFeed({
               ]
         }
         chips={
-          blocks === undefined ? undefined : (
+          blocks === undefined ||
+          (replying !== null && subject?.kind === "dashboard") ? undefined : (
             <BlockSelect
               label="Write on"
               noneLabel={blocks.noneLabel ?? "On the whole page"}

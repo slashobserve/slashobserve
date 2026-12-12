@@ -16,7 +16,6 @@ import { DockHeader } from "@/components/dock/dock-header"
 import { DockPanel } from "@/components/dock/dock-panel"
 import { useDockFocus } from "@/components/dock/dock-focus"
 import { activityCardId, paneOpener } from "@/dashboards/pane-openers"
-import { focusWhenMounted } from "@/dashboards/panel-actions"
 import {
   useDashboardSearch,
   useSetDashboardSearch,
@@ -174,6 +173,9 @@ export function ActivityCard({
 
   const setDraft = useActivityStore((state) => state.setDraft)
   const setTarget = useActivityStore((state) => state.setTarget)
+  const requestComposerFocus = useActivityStore(
+    (state) => state.requestComposerFocus
+  )
   const askToFix = useCallback(
     (fixPanelId: string, title: string) => {
       setDraft(dashboardId, fixPrompt(title, fixPanelId))
@@ -183,9 +185,9 @@ export function ActivityCard({
         ...withoutKeys(state, ["panel", "edit"]),
         tab: "discussion",
       }))
-      focusWhenMounted(composerRef)
+      requestComposerFocus()
     },
-    [setDraft, setTarget, dashboardId, setOpen, setSearch, composerRef]
+    [setDraft, setTarget, dashboardId, setOpen, setSearch, requestComposerFocus]
   )
 
   const onOpenChat = useCallback<OpenChat>(

@@ -16,7 +16,12 @@ import { DiscussionFeed } from "@/discussion/discussion"
 import { useAgentInfo, useMyRequests } from "@/observe/queries"
 import { isActive, useRevisions } from "@/revisions/queries"
 
-import { useActivityStore, useDraft, useStoredTarget } from "./activity-store"
+import {
+  useActivityStore,
+  useComposerFocusWanted,
+  useDraft,
+  useStoredTarget,
+} from "./activity-store"
 import { clientNameFrom } from "./client-name"
 import { ExternalAgentNote } from "./external-agent-note"
 import { useLatestPanelRefs } from "./panel-refs"
@@ -80,6 +85,8 @@ export function DashboardDiscussion({
   const storedTarget = useStoredTarget(dashboardId)
   const setDraft = useActivityStore((state) => state.setDraft)
   const setTarget = useActivityStore((state) => state.setTarget)
+  const focusWanted = useComposerFocusWanted()
+  const composerFocused = useActivityStore((state) => state.composerFocused)
 
   useEffect(() => {
     if (
@@ -99,6 +106,7 @@ export function DashboardDiscussion({
       emptyText="No messages yet. Ask a question or leave a note."
       focusedThreadId={focusedThreadId}
       composerRef={composerRef}
+      focus={{ wanted: focusWanted, onFocused: composerFocused }}
       draft={{
         value: draft,
         onChange: (text) => setDraft(dashboardId, text),
