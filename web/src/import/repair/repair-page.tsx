@@ -16,7 +16,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -77,15 +76,13 @@ export function RepairQueue({
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <p className="text-13 text-muted-foreground">
-          {agent.data !== undefined && !agentAvailable ? (
+        {agent.data !== undefined && !agentAvailable ? (
+          <p className="text-13 text-muted-foreground">
             <StatusLabel tone="warning">
               No agent is configured. Set SLASHOBSERVE_LLM_PROVIDER and restart.
             </StatusLabel>
-          ) : (
-            "Imported dashboards whose panels or variables failed their queries, or hold placeholders. A dashboard leaves this list once nothing in it fails."
-          )}
-        </p>
+          </p>
+        ) : null}
         <div className="ml-auto">
           <RepairAll
             disabled={!agentAvailable || list.data?.total_count === 0}
@@ -171,10 +168,6 @@ function RepairAll({
             <AlertDialogTitle>
               Queue a repair for every dashboard in this list?
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              Each one is an agent run, queued behind other requests. A
-              dashboard that already has a run queued or running is skipped.
-            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>

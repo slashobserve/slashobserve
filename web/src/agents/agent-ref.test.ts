@@ -7,7 +7,6 @@ import {
   disconnectLabel,
   disconnectTitle,
   modeLabel,
-  modeNote,
 } from "@/connected-agents/rows"
 import { fixture } from "@/test/api-fixtures"
 
@@ -217,12 +216,9 @@ describe("connected agent rows", () => {
     person: { name: "Grace Hopper" },
   })
 
-  it("labels modes and explains them", () => {
+  it("labels modes", () => {
     expect(modeLabel("direct")).toBe("Direct")
     expect(modeLabel("propose")).toBe("Propose")
-    expect(modeNote()).toBe(
-      "Direct: saves change dashboards. Propose: saves become proposals an editor merges."
-    )
   })
 
   it("names an unnamed client", () => {

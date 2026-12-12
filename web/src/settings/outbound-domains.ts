@@ -85,11 +85,9 @@ function userText(user: OutboundDomain["used_by"][number]): string {
   return `${userKindText[user.kind]} ${user.name}`
 }
 
-export function removeConsequence(entry: OutboundDomain): string {
-  const fetches =
-    "Dashboard news feeds, actions and assets that fetch from it stop loading."
-  if (entry.used_by.length === 0) return fetches
-  return `${entry.used_by.map(userText).join(", ")} can no longer reach it. ${fetches}`
+export function removeConsequence(entry: OutboundDomain): string | null {
+  if (entry.used_by.length === 0) return null
+  return `Used by ${entry.used_by.map(userText).join(", ")}`
 }
 
 export function originText(entry: OutboundDomain): string | null {

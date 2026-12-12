@@ -16,10 +16,6 @@ export function ConnectClients({ open }: { open: boolean }) {
     <details open={open} className="mb-4 rounded-card border">
       <summary className="cursor-pointer px-4 py-3">
         <span className="text-sm font-semibold">Connect a client</span>
-        <span className="ml-2.5 text-xs text-muted-foreground">
-          Put the key in OBSERVE_TOKEN, then use the snippet for Claude Code,
-          OpenCode or the observe CLI. The key itself never goes in a file.
-        </span>
       </summary>
       <div className="px-4 pb-4">
         {query.isPending ? (

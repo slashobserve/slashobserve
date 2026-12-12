@@ -19,7 +19,6 @@ import { groupResults, type GrafanaImportResult } from "./results"
 type Props = { connectionId: string; syncId: string }
 
 const title = "Import progress"
-const hint = "Each connection keeps its last 20 imports."
 
 const statuses: Record<
   GrafanaImport["status"],
@@ -38,11 +37,10 @@ export function ImportProgress({ connectionId, syncId }: Props) {
     const forgotten =
       query.error instanceof ApiError && query.error.status === 404
     return (
-      <SettingsCard title={title} hint={hint}>
+      <SettingsCard title={title}>
         {forgotten ? (
           <p className="px-4 py-3 text-13 text-muted-foreground">
-            This import is no longer tracked, because 20 newer imports ran on
-            this connection. The connection shows the last finished one.
+            This import is no longer tracked
           </p>
         ) : (
           <SettingsProblem
@@ -58,7 +56,7 @@ export function ImportProgress({ connectionId, syncId }: Props) {
   const sync = query.data
   if (sync === undefined) {
     return (
-      <SettingsCard title={title} hint={hint}>
+      <SettingsCard title={title}>
         <div className="p-4" aria-busy="true">
           <Skeleton className="h-4 w-48" />
         </div>
@@ -66,7 +64,7 @@ export function ImportProgress({ connectionId, syncId }: Props) {
     )
   }
   return (
-    <SettingsCard title={title} hint={hint}>
+    <SettingsCard title={title}>
       <Progress connectionId={connectionId} syncId={syncId} sync={sync} />
       <Results results={sync.results} />
     </SettingsCard>

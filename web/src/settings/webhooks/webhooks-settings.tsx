@@ -14,11 +14,7 @@ import { SettingsSection } from "@/settings/settings-section"
 import { webhooksPageQuery } from "./queries"
 import { SecretReveal } from "./secret-reveal"
 import { webhookProblemText } from "./webhook-problems"
-import {
-  WebhookPanel,
-  webhooksHint,
-  type WebhookPanelMode,
-} from "./webhook-panel"
+import { WebhookPanel, type WebhookPanelMode } from "./webhook-panel"
 import { WebhooksCard } from "./webhooks-card"
 
 type Revealed = { webhookName: string; secret: string }
@@ -48,7 +44,6 @@ export function WebhooksSettings({ panel, onPanel }: Props) {
   return (
     <SettingsSection
       title="Webhooks"
-      description="Send workspace activity to an address of your choice as signed requests."
       action={
         <Button
           ref={addButton}
@@ -68,7 +63,7 @@ export function WebhooksSettings({ panel, onPanel }: Props) {
           onDone={() => setRevealed(null)}
         />
       )}
-      <SettingsCard title="Webhooks" hint={webhooksHint}>
+      <SettingsCard title="Webhooks">
         {query.isError && query.data === undefined ? (
           <SettingsProblem
             title="Could not load the webhooks"

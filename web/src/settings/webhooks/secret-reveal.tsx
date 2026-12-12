@@ -10,11 +10,9 @@ export function SecretReveal({ webhookName, secret, onDone }: Props) {
   const done = useRef<HTMLButtonElement>(null)
   useEffect(() => done.current?.focus(), [])
   return (
-    <SettingsCard
-      title={`Signing secret for ${webhookName}`}
-      hint="Check the signature of every request with it. It is shown only now and cannot be read again; rotate it to get a new one."
-    >
+    <SettingsCard title={`Signing secret for ${webhookName}`}>
       <div className="flex flex-col gap-3 px-4 py-3">
+        <span className="text-xs text-muted-foreground">Shown once</span>
         <div className="flex items-center gap-2">
           <code
             data-testid="webhook-secret"

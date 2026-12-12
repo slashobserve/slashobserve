@@ -363,10 +363,10 @@ describe("Folder settings", () => {
         name: /Only the people and groups below/,
       })
     )
-    expect(await screen.findByText(/Nobody is listed yet/)).toBeInTheDocument()
+    expect(await screen.findByText(/Nobody is listed/)).toBeInTheDocument()
     await user.click(screen.getByRole("radio", { name: /Everyone, by role/ }))
     await waitFor(() =>
-      expect(screen.queryByText(/Nobody is listed yet/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Nobody is listed/)).not.toBeInTheDocument()
     )
   })
 
@@ -445,10 +445,7 @@ describe("Folder settings", () => {
       "GET /folders/f1": { ...folder, dashboard_count: 1 },
     })
     expect(
-      await screen.findByText(
-        "Move its 1 dashboard out first. Deleting never deletes dashboards."
-      )
-    ).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Delete folder" })).toBeDisabled()
+      await screen.findByRole("button", { name: "Delete folder" })
+    ).toBeDisabled()
   })
 })

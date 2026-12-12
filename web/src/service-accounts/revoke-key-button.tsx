@@ -89,11 +89,9 @@ export function RevokeKeyButton({ account, serviceKey, finalFocus }: Props) {
               Revoke key {serviceKey.name}?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Anything using this key (it starts with{" "}
               <span className="font-mono text-xs">
                 {serviceKey.display_prefix}
               </span>
-              ) stops working immediately. This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           {problem !== null ? (

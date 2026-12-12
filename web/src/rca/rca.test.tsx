@@ -245,6 +245,7 @@ describe("RcaPanel", () => {
     expect(
       await within(region).findByRole("textbox", { name: "Public link" })
     ).toHaveValue("https://observe.test/r/tok")
+    expect(within(region).getByText("Shown once")).toBeInTheDocument()
     expect(
       api.sent("POST", "/observations/o1/rcas/1/public-links")[0]?.body
     ).toEqual({ expires_at: null })
@@ -327,7 +328,9 @@ describe("RcaPanel", () => {
       "GET /observations/o1/rcas": {
         rcas: [summary(2), summary(1, { state: "shared", allowed: [] })],
       },
-      "GET /observations/o1/rcas/1/public-links": { public_links: [] },
+      "GET /observations/o1/rcas/1/public-links": {
+        public_links: [link("l1"), link("l2"), link("l3", "expired")],
+      },
       "GET /observations/o1/rcas/2/public-links": { public_links: [] },
       "DELETE /observations/o1/rcas/2": problem(
         409,
@@ -340,10 +343,8 @@ describe("RcaPanel", () => {
 
     await user.click(await screen.findByRole("button", { name: /^Revision 1/ }))
     const held = screen.getByRole("button", { name: "Withdraw" })
-    expect(held).toHaveAttribute("aria-disabled", "true")
-    expect(held).toHaveAccessibleDescription(
-      "Revoke its public links below to withdraw it."
-    )
+    expect(held).toBeDisabled()
+    expect(await screen.findByText("Held by 2 links")).toBeInTheDocument()
     expect(
       screen.getByText("Only Admins can read this folder.")
     ).toBeInTheDocument()

@@ -10,7 +10,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -65,11 +64,6 @@ export function DeleteFolderCard({ folder }: { folder: Folder }) {
         <h2 id="delete-folder-heading" className="text-sm font-semibold">
           Delete folder
         </h2>
-        <p className="text-xs text-muted-foreground">
-          {empty
-            ? "Deleting never deletes dashboards."
-            : `Move its ${folder.dashboard_count} ${folder.dashboard_count === 1 ? "dashboard" : "dashboards"} out first. Deleting never deletes dashboards.`}
-        </p>
       </div>
       <Button
         ref={trigger}
@@ -85,9 +79,6 @@ export function DeleteFolderCard({ folder }: { folder: Folder }) {
             <AlertDialogTitle className="wrap-anywhere">
               Delete {folder.title}?
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              The folder and who can see it are removed. This cannot be undone.
-            </AlertDialogDescription>
           </AlertDialogHeader>
           {problem !== null ? (
             <Alert variant="destructive">

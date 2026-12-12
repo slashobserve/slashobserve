@@ -180,9 +180,6 @@ describe("SavedPrompts", () => {
     )
     await user.click(await screen.findByRole("menuitem", { name: "Delete..." }))
     const dialog = await screen.findByRole("alertdialog")
-    expect(
-      within(dialog).getByText(/Everyone on this server loses it/)
-    ).toBeInTheDocument()
 
     await user.click(within(dialog).getByRole("button", { name: "Delete" }))
     expect(
@@ -285,11 +282,6 @@ describe("saving a new prompt", () => {
     openCreate("why is checkout slow\nsecond line")
 
     expect(await screen.findByLabelText("Name")).toHaveValue("Why is checkout")
-    expect(
-      screen.getByText(
-        "Copied from the chat you saved it from. Edit it freely."
-      )
-    ).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Save prompt" }))
     await waitFor(() => expect(usePromptPanel.getState().target).toBeNull())
     expect(api.sent("POST", "/prompts")[0]?.body).toEqual({

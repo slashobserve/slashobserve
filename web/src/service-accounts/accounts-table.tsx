@@ -41,6 +41,7 @@ type DeleteProps = {
 }
 
 function DeleteAccountButton({ account, liveKeys, finalFocus }: DeleteProps) {
+  const consequence = deleteAccountText(liveKeys)
   const [open, setOpen] = useState(false)
   const remove = useDeleteServiceAccount()
 
@@ -78,9 +79,9 @@ function DeleteAccountButton({ account, liveKeys, finalFocus }: DeleteProps) {
             <AlertDialogTitle className="wrap-anywhere">
               Delete service account {account.name}?
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              {deleteAccountText(account.name, liveKeys)}
-            </AlertDialogDescription>
+            {consequence === null ? null : (
+              <AlertDialogDescription>{consequence}</AlertDialogDescription>
+            )}
           </AlertDialogHeader>
           {remove.isError ? (
             <Alert variant="destructive">
@@ -203,15 +204,9 @@ export function AccountsTable({
 
   return (
     <section aria-labelledby={headingId} className="mt-6 flex flex-col gap-2">
-      <div className="flex flex-col">
-        <h2 id={headingId} className="text-sm font-semibold">
-          Service accounts
-        </h2>
-        <p className="text-13 text-muted-foreground">
-          Every key acts as its account. Deleting an account stops all its keys,
-          including an account with no keys left.
-        </p>
-      </div>
+      <h2 id={headingId} className="text-sm font-semibold">
+        Service accounts
+      </h2>
       <DataGrid
         label="Service accounts"
         rows={accounts.data.items}

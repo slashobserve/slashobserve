@@ -14,7 +14,7 @@ export function SettingsCard({
   children,
 }: {
   title: string
-  hint: string
+  hint?: string
   action?: ReactNode
   className?: string
   children?: ReactNode
@@ -33,7 +33,9 @@ export function SettingsCard({
           <h3 id={headingId} className="text-sm font-semibold">
             {title}
           </h3>
-          <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>
+          {hint === undefined ? null : (
+            <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>
+          )}
         </div>
         {action}
       </div>

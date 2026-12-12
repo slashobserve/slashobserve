@@ -10,7 +10,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -79,10 +78,6 @@ export function RemoveDatasourceButton({
             <AlertDialogTitle className="wrap-anywhere">
               Remove {label}?
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              Queries stop using it at once. Add it again to restore it; its
-              credentials are deleted and cannot be recovered.
-            </AlertDialogDescription>
           </AlertDialogHeader>
           {inUse === null ? null : (
             <Alert variant="destructive">

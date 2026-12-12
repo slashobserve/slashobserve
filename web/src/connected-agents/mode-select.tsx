@@ -9,15 +9,13 @@ import {
 import { useSetGrantMode } from "./queries"
 import { modeChoices, type GrantMode } from "./rows"
 
-const items = modeChoices.map(({ value, label }) => ({ value, label }))
-
 type Props = { grantId: string; mode: GrantMode; name: string }
 
 export function ModeSelect({ grantId, mode, name }: Props) {
   const setMode = useSetGrantMode()
   return (
     <Select
-      items={items}
+      items={modeChoices}
       value={mode}
       onValueChange={(next: GrantMode | null) => {
         if (next === null || next === mode) return
@@ -35,12 +33,7 @@ export function ModeSelect({ grantId, mode, name }: Props) {
       <SelectContent alignItemWithTrigger={false} align="start">
         {modeChoices.map((choice) => (
           <SelectItem key={choice.value} value={choice.value}>
-            <span className="flex flex-col gap-0.5">
-              <span>{choice.label}</span>
-              <span className="text-xs text-muted-foreground">
-                {choice.description}
-              </span>
-            </span>
+            {choice.label}
           </SelectItem>
         ))}
       </SelectContent>

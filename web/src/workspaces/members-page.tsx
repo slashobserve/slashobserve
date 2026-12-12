@@ -21,7 +21,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -39,7 +38,6 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -150,11 +148,6 @@ function RemoveMember({
             <AlertDialogTitle>
               Remove {member.name} from {workspace.name}?
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              Their team memberships and folder grants in {workspace.name} go,
-              and the agents they connected to it are disconnected. What they
-              made stays. Their other workspaces are not affected.
-            </AlertDialogDescription>
           </AlertDialogHeader>
           {problem === null ? null : (
             <Alert variant="destructive">
@@ -272,10 +265,6 @@ function AddPeopleButton({ workspace }: { workspace: Workspace }) {
           <form noValidate onSubmit={submit} className="grid gap-4">
             <DialogHeader>
               <DialogTitle>Add people to {workspace.name}</DialogTitle>
-              <DialogDescription>
-                Anyone who has signed in to this server. Someone who is already
-                a member gets the role you pick, unless their role is locked.
-              </DialogDescription>
             </DialogHeader>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={personId}>Person</Label>

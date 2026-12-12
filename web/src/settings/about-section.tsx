@@ -18,10 +18,7 @@ function Pending() {
 
 export function AboutSection() {
   return (
-    <SettingsSection
-      title="About this server"
-      description="These values are read from the server's environment. Change them there and restart."
-    >
+    <SettingsSection title="About this server">
       <ThisServerCard />
     </SettingsSection>
   )
@@ -29,11 +26,10 @@ export function AboutSection() {
 
 function ThisServerCard() {
   const query = useQuery(instanceQuery())
-  const hint = "Addresses clients use to reach it."
 
   if (query.isError && query.data === undefined) {
     return (
-      <SettingsCard title="This server" hint={hint}>
+      <SettingsCard title="This server">
         <SettingsProblem
           title="Could not load the server settings"
           detail={loadProblemText(query.error)}
@@ -46,7 +42,7 @@ function ThisServerCard() {
 
   const instance = query.data
   return (
-    <SettingsCard title="This server" hint={hint}>
+    <SettingsCard title="This server">
       <SettingsRow
         label="Public URL"
         mono
@@ -59,19 +55,10 @@ function ThisServerCard() {
         label="MCP URL"
         mono
         copy={instance?.mcp_url ?? null}
-        note={
-          <span className="text-xs text-muted-foreground">
-            Public URL plus /mcp
-          </span>
-        }
       >
         {instance ? instance.mcp_url : <Pending />}
       </SettingsRow>
-      <SettingsRow
-        label="Version"
-        mono
-        note={<span className="text-xs text-muted-foreground">This build</span>}
-      >
+      <SettingsRow label="Version" mono>
         {instance ? instance.version : <Pending />}
       </SettingsRow>
     </SettingsCard>

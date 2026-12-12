@@ -1,6 +1,5 @@
 import type { ReactElement } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { Link } from "@tanstack/react-router"
 
 import { loadProblemText } from "@/api/errors"
 import { instanceQuery } from "@/api/instance"
@@ -27,7 +26,6 @@ import {
   agentName,
   connectPrompt,
   modeLabel,
-  modeNote,
   type ConnectedAgent,
   type GrantScope,
 } from "./rows"
@@ -37,26 +35,10 @@ function grantId(grant: ConnectedAgent): string {
   return grant.id
 }
 
-const myHint = "MCP clients you approved. Each acts as you."
-const ownHint =
-  "Change how an agent saves, or disconnect it. Disconnecting ends it at once."
-const connectHint =
-  "Run this where the agent lives, then approve it in the browser."
-const everyoneHint =
-  "Every MCP client anyone approved. Disconnecting one ends it at once."
-
 export function ConnectedAgentsSection() {
   return (
-    <SettingsSection title="Connected agents" description={myHint}>
+    <SettingsSection title="Connected agents">
       <MyAgentsCards />
-      <p className="text-13 text-muted-foreground">
-        Observer, your connected agents and the service accounts that take runs
-        are on the{" "}
-        <Link to="/agents" className="underline underline-offset-4">
-          Agents page
-        </Link>
-        .
-      </p>
     </SettingsSection>
   )
 }
@@ -78,7 +60,7 @@ function MyAgentsCards() {
   const title = "Your connected agents"
   if (query.isError && query.data === undefined) {
     return (
-      <SettingsCard title={title} hint={ownHint}>
+      <SettingsCard title={title}>
         <SettingsProblem
           title="Could not load connected agents"
           detail={loadProblemText(query.error)}
@@ -91,7 +73,7 @@ function MyAgentsCards() {
   const grants = query.data?.grants
   if (query.data === undefined || grants === undefined) {
     return (
-      <SettingsCard title={title} hint={ownHint}>
+      <SettingsCard title={title}>
         <SettingsRow label="Agents">
           <Skeleton className="h-4 w-32" />
         </SettingsRow>
@@ -101,28 +83,22 @@ function MyAgentsCards() {
   const prompt = connectPrompt(query.data.total_count)
   return (
     <>
-      <SettingsCard title={title} hint={ownHint}>
+      <SettingsCard title={title}>
         {prompt === "none" ? (
           <p className="border-t px-4 py-3 text-13 text-muted-foreground">
             No agents connected.
           </p>
         ) : (
-          <>
-            <GrantsTable
-              grants={grants}
-              scope="mine"
-              label={title}
-              pager={<GrantsPager paging={paging} query={query} />}
-            />
-            <p className="border-t px-4 py-3 text-xs text-muted-foreground">
-              {modeNote()}
-            </p>
-          </>
+          <GrantsTable
+            grants={grants}
+            scope="mine"
+            label={title}
+            pager={<GrantsPager paging={paging} query={query} />}
+          />
         )}
       </SettingsCard>
       <SettingsCard
         title={prompt === "another" ? "Connect another" : "Connect an agent"}
-        hint={connectHint}
       >
         <div className="border-t p-4">
           <ConnectSnippet />
@@ -138,7 +114,7 @@ export function EveryonesAgentsCard() {
   const title = "Everyone's connected agents"
   if (query.isError && query.data === undefined) {
     return (
-      <SettingsCard title={title} hint={everyoneHint}>
+      <SettingsCard title={title}>
         <SettingsProblem
           title="Could not load everyone's connected agents"
           detail={loadProblemText(query.error)}
@@ -150,7 +126,7 @@ export function EveryonesAgentsCard() {
   }
   const grants = query.data?.grants
   return (
-    <SettingsCard title={title} hint={everyoneHint}>
+    <SettingsCard title={title}>
       {query.data === undefined || grants === undefined ? (
         <SettingsRow label="Agents">
           <Skeleton className="h-4 w-32" />

@@ -534,6 +534,7 @@ describe("Webhooks settings", () => {
       await screen.findByText("Signing secret for Deploys")
     ).toBeInTheDocument()
     expect(screen.getByText("whsec_123")).toBeInTheDocument()
+    expect(screen.getByText("Shown once")).toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: "I have copied it" })
     ).toHaveFocus()
@@ -833,9 +834,6 @@ describe("Webhooks settings", () => {
     const dialog = await screen.findByRole("alertdialog", {
       name: "Make yourself the owner of Failed runs?",
     })
-    expect(
-      within(dialog).getByText(/Grace Hopper owns this webhook now/)
-    ).toBeInTheDocument()
     await user.click(
       within(dialog).getByRole("button", { name: "Make me the owner" })
     )

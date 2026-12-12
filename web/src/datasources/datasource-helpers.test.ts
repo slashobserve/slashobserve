@@ -1012,6 +1012,14 @@ describe("MCP sources", () => {
   it("summarises a source's state and tools", () => {
     expect(sourceStatus(source({ state: "unchecked" })).label).toBe("Unchecked")
     expect(
+      sourceStatus(
+        source({
+          state: "unchecked",
+          tools: { approved: 0, offered: 0, changed: 0, gone: 0, refused: 0 },
+        })
+      ).detail
+    ).toBe("0 approved")
+    expect(
       sourceStatus(source({ state: "unreachable", failure: "unauthorized" }))
     ).toEqual({
       tone: "critical",
@@ -1038,6 +1046,16 @@ describe("MCP sources", () => {
     ["refused", "Refused", "critical"],
   ] as const)("labels a %s tool", (state, label, tone) => {
     expect(toolStatus(tool({ state }))).toMatchObject({ label, tone })
+  })
+
+  it("gives a detail only to a refused tool", () => {
+    expect(toolStatus(tool({ state: "approved" })).detail).toBeNull()
+    expect(toolStatus(tool({ state: "offered" })).detail).toBeNull()
+    expect(toolStatus(tool({ state: "changed" })).detail).toBeNull()
+    expect(toolStatus(tool({ state: "gone" })).detail).toBeNull()
+    expect(
+      toolStatus(tool({ state: "refused", refusal: null })).detail
+    ).toBeNull()
   })
 
   it("reads the read-only mark from the latest definition", () => {

@@ -12,7 +12,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -55,9 +54,6 @@ import {
 
 const title = "Who can see this folder"
 
-const intro =
-  "With nobody listed, everyone follows their role. Once you add someone, only the people and groups below, plus admins, can see it."
-
 type Access = "everyone" | "listed" | "admins"
 
 function isAccess(value: unknown): value is Access {
@@ -66,22 +62,11 @@ function isAccess(value: unknown): value is Access {
 
 type Confirming = "clear" | "open" | "admins"
 
-const confirmText: Record<Confirming, { description: string; action: string }> =
-  {
-    clear: {
-      description: "Everyone will see this folder by role.",
-      action: "Remove everyone",
-    },
-    open: {
-      description: "Everyone will see this folder by role.",
-      action: "Open to everyone",
-    },
-    admins: {
-      description:
-        "Only Admins will see this folder and everything in it, the person who created it included.",
-      action: "Make Admins only",
-    },
-  }
+const confirmAction: Record<Confirming, string> = {
+  clear: "Remove everyone",
+  open: "Open to everyone",
+  admins: "Make Admins only",
+}
 
 function confirmTitle(confirming: Confirming, count: number): string {
   if (confirming === "open") return "Open this folder to everyone?"
@@ -117,7 +102,7 @@ export function FolderAccessCard({
 
   if (query.isError && query.data === undefined) {
     return (
-      <SettingsCard title={title} hint={intro}>
+      <SettingsCard title={title}>
         <SettingsProblem
           title="Could not load who can see this folder"
           detail={loadProblemText(query.error)}
@@ -129,7 +114,7 @@ export function FolderAccessCard({
   }
   if (query.data === undefined) {
     return (
-      <SettingsCard title={title} hint={intro}>
+      <SettingsCard title={title}>
         <SettingsRow label="People and groups">
           <Skeleton className="h-4 w-32" />
         </SettingsRow>
@@ -220,7 +205,7 @@ function AccessCard({
   }
 
   return (
-    <SettingsCard title={title} hint={intro}>
+    <SettingsCard title={title}>
       {readOnly ? (
         <p className="border-b px-4 py-3 text-13">
           {adminsOnly
@@ -241,34 +226,16 @@ function AccessCard({
           >
             <label className="flex items-start gap-2 text-13">
               <RadioGroupItem value="everyone" className="mt-0.5" />
-              <span>
-                Everyone, by role
-                <span className="block text-xs text-muted-foreground">
-                  Viewers view, Commenters comment, Editors edit, Admins manage.
-                </span>
-              </span>
+              <span>Everyone, by role</span>
             </label>
             <label className="flex items-start gap-2 text-13">
               <RadioGroupItem value="listed" className="mt-0.5" />
-              <span>
-                Only the people and groups below
-                <span className="block text-xs text-muted-foreground">
-                  Hidden from everyone else, including in search, tags and the
-                  agent.
-                </span>
-              </span>
+              <span>Only the people and groups below</span>
             </label>
             {mayChooseAdminsOnly ? (
               <label className="flex items-start gap-2 text-13">
                 <RadioGroupItem value="admins" className="mt-0.5" />
-                <span>
-                  Admins only
-                  <span className="block text-xs text-muted-foreground">
-                    Hidden from everyone but Admins, the person who created it
-                    included. Content that reads an Admins-only datasource can
-                    only be saved in such a folder.
-                  </span>
-                </span>
+                <span>Admins only</span>
               </label>
             ) : null}
           </RadioGroup>
@@ -289,8 +256,7 @@ function AccessCard({
       ) : null}
       {listed && entries.length === 0 ? (
         <p role="status" className="border-b px-4 py-3 text-13">
-          Nobody is listed yet, so everyone still sees this folder by role.
-          {readOnly ? "" : " Add a person or group to restrict it."}
+          Nobody is listed
         </p>
       ) : null}
       {listed && !readOnly ? (
@@ -308,24 +274,12 @@ function AccessCard({
           </Alert>
         </div>
       ) : null}
-      {readOnly ? null : (
-        <p className="px-4 py-3.5 text-xs text-muted-foreground">
-          Groups come from the <span className="font-mono">groups</span> claim
-          of your identity provider. A person gets the higher of their
-          role&apos;s level and their highest entry, so an entry can give a
-          Viewer or Commenter more but never gives anyone less. Admins manage
-          every folder.
-        </p>
-      )}
       <AlertDialog open={confirming !== null} onOpenChange={changeConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
               {confirmTitle(confirming ?? "clear", entries.length)}
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirmText[confirming ?? "clear"].description}
-            </AlertDialogDescription>
           </AlertDialogHeader>
           {problem !== null ? (
             <Alert variant="destructive">
@@ -349,7 +303,7 @@ function AccessCard({
                   className="motion-safe:animate-spin"
                 />
               ) : null}
-              {confirmText[confirming ?? "clear"].action}
+              {confirmAction[confirming ?? "clear"]}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

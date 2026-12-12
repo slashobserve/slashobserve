@@ -70,7 +70,7 @@ function Field({
   id: string
   label: string
   error?: string | undefined
-  hint?: string
+  hint?: string | undefined
   children: ReactNode
 }) {
   return (
@@ -164,9 +164,7 @@ export function SourceForm({
   const headerId = `${baseId}-header`
   const secretId = `${baseId}-secret`
   const clearId = `${baseId}-clear`
-  const secretHint = secretStored
-    ? "A secret is stored and never shown again. Enter a new one to replace it."
-    : "Stored sealed on the server and never shown again."
+  const secretHint = secretStored ? "A secret is stored" : undefined
 
   return (
     <form
@@ -179,12 +177,7 @@ export function SourceForm({
         <ServerProblem error={serverError} alertRef={alertBox} />
       )}
       {mode === "add" ? (
-        <Field
-          id={uidId}
-          label="Id"
-          error={problems.uid}
-          hint="Names the source in the CLI and the audit log. It cannot change."
-        >
+        <Field id={uidId} label="Id" error={problems.uid}>
           <Input
             id={uidId}
             ref={firstInputRef}
@@ -216,7 +209,6 @@ export function SourceForm({
         id={descriptionId}
         label="Description"
         error={problems.description}
-        hint="What the source is for, in one line. Optional."
       >
         <Input
           id={descriptionId}
@@ -229,12 +221,7 @@ export function SourceForm({
           onChange={(event) => change({ description: event.target.value })}
         />
       </Field>
-      <Field
-        id={urlId}
-        label="Address"
-        error={problems.url}
-        hint="The server's https MCP address. Its domain is added to the outbound allowlist when you save."
-      >
+      <Field id={urlId} label="Address" error={problems.url}>
         <Input
           id={urlId}
           className="font-mono narrow:h-11"
@@ -247,11 +234,7 @@ export function SourceForm({
           onChange={(event) => change({ url: event.target.value })}
         />
       </Field>
-      <Field
-        id={audienceId}
-        label="Who can use it"
-        hint="Admins manage every source whatever you choose here."
-      >
+      <Field id={audienceId} label="Who can use it">
         <Select
           items={audiences}
           value={values.audience}
@@ -273,12 +256,7 @@ export function SourceForm({
           </SelectContent>
         </Select>
       </Field>
-      <Field
-        id={headerId}
-        label="Secret header"
-        error={problems.secretHeader}
-        hint="The header that carries the secret, such as Authorization or X-Api-Key."
-      >
+      <Field id={headerId} label="Secret header" error={problems.secretHeader}>
         <Input
           id={headerId}
           className="font-mono narrow:h-11"

@@ -45,14 +45,9 @@ import {
 import { SettingsCard, SettingsProblem, SettingsRow } from "./settings-card"
 import { SettingsSection } from "./settings-section"
 
-const description =
-  "Sites the server may fetch for dashboards, such as news feeds. Nothing else is fetched."
-const cardHint =
-  "Webhook addresses must be on this list. A Grafana connection adds its own host."
-
 export function OutboundAccessSection() {
   return (
-    <SettingsSection title="Outbound access" description={description}>
+    <SettingsSection title="Outbound access">
       <AllowedDomainsCard />
     </SettingsSection>
   )
@@ -63,7 +58,7 @@ function AllowedDomainsCard() {
   const title = "Allowed domains"
   if (query.isError && query.data === undefined) {
     return (
-      <SettingsCard title={title} hint={cardHint}>
+      <SettingsCard title={title}>
         <SettingsProblem
           title="Could not load outbound access"
           detail={loadProblemText(query.error)}
@@ -77,7 +72,7 @@ function AllowedDomainsCard() {
   const list = query.data
   if (list === undefined) {
     return (
-      <SettingsCard title={title} hint={cardHint}>
+      <SettingsCard title={title}>
         <SettingsRow label="Allowed domains">
           <Skeleton className="h-4 w-32" />
         </SettingsRow>
@@ -86,7 +81,7 @@ function AllowedDomainsCard() {
   }
 
   return (
-    <SettingsCard title={title} hint={cardHint}>
+    <SettingsCard title={title}>
       <AllowedDomains list={list} />
     </SettingsCard>
   )
@@ -102,6 +97,7 @@ function AllowedDomains({ list }: { list: OutboundDomains }) {
   const refreshing = useIsFetching({ queryKey: outboundDomainKeys.list() }) > 0
   const confirming =
     list.domains.find((entry) => entry.domain === chosen) ?? null
+  const consequence = confirming === null ? null : removeConsequence(confirming)
   const { principal } = useRouteContext({ from: "/_authed" })
   const managedByConfig = list.managed_by === "config"
   const isAdmin = roleAtLeast(principal.role, "admin")
@@ -129,10 +125,7 @@ function AllowedDomains({ list }: { list: OutboundDomains }) {
   return (
     <>
       {list.domains.length === 0 ? (
-        <p className="px-4 py-3 text-13 text-muted-foreground">
-          No domains are allowed, so the server makes no outbound requests for
-          dashboards.
-        </p>
+        <p className="px-4 py-3 text-13 text-muted-foreground">No domains</p>
       ) : (
         <ul className="divide-y">
           {list.domains.map((entry) => (
@@ -166,10 +159,9 @@ function AllowedDomains({ list }: { list: OutboundDomains }) {
             <AlertDialogTitle className="wrap-anywhere">
               Stop allowing {confirming?.domain}?
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirming === null ? null : removeConsequence(confirming)} Allow
-              the domain again to undo this.
-            </AlertDialogDescription>
+            {consequence === null ? null : (
+              <AlertDialogDescription>{consequence}</AlertDialogDescription>
+            )}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel aria-disabled={remove.isPending}>
@@ -197,8 +189,7 @@ function AllowedDomains({ list }: { list: OutboundDomains }) {
       </AlertDialog>
       {managedByConfig ? (
         <p className="border-t px-4 py-3 text-13 text-muted-foreground">
-          Set by SLASHOBSERVE_OUTBOUND_DOMAINS on the server. Change it there
-          and restart.
+          Set by SLASHOBSERVE_OUTBOUND_DOMAINS
         </p>
       ) : isAdmin ? (
         <AllowDomainForm

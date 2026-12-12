@@ -405,15 +405,15 @@ describe("Home dashboard", () => {
   it.each([
     [
       { status: "none", dashboard: null, set_at: null },
-      "None chosen, Home opens after sign-in.",
+      "None chosen",
     ],
     [
       { status: "gone", dashboard: null, set_at: null },
-      "The dashboard was deleted, so Home opens instead.",
+      "The dashboard was deleted",
     ],
     [
       { status: "unreadable", dashboard: null, set_at: null },
-      "You can no longer view the dashboard, so Home opens instead.",
+      "You can no longer view the dashboard",
     ],
   ])("explains a home dashboard of %j", async (home, text) => {
     settings("/preferences#home-dashboard", { "GET /me/home-dashboard": home })
@@ -452,21 +452,12 @@ describe("Connected agents", () => {
     expect(
       within(grid).getByRole("combobox", { name: "Mode for Claude Code" })
     ).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        "Direct: saves change dashboards. Propose: saves become proposals an editor merges."
-      )
-    ).toBeInTheDocument()
     expect(screen.getByText("Connect another")).toBeInTheDocument()
     expect(
       await screen.findByText(
         "claude mcp add --transport http slashobserve https://observe.example.com/mcp"
       )
     ).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Agents page" })).toHaveAttribute(
-      "href",
-      "/agents"
-    )
     await user.click(
       within(grid).getByRole("button", { name: "Disconnect Claude Code" })
     )
@@ -894,7 +885,7 @@ describe("Outbound access", () => {
       name: "Stop allowing news.example.com?",
     })
     expect(
-      within(dialog).getByText(/Webhook Pager can no longer reach it\./)
+      within(dialog).getByText("Used by Webhook Pager")
     ).toBeInTheDocument()
     await waitFor(() => {
       expect(
@@ -938,7 +929,7 @@ describe("Outbound access", () => {
     [
       "admin",
       { managed_by: "config" as const, domains: [] },
-      "Set by SLASHOBSERVE_OUTBOUND_DOMAINS on the server. Change it there and restart.",
+      "Set by SLASHOBSERVE_OUTBOUND_DOMAINS",
     ],
     [
       "editor",
@@ -952,7 +943,7 @@ describe("Outbound access", () => {
       role
     )
     expect(await screen.findByText(text)).toBeInTheDocument()
-    expect(screen.getByText(/No domains are allowed/)).toBeInTheDocument()
+    expect(screen.getByText("No domains")).toBeInTheDocument()
     expect(
       screen.queryByRole("textbox", { name: "Domain" })
     ).not.toBeInTheDocument()

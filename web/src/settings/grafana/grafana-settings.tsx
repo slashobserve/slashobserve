@@ -10,7 +10,7 @@ import { SettingsCard, SettingsProblem } from "@/settings/settings-card"
 import { SettingsSection } from "@/settings/settings-section"
 import type { SettingsPanel } from "@/settings/sections"
 
-import { AddConnectionPanel, connectionsHint } from "./add-connection-panel"
+import { AddConnectionPanel } from "./add-connection-panel"
 import { grafanaProblemText } from "./connection-problems"
 import { ConnectionsCard } from "./connections-card"
 import { EditConnectionPanel } from "./edit-connection-panel"
@@ -44,7 +44,6 @@ export function GrafanaSettings({
   return (
     <SettingsSection
       title="Grafana connection"
-      description="Connect a Grafana server and import its dashboards with their folders."
       action={
         <Button
           ref={addButton}
@@ -60,7 +59,7 @@ export function GrafanaSettings({
         </Button>
       }
     >
-      <SettingsCard title="Connections" hint={connectionsHint}>
+      <SettingsCard title="Connections">
         {query.isError && query.data === undefined ? (
           <SettingsProblem
             title="Could not load the Grafana connections"

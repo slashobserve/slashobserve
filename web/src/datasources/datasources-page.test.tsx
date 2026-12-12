@@ -170,11 +170,6 @@ describe("datasources page", () => {
     expect(
       chRow.getByRole("link", { name: "Search traces in ch" })
     ).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        /passwords, tokens and header values never leave the server/
-      )
-    ).toBeInTheDocument()
   })
 
   it.each([
@@ -308,11 +303,7 @@ describe("datasources page", () => {
       expect(password).toHaveValue("")
       expect(password).toHaveAttribute("placeholder", "Unchanged")
       expect(panel.getByLabelText("API key")).toHaveValue("")
-      expect(
-        panel.getAllByText(
-          "Set. Leave empty to keep it, or type a new value to replace it."
-        )
-      ).toHaveLength(2)
+      expect(panel.getAllByText("Set")).toHaveLength(3)
       expect(panel.getByText("X-Org")).toBeInTheDocument()
       expect(panel.getByLabelText("Bearer token")).not.toHaveAttribute(
         "placeholder",
@@ -761,11 +752,7 @@ describe("datasources page", () => {
       await user.click(await grid.findByRole("button", { name: "Edit Docs" }))
       const panel = await panelTitled("Edit Docs")
       expect(panel.getByLabelText("Secret")).toHaveValue("")
-      expect(
-        panel.getByText(
-          "A secret is stored and never shown again. Enter a new one to replace it."
-        )
-      ).toBeInTheDocument()
+      expect(panel.getByText("A secret is stored")).toBeInTheDocument()
       await user.click(
         panel.getByRole("checkbox", { name: "Remove the stored secret" })
       )

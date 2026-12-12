@@ -10,7 +10,6 @@ export function ApiKeysCard() {
   return (
     <SettingsCard
       title="API keys"
-      hint="Keys let Claude Code, OpenCode and the observe CLI use this server over MCP and the API."
       action={
         <Link
           to="/keys"

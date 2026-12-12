@@ -3,7 +3,6 @@ import { Fragment } from "react"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
@@ -60,9 +59,6 @@ function ShortcutsDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Keyboard shortcuts</DialogTitle>
-          <DialogDescription>
-            Panel keys act on the panel under the pointer, or the focused one.
-          </DialogDescription>
         </DialogHeader>
         <dl className="grid grid-cols-[max-content_1fr] items-center gap-x-4 gap-y-2 text-13">
           {rows.map((row) => (

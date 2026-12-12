@@ -211,7 +211,7 @@ describe("API keys page", () => {
     const dialog = await screen.findByRole("alertdialog", {
       name: "Delete service account ci-bot?",
     })
-    expect(dialog).toHaveTextContent("Its 1 working key stops at once.")
+    expect(dialog).toHaveTextContent("Removes 1 key")
     await user.click(
       within(dialog).getByRole("button", { name: "Delete account" })
     )
@@ -258,15 +258,13 @@ describe("Create key panel", () => {
       within(panel).getByRole("combobox", { name: "Service account" })
     )
     await user.click(await screen.findByRole("option", { name: "ci-bot" }))
-    expect(
-      within(panel).getAllByText(/Applies to every key of this service account/)
-    ).toHaveLength(3)
     await user.click(within(panel).getByRole("combobox", { name: "Role" }))
     await user.click(await screen.findByRole("option", { name: /^Viewer/ }))
     await user.click(within(panel).getByRole("combobox", { name: "Expires" }))
     await user.click(await screen.findByRole("option", { name: "Never" }))
     await user.click(within(panel).getByRole("button", { name: "Create key" }))
     expect(await within(panel).findByText("Your new key")).toBeInTheDocument()
+    expect(within(panel).getByText("Shown once")).toBeInTheDocument()
     expect(
       within(panel).getByText("export OBSERVE_TOKEN=so_secret_token")
     ).toBeInTheDocument()

@@ -1,4 +1,5 @@
-import { useId, useState } from "react"
+import { useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { toast } from "sonner"
 
@@ -7,7 +8,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -16,7 +16,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { type ProblemTexts, sentence, problemText } from "@/api/errors"
 import { cn } from "@/lib/utils"
 
-import { useWithdrawRca, type RcaSummary } from "./queries"
+import { rcaLinksQuery, useWithdrawRca, type RcaSummary } from "./queries"
 
 type Props = {
   observationId: string
@@ -24,8 +24,6 @@ type Props = {
   canPublish: boolean
   onWithdrawn: () => void
 }
-
-const sharedWithdrawText = "Revoke its public links below to withdraw it."
 
 const withdrawProblems: ProblemTexts = {
   codes: {
@@ -41,12 +39,16 @@ export function RevisionActions({
   canPublish,
   onWithdrawn,
 }: Props) {
-  const hintId = useId()
   const [confirming, setConfirming] = useState(false)
   const withdraw = useWithdrawRca(observationId)
   const { revision } = rca
   const canWithdraw = rca.allowed_actions.includes("withdraw")
   const heldByLinks = !canWithdraw && canPublish && rca.state === "shared"
+  const links = useQuery({
+    ...rcaLinksQuery(observationId, revision),
+    enabled: heldByLinks,
+  })
+  const activeLinks = links.data?.filter((link) => !link.expired).length
 
   function confirm() {
     withdraw.mutate(revision, {
@@ -73,29 +75,23 @@ export function RevisionActions({
             variant="outline"
             size="sm"
             disabled={heldByLinks || withdraw.isPending}
-            focusableWhenDisabled
-            aria-describedby={heldByLinks ? hintId : undefined}
             onClick={() => setConfirming(true)}
           >
             Withdraw
           </Button>
         ) : null}
+        {heldByLinks ? (
+          <span className="self-center text-xs text-muted-foreground">
+            {activeLinks === undefined
+              ? "Held by links"
+              : `Held by ${activeLinks} ${activeLinks === 1 ? "link" : "links"}`}
+          </span>
+        ) : null}
       </div>
-      {heldByLinks ? (
-        <p id={hintId} className="text-xs text-muted-foreground">
-          {sharedWithdrawText}
-        </p>
-      ) : null}
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Withdraw revision {revision}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This deletes the revision and its frozen panels for everyone, and
-              it cannot be brought back. The activity log keeps a line that you
-              withdrew it. A revision with an active public link cannot be
-              withdrawn until the link is revoked.
-            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>

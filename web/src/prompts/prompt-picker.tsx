@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { LockIcon, UsersIcon } from "lucide-react"
 
-import { useCoarsePointer } from "@/lib/coarse-pointer"
 import { cn } from "@/lib/utils"
 
 import { promptsQuery } from "./queries"
@@ -40,7 +39,6 @@ function usePopupAbove(shape: string) {
 }
 
 export function PromptPicker({ picker, principalId }: Props) {
-  const coarse = useCoarsePointer()
   const { activeIndex, optionId, matches, status, total } = picker
   const showMessage = status !== "ready" || matches.length === 0
   const { data: promptCount } = useQuery({
@@ -70,7 +68,6 @@ export function PromptPicker({ picker, principalId }: Props) {
         className="flex justify-between px-3 pt-[9px] pb-1.5 text-xs text-muted-foreground"
       >
         <span>Saved prompts</span>
-        {coarse ? null : <span>Enter fills the box, then edit or send</span>}
       </div>
       <ul
         id={picker.listboxId}
@@ -111,12 +108,11 @@ export function PromptPicker({ picker, principalId }: Props) {
       {showMessage ? (
         <p className="px-3 py-2.5 text-13 text-muted-foreground">{message}</p>
       ) : null}
-      <div className="border-t px-3 py-2 text-xs text-muted-foreground">
-        {total > matches.length
-          ? `Showing ${matches.length} of ${total}. `
-          : ""}
-        Type to filter. Save any chat as a prompt from History.
-      </div>
+      {total > matches.length ? (
+        <div className="border-t px-3 py-2 text-xs text-muted-foreground">
+          {`Showing ${matches.length} of ${total}`}
+        </div>
+      ) : null}
     </div>
   )
 }

@@ -25,7 +25,6 @@ import { SettingsCard, SettingsProblem, SettingsRow } from "./settings-card"
 import { SettingsSection } from "./settings-section"
 import {
   changeOf,
-  dailySpendHint,
   fieldsOf,
   formOf,
   problemsOf,
@@ -39,23 +38,15 @@ import {
   type WorkspaceSettings,
 } from "./workspace-settings"
 
-const partCard: Record<FormPart, { title: string; hint: string }> = {
-  general: { title: "Workspace", hint: "Name and retention." },
-  agents: { title: "Limits", hint: "Spend, model calls and run time." },
-  runs: { title: "Limits", hint: "Run time." },
+const partCard: Record<FormPart, { title: string }> = {
+  general: { title: "Workspace" },
+  agents: { title: "Limits" },
+  runs: { title: "Limits" },
 }
 
 export function GeneralSection() {
-  const workspace = useQuery(workspaceSettingsQuery()).data
   return (
-    <SettingsSection
-      title="General"
-      description={
-        workspace === undefined
-          ? "Changes here never touch another workspace."
-          : `For ${workspace.name}. Changes here never touch another workspace.`
-      }
-    >
+    <SettingsSection title="General">
       <WorkspaceSettingsForm part="general" />
     </SettingsSection>
   )
@@ -67,7 +58,7 @@ export function WorkspaceSettingsForm({ part }: { part: FormPart }) {
   const card = partCard[part]
   if (query.isError && workspace === undefined) {
     return (
-      <SettingsCard title={card.title} hint={card.hint}>
+      <SettingsCard title={card.title}>
         <SettingsProblem
           title="Could not load the workspace settings"
           detail={loadProblemText(query.error)}
@@ -79,7 +70,7 @@ export function WorkspaceSettingsForm({ part }: { part: FormPart }) {
   }
   if (workspace === undefined) {
     return (
-      <SettingsCard title={card.title} hint={card.hint}>
+      <SettingsCard title={card.title}>
         <SettingsRow label="Loading">
           <Skeleton className="h-4 w-32" />
         </SettingsRow>
@@ -157,7 +148,6 @@ function SettingsForm({
       prefix?: string
       suffix?: string
       placeholder?: string
-      hint?: string | null
       inputMode?: "numeric" | "decimal"
     } = {}
   ): ReactNode => (
@@ -189,16 +179,10 @@ function SettingsForm({
     >
       {part === "general" ? (
         <>
-          <SettingsCard
-            title="Workspace"
-            hint="What people see for this workspace."
-          >
+          <SettingsCard title="Workspace">
             {field("name", "Name")}
           </SettingsCard>
-          <SettingsCard
-            title="Retention"
-            hint="How long the workspace keeps what it records."
-          >
+          <SettingsCard title="Retention">
             {field("retention", "Activity log", {
               suffix: "days",
               inputMode: "numeric",
@@ -212,20 +196,12 @@ function SettingsForm({
           </SettingsCard>
         </>
       ) : (
-        <SettingsCard
-          title="Limits"
-          hint={
-            part === "agents"
-              ? "Applies to Observer and every saved agent here. Leave a field empty for no limit."
-              : "Applies to every run an agent takes here, whichever agent takes it. Leave the field empty for no limit."
-          }
-        >
+        <SettingsCard title="Limits">
           {part === "agents"
             ? field("dailySpend", "Spend a day", {
                 prefix: "$",
                 inputMode: "decimal",
                 placeholder: "No limit",
-                hint: dailySpendHint(workspace),
               })
             : null}
           {part === "agents"
@@ -285,7 +261,6 @@ function FieldRow({
   prefix,
   suffix,
   placeholder,
-  hint,
   inputMode,
   onChange,
 }: {
@@ -298,7 +273,6 @@ function FieldRow({
   prefix?: string
   suffix?: string
   placeholder?: string
-  hint?: string | null
   inputMode?: "numeric" | "decimal"
   onChange: (value: string) => void
 }) {
@@ -316,11 +290,7 @@ function FieldRow({
       onChange(event.target.value),
   }
   const note =
-    environment !== null ? (
-      <EnvironmentNote name={environment} />
-    ) : hint ? (
-      <span className="text-xs text-muted-foreground">{hint}</span>
-    ) : undefined
+    environment !== null ? <EnvironmentNote name={environment} /> : undefined
   return (
     <SettingsRow label={label} note={note}>
       <div className="flex max-w-[320px] flex-col gap-1">

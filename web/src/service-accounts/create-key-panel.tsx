@@ -22,7 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { roleDescriptions, roleLabels, type Role } from "@/lib/roles"
+import { roleLabels, type Role } from "@/lib/roles"
 import { RoleSelect } from "@/people/role-select"
 import { SidePanel } from "@/shell/side-panel"
 
@@ -221,16 +221,13 @@ export function CreateKeyPanel({ onClose, nameInput, copyButton }: Props) {
   }
 
   const keyNameErrorId = `${ids}-key-name-error`
-  const keyNameHintId = `${ids}-key-name-hint`
   const accountNameErrorId = `${ids}-account-name-error`
-  const accountNameHintId = `${ids}-account-name-hint`
   const formId = `${ids}-form`
   const newKeyLabelId = `${ids}-new-key-label`
 
   return (
     <SidePanel
       title="Create key"
-      description="The key is shown once. Copy it before you close this panel."
       initialFocus={nameInput}
       closeDisabled={pending}
       onClose={onClose}
@@ -280,18 +277,11 @@ export function CreateKeyPanel({ onClose, nameInput, copyButton }: Props) {
             disabled={locked}
             readOnly={pending}
             aria-invalid={showKeyNameError}
-            aria-describedby={
-              showKeyNameError
-                ? `${keyNameHintId} ${keyNameErrorId}`
-                : keyNameHintId
-            }
+            aria-describedby={showKeyNameError ? keyNameErrorId : undefined}
             onChange={(event) =>
               dispatch({ type: "key_named", name: event.target.value })
             }
           />
-          <p id={keyNameHintId} className="text-xs text-muted-foreground">
-            Where it will be used, so you can tell keys apart.
-          </p>
           <FieldError
             id={keyNameErrorId}
             text={showKeyNameError ? keyNameProblem : null}
@@ -347,17 +337,12 @@ export function CreateKeyPanel({ onClose, nameInput, copyButton }: Props) {
               readOnly={pending}
               aria-invalid={showAccountNameError}
               aria-describedby={
-                showAccountNameError
-                  ? `${accountNameHintId} ${accountNameErrorId}`
-                  : accountNameHintId
+                showAccountNameError ? accountNameErrorId : undefined
               }
               onChange={(event) =>
                 dispatch({ type: "account_named", name: event.target.value })
               }
             />
-            <p id={accountNameHintId} className="text-xs text-muted-foreground">
-              Lowercase letters, digits and dashes, for example ci-bot.
-            </p>
             <FieldError
               id={accountNameErrorId}
               text={showAccountNameError ? accountNameProblem : null}
@@ -375,10 +360,6 @@ export function CreateKeyPanel({ onClose, nameInput, copyButton }: Props) {
               dispatch({ type: "role_chosen", role: next })
             }
           />
-          <p className="text-xs text-muted-foreground">
-            {roleDescriptions[role]}
-            {creating ? "" : " Applies to every key of this service account."}
-          </p>
         </div>
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-3">
@@ -387,21 +368,22 @@ export function CreateKeyPanel({ onClose, nameInput, copyButton }: Props) {
               id={`${ids}-takes-runs`}
               checked={takesRuns}
               disabled={locked || pending || loadingAccounts || takesRunsLocked}
-              aria-describedby={`${ids}-takes-runs-hint`}
+              aria-describedby={
+                takesRunsLocked ? `${ids}-takes-runs-hint` : undefined
+              }
               onCheckedChange={(next) =>
                 dispatch({ type: "takes_runs_chosen", takesRuns: next })
               }
             />
           </div>
-          <p
-            id={`${ids}-takes-runs-hint`}
-            className="text-xs text-muted-foreground"
-          >
-            {takesRunsLocked
-              ? "Set in the service-accounts file."
-              : "Lets this account claim the runs assigned to it over MCP."}
-            {creating ? "" : " Applies to every key of this service account."}
-          </p>
+          {takesRunsLocked ? (
+            <p
+              id={`${ids}-takes-runs-hint`}
+              className="text-xs text-muted-foreground"
+            >
+              Set in the service-accounts file.
+            </p>
+          ) : null}
         </div>
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-3">
@@ -410,21 +392,22 @@ export function CreateKeyPanel({ onClose, nameInput, copyButton }: Props) {
               id={`${ids}-takes-a2a`}
               checked={takesA2ATasks}
               disabled={locked || pending || loadingAccounts || takesRunsLocked}
-              aria-describedby={`${ids}-takes-a2a-hint`}
+              aria-describedby={
+                takesRunsLocked ? `${ids}-takes-a2a-hint` : undefined
+              }
               onCheckedChange={(next) =>
                 dispatch({ type: "takes_a2a_chosen", takesA2ATasks: next })
               }
             />
           </div>
-          <p
-            id={`${ids}-takes-a2a-hint`}
-            className="text-xs text-muted-foreground"
-          >
-            {takesRunsLocked
-              ? "Set in the service-accounts file."
-              : "Lets this account hand tasks to the built-in agent over A2A."}
-            {creating ? "" : " Applies to every key of this service account."}
-          </p>
+          {takesRunsLocked ? (
+            <p
+              id={`${ids}-takes-a2a-hint`}
+              className="text-xs text-muted-foreground"
+            >
+              Set in the service-accounts file.
+            </p>
+          ) : null}
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${ids}-expires`}>Expires</Label>
@@ -479,10 +462,7 @@ export function CreateKeyPanel({ onClose, nameInput, copyButton }: Props) {
               aria-describedby={newKeyLabelId}
             />
           </div>
-          <p className="text-xs text-muted-foreground">
-            Run this in your shell, then add the client from the page behind
-            this panel:
-          </p>
+          <span className="text-xs text-muted-foreground">Shown once</span>
           <pre className="rounded-[8px] border px-3 py-2.5 font-mono text-xs break-all whitespace-pre-wrap">
             export OBSERVE_TOKEN={step.token}
           </pre>

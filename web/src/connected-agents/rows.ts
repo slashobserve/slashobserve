@@ -6,34 +6,13 @@ export type GrantScope = "mine" | "all"
 
 export type GrantMode = ConnectedAgent["mode"]
 
-export const modeChoices: {
-  value: GrantMode
-  label: string
-  description: string
-}[] = [
-  {
-    value: "direct",
-    label: "Direct",
-    description: "Saves change dashboards",
-  },
-  {
-    value: "propose",
-    label: "Propose",
-    description: "Saves become proposals an editor merges",
-  },
+export const modeChoices: { value: GrantMode; label: string }[] = [
+  { value: "direct", label: "Direct" },
+  { value: "propose", label: "Propose" },
 ]
 
 export function modeLabel(mode: GrantMode): string {
   return modeChoices.find((choice) => choice.value === mode)?.label ?? mode
-}
-
-export function modeNote(): string {
-  return modeChoices
-    .map(
-      (choice) =>
-        `${choice.label}: ${choice.description.charAt(0).toLowerCase()}${choice.description.slice(1)}.`
-    )
-    .join(" ")
 }
 
 export function agentName(name: string | null): string {

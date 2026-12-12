@@ -64,22 +64,15 @@ const restartedText =
 
 type Rejection = { q: string; key: string; error: AuditQueryError }
 
-function liveHint(state: {
+function liveStatus(state: {
   endsNow: boolean
   onFirstPage: boolean
   following: boolean
   connected: boolean
-}): string {
-  if (!state.endsNow) return "Live follows a time range that ends now."
-  if (!state.onFirstPage) {
-    return "Live follows the first page. Go to page 1 to turn it on."
-  }
-  if (!state.following) {
-    return "Turn on to add new events at the top as they are recorded."
-  }
-  return state.connected
-    ? "New events appear at the top as they are recorded."
-    : "Connecting..."
+}): string | null {
+  if (!state.endsNow) return "Needs a range ending now"
+  if (!state.onFirstPage) return "First page only"
+  return state.following && !state.connected ? "Connecting..." : null
 }
 
 function stamp(): number {
@@ -322,7 +315,7 @@ export function AuditLog({
           role="status"
           className="text-xs text-muted-foreground"
         >
-          {liveHint({
+          {liveStatus({
             endsNow: followsNow(shownView) && window !== null,
             onFirstPage,
             following,

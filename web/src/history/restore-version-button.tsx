@@ -16,7 +16,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -138,10 +137,6 @@ export function RestoreVersionButton({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Restore version {version}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This saves a new version {parent + 1} with the dashboard exactly
-              as it was in version {version}. Nothing is deleted.
-            </AlertDialogDescription>
           </AlertDialogHeader>
           {problem?.kind === "conflict" ? (
             <Alert>

@@ -53,7 +53,6 @@ import {
   filterLines,
   initialFilter,
   reportFilters,
-  reportHint,
   statusLabel,
   visibleDatasources,
   type ImportReport,
@@ -342,17 +341,6 @@ describe("import report", () => {
     expect(filterLines(report, filter).map((line) => line.key)).toEqual(keys)
   })
 
-  it("hints before import and after import with unverified panels", () => {
-    expect(reportHint(report, false)).toMatch(
-      /^These counts are taken before any query runs/
-    )
-    expect(reportHint(report, true)).toBe(
-      "Ask the agent to fix the unverified panels from the dashboard's activity panel."
-    )
-    expect(
-      reportHint({ ...report, counts: { ...counts, unverified: 0 } }, true)
-    ).toBeNull()
-  })
 
   it.each([
     ["imported", "ok", "Imported"],

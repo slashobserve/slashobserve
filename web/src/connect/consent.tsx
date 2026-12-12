@@ -14,12 +14,10 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
-import { roleLabels } from "@/lib/roles"
 
 import {
   clientText,
   clientTextAtStart,
-  labelText,
   remoteWarning,
   returnUrl,
 } from "./consent-text"
@@ -207,13 +205,9 @@ function Consent({
         {client.local ? null : <Badge variant="critical">Unverified</Badge>}
       </div>
       <WorkspaceLine workspace={workspace} />
-      <div className="flex flex-col gap-2 text-sm wrap-anywhere">
-        <p>
-          {`${start} will act as you, ${person.name} (${person.email}), with ${person.role ? `your role (${roleLabels[person.role]}) and ` : ""}your folder access. It can read and change everything you can, and what it changes shows as "${labelText(person.name, client.name)}".`}
-        </p>
-        <p>If your role or folder access changes, so does what it can do.</p>
-        <p>{`After you approve, your browser returns to ${client.redirect_host}.`}</p>
-      </div>
+      <p className="text-sm wrap-anywhere">
+        {`Acts as you, ${person.name} (${person.email}), with your access`}
+      </p>
       {client.local ? (
         <Alert>
           <AlertDescription>
@@ -232,10 +226,6 @@ function Consent({
           You connected this client before. Approving replaces that connection.
         </p>
       ) : null}
-      <p className="text-xs text-muted-foreground">
-        SlashObserve cannot verify the name a client gives. You can disconnect
-        it at any time in Preferences.
-      </p>
       <AnswerProblem error={error} problem={problem} />
       <div className="flex justify-end gap-2">
         <Button
@@ -286,7 +276,6 @@ function WorkspaceLine({ workspace }: { workspace: WorkspaceChoice }) {
   }
   return (
     <div className="flex flex-col gap-2 text-sm">
-      <p>Choose the workspace this agent connects to.</p>
       <Select
         items={workspace.choices.map((each) => ({
           value: each.slug,

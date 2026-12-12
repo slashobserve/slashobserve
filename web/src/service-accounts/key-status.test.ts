@@ -191,20 +191,11 @@ describe("deleting an account", () => {
   })
 
   it.each([
-    [
-      0,
-      "It has no working keys. Anything that uses ci must get a new key. What it made stays, under its name.",
-    ],
-    [
-      1,
-      "Its 1 working key stops at once. Anything that uses ci must get a new key. What it made stays, under its name.",
-    ],
-    [
-      3,
-      "Its 3 working keys stop at once. Anything that uses ci must get a new key. What it made stays, under its name.",
-    ],
+    [0, null],
+    [1, "Removes 1 key"],
+    [3, "Removes 3 keys"],
   ])("describes deleting an account with %i working keys", (count, text) => {
-    expect(deleteAccountText("ci", count)).toBe(text)
+    expect(deleteAccountText(count)).toBe(text)
   })
 })
 

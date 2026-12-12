@@ -100,10 +100,6 @@ export function DatasourcesPage({ search, focusMcpSources = false }: Props) {
           search={search}
           onEdit={(uid, from) => open({ mode: "edit", uid }, from)}
         />
-        <p className="mt-3 text-xs text-muted-foreground">
-          Addresses and users are shown only to Admins, and passwords, tokens
-          and header values never leave the server.
-        </p>
       </section>
       <div className={cn("mt-10", focusMcpSources && "min-h-dvh")}>
         <McpSourcesSection

@@ -119,7 +119,6 @@ export function FolderPage({
       {folder !== undefined && settingsOpen ? (
         <SidePanel
           title="Folder settings"
-          description={`Name, access and deletion for ${folder.title}.`}
           onClose={() => onSettings(false)}
           trigger={settingsButton}
         >

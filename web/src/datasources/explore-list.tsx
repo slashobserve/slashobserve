@@ -39,14 +39,6 @@ const emptyTitles = {
   metrics: "No metric sources",
 } as const
 
-const emptyText = {
-  logs: "No logs datasource is configured. An Admin adds an Elasticsearch, OpenSearch, Loki or ClickHouse datasource on the Datasources page.",
-  traces:
-    "No traces datasource is configured. An Admin adds a Tempo, Jaeger or ClickHouse datasource on the Datasources page.",
-  metrics:
-    "No metrics datasource is configured. An Admin adds a Prometheus datasource on the Datasources page.",
-} as const
-
 const skeletonRows = 2
 
 function SourceSkeleton() {
@@ -184,9 +176,7 @@ export function ExploreList({ kind }: { kind: ExploreKind }) {
           />
         ) : sources.length === 0 ? (
           <div className="rounded-card border bg-background">
-            <EmptyState title={emptyTitles[kind]} action={adminLink}>
-              {emptyText[kind]}
-            </EmptyState>
+            <EmptyState title={emptyTitles[kind]} action={adminLink} />
           </div>
         ) : (
           <DataGrid

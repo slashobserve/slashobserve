@@ -314,10 +314,8 @@ export function ImportPage({ admin }: { admin: boolean }) {
             >
               {existing.title}
             </Link>{" "}
-            (version {existing.version}).{" "}
-            {existing.can_update
-              ? "Import as new makes a second copy; update it to save this file as its next version."
-              : "You cannot edit it, so this import makes a second copy."}
+            (version {existing.version})
+            {existing.can_update ? null : " - you cannot edit it"}
           </p>
         ) : null}
       </div>

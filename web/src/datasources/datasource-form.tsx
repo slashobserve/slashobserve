@@ -89,7 +89,6 @@ function TextField({
   problems,
   path,
   placeholder,
-  hint,
   mono = true,
   inputRef,
   disabled,
@@ -102,7 +101,6 @@ function TextField({
   problems: Problems
   path: string
   placeholder?: string
-  hint?: string
   mono?: boolean
   inputRef?: RefObject<HTMLElement | null> | undefined
   disabled?: boolean
@@ -110,7 +108,7 @@ function TextField({
   const id = `${baseId}-${name}`
   const error = problems[path]
   return (
-    <Field id={id} label={label} hint={hint} error={error}>
+    <Field id={id} label={label} error={error}>
       <Input
         id={id}
         ref={intoElementRef(inputRef)}
@@ -121,7 +119,7 @@ function TextField({
         className={cn("narrow:h-11", mono && "font-mono")}
         value={value}
         aria-invalid={error !== undefined}
-        aria-describedby={describedBy(id, error, hint)}
+        aria-describedby={describedBy(id, error)}
         onChange={(event) => onValue(event.target.value)}
       />
     </Field>
@@ -150,11 +148,7 @@ function CredentialField({
   onToggleClear: () => void
 }) {
   const id = `${baseId}-${name}`
-  const hint = cleared
-    ? "Will be removed when you save."
-    : isSet
-      ? "Set. Leave empty to keep it, or type a new value to replace it."
-      : "Not set."
+  const hint = cleared ? "Will be removed" : isSet ? "Set" : "Not set"
   return (
     <Field id={id} label={label} hint={hint} error={error}>
       <div className="flex gap-1.5">
@@ -249,7 +243,6 @@ export function DatasourceForm({
           problems={problems}
           path="uid"
           placeholder="prometheus-prod"
-          hint="Dashboards refer to the datasource by this id. It cannot be changed later."
         />
       ) : null}
       <TextField
@@ -261,7 +254,6 @@ export function DatasourceForm({
         problems={problems}
         path="name"
         placeholder="Production Prometheus"
-        hint="Optional. The id is shown when empty."
         mono={false}
         inputRef={mode === "edit" ? firstInputRef : undefined}
       />
@@ -305,7 +297,6 @@ export function DatasourceForm({
           onValue={(tenantId) => onChange({ tenantId })}
           problems={problems}
           path="tenant_id"
-          hint="Sent as X-Scope-OrgID. Leave empty without multi-tenancy."
         />
       ) : null}
       {fields.scrapeInterval ? (
@@ -578,7 +569,6 @@ export function DatasourceForm({
             problems={problems}
             path="limits.timeout"
             placeholder="30s"
-            hint="Empty uses the default."
           />
           <TextField
             baseId={baseId}
@@ -615,7 +605,6 @@ export function DatasourceForm({
             onValue={(maxConcurrent) => onChange({ maxConcurrent })}
             problems={problems}
             path="limits.max_concurrent_queries"
-            hint="Across all servers. Empty uses the default of 32."
           />
           <TextField
             baseId={baseId}
@@ -625,7 +614,6 @@ export function DatasourceForm({
             onValue={(grafanaUids) => onChange({ grafanaUids })}
             problems={problems}
             path="grafana_uids"
-            hint="Comma separated. Dashboards imported from Grafana that use these ids use this datasource."
           />
           {fields.index ? (
             <>

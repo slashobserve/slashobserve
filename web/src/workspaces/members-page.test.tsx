@@ -158,7 +158,6 @@ describe("A workspace's members", () => {
     const dialog = await screen.findByRole("alertdialog", {
       name: "Remove Sam Lee from Payments?",
     })
-    expect(dialog).toHaveTextContent("Their other workspaces are not affected.")
     await user.click(
       within(dialog).getByRole("button", { name: "Remove from Payments" })
     )

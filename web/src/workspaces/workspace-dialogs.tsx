@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -104,10 +103,6 @@ export function CreateWorkspaceButton() {
           <form noValidate onSubmit={submit} className="grid gap-4">
             <DialogHeader>
               <DialogTitle>Create workspace</DialogTitle>
-              <DialogDescription>
-                It starts empty, with no members. Add people after it is
-                created.
-              </DialogDescription>
             </DialogHeader>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={nameId}>Name</Label>
@@ -134,7 +129,7 @@ export function CreateWorkspaceButton() {
                   spellCheck={false}
                   className="font-mono narrow:h-11"
                   value={shownSlug}
-                  aria-describedby={slugHintId}
+                  aria-describedby={slugCheck === null ? undefined : slugHintId}
                   aria-invalid={slugCheck !== null}
                   onChange={(event) => {
                     setSlug(event.target.value)
@@ -142,10 +137,11 @@ export function CreateWorkspaceButton() {
                   }}
                 />
               </div>
-              <span id={slugHintId} className="text-xs text-muted-foreground">
-                {slugCheck ??
-                  "Lowercase letters, digits and single hyphens, up to 63 characters. It cannot be changed later."}
-              </span>
+              {slugCheck === null ? null : (
+                <span id={slugHintId} className="text-xs text-muted-foreground">
+                  {slugCheck}
+                </span>
+              )}
             </div>
             <Problem text={problem} />
             <DialogFooter>
@@ -203,9 +199,6 @@ function RenameForm({
     <form noValidate onSubmit={submit} className="grid gap-4">
       <DialogHeader>
         <DialogTitle>Rename {workspace.name}</DialogTitle>
-        <DialogDescription>
-          Its address stays /w/{workspace.slug}.
-        </DialogDescription>
       </DialogHeader>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={nameId}>Name</Label>
@@ -266,10 +259,6 @@ function SuspendForm({
     <div className="grid gap-4">
       <DialogHeader>
         <DialogTitle>Suspend {workspace.name}?</DialogTitle>
-        <DialogDescription>
-          Nobody can open it, and its jobs, triggers and webhooks stop until an
-          install Admin resumes it. Its data is kept.
-        </DialogDescription>
       </DialogHeader>
       <Problem text={problem} />
       <DialogFooter>
@@ -295,10 +284,6 @@ function SuspendForm({
       </DialogFooter>
     </div>
   )
-}
-
-function membersText(count: number): string {
-  return count === 1 ? "Its 1 member loses" : `Its ${count} members lose`
 }
 
 function DeleteForm({
@@ -330,13 +315,6 @@ function DeleteForm({
     <form noValidate onSubmit={submit} className="grid gap-4">
       <DialogHeader>
         <DialogTitle>Delete {workspace.name}?</DialogTitle>
-        <DialogDescription>
-          Its dashboards, observations, datasources, keys, audit log and
-          everything else in it are purged, and this cannot be undone.{" "}
-          {workspace.member_count === 0
-            ? null
-            : `${membersText(workspace.member_count)} access to it; their other workspaces are not affected.`}
-        </DialogDescription>
       </DialogHeader>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={confirmId}>

@@ -4,7 +4,7 @@ import { docsPageUrl, docsUrl } from "./docs"
 import { focusMovedOutOfMenu } from "./focus"
 import { followCursor } from "./follow-cursor"
 import { sameJson, stableJson } from "./json"
-import { roleAtLeast, roleDescriptions, roleLabels, roles } from "./roles"
+import { roleAtLeast, roleLabels, roles } from "./roles"
 import { traceIdToken, validTraceId } from "./trace-id"
 import { uniqueById } from "./unique-by-id"
 
@@ -105,10 +105,9 @@ describe("roles", () => {
     expect(roleAtLeast(role, min)).toBe(expected)
   })
 
-  it("labels and describes every role", () => {
+  it("labels every role", () => {
     for (const role of roles) {
       expect(roleLabels[role]).not.toBe("")
-      expect(roleDescriptions[role]).toMatch(/\.$/)
     }
   })
 })

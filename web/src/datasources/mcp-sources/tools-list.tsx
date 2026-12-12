@@ -55,9 +55,11 @@ function ToolRow({ uid, tool }: { uid: string; tool: MCPTool }) {
             </span>
           )}
         </div>
-        <p className="mt-0.5 text-xs wrap-anywhere text-muted-foreground">
-          {status.detail}
-        </p>
+        {status.detail === null ? null : (
+          <p className="mt-0.5 text-xs wrap-anywhere text-muted-foreground">
+            {status.detail}
+          </p>
+        )}
         {tool.state === "changed" ? (
           <ChangedDefinition tool={tool} />
         ) : tool.description === "" ? null : (
@@ -134,7 +136,7 @@ export function ToolsList({ uid }: { uid: string }) {
   if (query.data.length === 0) {
     return (
       <p className="px-4 py-3 text-13 text-muted-foreground">
-        No tools yet. Discover the server's tools first.
+        No tools yet
       </p>
     )
   }

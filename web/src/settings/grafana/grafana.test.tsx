@@ -883,10 +883,10 @@ describe("Grafana import", () => {
       await screen.findByRole("radio", { name: "Choose folders" })
     )
     const start = screen.getByRole("button", { name: "Start import" })
-    expect(start).toHaveAccessibleDescription("Tick at least one folder.")
+    expect(start).toHaveAccessibleDescription("Pick a folder")
     await user.click(screen.getByRole("checkbox", { name: /Payments/ }))
-    expect(start).not.toHaveAccessibleDescription("Tick at least one folder.")
-    expect(screen.queryByText("Tick at least one folder.")).toBeNull()
+    expect(start).not.toHaveAccessibleDescription("Pick a folder")
+    expect(screen.queryByText("Pick a folder")).toBeNull()
   })
 
   it("says why an import could not be stopped", async () => {

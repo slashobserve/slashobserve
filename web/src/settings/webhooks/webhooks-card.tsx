@@ -13,7 +13,6 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
@@ -70,18 +69,6 @@ const confirmActions: Record<Confirming["kind"], string> = {
   own: "Make me the owner",
   delete: "Delete webhook",
 }
-
-const confirmBodies: Record<Confirming["kind"], (webhook: Webhook) => string> =
-  {
-    rotate: () =>
-      "The old secret stops working with the next request, so update the receiver. The owner stays the same.",
-    skip: () =>
-      "The oldest event this webhook is waiting to send is never sent to the receiver. The events behind it go out next, in order. Attempts lists the skipped event.",
-    own: (webhook) =>
-      `${webhook.owner.label} owns this webhook now. After this it sends only what you can read, including events in your personal folder, and no longer what ${webhook.owner.label} could read.`,
-    delete: () =>
-      "The webhook and its recorded attempts are removed. Events already sent stay sent.",
-  }
 
 function NextAttempt({ iso }: { iso: string }) {
   const now = useNow()
@@ -388,11 +375,6 @@ export function WebhooksCard({
               {confirmTitles[confirming?.kind ?? "delete"]}{" "}
               {confirming?.webhook.name}?
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirming === null
-                ? null
-                : confirmBodies[confirming.kind](confirming.webhook)}
-            </AlertDialogDescription>
           </AlertDialogHeader>
           {failed.isError ? (
             <Alert variant="destructive">

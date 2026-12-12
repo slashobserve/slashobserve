@@ -10,8 +10,6 @@ import { myWorkspacesQuery } from "@/workspaces/queries"
 
 import type { User } from "./queries"
 
-type PersonalItems = NonNullable<User["personal_items"]>
-
 export type PersonAction =
   "remove_from_workspace" | "deactivate" | "reactivate" | "remove"
 
@@ -87,25 +85,6 @@ function runAction(id: string, action: PersonAction): Promise<unknown> {
     case "remove":
       return installApi.DELETE("/users/{id}", params).then(unwrap)
   }
-}
-
-export function removalText(items: PersonalItems): string {
-  const parts = [
-    count(items.dashboards, "dashboard"),
-    count(items.observations, "observation"),
-    count(items.saved_searches, "saved search", "saved searches"),
-  ].filter((part) => part !== null)
-  if (parts.length === 0) return "Their My Dashboards is empty."
-  const list =
-    parts.length === 1
-      ? parts[0]
-      : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`
-  return `Their My Dashboards holds ${list}, deleted with them.`
-}
-
-function count(n: number, one: string, many = `${one}s`): string | null {
-  if (n === 0) return null
-  return n === 1 ? `1 ${one}` : `${n} ${many}`
 }
 
 export function usePersonAction() {
