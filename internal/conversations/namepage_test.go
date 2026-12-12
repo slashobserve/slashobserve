@@ -1,6 +1,7 @@
 package conversations
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -26,7 +27,8 @@ func TestAConversationKeepsTheFirstPageThreadNamedForItAndRefusesAnother(t *test
 	if err := namePageThread(t.Context(), q, first, conversation); err != nil {
 		t.Errorf("naming the same page thread again = %v, want nil", err)
 	}
-	if err := namePageThread(t.Context(), q, other, conversation); err == nil {
-		t.Error("naming a second page thread for the conversation succeeded")
+	var exists *ObservationThreadExistsError
+	if err := namePageThread(t.Context(), q, other, conversation); !errors.As(err, &exists) || exists.ThreadID != first {
+		t.Errorf("naming a second page thread for the conversation = %v, want the error that names the first", err)
 	}
 }

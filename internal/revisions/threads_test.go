@@ -39,14 +39,9 @@ func (f *threadsFake) RunEnded(ctx context.Context, q *dbsqlc.Queries, run Run) 
 	if err != nil {
 		return err
 	}
-	if _, err = q.InsertRunReplyMessage(ctx, dbsqlc.InsertRunReplyMessageParams{
+	_, err = q.InsertRunReplyMessage(ctx, dbsqlc.InsertRunReplyMessageParams{
 		ID: stamp.ID, ConversationID: home.ConversationID, ThreadID: home.MessageID, RunID: run.ID,
 		AuthorKind: run.RequestedByKind, AuthorID: run.RequestedByID, AuthorName: run.RequestedByName, Body: "answered",
-	}); err != nil {
-		return err
-	}
-	_, err = q.InsertRunReply(ctx, dbsqlc.InsertRunReplyParams{
-		ID: stamp.ID, CreatedAt: stamp.At, ThreadID: thread.ID, Body: "answered", AuthorKind: run.RequestedByKind, AuthorID: run.RequestedByID, AuthorName: run.RequestedByName, RunID: run.ID, RunAssignedKind: run.AssignedKind,
 	})
 	return err
 }
@@ -86,27 +81,17 @@ func (m *abandonedMetrics) ThreadRepliesAbandoned(n int) {
 
 func (w *world) threadMessage(dash pgtype.UUID, by auth.Principal) pgtype.UUID {
 	w.t.Helper()
-	var thread, conversation pgtype.UUID
+	var conversation pgtype.UUID
 	db := w.d.SQLDB(w.t)
-	if err := db.QueryRowContext(w.t.Context(), `INSERT INTO threads (workspace_id, dashboard_id, dashboard_version) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1) RETURNING id`, dash).Scan(&thread); err != nil {
-		w.t.Fatal(err)
-	}
 	if err := db.QueryRowContext(w.t.Context(), `WITH added AS (INSERT INTO conversations (workspace_id, subject_kind, dashboard_id, visibility) VALUES ('00000000-0000-0000-0000-000000000001', 'dashboard', $1, 'shared') ON CONFLICT DO NOTHING RETURNING id)
 		SELECT id FROM added UNION ALL SELECT id FROM conversations WHERE dashboard_id = $1 AND visibility = 'shared' LIMIT 1`, dash).Scan(&conversation); err != nil {
 		w.t.Fatal(err)
 	}
-	author := mustUUID(w.t, by.ID)
-	for _, step := range []struct {
-		sql  string
-		args []any
-	}{
-		{`INSERT INTO thread_messages (id, workspace_id, thread_id, body, author_kind, author_id, author_name) VALUES ($1, '00000000-0000-0000-0000-000000000001', $1, '@observe add a panel', 'user', $2, $3)`, []any{thread, author, by.Name}},
-		{`INSERT INTO messages (id, workspace_id, conversation_id, dashboard_id, dashboard_version, author_kind, author_id, author_name, body) VALUES ($1, '00000000-0000-0000-0000-000000000001', $2, $3, 1, 'user', $4, $5, '@observe add a panel')`, []any{thread, conversation, dash, author, by.Name}},
-		{`INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id, message_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, $1)`, []any{thread, conversation}},
-	} {
-		if _, err := db.ExecContext(w.t.Context(), step.sql, step.args...); err != nil {
-			w.t.Fatal(err)
-		}
+	var thread pgtype.UUID
+	err := db.QueryRowContext(w.t.Context(), `INSERT INTO messages (workspace_id, conversation_id, dashboard_id, dashboard_version, author_kind, author_id, author_name, body)
+		VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 1, 'user', $3, $4, '@observe add a panel') RETURNING id`, conversation, dash, mustUUID(w.t, by.ID), by.Name).Scan(&thread)
+	if err != nil {
+		w.t.Fatal(err)
 	}
 	return thread
 }

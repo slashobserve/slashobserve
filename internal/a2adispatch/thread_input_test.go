@@ -17,7 +17,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/conversations"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
-	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/observations"
@@ -146,7 +145,6 @@ func (c *commentWorld) requireQuestionPosted(thread pgtype.UUID) {
 	if n := c.count(`SELECT count(*) FROM activity WHERE type = 'thread.replied' AND target_id = $1 AND data ->> 'message_id' = $2`, thread, message.String()); n != 1 {
 		c.t.Errorf("thread.replied written %d times for the question, want 1", n)
 	}
-	dbtest.RequireMirrorAgrees(c.t, c.d)
 }
 
 func TestAnA2AAgentAsksInADashboardCommentThreadAndParksItsRun(t *testing.T) {

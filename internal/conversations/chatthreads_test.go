@@ -18,7 +18,7 @@ func TestThreadsAreListedByTheSharedChatOfTheirSubject(t *testing.T) {
 	first := w.open(t, "Ada", `{"target":"dashboard:`+board.String()+`","body":"Looks off"}`)
 	w.open(t, "Ada", `{"target":"dashboard:`+board.String()+`","body":"Another thing"}`)
 	w.reply(t, "Ada", first.Thread.ID, `{"body":"Still off"}`)
-	root := w.uuid(t, `SELECT message_id FROM thread_id_map WHERE thread_id = $1`, id(t, first.Thread.ID))
+	root := w.uuid(t, `SELECT message_id FROM thread_homes WHERE thread_id = $1`, id(t, first.Thread.ID))
 	chat := w.uuid(t, `SELECT conversation_id FROM messages WHERE id = $1`, root).String()
 
 	byChat := w.api.do(t, "Vi", http.MethodGet, "/api/v1/threads?chat_id="+chat+"&status=all", "")

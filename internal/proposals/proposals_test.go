@@ -429,8 +429,6 @@ func TestProposeChecksAccessAndTheBaseVersion(t *testing.T) {
 	if err != nil || ref.Awaits != dashboards.AwaitsRequester {
 		t.Fatalf("propose = %+v %v", ref, err)
 	}
-	e.db.Exec(t, `INSERT INTO threads (workspace_id, dashboard_id, dashboard_version, panel_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1, 'b')`, e.board)
-	e.db.Exec(t, `INSERT INTO thread_messages (workspace_id, thread_id, body, author_kind, author_id, author_name) SELECT workspace_id, id, 'keep b', 'user', $2, 'ed' FROM threads WHERE dashboard_id = $1`, e.board, e.editor.ID)
 	e.db.Exec(t, `INSERT INTO conversations (workspace_id, subject_kind, dashboard_id, visibility) VALUES ('00000000-0000-0000-0000-000000000001', 'dashboard', $1, 'shared')`, e.board)
 	e.db.Exec(t, `INSERT INTO messages (workspace_id, conversation_id, author_kind, author_id, author_name, body, refs, dashboard_id, dashboard_version)
 		SELECT c.workspace_id, c.id, 'user', $2::uuid, 'ed', 'keep b', jsonb_build_object('anchor', jsonb_build_object('panel_id', 'b')), c.dashboard_id, 1 FROM conversations c WHERE c.dashboard_id = $1::uuid`, e.board, e.editor.ID)

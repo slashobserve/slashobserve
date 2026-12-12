@@ -69,7 +69,7 @@ func (s *Service) ThreadMessages(ctx context.Context, by auth.Principal, id pgty
 	return s.presentPage(ctx, by, sc, rows, true, page)
 }
 
-func (s *Service) readableThread(ctx context.Context, by auth.Principal, id pgtype.UUID) (dbsqlc.Thread, scope, error) {
+func (s *Service) readableThread(ctx context.Context, by auth.Principal, id pgtype.UUID) (dbsqlc.ThreadRoot, scope, error) {
 	q := s.db.Queries()
 	row, err := getThreadOfMessage(ctx, q, id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -79,7 +79,7 @@ func (s *Service) readableThread(ctx context.Context, by auth.Principal, id pgty
 		}
 	}
 	if err != nil {
-		return dbsqlc.Thread{}, scope{}, threadLookup(err)
+		return dbsqlc.ThreadRoot{}, scope{}, threadLookup(err)
 	}
 	sc, err := s.scopeOfThread(ctx, by, row)
 	return row, sc, err

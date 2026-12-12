@@ -13,7 +13,7 @@ func TestListThreadsTakesTheSharedChatOfASubjectInPlaceOfItsTarget(t *testing.T)
 	target := "dashboard:" + w.dashboard(w.editor, w.general, "Shop")
 	created := w.ok(carl, "open_thread", map[string]any{"target": target, "body": "Why is this flat?", "panel_id": "note"})
 	cid, _ := created.body["comment"].(map[string]any)["id"].(string)
-	chat := w.uuid(`SELECT m.conversation_id FROM messages m JOIN thread_id_map x ON x.message_id = m.id WHERE x.thread_id = $1`, cid).String()
+	chat := w.uuid(`SELECT m.conversation_id FROM messages m JOIN thread_homes x ON x.message_id = m.id WHERE x.thread_id = $1`, cid).String()
 
 	byChat, byTarget := w.ok(w.viewer, "list_threads", map[string]any{"chat_id": chat}), w.ok(w.viewer, "list_threads", map[string]any{"target": target})
 	wantIn(t, byChat, cid, "Why is this flat?", `"target":"`+target+`"`)

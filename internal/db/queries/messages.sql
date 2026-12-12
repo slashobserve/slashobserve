@@ -32,9 +32,6 @@ RETURNING id;
 -- name: GetThreadHome :one
 SELECT conversation_id, message_id FROM thread_homes WHERE thread_id = @thread_id;
 
--- name: InsertThreadHome :exec
-INSERT INTO thread_id_map (thread_id, conversation_id, message_id) VALUES (@thread_id, @conversation_id, sqlc.narg('message_id')::uuid);
-
 -- name: SetConversationPageThread :one
 UPDATE conversations SET page_thread_id = COALESCE(page_thread_id, @thread_id::uuid) WHERE id = @conversation_id::uuid RETURNING page_thread_id::uuid;
 
@@ -78,25 +75,6 @@ UPDATE messages m SET refs = (m.refs - 'mentions') || COALESCE((SELECT jsonb_bui
     END ORDER BY x.name, x.user_id))
   FROM jsonb_to_recordset(@mentions::jsonb) AS x(user_id uuid, agent text, grant_id uuid, service_account_id uuid, a2a_agent_id uuid, name text) HAVING count(*) > 0), '{}'::jsonb)
 WHERE m.id = @id;
-
--- name: SyncThreadRoot :exec
-UPDATE messages m SET
-  resolved_by_version = t.resolved_by_version, resolved_at = t.resolved_at, resolved_by_kind = t.resolved_by_kind, resolved_by_id = t.resolved_by_id,
-  resolved_by_name = t.resolved_by_name, resolved_run_id = (SELECT n.id FROM runs n WHERE n.workspace_id = t.workspace_id AND n.id = t.resolved_run_id),
-  agent_id = COALESCE((SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND (
-      (t.agent_kind = 'builtin' AND a.builtin AND a.owner_id IS NULL)
-      OR (t.agent_kind = 'grant' AND a.grant_id = t.agent_id)
-      OR (t.agent_kind = 'service_account' AND a.service_account_id = t.agent_id)
-      OR (t.agent_kind = 'a2a' AND a.id = t.agent_id))),
-    (SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND a.id = m.agent_id AND t.agent_kind IN ('grant', 'service_account')
-      AND NOT a.builtin AND a.owner_id IS NULL AND a.grant_id IS NULL AND a.service_account_id IS NULL)),
-  agent_off = t.agent_off,
-  refs = (CASE WHEN t.resolved_origin IS NULL AND t.resolved_origin_client IS NULL THEN m.refs - 'resolution'
-    ELSE m.refs || jsonb_build_object('resolution', jsonb_strip_nulls(jsonb_build_object('origin', t.resolved_origin, 'client', t.resolved_origin_client))) END - 'agent')
-    || CASE WHEN t.agent_kind = 'a2a' THEN jsonb_build_object('agent', jsonb_build_object('kind', 'a2a', 'id', t.agent_id)) ELSE '{}'::jsonb END,
-  digest = CASE WHEN m.digest IS NULL THEN NULL WHEN t.resolved_at IS NULL THEN m.digest - 'resolved' ELSE m.digest || '{"resolved": true}'::jsonb END
-FROM threads t JOIN thread_id_map mp ON mp.thread_id = t.id
-WHERE t.id = @thread_id AND m.id = mp.message_id;
 
 -- name: GetDigestRoot :one
 SELECT body, refs FROM messages WHERE id = @id;
@@ -183,3 +161,36 @@ WHERE m.kind IN ('message', 'run') AND m.state = 'sent'
 -- name: SetThreadConversationResponder :exec
 UPDATE conversations SET responder_id = sqlc.narg('responder_id')::uuid, responder_ref = sqlc.narg('responder_ref')::jsonb
 WHERE page_thread_id = @thread_id::uuid;
+
+-- name: SetThreadRootStatus :one
+UPDATE messages m
+SET resolved_at = CASE WHEN @status::text = 'resolved' THEN now() END,
+  resolved_by_kind = CASE WHEN @status::text = 'resolved' THEN sqlc.narg('resolved_by_kind')::text END,
+  resolved_by_id = CASE WHEN @status::text = 'resolved' THEN sqlc.narg('resolved_by_id')::uuid END,
+  resolved_by_name = CASE WHEN @status::text = 'resolved' THEN sqlc.narg('resolved_by_name')::text END,
+  resolved_run_id = NULL,
+  resolved_by_version = CASE WHEN @status::text = 'resolved' THEN sqlc.narg('resolved_by_version')::integer END,
+  refs = CASE WHEN @status::text = 'resolved' AND (sqlc.narg('resolved_origin')::text IS NOT NULL OR sqlc.narg('resolved_origin_client')::text IS NOT NULL)
+    THEN m.refs || jsonb_build_object('resolution', jsonb_strip_nulls(jsonb_build_object('origin', sqlc.narg('resolved_origin')::text, 'client', sqlc.narg('resolved_origin_client')::text)))
+    ELSE m.refs - 'resolution' END,
+  digest = CASE WHEN m.digest IS NULL THEN NULL WHEN @status::text = 'resolved' THEN m.digest || '{"resolved": true}'::jsonb ELSE m.digest - 'resolved' END
+FROM thread_homes h
+WHERE h.thread_id = @id::uuid AND m.workspace_id = h.workspace_id AND m.id = h.message_id
+  AND (m.resolved_at IS NOT NULL) <> (@status::text = 'resolved')
+RETURNING m.id;
+
+-- name: SetThreadRootAgent :exec
+UPDATE messages m
+SET agent_id = COALESCE(
+    (SELECT a.id FROM agents a WHERE a.workspace_id = m.workspace_id AND (
+      (sqlc.narg('agent_kind')::text = 'builtin' AND a.builtin AND a.owner_id IS NULL)
+      OR (sqlc.narg('agent_kind')::text = 'grant' AND a.grant_id = sqlc.narg('agent_id')::uuid)
+      OR (sqlc.narg('agent_kind')::text = 'service_account' AND a.service_account_id = sqlc.narg('agent_id')::uuid)
+      OR (sqlc.narg('agent_kind')::text = 'a2a' AND a.id = sqlc.narg('agent_id')::uuid))),
+    (SELECT a.id FROM agents a WHERE a.workspace_id = m.workspace_id AND a.id = m.agent_id AND sqlc.narg('agent_kind')::text IN ('grant', 'service_account')
+      AND NOT a.builtin AND a.owner_id IS NULL AND a.grant_id IS NULL AND a.service_account_id IS NULL)),
+  agent_off = @agent_off::boolean,
+  refs = (m.refs - 'agent')
+    || CASE WHEN sqlc.narg('agent_kind')::text = 'a2a' THEN jsonb_build_object('agent', jsonb_build_object('kind', 'a2a', 'id', sqlc.narg('agent_id')::uuid)) ELSE '{}'::jsonb END
+FROM thread_homes h
+WHERE h.thread_id = @id::uuid AND m.workspace_id = h.workspace_id AND m.id = h.message_id;
