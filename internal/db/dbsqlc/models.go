@@ -1272,6 +1272,13 @@ type Run struct {
 	ThreadID            pgtype.UUID
 }
 
+type RunAgent struct {
+	RunID       pgtype.UUID
+	WorkspaceID pgtype.UUID
+	Kind        string
+	Name        string
+}
+
 type RunAnswer struct {
 	ID                 pgtype.UUID
 	AgentRequestID     pgtype.UUID
