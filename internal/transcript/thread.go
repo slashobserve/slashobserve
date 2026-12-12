@@ -72,7 +72,11 @@ func ReadThread(ctx context.Context, q ThreadReads, in PlaceRequest) ([]Message,
 	}
 	out := make([]Message, len(rows))
 	for i, row := range rows {
-		m := messageOf(layerRow{ID: row.ID, Kind: row.Kind, AuthorName: row.AuthorName, CreatedAt: row.CreatedAt, Body: row.Body, Reactions: row.Reactions}, 0)
+		body := row.Body
+		if row.Answer != "" {
+			body = objects.Cut(row.Answer, chatAnswerCut)
+		}
+		m := messageOf(layerRow{ID: row.ID, Kind: row.Kind, AuthorName: row.AuthorName, CreatedAt: row.CreatedAt, Body: body, Reactions: row.Reactions}, 0)
 		if len(m.Body) > threaddigest.MaxText {
 			m.Digest = objects.Cut(m.Body, threaddigest.MaxText)
 		}

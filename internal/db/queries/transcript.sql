@@ -24,6 +24,9 @@ FROM agent_trigger_firings f WHERE f.id = @id;
 SELECT m.id, m.kind, m.author_name, m.created_at, m.body,
        coalesce((SELECT string_agg(r.emoji || ' ' || r.n, ', ' ORDER BY r.n DESC, r.emoji)
                  FROM (SELECT x.emoji, count(*) AS n FROM message_reactions x WHERE x.message_id = m.id GROUP BY x.emoji) r), '')::text AS reactions,
+       CASE WHEN m.kind = 'run' AND m.run_id IS NOT NULL AND NOT run_answer_kept_with_admins(m.run_id, '{}')
+            THEN coalesce((SELECT a.markdown FROM run_answers a WHERE a.run_id = m.run_id AND a.agent_request_id IS NOT NULL LIMIT 1), '')
+            ELSE '' END::text AS answer,
        (count(*) OVER ())::int AS total
 FROM messages m
 WHERE m.conversation_id = @conversation_id::uuid AND m.thread_id = @thread_id::uuid AND m.state = 'sent'

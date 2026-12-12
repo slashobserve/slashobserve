@@ -542,3 +542,39 @@ func TestAFailedReadOfTheLastTurnIsAnErrorAndABadRunIdIsNoTurn(t *testing.T) {
 		t.Errorf("inline result error = %v", err)
 	}
 }
+
+func (e *causeEnv) answeredRun(t *testing.T, root pgtype.UUID, markdown string, restricted bool) pgtype.UUID {
+	t.Helper()
+	var run string
+	mustScan(t, e.d, &run, `INSERT INTO runs (workspace_id, conversation_id, message_id, thread_id, kind, intent, input, requested_by_kind, requested_by_id, requested_by_name, origin, state, finished_at, read_restricted)
+VALUES ($1, $2, $3, $3, 'investigate', 'investigate', '{}', 'user', gen_random_uuid(), 'Ada', 'agent', 'succeeded', now(), $4) RETURNING id::text`, workspaceID, e.conversation, root.String(), restricted)
+	if _, err := e.d.SQLDB(t).ExecContext(t.Context(), `INSERT INTO run_outputs (workspace_id, run_id, seq, kind, body)
+VALUES ($1, $2, 1, 'answer', jsonb_build_object('finding_id', gen_random_uuid()::text, 'title', 'T', 'markdown', $3::text))`, workspaceID, run, markdown); err != nil {
+		t.Fatal(err)
+	}
+	reply := e.post(t, chatMessage{kind: "run", body: "Answered.", thread: root.String(), at: at(1)})
+	if _, err := e.d.SQLDB(t).ExecContext(t.Context(), `UPDATE messages SET run_id = $2 WHERE id = $1`, reply.String(), run); err != nil {
+		t.Fatal(err)
+	}
+	return reply
+}
+
+func TestTheThreadLayerShowsTheAnswerOfARunMessageCutAndNotOneKeptWithAdmins(t *testing.T) {
+	e := newCauseEnv(t)
+	prose := strings.Repeat("The payment call is slow. ", 100)
+	open := e.post(t, chatMessage{kind: "message", body: "Why is checkout slow?", at: at(0)})
+	answered := e.answeredRun(t, open, prose, false)
+	kept := e.post(t, chatMessage{kind: "message", body: "Who got paid?", at: at(0)})
+	hidden := e.answeredRun(t, kept, "Payroll leak", true)
+	cause := e.post(t, chatMessage{kind: "message", body: "and the cart?", thread: open.String(), at: at(2)})
+	keptCause := e.post(t, chatMessage{kind: "message", body: "and?", thread: kept.String(), at: at(2)})
+
+	thread, _, err := ReadThread(t.Context(), e.d.Queries(), PlaceRequest{ConversationID: e.conversationID(t), ThreadID: open, CauseID: cause, Before: at(3)})
+	if err != nil || len(thread) != 1 || thread[0].ID != answered.String() || thread[0].Body != objects.Cut(prose, chatAnswerCut) {
+		t.Errorf("thread = %+v, %v, want the answer prose cut to %d", thread, err, chatAnswerCut)
+	}
+	thread, _, err = ReadThread(t.Context(), e.d.Queries(), PlaceRequest{ConversationID: e.conversationID(t), ThreadID: kept, CauseID: keptCause, Before: at(3)})
+	if err != nil || len(thread) != 1 || thread[0].ID != hidden.String() || thread[0].Body != "Answered." {
+		t.Errorf("thread = %+v, %v, want the run message as written", thread, err)
+	}
+}

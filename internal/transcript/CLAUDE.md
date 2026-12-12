@@ -40,6 +40,7 @@
 - A thread already in layer 5 is dropped from the siblings (`place` in `build.go`).
 - A root with no digest of its own reads as its text cut to `digest.MaxText`.
 - The chat layer of a run that starts a turn also carries the answer of the chat's last succeeded turn as a `run` message cut to `chatAnswerCut`, or `Saved version N of the dashboard: summary` when it has no answer, and nothing when that answer stays with Admins (`lastTurnMessage`, `TestTheChatLayerOfAChatTurnCarriesTheAnswerOfItsLastTurnAndNoOther`).
+- A `run` message of the thread layer reads as its run's answer prose cut to `chatAnswerCut`, not as the "Answered." it was written with, and as written when that answer stays with Admins (`TestTheThreadLayerShowsTheAnswerOfARunMessageCutAndNotOneKeptWithAdmins`).
 - `ThreadContext` splits the thread layer at the cause's time, because `ListThreadLayerMessages` leaves the cause out; a message written after the cause but before the run began reads as posted after the request (`TestARerunReadsTheRepliesPostedAfterItsRequestAsLaterOnes`).
 
 ## Who may see what
