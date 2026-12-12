@@ -248,6 +248,7 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (O
 		return Observation{}, err
 	}
 	viewer := actor.Of(by, origin.Origin{}, "")
+	sight := s.access.Sight(by)
 	o := observationOf(row, folder, abilities, viewer, thread, counts[id])
 	about, err := s.runDashboard(ctx, id)
 	if err != nil {
@@ -263,7 +264,7 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (O
 		}
 	}
 	var fields []RunFields
-	if o.Blocks, err = shownBlocks(ctx, s.store.db.Queries(), s.access.Sight(by), blocks, abilities, viewer); err == nil {
+	if o.Blocks, err = shownBlocks(ctx, s.store.db.Queries(), sight, blocks, abilities, viewer); err == nil {
 		fields, err = s.store.findingFields(ctx, id)
 	}
 	if err != nil {
@@ -273,7 +274,7 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (O
 	if o.Confinement, err = placement.ObservationConfinement(ctx, s.store.db.Queries(), id); err != nil {
 		return Observation{}, err
 	}
-	return o, nil
+	return o, actor.Resolve(ctx, s.store.db.Queries(), sight, &o.Actor)
 }
 
 func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter, page httpapi.PageRequest) (Listing, error) {
@@ -374,11 +375,11 @@ func (s *Service) list(ctx context.Context, by auth.Principal, filter ListFilter
 	if err != nil {
 		return nil, 0, fmt.Errorf("count observations: %w", err)
 	}
-	out, err := s.render(ctx, rows, byID, levels, viewer)
+	out, err := s.render(ctx, rows, byID, levels, viewer, s.access.Sight(by))
 	return out, int(n), err
 }
 
-func (s *Service) render(ctx context.Context, rows []dbsqlc.Observation, byID map[pgtype.UUID]folders.Folder, levels folders.Levels, viewer actor.Actor) ([]Observation, error) {
+func (s *Service) render(ctx context.Context, rows []dbsqlc.Observation, byID map[pgtype.UUID]folders.Folder, levels folders.Levels, viewer actor.Actor, sight *actor.Sight) ([]Observation, error) {
 	rowIDs := make([]pgtype.UUID, len(rows))
 	for i, row := range rows {
 		rowIDs[i] = row.ID
@@ -392,10 +393,12 @@ func (s *Service) render(ctx context.Context, rows []dbsqlc.Observation, byID ma
 		return nil, err
 	}
 	out := make([]Observation, len(rows))
+	authors := make([]*actor.Actor, len(rows))
 	for i, row := range rows {
 		out[i] = observationOf(row, byID[row.FolderID], levels.Of(row.FolderID), viewer, threads[row.ID], counts[row.ID])
+		authors[i] = &out[i].Actor
 	}
-	return out, nil
+	return out, actor.Resolve(ctx, s.store.db.Queries(), sight, authors...)
 }
 
 func (s *Service) Delete(ctx context.Context, by auth.Principal, id pgtype.UUID) error {
@@ -640,7 +643,8 @@ func (s *Service) Snapshot(ctx context.Context, by auth.Principal, id pgtype.UUI
 	if !shown {
 		return Snapshot{}, ErrNotFound
 	}
-	return snapshotOf(row), nil
+	snapshot := snapshotOf(row)
+	return snapshot, actor.Resolve(ctx, s.store.db.Queries(), s.access.Sight(by), &snapshot.Actor)
 }
 
 func snapshotShown(abilities folders.Abilities, viewer actor.Actor, blocks []dbsqlc.ObservationBlock, inRCA func() (bool, error)) (bool, error) {

@@ -313,7 +313,7 @@ func (s *Service) Publish(ctx context.Context, by auth.Principal, observationID 
 	}
 	rca.RevisionState = RCAPublished
 	rca.AllowedActions = allowedRCAActions(RCAPublished, folder, abilities)
-	return rca, nil
+	return rca, actor.Resolve(ctx, s.store.db.Queries(), s.access.Sight(by), &rca.Actor)
 }
 
 func (s *Service) publish(ctx context.Context, by auth.Principal, row dbsqlc.Observation, folder folders.Folder, abilities folders.Abilities) (RCA, error) {
@@ -447,6 +447,7 @@ func (s *Service) ListRCAs(ctx context.Context, by auth.Principal, observationID
 		return nil, fmt.Errorf("list RCAs: %w", err)
 	}
 	out := make([]RCASummary, len(rows))
+	authors := make([]*actor.Actor, len(rows))
 	for i, r := range rows {
 		state := rcaState(int(r.LiveLinks), int(r.Revision), int(rows[0].Revision))
 		out[i] = RCASummary{
@@ -460,8 +461,9 @@ func (s *Service) ListRCAs(ctx context.Context, by auth.Principal, observationID
 			Actor:          actorOf(r.CreatedByKind, r.CreatedByID, r.CreatedByName, r.Origin, r.OriginClient, r.RunID),
 			CreatedAt:      r.CreatedAt.Time.UTC(),
 		}
+		authors[i] = &out[i].Actor
 	}
-	return out, nil
+	return out, actor.Resolve(ctx, s.store.db.Queries(), s.access.Sight(by), authors...)
 }
 
 func (s *Service) WithdrawRCA(ctx context.Context, by auth.Principal, observationID pgtype.UUID, revision int) error {
@@ -532,7 +534,7 @@ func (s *Service) GetRCA(ctx context.Context, by auth.Principal, observationID p
 	}
 	rca.RevisionState = rcaState(int(links), revision, int(next.Revision)-1)
 	rca.AllowedActions = allowedRCAActions(rca.RevisionState, folder, abilities)
-	return rca, nil
+	return rca, actor.Resolve(ctx, q, s.access.Sight(by), &rca.Actor)
 }
 
 func (s *Service) RCASnapshotFrames(ctx context.Context, observationID pgtype.UUID, revision int, snapshotID pgtype.UUID) (json.RawMessage, error) {
