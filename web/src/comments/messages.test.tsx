@@ -162,6 +162,99 @@ describe("message bodies", () => {
   })
 })
 
+describe("thread link cards", () => {
+  const threadId = "0a1b2c3d-0000-4000-8000-0000000000e1"
+  const chatId = "0a1b2c3d-0000-4000-8000-0000000000e2"
+  const link = () =>
+    `${window.location.origin}/dashboards/d1?thread=${threadId}`
+  const card = (kind: string, id: string, title: string, state: string) => ({
+    kind,
+    id,
+    parent_id: null,
+    title,
+    text: "",
+    links:
+      kind === "thread" ? [{ kind: "chat", id: chatId, parent_id: null }] : [],
+    state: { name: state, allowed_actions: [] },
+  })
+  const cards = (state = "open") => ({
+    "GET /objects/thread/card": card(
+      "thread",
+      threadId,
+      "Latency doubled at 14:10",
+      state
+    ),
+    "GET /objects/chat/card": card("chat", chatId, "Checkout", "active"),
+  })
+
+  it("shows the subject, the first line and the state of a linked thread", async () => {
+    const { sent } = serveApi(cards("resolved"))
+    renderMessage({ message: message({ body: `Same as ${link()}` }) })
+    const card = await screen.findByRole("link", {
+      name: /Latency doubled at 14:10/,
+    })
+    expect(card).toHaveTextContent("Resolved")
+    await waitFor(() => expect(card).toHaveTextContent("Checkout"))
+    expect(card).toHaveAttribute("href", `/dashboards/d1?thread=${threadId}`)
+    expect(
+      sent.filter((call) => call.path === "/objects/thread/card")[0]?.search
+    ).toBe(`?id=${threadId}`)
+  })
+
+  it("shows nothing for a thread the reader cannot read and keeps the plain link", async () => {
+    const { sent } = serveApi({})
+    renderMessage({ message: message({ body: `See ${link()}` }) })
+    await waitFor(() =>
+      expect(
+        sent.filter((call) => call.path === "/objects/thread/card")
+      ).toHaveLength(1)
+    )
+    expect(
+      await screen.findByRole("link", { name: link() })
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole("link")).toHaveLength(1)
+    expect(screen.queryByText("Open")).toBeNull()
+  })
+
+  it("shows at most three cards and leaves the rest as plain links", async () => {
+    const ids = [1, 2, 3, 4].map(
+      (n) => `0a1b2c3d-0000-4000-8000-0000000000f${n}`
+    )
+    serveApi({
+      "GET /objects/thread/card": (request: Request) => {
+        const id = new URL(request.url).searchParams.get("id") ?? ""
+        return card("thread", id, `Thread ${id.slice(-1)}`, "open")
+      },
+    })
+    renderMessage({
+      message: message({
+        body: ids
+          .map((id) => `${window.location.origin}/dashboards/d1?thread=${id}`)
+          .join("\n\n"),
+      }),
+    })
+    expect(
+      await screen.findByRole("link", { name: /Thread 1/ })
+    ).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /Thread 3/ })).toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: /Thread 4/ })).toBeNull()
+  })
+
+  it("shows no card under an agent's message", async () => {
+    const { sent } = serveApi(cards())
+    renderMessage({
+      message: message({
+        body: `See ${link()}`,
+        actor: { ...person, kind: "service_account", run_id: run },
+        can_edit: false,
+        can_delete: false,
+      }),
+    })
+    await screen.findByText(/See/)
+    expect(sent.filter((call) => call.path.startsWith("/objects"))).toEqual([])
+  })
+})
+
 describe("MessageText", () => {
   it("links a chat answer to its run", async () => {
     renderMessage({

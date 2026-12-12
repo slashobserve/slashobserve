@@ -19,6 +19,7 @@ import { chatAnswerLink } from "./chat-answer-link"
 import { DeleteMessageDialog } from "./delete-message-dialog"
 import { EditMessageForm } from "./edit-message-form"
 import { MessageBody } from "./message-body"
+import { ThreadLinkCards } from "./thread-link-card"
 import type { MentionPerson } from "./mentions"
 
 type Mention = components["schemas"]["Mention"]
@@ -106,6 +107,7 @@ export function MessageText({
             markdown={markdown}
             codeSpans={codeSpans}
           />
+          {markdown ? <ThreadLinkCards body={message.body} /> : null}
           {chat === null ? null : (
             <Link
               to="/c/$requestId"
