@@ -195,7 +195,7 @@ func (s *Service) fail(c *gin.Context, action string, err error, idAttrs ...any)
 	}
 }
 
-var missingForFail = []error{ErrNotFound, ErrDashboardNotFound, ErrObservationNotFound, ErrDashboardVersionNotFound, ErrChatNotFound, ErrRequestNotFound, ErrFindingNotFound, ErrNoQueuedTurn}
+var missingForFail = []error{ErrNotFound, ErrDashboardNotFound, ErrObservationNotFound, ErrDashboardVersionNotFound, ErrChatNotFound, ErrChatSubjectNotFound, ErrRequestNotFound, ErrFindingNotFound, ErrNoQueuedTurn}
 
 func failureReplyFor(err error) (Reply, bool) {
 	switch {
@@ -203,7 +203,7 @@ func failureReplyFor(err error) (Reply, bool) {
 		return Reply{Status: http.StatusNotFound, Code: "not_found", Message: err.Error()}, true
 	case errors.Is(err, folders.ErrProvisioned):
 		return Reply{Status: http.StatusConflict, Code: folders.CodeProvisioned, Message: err.Error()}, true
-	case errors.Is(err, ErrNoActiveTurn), errors.Is(err, ErrQueuedTurnStarting), errors.Is(err, ErrChatReadOnly):
+	case errors.Is(err, ErrNoActiveTurn), errors.Is(err, ErrQueuedTurnStarting), errors.Is(err, ErrChatReadOnly), errors.Is(err, ErrChatStateNeedsPerson):
 		return chatReplyFor(err), true
 	case errors.Is(err, ErrForbidden):
 		return Reply{Status: http.StatusForbidden, Code: forbidden.Code, Message: forbidden.RoleMessage}, true
@@ -238,6 +238,8 @@ func chatReplyFor(err error) Reply {
 		return Reply{Status: http.StatusConflict, Code: CodeNoActiveTurn, Message: err.Error()}
 	case errors.Is(err, ErrQueuedTurnStarting):
 		return Reply{Status: http.StatusConflict, Code: CodeQueuedTurnStarting, Message: err.Error()}
+	case errors.Is(err, ErrChatStateNeedsPerson):
+		return Reply{Status: http.StatusForbidden, Code: CodeUserSessionRequired, Message: err.Error()}
 	}
 	return Reply{Status: http.StatusForbidden, Code: CodeChatReadOnly, Message: err.Error()}
 }

@@ -44,6 +44,22 @@ func (q *Queries) EditMessageBody(ctx context.Context, arg EditMessageBodyParams
 	return err
 }
 
+const getDigestRoot = `-- name: GetDigestRoot :one
+SELECT body, refs FROM messages WHERE id = $1
+`
+
+type GetDigestRootRow struct {
+	Body string
+	Refs []byte
+}
+
+func (q *Queries) GetDigestRoot(ctx context.Context, id pgtype.UUID) (GetDigestRootRow, error) {
+	row := q.db.QueryRow(ctx, getDigestRoot, id)
+	var i GetDigestRootRow
+	err := row.Scan(&i.Body, &i.Refs)
+	return i, err
+}
+
 const getSharedConversation = `-- name: GetSharedConversation :one
 SELECT id FROM conversations
 WHERE visibility = 'shared' AND subject_kind = $1::text
@@ -376,7 +392,7 @@ func (q *Queries) ListReplyQuotes(ctx context.Context, messageIds []pgtype.UUID)
 
 const listThreadMessageIDs = `-- name: ListThreadMessageIDs :many
 SELECT t.id, t.dashboard_id, t.dashboard_version, t.panel_id, t.finding_id, t.annotation_id, t.status, t.resolved_at, t.resolved_by_kind, t.resolved_by_id, t.resolved_by_name, t.resolved_origin, t.resolved_origin_client, t.resolved_run_id, t.resolved_by_version, t.created_at, t.updated_at, t.observation_id, t.proposal_id, t.agent_kind, t.agent_id, t.agent_off, t.anchor, t.block_id, t.workspace_id, m.id AS message_id, m.created_at AS message_created_at
-FROM threads t
+FROM thread_roots t
 CROSS JOIN LATERAL thread_message_ids(t.id) AS tm(id)
 JOIN messages m ON m.id = tm.id AND m.kind IN ('message', 'run') AND m.state = 'sent'
 WHERE (t.dashboard_id = $1::uuid
@@ -404,7 +420,7 @@ type ListThreadMessageIDsParams struct {
 }
 
 type ListThreadMessageIDsRow struct {
-	Thread           Thread
+	ThreadRoot       ThreadRoot
 	MessageID        pgtype.UUID
 	MessageCreatedAt pgtype.Timestamptz
 }
@@ -429,31 +445,31 @@ func (q *Queries) ListThreadMessageIDs(ctx context.Context, arg ListThreadMessag
 	for rows.Next() {
 		var i ListThreadMessageIDsRow
 		if err := rows.Scan(
-			&i.Thread.ID,
-			&i.Thread.DashboardID,
-			&i.Thread.DashboardVersion,
-			&i.Thread.PanelID,
-			&i.Thread.FindingID,
-			&i.Thread.AnnotationID,
-			&i.Thread.Status,
-			&i.Thread.ResolvedAt,
-			&i.Thread.ResolvedByKind,
-			&i.Thread.ResolvedByID,
-			&i.Thread.ResolvedByName,
-			&i.Thread.ResolvedOrigin,
-			&i.Thread.ResolvedOriginClient,
-			&i.Thread.ResolvedRunID,
-			&i.Thread.ResolvedByVersion,
-			&i.Thread.CreatedAt,
-			&i.Thread.UpdatedAt,
-			&i.Thread.ObservationID,
-			&i.Thread.ProposalID,
-			&i.Thread.AgentKind,
-			&i.Thread.AgentID,
-			&i.Thread.AgentOff,
-			&i.Thread.Anchor,
-			&i.Thread.BlockID,
-			&i.Thread.WorkspaceID,
+			&i.ThreadRoot.ID,
+			&i.ThreadRoot.DashboardID,
+			&i.ThreadRoot.DashboardVersion,
+			&i.ThreadRoot.PanelID,
+			&i.ThreadRoot.FindingID,
+			&i.ThreadRoot.AnnotationID,
+			&i.ThreadRoot.Status,
+			&i.ThreadRoot.ResolvedAt,
+			&i.ThreadRoot.ResolvedByKind,
+			&i.ThreadRoot.ResolvedByID,
+			&i.ThreadRoot.ResolvedByName,
+			&i.ThreadRoot.ResolvedOrigin,
+			&i.ThreadRoot.ResolvedOriginClient,
+			&i.ThreadRoot.ResolvedRunID,
+			&i.ThreadRoot.ResolvedByVersion,
+			&i.ThreadRoot.CreatedAt,
+			&i.ThreadRoot.UpdatedAt,
+			&i.ThreadRoot.ObservationID,
+			&i.ThreadRoot.ProposalID,
+			&i.ThreadRoot.AgentKind,
+			&i.ThreadRoot.AgentID,
+			&i.ThreadRoot.AgentOff,
+			&i.ThreadRoot.Anchor,
+			&i.ThreadRoot.BlockID,
+			&i.ThreadRoot.WorkspaceID,
 			&i.MessageID,
 			&i.MessageCreatedAt,
 		); err != nil {
@@ -580,6 +596,21 @@ func (q *Queries) ReadThreadMessages(ctx context.Context, ids []pgtype.UUID) ([]
 	return items, nil
 }
 
+const setMessageDigest = `-- name: SetMessageDigest :exec
+UPDATE messages SET digest = CASE WHEN resolved_at IS NULL THEN $1::jsonb ELSE $1::jsonb || '{"resolved": true}'::jsonb END
+WHERE id = $2
+`
+
+type SetMessageDigestParams struct {
+	Digest []byte
+	ID     pgtype.UUID
+}
+
+func (q *Queries) SetMessageDigest(ctx context.Context, arg SetMessageDigestParams) error {
+	_, err := q.db.Exec(ctx, setMessageDigest, arg.Digest, arg.ID)
+	return err
+}
+
 const setMessageRefusalRef = `-- name: SetMessageRefusalRef :exec
 UPDATE messages SET refs = refs || jsonb_build_object('run_refusal', jsonb_build_object('code', $1::text, 'message', $2::text)) WHERE id = $3
 `
@@ -630,12 +661,17 @@ const syncThreadRoot = `-- name: SyncThreadRoot :exec
 UPDATE messages m SET
   resolved_by_version = t.resolved_by_version, resolved_at = t.resolved_at, resolved_by_kind = t.resolved_by_kind, resolved_by_id = t.resolved_by_id,
   resolved_by_name = t.resolved_by_name, resolved_run_id = (SELECT n.id FROM runs n WHERE n.workspace_id = t.workspace_id AND n.id = t.resolved_run_id),
-  agent_id = (SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND (
+  agent_id = COALESCE((SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND (
       (t.agent_kind = 'builtin' AND a.builtin AND a.owner_id IS NULL)
       OR (t.agent_kind = 'grant' AND a.grant_id = t.agent_id)
       OR (t.agent_kind = 'service_account' AND a.service_account_id = t.agent_id)
       OR (t.agent_kind = 'a2a' AND a.id = t.agent_id))),
-  agent_off = t.agent_off
+    (SELECT a.id FROM agents a WHERE a.workspace_id = t.workspace_id AND a.id = m.agent_id AND t.agent_kind IN ('grant', 'service_account')
+      AND NOT a.builtin AND a.owner_id IS NULL AND a.grant_id IS NULL AND a.service_account_id IS NULL)),
+  agent_off = t.agent_off,
+  refs = CASE WHEN t.resolved_origin IS NULL AND t.resolved_origin_client IS NULL THEN m.refs - 'resolution'
+    ELSE m.refs || jsonb_build_object('resolution', jsonb_strip_nulls(jsonb_build_object('origin', t.resolved_origin, 'client', t.resolved_origin_client))) END,
+  digest = CASE WHEN m.digest IS NULL THEN NULL WHEN t.resolved_at IS NULL THEN m.digest - 'resolved' ELSE m.digest || '{"resolved": true}'::jsonb END
 FROM threads t JOIN thread_id_map mp ON mp.thread_id = t.id
 WHERE t.id = $1 AND m.id = mp.message_id
 `

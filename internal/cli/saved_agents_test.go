@@ -23,7 +23,7 @@ func TestSavedAgents(t *testing.T) {
 		t.Fatal(err)
 	}
 	bareFile := filepath.Join(t.TempDir(), "bare.json")
-	if err := os.WriteFile(bareFile, []byte(`{"number":1,"name":"Checkout","instructions":"Watch.","datasource_uids":["prom"],"folder_ids":[],"tools":[],"triggers":[],"cost_cap_usd":1,"monthly_cap_usd":50,"acts_as":{"kind":"user","id":"u","name":"Ed"},"writes_to":{"observation_title":"Checkout"},"changed":[],"left_out":[],"build_new":false}`), 0o600); err != nil {
+	if err := os.WriteFile(bareFile, []byte(`{"number":1,"name":"Checkout","instructions":"Watch.","datasource_uids":["prom"],"folder_ids":[],"tools":[],"triggers":[],"cost_cap_usd":1,"monthly_cap_usd":50,"acts_as":{"kind":"user","id":"u","name":"Ed"},"writes_to":{"observation_title":"Checkout"},"changed":[],"left_out":[],"build_new":false,"run_id":"r1","tell_user_ids":[],"tell_team_ids":[],"model":null,"effort":null}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	noDraftFile := filepath.Join(t.TempDir(), "nodraft.json")
@@ -39,7 +39,7 @@ func TestSavedAgents(t *testing.T) {
 		t.Fatal(err)
 	}
 	previousFile := filepath.Join(t.TempDir(), "previous.json")
-	if err := os.WriteFile(previousFile, []byte(`{"draft":{"number":1,"name":"Checkout","instructions":"Watch.","datasource_uids":["prom"],"folder_ids":[],"tools":[],"triggers":[],"cost_cap_usd":1,"monthly_cap_usd":50,"acts_as":{"kind":"user","id":"u","name":"Ed"},"writes_to":{"observation_title":"Checkout"},"changed":[],"left_out":[],"build_new":false},"existing":[]}`), 0o600); err != nil {
+	if err := os.WriteFile(previousFile, []byte(`{"draft":{"number":1,"name":"Checkout","instructions":"Watch.","datasource_uids":["prom"],"folder_ids":[],"tools":[],"triggers":[],"cost_cap_usd":1,"monthly_cap_usd":50,"acts_as":{"kind":"user","id":"u","name":"Ed"},"writes_to":{"observation_title":"Checkout"},"changed":[],"left_out":[],"build_new":false,"run_id":"r1","tell_user_ids":[],"tell_team_ids":[],"model":null,"effort":null},"existing":[]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	runCases(t, []cliCase{
@@ -120,13 +120,13 @@ func TestSavedAgents(t *testing.T) {
 		{
 			name:  "draft sends the previous draft from the whole answer in a file",
 			args:  []string{"agents", "draft", "raise it", "--previous-file", previousFile},
-			calls: []call{{req: "POST saved-agents/draft", body: `{"previous":{"number":1,"name":"Checkout","instructions":"Watch.","datasource_uids":["prom"],"folder_ids":[],"tools":[],"triggers":[],"cost_cap_usd":1,"monthly_cap_usd":50,"acts_as":{"kind":"user","id":"u","name":"Ed"},"writes_to":{"observation_title":"Checkout"},"changed":[],"left_out":[],"build_new":false},"request":"raise it"}`, reply: `{"draft":null,"existing":[]}`}},
+			calls: []call{{req: "POST saved-agents/draft", body: `{"previous":{"number":1,"name":"Checkout","instructions":"Watch.","datasource_uids":["prom"],"folder_ids":[],"tools":[],"triggers":[],"cost_cap_usd":1,"monthly_cap_usd":50,"acts_as":{"kind":"user","id":"u","name":"Ed"},"writes_to":{"observation_title":"Checkout"},"changed":[],"left_out":[],"build_new":false,"run_id":"r1","tell_user_ids":[],"tell_team_ids":[],"model":null,"effort":null},"request":"raise it"}`, reply: `{"draft":null,"existing":[]}`}},
 			out:   "Saved agents that already watch this (use --build-new to draft another):\n",
 		},
 		{
 			name:  "draft sends the previous draft from a file holding only the draft",
 			args:  []string{"agents", "draft", "raise it", "--previous-file", bareFile},
-			calls: []call{{req: "POST saved-agents/draft", body: `{"previous":{"number":1,"name":"Checkout","instructions":"Watch.","datasource_uids":["prom"],"folder_ids":[],"tools":[],"triggers":[],"cost_cap_usd":1,"monthly_cap_usd":50,"acts_as":{"kind":"user","id":"u","name":"Ed"},"writes_to":{"observation_title":"Checkout"},"changed":[],"left_out":[],"build_new":false},"request":"raise it"}`, reply: `{"draft":null,"existing":[]}`}},
+			calls: []call{{req: "POST saved-agents/draft", body: `{"previous":{"number":1,"name":"Checkout","instructions":"Watch.","datasource_uids":["prom"],"folder_ids":[],"tools":[],"triggers":[],"cost_cap_usd":1,"monthly_cap_usd":50,"acts_as":{"kind":"user","id":"u","name":"Ed"},"writes_to":{"observation_title":"Checkout"},"changed":[],"left_out":[],"build_new":false,"run_id":"r1","tell_user_ids":[],"tell_team_ids":[],"model":null,"effort":null},"request":"raise it"}`, reply: `{"draft":null,"existing":[]}`}},
 			out:   "Saved agents that already watch this (use --build-new to draft another):\n",
 		},
 		{

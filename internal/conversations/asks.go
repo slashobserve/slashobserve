@@ -355,6 +355,9 @@ func (r *ask) setSticky(q *dbsqlc.Queries, thread Thread, state threadAgent, rec
 		if !state.allows(AgentTurnOff) {
 			return nil
 		}
+		if state.Agent != nil && state.Agent.Kind != revisions.AssignBuiltin && !state.Agent.ID.Valid {
+			return r.writeSticky(q, thread, nil, false)
+		}
 		return r.writeSticky(q, thread, state.Agent, true)
 	case stickyFollow:
 		if state.Agent != nil && *state.Agent == *recipient.Agent && !state.Off {
@@ -421,6 +424,10 @@ func (r *ask) enqueue(q *dbsqlc.Queries, thread Thread, message Message, agent r
 	if err != nil {
 		return revisions.Run{}, err
 	}
+	place, err := placeOfAsk(r.ctx, q, asked)
+	if err != nil {
+		return revisions.Run{}, err
+	}
 	params := revisions.InvestigateParams{
 		Prompt:          prompt,
 		By:              r.by,
@@ -430,6 +437,7 @@ func (r *ask) enqueue(q *dbsqlc.Queries, thread Thread, message Message, agent r
 		ThreadContext:   asked.transcript,
 		Point:           asked.point,
 		Ask:             true,
+		Place:           place,
 	}
 	switch thread.Target.Kind {
 	case KindDashboard:
@@ -444,6 +452,18 @@ func (r *ask) enqueue(q *dbsqlc.Queries, thread Thread, message Message, agent r
 		return revisions.Run{}, err
 	}
 	return r.asks.queue.EnqueueAssignedInvestigate(ctx, q, params)
+}
+
+func placeOfAsk(ctx context.Context, q *dbsqlc.Queries, asked askContext) (revisions.ThreadPlace, error) {
+	home, err := homeOf(ctx, q, asked.thread)
+	if err != nil {
+		return revisions.ThreadPlace{}, err
+	}
+	place := revisions.ThreadPlace{Conversation: home.conversation, Message: asked.message, Thread: home.root}
+	if !place.Thread.Valid {
+		place.Thread = asked.message
+	}
+	return place, nil
 }
 
 type askContext struct {

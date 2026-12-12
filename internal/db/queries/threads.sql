@@ -26,10 +26,10 @@ RETURNING *;
 UPDATE thread_messages SET run_refusal_code = @code::text, run_refusal_message = @message::text WHERE id = @id;
 
 -- name: GetThread :one
-SELECT * FROM threads WHERE id = @id;
+SELECT * FROM thread_roots WHERE id = @id;
 
--- name: LockThreadRoot :one
-SELECT * FROM threads WHERE id = @id FOR NO KEY UPDATE;
+-- name: LockThreadRootMessage :one
+SELECT id FROM messages WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: SetThreadAgent :one
 UPDATE threads SET agent_kind = sqlc.narg('agent_kind')::text, agent_id = sqlc.narg('agent_id')::uuid, agent_off = @agent_off
@@ -38,9 +38,9 @@ RETURNING *;
 
 -- The first message of a thread has the thread's id, so a thread id finds its thread as well.
 -- name: GetThreadOfMessage :one
-SELECT t.* FROM threads t
-JOIN thread_messages m ON m.thread_id = t.id
-WHERE m.id = @id;
+SELECT r.* FROM messages m
+JOIN thread_roots r ON r.workspace_id = m.workspace_id AND r.id = message_thread_id(m.id, m.conversation_id, m.thread_id)
+WHERE m.id = @id AND m.kind IN ('message', 'run') AND m.state = 'sent';
 
 -- name: LockDashboardKeyShare :one
 SELECT id FROM dashboards WHERE id = @id FOR KEY SHARE;

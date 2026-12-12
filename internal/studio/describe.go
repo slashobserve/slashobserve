@@ -44,6 +44,9 @@ func (s *Service) check(ctx context.Context, by auth.Principal, in Input, self p
 	if err := s.checkAll(ctx, by, &checked, true, true, true); err != nil {
 		return err
 	}
+	if err := s.checkTellOf(ctx, self, checked); err != nil {
+		return err
+	}
 	taken, err := s.store.nameTaken(ctx, checked.name, self)
 	switch {
 	case err != nil:
@@ -53,6 +56,18 @@ func (s *Service) check(ctx context.Context, by auth.Principal, in Input, self p
 	}
 	_, err = s.prepareTriggers(ctx, by, checked, in.Triggers)
 	return err
+}
+
+func (s *Service) checkTellOf(ctx context.Context, self pgtype.UUID, checked checked) error {
+	var users, teams []pgtype.UUID
+	if self.Valid {
+		row, err := s.store.get(ctx, self)
+		if err != nil {
+			return err
+		}
+		users, teams = row.TellUserIds, row.TellTeamIds
+	}
+	return s.checkTell(ctx, users, teams, checked)
 }
 
 func (s *Service) Matching(ctx context.Context, by auth.Principal, in Input) ([]Match, error) {

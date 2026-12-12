@@ -258,6 +258,9 @@ func (s *store) delete(ctx context.Context, id pgtype.UUID, verify verifyFunc, b
 		if err := subject.Deleting(ctx, q, subject.Agent, id); err != nil {
 			return err
 		}
+		if _, err := q.DeleteAgentDrafts(ctx, id); err != nil {
+			return err
+		}
 		if _, err := q.DeleteSavedAgent(ctx, id); err != nil {
 			return err
 		}
