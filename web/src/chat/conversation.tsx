@@ -376,7 +376,6 @@ function ConversationView({
                   loadSteps={index >= loadFrom || turn.id === requestId}
                   onRetried={appended}
                   buildOnScreen={turn.id === requestId}
-                  opensRunsIn="build"
                   latest={index === turns.length - 1}
                   about={subject}
                   edit={
