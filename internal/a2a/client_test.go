@@ -222,13 +222,21 @@ func TestCancelEndsAWaitingTaskAndAnUnknownTaskIsNotFound(t *testing.T) {
 	for _, binding := range bindings {
 		t.Run(string(binding), func(t *testing.T) {
 			t.Parallel()
-			s := serve(t, a2atest.Script{Binding: binding, States: []a2a.State{a2a.StateInputRequired}}, a2a.Auth{})
-			task, err := s.agent.Send(t.Context(), handoff().Message())
-			if err != nil {
-				t.Fatal(err)
+			s := serve(t, a2atest.Script{Binding: binding, Streaming: true, HoldInputRequired: true, States: []a2a.State{a2a.StateInputRequired}}, a2a.Auth{})
+			var task a2a.Event
+			for ev, err := range s.agent.Stream(t.Context(), handoff().Message()) {
+				if err != nil {
+					t.Fatal(err)
+				}
+				task = ev
+				if ev.State == a2a.StateInputRequired {
+					break
+				}
 			}
-			settle(t, s.fake, task.ID)
-			got, err := s.agent.Cancel(t.Context(), task.ID)
+			if task.State != a2a.StateInputRequired {
+				t.Fatalf("the stream ended at %+v", task)
+			}
+			got, err := s.agent.Cancel(t.Context(), task.TaskID)
 			if err != nil || got.State != a2a.StateCanceled {
 				t.Fatalf("cancel: %+v, %v", got, err)
 			}
