@@ -171,7 +171,7 @@ func TestTheFixtureAnswersAsRecorded(t *testing.T) {
 	dashboard := w.idOf(`SELECT id::text FROM dashboards WHERE title = 'Checkout'`)
 	observation := w.idOf(`SELECT id::text FROM observations WHERE title = 'Checkout latency in eu-west'`)
 	proposal := w.idOf(`SELECT id::text FROM proposals LIMIT 1`)
-	chat := w.idOf(`SELECT id::text FROM chats WHERE dashboard_id = $1`, dashboard)
+	chat := w.idOf(`SELECT id::text FROM chat_rows WHERE dashboard_id = $1`, dashboard)
 	ask := w.idOf(`SELECT id::text FROM run_rows WHERE chat_id = $1 ORDER BY created_at LIMIT 1`, chat)
 	held := w.query(`SELECT id::text AS id, attempts AS attempt, claim_epoch, assigned_id::text AS grant FROM run_rows WHERE assigned_kind = 'grant'`)
 	if len(held) != 1 {

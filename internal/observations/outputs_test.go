@@ -199,7 +199,7 @@ func TestADashboardMadeFromARunsPanelTakesItsChat(t *testing.T) {
 	rec := w.api.do(t, "ed", http.MethodPost, "/api/v1/blocks/"+block+"/dashboard", `{}`)
 	wantStatus(t, rec, http.StatusCreated)
 	made := decode[map[string]any](t, rec)["dashboard"].(map[string]any)["id"].(string)
-	if got := w.text(t, `SELECT coalesce(dashboard_id::text, '') FROM chats WHERE id = $1`, run); got != made {
+	if got := w.text(t, `SELECT coalesce(dashboard_id::text, '') FROM conversations WHERE id = $1`, run); got != made {
 		t.Errorf("chat dashboard = %q, want %s", got, made)
 	}
 }

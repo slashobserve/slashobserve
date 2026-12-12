@@ -344,10 +344,7 @@ func (q *Queries) RemoveChatQueuedTurn(ctx context.Context, arg RemoveChatQueued
 }
 
 const touchQueuedChat = `-- name: TouchQueuedChat :exec
-WITH conversation AS (
-  UPDATE conversations SET last_message_at = clock_timestamp() WHERE conversations.id = $1
-)
-UPDATE chats SET last_turn_at = clock_timestamp() WHERE chats.id = $1
+UPDATE conversations SET last_message_at = clock_timestamp() WHERE conversations.id = $1
 `
 
 func (q *Queries) TouchQueuedChat(ctx context.Context, id pgtype.UUID) error {

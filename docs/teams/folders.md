@@ -114,7 +114,7 @@ When a person's account is deleted, the server deletes their My Dashboards and e
 A person who can view a dashboard or an observation but not comment on it can ask the people who manage its folder for Comment access.
 Asking changes nobody's access.
 
-1. Open the dashboard's activity pane or the observation's discussion.
+1. Open the dashboard's Discussion tab or the observation's discussion.
    Under the note that says that you can't comment, select **Request comment access**.
 2. Optional: write a note of one line, at most 200 characters.
 3. Select **Send request**.

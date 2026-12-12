@@ -47,12 +47,10 @@ func chatTurnIn(ctx context.Context, q *dbsqlc.Queries, chat, by pgtype.UUID, cl
 	return q.GetRun(ctx, id)
 }
 
-func chatIn(ctx context.Context, q *dbsqlc.Queries, by, dashboard, observation pgtype.UUID) (dbsqlc.Chat, error) {
+func chatIn(ctx context.Context, q *dbsqlc.Queries, by, dashboard, observation pgtype.UUID) (pgtype.UUID, error) {
 	id := pgUUID2()
-	if err := q.InsertChatConversation(ctx, dbsqlc.InsertChatConversationParams{ID: id, OwnerKind: "user", OwnerID: by, DashboardID: dashboard, ObservationID: observation}); err != nil {
-		return dbsqlc.Chat{}, err
-	}
-	return q.CreateChat(ctx, dbsqlc.CreateChatParams{ID: id, OwnerKind: "user", OwnerID: by, DashboardID: dashboard, ObservationID: observation})
+	err := q.InsertChatConversation(ctx, dbsqlc.InsertChatConversationParams{ID: id, OwnerKind: "user", OwnerID: by, DashboardID: dashboard, ObservationID: observation})
+	return id, err
 }
 
 func pgUUID2() pgtype.UUID {
@@ -104,10 +102,10 @@ func TestRunsChatsAndProposalsOfTwoWorkspacesStayApart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM chats WHERE id = $1`, chatB.ID); got != w.bID {
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM conversations WHERE id = $1`, chatB); got != w.bID {
 		t.Errorf("a chat created in workspace B landed in %s", got)
 	}
-	if n := w.countIn(w.a, t, `SELECT count(*) FROM chats`); n != 0 {
+	if n := w.countIn(w.a, t, `SELECT count(*) FROM conversations WHERE visibility = 'private'`); n != 0 {
 		t.Errorf("workspace A sees %d chats of workspace B", n)
 	}
 	if _, err := chatIn(w.a, q, w.user, boardB.ID, pgtype.UUID{}); sqlState(err) != foreignKeyViolation {
@@ -122,17 +120,17 @@ func TestRunsChatsAndProposalsOfTwoWorkspacesStayApart(t *testing.T) {
 	if _, err := chatIn(w.a, q, w.user, pgtype.UUID{}, obsA.ID); err != nil {
 		t.Errorf("workspace A makes a chat on its own observation: %v", err)
 	}
-	raw.Exec(t, `UPDATE runs SET conversation_id = $1 WHERE id = $2`, chatB.ID, runB.ID)
-	if _, err := db.ScopedPool(w.d).Exec(w.a, `UPDATE runs SET conversation_id = $1 WHERE id = $2`, chatB.ID, runA.ID); sqlState(err) != foreignKeyViolation {
+	raw.Exec(t, `UPDATE runs SET conversation_id = $1 WHERE id = $2`, chatB, runB.ID)
+	if _, err := db.ScopedPool(w.d).Exec(w.a, `UPDATE runs SET conversation_id = $1 WHERE id = $2`, chatB, runA.ID); sqlState(err) != foreignKeyViolation {
 		t.Errorf("a run of workspace A joined to workspace B's chat = %v, want a foreign key refusal", err)
 	}
-	if _, err := q.UpsertChatQueuedTurn(w.a, dbsqlc.UpsertChatQueuedTurnParams{ChatID: chatB.ID, Prompt: "next", Kind: "ask", RequestedByName: "Ada"}); !errors.Is(err, pgx.ErrNoRows) {
+	if _, err := q.UpsertChatQueuedTurn(w.a, dbsqlc.UpsertChatQueuedTurnParams{ChatID: chatB, Prompt: "next", Kind: "ask", RequestedByName: "Ada"}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("a queued turn of workspace A on workspace B's chat = %v, want no row", err)
 	}
-	if _, err := q.UpsertChatQueuedTurn(w.b, dbsqlc.UpsertChatQueuedTurnParams{ChatID: chatB.ID, Prompt: "next", Kind: "ask", RequestedByName: "Ada"}); err != nil {
+	if _, err := q.UpsertChatQueuedTurn(w.b, dbsqlc.UpsertChatQueuedTurnParams{ChatID: chatB, Prompt: "next", Kind: "ask", RequestedByName: "Ada"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM messages WHERE conversation_id = $1 AND state = 'queued'`, chatB.ID); got != w.bID {
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM messages WHERE conversation_id = $1 AND state = 'queued'`, chatB); got != w.bID {
 		t.Errorf("a queued turn made in workspace B landed in %s", got)
 	}
 	if n := w.countIn(w.a, t, `SELECT count(*) FROM messages WHERE state = 'queued'`); n != 0 {
@@ -302,14 +300,14 @@ func TestTheClientKeyOfARunIsPerWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	first, err := chatTurnIn(w.a, q, chatA.ID, w.user, client)
+	first, err := chatTurnIn(w.a, q, chatA, w.user, client)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := chatTurnIn(w.a, q, chatA.ID, w.user, client); !errors.Is(err, pgx.ErrNoRows) {
+	if _, err := chatTurnIn(w.a, q, chatA, w.user, client); !errors.Is(err, pgx.ErrNoRows) {
 		t.Errorf("the same client id twice in workspace A = %v, want the second to be a no-op", err)
 	}
-	other, err := chatTurnIn(w.b, q, chatB.ID, w.user, client)
+	other, err := chatTurnIn(w.b, q, chatB, w.user, client)
 	if err != nil {
 		t.Fatalf("the same client id in workspace B: %v", err)
 	}
@@ -541,12 +539,13 @@ func TestTakingTheRunsMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testing
 		return id
 	}
 	runA, runB := legacyRun(w.a, boardA.ID), legacyRun(w.b, boardB.ID)
-	if _, err := chatIn(w.a, q, w.user, boardA.ID, pgtype.UUID{}); err != nil {
-		t.Fatal(err)
+	legacyChat := func(ctx context.Context, dashboard pgtype.UUID) {
+		if _, err := db.ScopedPool(w.d).Exec(ctx, `INSERT INTO chats (owner_kind, owner_id, dashboard_id) VALUES ('user', $1, $2)`, w.user, dashboard); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := chatIn(w.b, q, w.user, boardB.ID, pgtype.UUID{}); err != nil {
-		t.Fatal(err)
-	}
+	legacyChat(w.a, boardA.ID)
+	legacyChat(w.b, boardB.ID)
 	proposalB, err := proposalIn(w.b, q, boardB.ID, w.user, runB)
 	if err != nil {
 		t.Fatal(err)

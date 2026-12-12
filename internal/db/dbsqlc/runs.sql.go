@@ -3040,9 +3040,6 @@ WITH run AS (
 ), conversation AS (
   UPDATE conversations SET title = $2::text
   WHERE conversations.id = $3 AND $1::boolean
-), chat AS (
-  UPDATE chats SET title = $2::text
-  WHERE chats.id = $3 AND $1::boolean
 ), pinned AS (
   INSERT INTO person_state (user_id, kind, target_kind, target_id, pinned_at)
   SELECT run.requested_by_id, 'pin', t.kind, run.id, clock_timestamp()
@@ -3065,7 +3062,6 @@ type UpdateRunListFieldsParams struct {
 	Pinned   pgtype.Bool
 }
 
-// Unreferenced CTEs run last in reverse order, so conversation is listed first to lock chats before conversations like TouchChat.
 func (q *Queries) UpdateRunListFields(ctx context.Context, arg UpdateRunListFieldsParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, updateRunListFields,
 		arg.SetTitle,

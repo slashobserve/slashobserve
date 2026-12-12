@@ -86,7 +86,7 @@ Each kind of item opens a different page:
 
 - A proposal item reads "proposed" followed by the proposal's title, and opens the proposal.
 - A mention or a reply opens the thread that it's in.
-  On a dashboard, that is the dashboard with the activity pane open on the thread (`thread=THREAD_ID` in the address).
+  On a dashboard, that is the dashboard with the Discussion tab open on the thread (`thread=THREAD_ID` in the address).
   On an observation and on a proposal, it is the page with its discussion open and the thread marked (`thread=THREAD_ID` in the address).
 - A closed proposal reads "merged your proposal" or "discarded your proposal" with its title, shows the reason given for a discard, and opens the proposal.
   The server posts the same notice as a comment in the proposal's discussion.

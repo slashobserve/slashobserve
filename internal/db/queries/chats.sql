@@ -26,11 +26,6 @@ SELECT id FROM proposals WHERE id = @id FOR KEY SHARE;
 -- name: KeyShareChatAgent :one
 SELECT id FROM agents WHERE id = @id AND owner_id IS NOT NULL FOR KEY SHARE;
 
--- name: CreateChat :one
-INSERT INTO chats (id, owner_kind, owner_id, title, dashboard_id, observation_id, scope)
-VALUES (@id, @owner_kind::text, @owner_id::uuid, sqlc.narg('title')::text, sqlc.narg('dashboard_id')::uuid, sqlc.narg('observation_id')::uuid, sqlc.narg('scope')::jsonb)
-RETURNING *;
-
 -- name: GetChat :one
 SELECT c.*, v.subject_kind, v.proposal_id, v.agent_id, v.visibility, coalesce(owner.requested_by_name, '')::text AS owner_name, d.title AS dashboard_title
 FROM chat_rows c
@@ -44,13 +39,10 @@ WHERE c.id = @id
 
 -- name: TouchChat :one
 WITH chat AS (
-  UPDATE chats SET last_turn_at = clock_timestamp()
-  WHERE chats.id = @id AND EXISTS (
-    SELECT 1 FROM chat_rows x WHERE x.id = chats.id AND x.owner_kind = @owner_kind AND x.owner_id = @owner_id AND x.archived_at IS NULL)
-  RETURNING chats.id
-), conversation AS (
   UPDATE conversations SET last_message_at = clock_timestamp()
-  WHERE conversations.id IN (SELECT id FROM chat)
+  WHERE conversations.id = @id AND EXISTS (
+    SELECT 1 FROM chat_rows x WHERE x.id = conversations.id AND x.owner_kind = @owner_kind AND x.owner_id = @owner_id AND x.archived_at IS NULL)
+  RETURNING conversations.id
 )
 SELECT x.* FROM chat_rows x JOIN chat ON chat.id = x.id;
 
@@ -61,12 +53,9 @@ WITH latest AS (
   ORDER BY l.last_turn_at DESC, l.id DESC
   LIMIT 1
 ), chat AS (
-  UPDATE chats SET last_turn_at = clock_timestamp()
-  WHERE chats.id = (SELECT id FROM latest)
-  RETURNING chats.id
-), conversation AS (
   UPDATE conversations SET last_message_at = clock_timestamp()
-  WHERE conversations.id IN (SELECT id FROM chat)
+  WHERE conversations.id = (SELECT id FROM latest)
+  RETURNING conversations.id
 )
 SELECT x.* FROM chat_rows x JOIN chat ON chat.id = x.id;
 
@@ -80,52 +69,36 @@ WITH chat AS (
   DELETE FROM messages m
   USING chat c
   WHERE m.conversation_id = c.id AND m.state = 'queued'
-), archived AS (
-  UPDATE chats SET archived_at = coalesce(chats.archived_at, clock_timestamp())
-  FROM chat c WHERE chats.id = c.id
-  RETURNING chats.id
 ), archived_for_agent AS (
   UPDATE conversations v SET archived_at = coalesce(v.archived_at, clock_timestamp())
-  FROM chat c JOIN archived a ON a.id = c.id
+  FROM chat c
   WHERE v.id = c.id AND c.owner_kind = 'service_account'
 ), archived_for_owner AS (
   INSERT INTO person_state (user_id, kind, target_kind, target_id, archived_at)
-  SELECT c.owner_id, 'archive', 'conversation', c.id, clock_timestamp() FROM chat c JOIN archived a ON a.id = c.id
+  SELECT c.owner_id, 'archive', 'conversation', c.id, clock_timestamp() FROM chat c
   WHERE c.owner_kind = 'user'
   ON CONFLICT (workspace_id, user_id, kind, target_kind, target_id) DO NOTHING
 ), turns AS (
   INSERT INTO person_state (user_id, kind, target_kind, target_id, archived_at)
   SELECT r.requested_by_id, 'archive', 'run', r.id, clock_timestamp()
-  FROM archived a JOIN runs r ON r.conversation_id = a.id
+  FROM chat c JOIN runs r ON r.conversation_id = c.id
   WHERE r.requested_by_kind = 'user'
   ON CONFLICT (workspace_id, user_id, kind, target_kind, target_id) DO NOTHING
 )
-SELECT c.* FROM chat c JOIN archived a ON a.id = c.id;
+SELECT c.* FROM chat c;
 
 -- name: SetChatSubjectDashboard :exec
-WITH chat AS (
-  UPDATE chats SET dashboard_id = @dashboard_id
-  WHERE chats.id = @id AND chats.dashboard_id IS NULL AND chats.observation_id IS NULL
-    AND EXISTS (SELECT 1 FROM conversations v WHERE v.id = chats.id AND v.proposal_id IS NULL AND v.agent_id IS NULL)
-  RETURNING chats.id
-)
 UPDATE conversations SET subject_kind = 'dashboard', dashboard_id = @dashboard_id
-FROM chat WHERE conversations.id = chat.id AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL
+WHERE conversations.id = @id AND conversations.visibility = 'private' AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL
   AND conversations.proposal_id IS NULL AND conversations.agent_id IS NULL;
 
 -- name: AttachRunChatToDashboard :exec
-WITH chat AS (
-  UPDATE chats SET dashboard_id = @dashboard_id
-  FROM runs r
-  WHERE r.id = @run_id AND chats.id = r.conversation_id
-    AND chats.dashboard_id IS NULL AND chats.observation_id IS NULL
-    AND EXISTS (SELECT 1 FROM conversations v WHERE v.id = chats.id AND v.proposal_id IS NULL AND v.agent_id IS NULL)
-    AND EXISTS (SELECT 1 FROM chat_rows x WHERE x.id = chats.id AND x.owner_kind = @owner_kind AND x.owner_id = @owner_id)
-  RETURNING chats.id
-)
 UPDATE conversations SET subject_kind = 'dashboard', dashboard_id = @dashboard_id
-FROM chat WHERE conversations.id = chat.id AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL
-  AND conversations.proposal_id IS NULL AND conversations.agent_id IS NULL;
+FROM runs r
+WHERE r.id = @run_id AND conversations.id = r.conversation_id AND conversations.visibility = 'private'
+  AND conversations.dashboard_id IS NULL AND conversations.observation_id IS NULL
+  AND conversations.proposal_id IS NULL AND conversations.agent_id IS NULL
+  AND EXISTS (SELECT 1 FROM chat_rows x WHERE x.id = conversations.id AND x.owner_kind = @owner_kind AND x.owner_id = @owner_id);
 
 -- name: ListChats :many
 WITH c AS (
@@ -242,16 +215,13 @@ SELECT * FROM run_rows WHERE conversation_id = @chat_id ORDER BY created_at, id;
 
 -- name: DeleteChatsEmptiedByDashboardDelete :one
 WITH emptied AS (
-  DELETE FROM chats c
-  WHERE c.dashboard_id = @dashboard_id
-    AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = c.id AND r.dashboard_id IS DISTINCT FROM @dashboard_id)
-  RETURNING c.id
-), private_emptied AS (
-  SELECT v.id FROM conversations v JOIN emptied e ON e.id = v.id WHERE v.visibility = 'private'
+  SELECT v.id FROM conversations v
+  WHERE v.visibility = 'private' AND v.dashboard_id = @dashboard_id
+    AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.conversation_id = v.id AND r.dashboard_id IS DISTINCT FROM @dashboard_id)
 ), threads_cleared AS (
-  UPDATE runs r SET thread_id = NULL FROM private_emptied g WHERE r.conversation_id = g.id AND r.thread_id IS NOT NULL
+  UPDATE runs r SET thread_id = NULL FROM emptied g WHERE r.conversation_id = g.id AND r.thread_id IS NOT NULL
 ), conversations_gone AS (
-  DELETE FROM conversations v USING private_emptied g WHERE v.id = g.id
+  DELETE FROM conversations v USING emptied g WHERE v.id = g.id
 )
 SELECT count(*) AS deleted FROM emptied;
 
@@ -261,12 +231,9 @@ WHERE id = @id AND owner_kind = @owner_kind AND owner_id = @owner_id AND archive
 
 -- name: SetChatScope :one
 WITH chat AS (
-  UPDATE chats SET scope = sqlc.narg('scope')::jsonb
-  WHERE chats.id = @id AND EXISTS (
-    SELECT 1 FROM chat_rows x WHERE x.id = chats.id AND x.owner_kind = @owner_kind AND x.owner_id = @owner_id AND x.archived_at IS NULL)
-  RETURNING chats.id
-), conversation AS (
   UPDATE conversations SET scope = sqlc.narg('scope')::jsonb
-  WHERE conversations.id IN (SELECT id FROM chat)
+  WHERE conversations.id = @id AND EXISTS (
+    SELECT 1 FROM chat_rows x WHERE x.id = conversations.id AND x.owner_kind = @owner_kind AND x.owner_id = @owner_id AND x.archived_at IS NULL)
+  RETURNING conversations.id
 )
 SELECT x.* FROM chat_rows x JOIN chat ON chat.id = x.id;

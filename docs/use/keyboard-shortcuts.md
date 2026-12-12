@@ -84,10 +84,10 @@ On a dashboard, `i` after `g` opens the Inbox instead of Inspect.
 
 The keys do nothing while you enter text in a field, while a menu or dialog is open, or while you hold `⌘`, `Ctrl` or `Alt`.
 While you have unsaved layout changes, `v`, `e`, `i`, `a` and `c` also act on no panel.
-In that case, `c` only opens the activity pane.
+In that case, `c` only opens the Discussion tab.
 
-In the full-size view and in TV mode, `c` comments on the panel in the activity pane instead, and with no panel it opens the activity pane.
-On a copy of a repeated panel, `c` also comments in the activity pane.
+In the full-size view and in TV mode, `c` comments on the panel in the Discussion tab instead, and with no panel it opens the Discussion tab.
+On a copy of a repeated panel, `c` also comments in the Discussion tab.
 
 ## Observation page keys
 

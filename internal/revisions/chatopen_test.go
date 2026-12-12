@@ -283,7 +283,7 @@ func TestAChatOnAnAgentOrProposalIsNotAttachedToADashboardAnAnswerMakes(t *testi
 		}
 		var subjectKind string
 		var attached bool
-		if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT v.subject_kind, c.dashboard_id IS NOT NULL OR v.dashboard_id IS NOT NULL FROM conversations v JOIN chats c ON c.id = v.id WHERE v.id = $1`, chat).Scan(&subjectKind, &attached); err != nil {
+		if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT v.subject_kind, v.dashboard_id IS NOT NULL FROM conversations v WHERE v.id = $1`, chat).Scan(&subjectKind, &attached); err != nil {
 			t.Fatal(err)
 		}
 		if subjectKind != kind || attached {
