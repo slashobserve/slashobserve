@@ -52,6 +52,17 @@ describe("BylineName", () => {
     expect(pill()).toBeNull()
   })
 
+  it("names the client in the pill of a person who went through it", async () => {
+    const user = userEvent.setup()
+    render(<BylineName name="Priya" acting="Via Cursor" />)
+    await user.tab()
+    expect(
+      await screen.findByText("Via Cursor", {
+        selector: "[role=dialog], [role=dialog] *",
+      })
+    ).toBeVisible()
+  })
+
   it("is plain text when a person acted themselves", async () => {
     const user = userEvent.setup()
     render(<BylineName name="Priya" acting={null} />)

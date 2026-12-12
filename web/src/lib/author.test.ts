@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 
-import { actingLine, actorText, isObserverActor, markOf } from "./author"
+import {
+  actingLine,
+  actorText,
+  isObserverActor,
+  markOf,
+  personTint,
+} from "./author"
 
 const priya = { kind: "user" as const, id: "u1", name: "Priya" }
 
@@ -94,7 +100,7 @@ describe("markOf", () => {
     ).toMatchObject({ kind })
   })
 
-  it("draws the client mark for a connected agent even with no run", () => {
+  it("draws the person's own mark for a person acting through an MCP client", () => {
     expect(
       markOf({
         ...who,
@@ -103,7 +109,19 @@ describe("markOf", () => {
         run_id: null,
         agent: { kind: "mcp", name: "Cursor", client: "Cursor" },
       })
-    ).toMatchObject({ kind: "client-agent", text: "CU" })
+    ).toMatchObject({ kind: "person", text: "PR", tint: personTint(who.id) })
+  })
+
+  it("keeps the person's mark when no agent is sent for an MCP action", () => {
+    expect(
+      markOf({
+        ...who,
+        origin: "mcp",
+        client: "Cursor",
+        run_id: null,
+        agent: null,
+      })
+    ).toMatchObject({ kind: "person", text: "PR" })
   })
 
   it("falls back to the run and the origin when no agent is sent", () => {

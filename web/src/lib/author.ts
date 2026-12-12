@@ -76,10 +76,17 @@ export function isObserverActor(
   return kind === undefined ? actor.run_id !== null : kind === "builtin"
 }
 
+function isPersonThroughClient(
+  actor: Pick<Actor, "run_id"> & Partial<Pick<Actor, "agent">>
+): boolean {
+  return actor.run_id === null && actor.agent?.kind === "mcp"
+}
+
 export function markOf(
   actor: Pick<Actor, "kind" | "id" | "name" | "origin" | "client" | "run_id"> &
     Partial<Pick<Actor, "agent">>
 ): AuthorMarkModel {
+  if (isPersonThroughClient(actor)) return markOfAuthor(actor)
   const { agent } = actor
   switch (agent?.kind) {
     case "builtin":
@@ -99,9 +106,6 @@ export function markOf(
       break
   }
   if (actor.run_id !== null) return observeAgentMark
-  if (actor.origin === "mcp") {
-    return clientMark(actor.client ?? "MCP", personTint(actor.id))
-  }
   return markOfAuthor(actor)
 }
 
