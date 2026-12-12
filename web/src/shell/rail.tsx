@@ -17,6 +17,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
+import { useServerOffers } from "@/api/me"
 import { Mark } from "@/components/brand/mark"
 import { SourceFlyoutItems } from "@/datasources/source-menu"
 import { useBrowsableSources } from "@/datasources/use-sources"
@@ -171,7 +172,8 @@ export function RailContent({ forced }: { forced: boolean }) {
     select: (state) => state.location.pathname,
   })
   const { principal } = useRouteContext({ from: "/_authed" })
-  const items = visibleNavItems(principal.role)
+  const { studio } = useServerOffers()
+  const items = visibleNavItems(principal.role, studio)
   const main = items.filter((item) => item.group === "main")
   const workspace = items.filter((item) => item.group === "workspace")
   const badges = useRailBadges()

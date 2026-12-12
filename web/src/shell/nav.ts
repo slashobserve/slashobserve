@@ -54,8 +54,11 @@ const navItems: readonly NavItem[] = [
   { to: "/settings", label: "Settings", group: "workspace", minRole: "viewer" },
 ]
 
-export function visibleNavItems(role: Role): NavItem[] {
-  return navItems.filter((item) => roleAtLeast(role, item.minRole))
+export function visibleNavItems(role: Role, studio: boolean): NavItem[] {
+  return navItems.filter(
+    (item) =>
+      roleAtLeast(role, item.minRole) && (studio || item.to !== "/agents")
+  )
 }
 
 export function isNavItemActive(to: NavPath, pathname: string): boolean {

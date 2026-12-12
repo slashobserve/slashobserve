@@ -40,7 +40,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-import { meQuery } from "@/api/me"
+import { meQuery, useServerOffers } from "@/api/me"
 import { Button } from "@/components/ui/button"
 import { useExploreSources } from "@/datasources/use-sources"
 import { readRecent } from "@/home/recent"
@@ -157,6 +157,7 @@ function Segments({ segments }: { segments: MatchSegment[] }) {
 function PaletteBody({ close }: { close: () => void }) {
   const navigate = useNavigate()
   const builtIn = useQuery(meQuery()).data?.builtin_agent !== false
+  const { studio } = useServerOffers()
   const router = useRouter()
   const { principal } = useRouteContext({ from: "/_authed" })
   const [query, setQuery] = useState("")
@@ -204,6 +205,7 @@ function PaletteBody({ close }: { close: () => void }) {
     titles.data ?? [],
     search.data ?? [],
     principal.role,
+    studio,
     sources,
     recentObservations
   )

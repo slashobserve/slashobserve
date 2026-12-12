@@ -53,7 +53,7 @@ const result = (partial: Partial<SearchResult>): SearchResult =>
 
 describe("visibleNavItems", () => {
   it("shows a Viewer the main pages and Settings only", () => {
-    expect(visibleNavItems("viewer").map((item) => item.label)).toEqual([
+    expect(visibleNavItems("viewer", true).map((item) => item.label)).toEqual([
       "Home",
       "Observations",
       "Dashboards",
@@ -65,9 +65,17 @@ describe("visibleNavItems", () => {
     ])
   })
 
+  it("leaves out Agent Studio while the server offers none", () => {
+    const labels = visibleNavItems("admin", false).map((item) => item.label)
+    expect(labels).not.toContain("Agent Studio")
+    expect(labels).toContain("Settings")
+  })
+
   it("shows an Admin the workspace pages too", () => {
     expect(
-      visibleNavItems("admin").filter((item) => item.group === "workspace")
+      visibleNavItems("admin", true).filter(
+        (item) => item.group === "workspace"
+      )
     ).toHaveLength(5)
   })
 })
@@ -377,6 +385,7 @@ describe("paletteGroups", () => {
       dashboards,
       results,
       "viewer",
+      true,
       sources,
       recent
     ).map(
@@ -401,6 +410,17 @@ describe("paletteGroups", () => {
     expect(groups.Help).toEqual(["Help and docs", "Keyboard shortcuts"])
     expect(groups.Account).toEqual(["Switch theme", "Sign out"])
     expect(groups.Search).toBeUndefined()
+  })
+
+  it("lists Agent Studio as a page only while the server offers it", () => {
+    const pages = (studio: boolean) =>
+      must(
+        paletteGroups("studio", dashboards, [], "viewer", studio, sources).find(
+          (group) => group.value === "Pages"
+        )
+      ).items.map((item) => item.label)
+    expect(pages(true)).toEqual(["Agent Studio"])
+    expect(pages(false)).toEqual([])
   })
 
   it("filters by the query and adds server results and a search-all entry", () => {
@@ -433,7 +453,7 @@ describe("paletteGroups", () => {
   it("matches sources by name, page or language", () => {
     expect(Object.fromEntries(labels("tempo")).Sources).toEqual(["Tempo"])
     const [entry] = must(
-      paletteGroups("prom", [], [], "admin", sources).find(
+      paletteGroups("prom", [], [], "admin", true, sources).find(
         (group) => group.value === "Sources"
       )
     ).items
