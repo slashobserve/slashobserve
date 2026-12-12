@@ -12,7 +12,8 @@ import (
 
 type deliveredBody struct {
 	postedBody
-	Run *struct {
+	ContextDropped int `json:"context_dropped"`
+	Run            *struct {
 		ID           string `json:"id"`
 		Status       string `json:"status"`
 		AssignedKind string `json:"assigned_kind"`
@@ -82,6 +83,13 @@ func TestAMessageToAPrivateChatWithNoAgentToAnswerIsStoredWithoutARun(t *testing
 		t.Errorf("the reply sits in thread %s, want %s", got, turn)
 	}
 
+	for _, field := range []string{`"kind":"ask"`, `"model":"model-a"`, `"effort":"low"`} {
+		wantCode(t, w, "ed", "/api/v1/chats/"+chat+"/messages", `{"body":"hi",`+field+`}`, http.StatusUnprocessableEntity, "field_not_allowed")
+	}
+	dropped := w.postTo(t, "ed", chat, `{"body":"With a chip","context":[{"kind":"dashboard","id":"0190a5c0-0000-7000-8000-0000000000e4"}]}`, http.StatusCreated)
+	if dropped.ContextDropped != 1 || dropped.delivery() != "no_run" {
+		t.Errorf("a message with a reference and no run = %+v", dropped)
+	}
 	wantCode(t, w, "ed", "/api/v1/chats/"+chat+"/messages", `{"body":"hi","thread_id":"0190a5c0-0000-7000-8000-0000000000e2"}`, http.StatusUnprocessableEntity, "invalid_thread")
 	wantCode(t, w, "bo", "/api/v1/chats/"+chat+"/messages", `{"body":"hi"}`, http.StatusNotFound, "not_found")
 	wantCode(t, w, "ad", "/api/v1/chats/"+chat+"/messages", `{"body":"hi"}`, http.StatusForbidden, revisions.CodeChatReadOnly)
@@ -207,4 +215,20 @@ func TestAnAgentPickInASharedChatAsksThatAgentAsIfTheBodyMentionedIt(t *testing.
 	wantCode(t, w, "ed", "/api/v1/chats/"+chat+"/messages", pick("saved", saved), http.StatusUnprocessableEntity, "agent_not_supported")
 	wantCode(t, w, "ed", "/api/v1/chats/"+chat+"/messages", `{"body":"hi","to":"everyone","agent":{"kind":"mcp","id":"`+connected.String()+`"}}`, http.StatusUnprocessableEntity, "field_not_allowed")
 	wantCode(t, w, "bo", "/api/v1/chats/"+chat+"/messages", pick("mcp", connected), http.StatusUnprocessableEntity, "invalid_responder")
+}
+
+func TestAStoredResponderThatIsNoLongerChoosableRefusesAPostUntilAnotherIsPicked(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	observer := w.uuid(t, `SELECT id FROM agents WHERE builtin AND owner_id IS NULL`)
+	notMine := w.agentOfKind(t, w.user(t, "bo", auth.RoleEditor), bylineCase{kind: "mcp", agent: "cursor"})
+	chat, _ := w.privateChat(t, ed)
+	w.exec(t, `UPDATE conversations SET responder_id = $1 WHERE id = $2`, notMine, id(t, chat))
+
+	wantCode(t, w, "ed", "/api/v1/chats/"+chat+"/messages", `{"body":"hi"}`, http.StatusUnprocessableEntity, "responder_not_allowed")
+	picked := w.postTo(t, "ed", chat, `{"body":"hi","agent":{"kind":"builtin","id":"`+observer.String()+`"}}`, http.StatusCreated)
+	if picked.delivery() != "no_run" {
+		t.Errorf("a pick over a responder that is no longer allowed = %+v", picked)
+	}
 }
