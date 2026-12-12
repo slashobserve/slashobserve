@@ -19,7 +19,7 @@ var agentCases = []agentCase{
 	{"saved", "Checkout watcher", "Checkout watcher", "Saved agent"},
 	{"a2a", "Incident bot", "Incident bot", "A2A agent"},
 	{"service_account", "pager", "pager", "pager"},
-	{"mcp", "claude-code", "MCP", "MCP"},
+	{"mcp", "claude-code", "Claude Code", "Claude Code"},
 }
 
 func (e *env) agentOfKind(t *testing.T, owner auth.Principal, c agentCase) any {
