@@ -292,6 +292,7 @@ export type ObserveTurn = {
   model?: string
   effort?: string
   buildNew?: boolean
+  agent?: components["schemas"]["AgentRef"]
 }
 
 type AppliedChange = {
@@ -316,75 +317,89 @@ function optionalZone(zone: string | undefined) {
   return zone === undefined ? {} : { time_zone: zone }
 }
 
-export function useCreateObserveRequest() {
+function postObserve({
+  kind,
+  chatId,
+  clientId,
+  dashboardId,
+  observationId,
+  panelId,
+  anchor,
+  blockId,
+  from,
+  to,
+  timeZone,
+  asOf,
+  datasourceUids,
+  services,
+  context,
+  model,
+  effort,
+  buildNew,
+  agent,
+  ...asked
+}: ObserveInput) {
+  return resendOnceOffline(clientId, () =>
+    api.POST("/observe", {
+      body: {
+        ...("prompt" in asked
+          ? { prompt: asked.prompt }
+          : { applies_finding_id: asked.appliesFindingId }),
+        kind,
+        ...(dashboardId === undefined ? {} : { dashboard_id: dashboardId }),
+        ...(chatId === undefined ? {} : { chat_id: chatId }),
+        ...(clientId === undefined ? {} : { client_id: clientId }),
+        ...(panelId === undefined ? {} : { panel_id: panelId }),
+        ...(anchor === undefined ? {} : { anchor }),
+        ...(blockId === undefined ? {} : { block_id: blockId }),
+        ...(from === undefined ? {} : { from }),
+        ...(to === undefined ? {} : { to }),
+        ...(asOf === undefined ? {} : { as_of: asOf }),
+        ...(datasourceUids === undefined || datasourceUids.length === 0
+          ? {}
+          : { datasource_uids: datasourceUids }),
+        ...(services === undefined || services.length === 0
+          ? {}
+          : { services }),
+        ...(context === undefined || context.length === 0 ? {} : { context }),
+        ...(observationId === undefined
+          ? {}
+          : { observation_id: observationId }),
+        ...optionalZone(askZone(timeZone)),
+        ...(model === undefined ? {} : { model }),
+        ...(effort === undefined ? {} : { effort }),
+        ...(buildNew === true ? { build_new: true } : {}),
+        ...(agent === undefined ? {} : { agent }),
+      },
+    })
+  ).then(unwrap)
+}
+
+function useObserveMutation<Result>(
+  select: (started: Awaited<ReturnType<typeof postObserve>>) => Result
+) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: observeKeys.create(),
-    mutationFn: ({
-      kind,
-      chatId,
-      clientId,
-      dashboardId,
-      observationId,
-      panelId,
-      anchor,
-      blockId,
-      from,
-      to,
-      timeZone,
-      asOf,
-      datasourceUids,
-      services,
-      context,
-      model,
-      effort,
-      buildNew,
-      ...asked
-    }: ObserveInput) =>
-      resendOnceOffline(clientId, () =>
-        api.POST("/observe", {
-          body: {
-            ...("prompt" in asked
-              ? { prompt: asked.prompt }
-              : { applies_finding_id: asked.appliesFindingId }),
-            kind,
-            ...(dashboardId === undefined ? {} : { dashboard_id: dashboardId }),
-            ...(chatId === undefined ? {} : { chat_id: chatId }),
-            ...(clientId === undefined ? {} : { client_id: clientId }),
-            ...(panelId === undefined ? {} : { panel_id: panelId }),
-            ...(anchor === undefined ? {} : { anchor }),
-            ...(blockId === undefined ? {} : { block_id: blockId }),
-            ...(from === undefined ? {} : { from }),
-            ...(to === undefined ? {} : { to }),
-            ...(asOf === undefined ? {} : { as_of: asOf }),
-            ...(datasourceUids === undefined || datasourceUids.length === 0
-              ? {}
-              : { datasource_uids: datasourceUids }),
-            ...(services === undefined || services.length === 0
-              ? {}
-              : { services }),
-            ...(context === undefined || context.length === 0
-              ? {}
-              : { context }),
-            ...(observationId === undefined
-              ? {}
-              : { observation_id: observationId }),
-            ...optionalZone(askZone(timeZone)),
-            ...(model === undefined ? {} : { model }),
-            ...(effort === undefined ? {} : { effort }),
-            ...(buildNew === true ? { build_new: true } : {}),
-          },
-        })
-      )
-        .then(unwrap)
-        .then((body) => body.request),
-    onSuccess: (request) => recordRequest(queryClient, request),
+    mutationFn: async (input: ObserveInput) => {
+      const started = await postObserve(input)
+      recordRequest(queryClient, started.request)
+      return select(started)
+    },
     onError: (error) => {
       if (isAgentUnavailable(error)) {
         void queryClient.invalidateQueries({ queryKey: observeKeys.agent() })
       }
     },
   })
+}
+
+export function useCreateObserveRequest() {
+  return useObserveMutation((started) => started.request)
+}
+
+export function useCreateObserveTurn() {
+  return useObserveMutation((started) => started)
 }
 
 function useChatMutation<Input, Output>(
