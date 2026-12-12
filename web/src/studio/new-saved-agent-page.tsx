@@ -7,15 +7,17 @@ import { savedAgentKeys } from "@/api/keys"
 import { ComposerDock } from "@/components/composer-dock"
 import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
+import { useNarrow } from "@/lib/use-narrow"
 
 import { DescribeComposer } from "./describe-composer"
 import { DescribeStarters } from "./describe-starters"
 import { ObserverSays, Request, replyText } from "./describe-transcript"
-import { DraftPanel } from "./draft-panel"
-import { createBody, extrasOfDraft, formOfDraft } from "./form-state"
+import { DraftDock, DraftPanel } from "./draft-panel"
 import {
   savedAgentProblems,
   useCreateSavedAgent,
+  useEditSavedAgentDraft,
+  type EditSavedAgentDraft,
   type SavedAgentDraft,
 } from "./queries"
 import { SavedAgentStatus, savedAgentLink } from "./state"
@@ -33,34 +35,23 @@ function ExistingAgents({
   return (
     <section
       aria-label="Saved agents that already watch this"
-      className="flex flex-col gap-3 rounded-card border p-4"
+      className="flex flex-col gap-2 rounded-card border p-3"
     >
-      <div className="flex flex-col gap-1">
-        <h2 className="text-base font-semibold">
-          {existing.agents.length === 1
-            ? "A saved agent already watches this"
-            : "Saved agents already watch this"}
-        </h2>
-        <p className="text-13 text-muted-foreground">
-          No new draft was made, because one of these has the same{" "}
-          {existing.agents.some((a) => a.trigger_kind === "rule")
-            ? "rule"
-            : "events"}{" "}
-          on the same datasources.
-        </p>
-      </div>
-      <ul className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-1.5">
         {existing.agents.map((agent) => (
           <li
             key={agent.id}
-            className="flex flex-wrap items-center justify-between gap-2"
+            className="flex flex-wrap items-center justify-between gap-2 text-13"
           >
-            <Link
-              {...savedAgentLink(agent.id)}
-              className="text-13 font-medium wrap-anywhere no-underline hover:underline"
-            >
-              {agent.name}
-            </Link>
+            <span className="wrap-anywhere">
+              Same as{" "}
+              <Link
+                {...savedAgentLink(agent.id)}
+                className="font-medium no-underline hover:underline"
+              >
+                {agent.name}
+              </Link>
+            </span>
             <SavedAgentStatus state={agent.state} />
           </li>
         ))}
@@ -79,6 +70,7 @@ export function NewSavedAgentPage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const create = useCreateSavedAgent()
+  const editDraft = useEditSavedAgentDraft()
   const [saveProblem, setSaveProblem] = useState<string | null>(null)
   const [seed, setSeed] = useState({ text: "", count: 0 })
   const [handed, setHanded] = useState<string | null>(
@@ -101,16 +93,31 @@ export function NewSavedAgentPage() {
 
   function save(draft: SavedAgentDraft) {
     setSaveProblem(null)
-    create.mutate(createBody(formOfDraft(draft), extrasOfDraft(draft)), {
-      onSuccess: (saved) =>
-        void navigate({
-          to: "/agents/saved/$savedAgentId",
-          params: { savedAgentId: saved.id },
-          search: { tab: "setup" },
-        }),
-      onError: (error) =>
-        setSaveProblem(problemText(error, savedAgentProblems)),
-    })
+    create.mutate(
+      { draft_run_id: draft.run_id },
+      {
+        onSuccess: (saved) =>
+          void navigate({
+            to: "/agents/saved/$savedAgentId",
+            params: { savedAgentId: saved.id },
+            search: { tab: "setup" },
+          }),
+        onError: (error) =>
+          setSaveProblem(problemText(error, savedAgentProblems)),
+      }
+    )
+  }
+
+  function edit(patch: EditSavedAgentDraft): Promise<string | null> {
+    if (latest === null) return Promise.resolve(null)
+    setSaveProblem(null)
+    return editDraft.mutateAsync({ runId: latest.run_id, edit: patch }).then(
+      (made) => {
+        session.replaceLatest(made)
+        return null
+      },
+      (error: unknown) => problemText(error, savedAgentProblems)
+    )
   }
 
   const fresh =
@@ -119,73 +126,92 @@ export function NewSavedAgentPage() {
     handed === null &&
     !session.pending
 
-  return (
-    <>
-      <PageHeader title="New agent" />
-      <div className="flex min-h-full w-full flex-col items-center">
-        <div className="flex w-full max-w-[820px] flex-1 flex-col gap-5 pb-8">
-          {fresh ? (
-            <>
-              <h2 className="pt-[38px] text-[28px] font-semibold tracking-[-0.01em] narrow:pt-3 narrow:text-[24px]">
-                What should it watch?
-              </h2>
-              <DescribeStarters
-                onPick={(text) =>
-                  setSeed((current) => ({ text, count: current.count + 1 }))
-                }
-              />
-            </>
-          ) : null}
-          {turns.map((turn, index) => (
-            <div key={turn.draft.number} className="flex flex-col gap-3">
-              <Request text={turn.request} />
-              <ObserverSays>{replyText(turn.draft, index === 0)}</ObserverSays>
-            </div>
-          ))}
-          {existing === null ? null : (
-            <>
-              <Request text={existing.request} />
-              <ExistingAgents
-                existing={existing}
-                pending={session.pending}
-                onBuildNew={() => void session.buildNew()}
-              />
-            </>
-          )}
-          {handed === null ? null : <Request text={handed} />}
-          <DraftPanel
-            draft={latest}
-            drafting={session.pending}
-            saving={create.isPending}
-            problem={saveProblem}
-            onSave={() => {
-              if (latest !== null) save(latest)
-            }}
-            onDiscard={() => {
-              setSaveProblem(null)
-              session.discard()
-            }}
-          />
-          {session.pending ? (
-            <p role="status" className="text-13 text-muted-foreground">
-              Observer is drafting the agent.
-            </p>
-          ) : null}
-        </div>
-        <ComposerDock>
-          <DescribeComposer
-            key={seed.count}
-            initialText={seed.text}
-            revising={latest !== null}
-            pending={session.pending || create.isPending}
-            problem={session.problem}
-            onSend={(request) => {
-              setSaveProblem(null)
-              return session.ask(request)
-            }}
-          />
-        </ComposerDock>
+  const narrow = useNarrow()
+  const locked = session.pending || create.isPending || editDraft.isPending
+  const draftProps = {
+    draft: latest,
+    drafting: session.pending,
+    saving: create.isPending,
+    problem: saveProblem,
+    onEdit: edit,
+    onSave: () => {
+      if (latest !== null) save(latest)
+    },
+    onDiscard: () => {
+      setSaveProblem(null)
+      session.discard()
+    },
+  }
+  const chat = (
+    <div className="flex min-h-full w-full flex-col items-center">
+      <div className="flex w-full max-w-[820px] flex-1 flex-col gap-5 pb-8">
+        {fresh ? (
+          <>
+            <h2 className="pt-[38px] text-[28px] font-semibold tracking-[-0.01em] narrow:pt-3 narrow:text-[24px]">
+              What should it watch?
+            </h2>
+            <DescribeStarters
+              onPick={(text) =>
+                setSeed((current) => ({ text, count: current.count + 1 }))
+              }
+            />
+          </>
+        ) : null}
+        {turns.map((turn, index) => (
+          <div key={turn.draft.number} className="flex flex-col gap-3">
+            <Request text={turn.request} />
+            <ObserverSays>{replyText(turn.draft, index === 0)}</ObserverSays>
+          </div>
+        ))}
+        {existing === null ? null : (
+          <>
+            <Request text={existing.request} />
+            <ExistingAgents
+              existing={existing}
+              pending={session.pending}
+              onBuildNew={() => void session.buildNew()}
+            />
+          </>
+        )}
+        {handed === null ? null : <Request text={handed} />}
+        {narrow ? <DraftPanel {...draftProps} inline /> : null}
+        {session.pending ? (
+          <p role="status" className="text-13 text-muted-foreground">
+            Observer is drafting the agent.
+          </p>
+        ) : null}
       </div>
-    </>
+      <ComposerDock>
+        <DescribeComposer
+          key={seed.count}
+          initialText={seed.text}
+          revising={latest !== null}
+          pending={locked}
+          problem={session.problem}
+          onSend={(request) => {
+            setSaveProblem(null)
+            return session.ask(request)
+          }}
+        />
+      </ComposerDock>
+    </div>
+  )
+
+  if (narrow) {
+    return (
+      <>
+        <PageHeader title="New agent" />
+        {chat}
+      </>
+    )
+  }
+  return (
+    <div className="@container absolute inset-0 flex flex-wrap overflow-y-auto">
+      <div className="flex max-h-full min-h-0 min-w-0 flex-[1_1_560px] flex-col overflow-auto px-6 pt-3.5 pb-7 @max-[1000px]:max-h-none">
+        <PageHeader title="New agent" />
+        {chat}
+      </div>
+      <DraftDock {...draftProps} />
+    </div>
   )
 }

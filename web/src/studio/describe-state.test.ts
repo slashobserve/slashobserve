@@ -1,83 +1,17 @@
 import { describe, expect, it } from "vitest"
 
-import { componentSchemas } from "@/api/schema.zod.gen"
-import { fixture } from "@/test/api-fixtures"
-
 import {
   changedLine,
   maxDescribeLength,
   redraftText,
   requestProblem,
 } from "./describe-state"
-import {
-  createBody,
-  extrasOfDraft,
-  formOfDraft,
-  updateBody,
-} from "./form-state"
 import { triggerSentence } from "./trigger-text"
 
 const every = {
   kind: "schedule",
   schedule: { interval_seconds: 3600 },
 } as const
-
-function draft(patch: Record<string, unknown> = {}) {
-  return fixture(componentSchemas.SavedAgentDraft, {
-    number: 1,
-    name: "Hourly",
-    instructions: "Check in.",
-    datasource_uids: ["prom"],
-    folder_ids: ["f1"],
-    tools: ["query_range"],
-    triggers: [every],
-    cost_cap_usd: 0.5,
-    monthly_cap_usd: 20,
-    changed: [],
-    left_out: [],
-    ...patch,
-  })
-}
-
-describe("a draft as a form", () => {
-  it("fills the form fields a draft decides and leaves the rest empty", () => {
-    expect(formOfDraft(draft())).toEqual({
-      name: "Hourly",
-      instructions: "Check in.",
-      datasources: ["prom"],
-      folders: ["f1"],
-      tools: ["query_range"],
-      tellUsers: [],
-      tellTeams: [],
-      model: "",
-      effort: "",
-      budget: "0.5",
-      monthlyBudget: "20",
-    })
-  })
-
-  it("saves through the same body as the form, with the draft's triggers", () => {
-    const made = draft()
-    expect(createBody(formOfDraft(made), extrasOfDraft(made))).toMatchObject({
-      name: "Hourly",
-      cost_cap_usd: 0.5,
-      monthly_cap_usd: 20,
-      triggers: [every],
-    })
-    expect(
-      createBody(formOfDraft(made), extrasOfDraft(made))
-    ).not.toHaveProperty("build_new")
-    expect(updateBody(formOfDraft(made))).not.toHaveProperty("triggers")
-  })
-
-  it("sends the build-new choice of a draft with the create, and never with an update", () => {
-    const made = draft({ build_new: true })
-    expect(createBody(formOfDraft(made), extrasOfDraft(made))).toMatchObject({
-      build_new: true,
-    })
-    expect(updateBody(formOfDraft(made))).not.toHaveProperty("build_new")
-  })
-})
 
 describe("what a revision says it changed", () => {
   it("is empty for a first draft and names each moved field otherwise", () => {
