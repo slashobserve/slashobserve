@@ -110,7 +110,7 @@ export function InputModeToggle({
       role="radiogroup"
       aria-label="Input mode"
       aria-keyshortcuts="Control+I Meta+I"
-      className={cn(segmentedTrack, "h-8")}
+      className={segmentedTrack}
     >
       {modes.map(option)}
       {modes.map((value) => {

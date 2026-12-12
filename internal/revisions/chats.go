@@ -300,7 +300,6 @@ func (s *Service) countChats(ctx context.Context, params dbsqlc.ListChatsParams)
 		OwnerID:       params.OwnerID,
 		ReaderKind:    params.ReaderKind,
 		ReaderID:      params.ReaderID,
-		ReaderAdmin:   params.ReaderAdmin,
 		DashboardID:   params.DashboardID,
 		ObservationID: params.ObservationID,
 		SubjectKind:   params.SubjectKind,

@@ -101,7 +101,7 @@ export function DashboardDiscussion({
   return (
     <DiscussionFeed
       target={`dashboard:${dashboardId}`}
-      emptyText="No messages yet. Ask a question or leave a note."
+      emptyText="No messages yet"
       focusedThreadId={focusedThreadId}
       composerRef={composerRef}
       focus={{ wanted: focusWanted, onFocused: composerFocused }}

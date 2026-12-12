@@ -123,7 +123,10 @@ func (h *Handler) kindsFor(ctx context.Context, caller auth.Principal, purpose P
 	responders := settings.PrivateChatResponders
 	kinds := []string{}
 	if h.observe.ModuleOn == nil || h.observe.ModuleOn(ctx) {
-		kinds = append(kinds, KindBuiltin, KindSaved)
+		kinds = append(kinds, KindBuiltin)
+		if private {
+			kinds = append(kinds, KindSaved)
+		}
 	}
 	if !private || responders.ConnectedAgents {
 		kinds = append(kinds, KindMCP)

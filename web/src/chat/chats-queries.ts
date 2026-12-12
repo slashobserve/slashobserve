@@ -53,7 +53,10 @@ function chatsQuery(filters: ChatsFilters, page: number, pageSize: number) {
           signal,
         })
         .then(unwrap),
-    placeholderData: (previous) => previous,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2].dashboardId === filters.dashboardId
+        ? previous
+        : undefined,
     staleTime: 10_000,
     refetchInterval: (query) =>
       query.state.data?.chats.some((chat) => isLive(chat.last_turn))
