@@ -123,7 +123,7 @@ func TestTheMigrationCatchesUpRequestsTheOldWritersLeftAfterTheBackfill(t *testi
 	raw.Exec(t, `INSERT INTO datasource_access_requests (workspace_id, id, datasource_id, requester_id, requester_name, reason, activity_seq)
 		VALUES ($1, $2, $3, $4, 'Ada', 'again', 1)`, ws, asked, source, user)
 
-	if _, err := d.Migrate(t.Context()); err != nil {
+	if err := migrateBeforeTheDrop(t, raw, d); err != nil {
 		t.Fatal(err)
 	}
 	if got := rawScalar[string](t, raw, `SELECT target_kind || ':' || (target_id = dashboard_id) || ':' || decision || ':' || (decided_at = granted_at) || ':' || (decided_by_id = granted_by_id) FROM access_requests WHERE id = $1`, granted); got != "dashboard:true:granted:true:true" {

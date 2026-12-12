@@ -219,7 +219,7 @@ func TestOAuthOfAnOlderDatabaseLandsInTheOneWorkspace(t *testing.T) {
 	files := `SELECT string_agg(relname || ':' || relfilenode, ',' ORDER BY relname) FROM pg_class WHERE relname IN (` + quoted + `)`
 	before := rawScalar[string](t, raw, files)
 
-	if err := db.MigrateTo(t.Context(), d, beforeTheDrop(t)); err != nil {
+	if err := migrateBeforeTheDrop(t, raw, d); err != nil {
 		t.Fatal(err)
 	}
 	if after := rawScalar[string](t, raw, files); after != before {

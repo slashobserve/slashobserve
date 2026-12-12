@@ -27,7 +27,7 @@ func TestTheMigrationGivesEveryMentionedAgentARowAndTheMessageItsID(t *testing.T
 		`INSERT INTO thread_id_map (workspace_id, thread_id, conversation_id, message_id) VALUES ($1, $2, $3, $2)`:            {ws, message, conv},
 	})
 
-	if err := db.MigrateTo(t.Context(), d, beforeTheDrop(t)); err != nil {
+	if err := migrateBeforeTheDrop(t, raw, d); err != nil {
 		t.Fatal(err)
 	}
 	agent := rawScalar[string](t, raw, `SELECT id::text FROM agents WHERE service_account_id = $1`, pager)

@@ -27,7 +27,7 @@ func TestARunRefusalOfAThreadMessageMovesIntoItsMessageRefs(t *testing.T) {
 		`INSERT INTO thread_messages (id, workspace_id, thread_id, body, author_kind, author_id, author_name, run_refusal_code, run_refusal_message) VALUES ($1, $2, $1, 'hi', 'user', $3, 'Ada', 'budget', 'over budget')`: {thread, ws, user},
 		`INSERT INTO messages (id, workspace_id, conversation_id, author_kind, author_id, author_name, body) VALUES ($1, $2, $3, 'user', $4, 'Ada', 'hi')`:                                                                  {thread, ws, conv, user},
 	})
-	if err := db.MigrateTo(t.Context(), d, beforeTheDrop(t)); err != nil {
+	if err := migrateBeforeTheDrop(t, raw, d); err != nil {
 		t.Fatal(err)
 	}
 	if got := rawScalar[string](t, raw, `SELECT refs #>> '{run_refusal,code}' || '/' || (refs #>> '{run_refusal,message}') FROM messages WHERE id = $1`, thread); got != "budget/over budget" {

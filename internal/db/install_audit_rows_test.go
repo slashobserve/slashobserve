@@ -46,7 +46,7 @@ func TestInstallAuditRowsMoveIntoAuditEventsOnceAndDownMovesThemBack(t *testing.
 	raw.Exec(t, `INSERT INTO audit_events (workspace_id, id, occurred_at, category, action, outcome, actor_kind, initiator, origin, server_id, server_version)
 		VALUES ($1, gen_random_uuid(), now(), 'content', 'dashboard.view', 'success', 'user', 'person', 'web', 's1', 'v1')`, workspace.DefaultID)
 
-	if _, err := d.Migrate(t.Context()); err != nil {
+	if err := migrateBeforeTheDrop(t, raw, d); err != nil {
 		t.Fatalf("migrating to the head: %v", err)
 	}
 	checkBackfill(t, raw, []backfillCheck{
@@ -86,7 +86,7 @@ func TestInstallAuditRowsOnADayWhosePartitionWasDetachedStayBehind(t *testing.T)
 	raw.Exec(t, installRow, "0190f1a0-0000-7000-8000-000000000011", old, "auth.login", "")
 	raw.Exec(t, installRow, "0190f1a0-0000-7000-8000-000000000012", now, "workspace.create", "pay")
 
-	if _, err := d.Migrate(t.Context()); err != nil {
+	if err := migrateBeforeTheDrop(t, raw, d); err != nil {
 		t.Fatalf("migrating to the head: %v", err)
 	}
 	checkBackfill(t, raw, []backfillCheck{

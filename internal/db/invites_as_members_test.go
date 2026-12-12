@@ -40,7 +40,7 @@ func TestInvitesBecomeInvitedMembersWithTheirIdsAndTheKeyMovesToTheId(t *testing
 	second := rawScalar[string](t, raw, `INSERT INTO user_invites (workspace_id, email, role, created_by_kind, created_by_id, created_by_name)
 		VALUES ($1, 'olga@example.com', 'editor', 'service_account', gen_random_uuid(), '') RETURNING id::text`, workspace.DefaultID)
 
-	if _, err := d.Migrate(t.Context()); err != nil {
+	if err := migrateBeforeTheDrop(t, raw, d); err != nil {
 		t.Fatalf("migrating to the head: %v", err)
 	}
 	checkBackfill(t, raw, []backfillCheck{
@@ -81,7 +81,7 @@ func TestInvitesChangedAfterTheMigrationAreSyncedBackOnTheWayDown(t *testing.T) 
 	acceptedID := rawScalar[string](t, raw, `INSERT INTO user_invites (workspace_id, email, role, created_by_kind, created_by_id, created_by_name)
 		VALUES ($1, 'vera@example.com', 'editor', 'user', $2, 'Ada') RETURNING id::text`, workspace.DefaultID, ada)
 
-	if _, err := d.Migrate(t.Context()); err != nil {
+	if err := migrateBeforeTheDrop(t, raw, d); err != nil {
 		t.Fatalf("migrating to the head: %v", err)
 	}
 	raw.Exec(t, `DELETE FROM workspace_members WHERE id = $1 AND state = 'invited'`, mallory)
@@ -100,7 +100,7 @@ func TestInvitesChangedAfterTheMigrationAreSyncedBackOnTheWayDown(t *testing.T) 
 		{"nothing else is pending", `SELECT count(*)::text FROM user_invites`, "1"},
 	})
 
-	if _, err := d.Migrate(t.Context()); err != nil {
+	if err := migrateBeforeTheDrop(t, raw, d); err != nil {
 		t.Fatalf("migrating up again: %v", err)
 	}
 	checkBackfill(t, raw, []backfillCheck{
