@@ -76,6 +76,15 @@ export function stepLine(steps: number, limit: number | undefined): string {
     : `step ${steps} of about ${limit}`
 }
 
+export function startedText(
+  startedAt: string | null,
+  now: number
+): string | null {
+  if (startedAt === null) return null
+  const when = formatShortRelative(startedAt, now)
+  return when === "Just now" ? "Started just now" : `Started ${when}`
+}
+
 export function durationText(
   startedAt: string | null,
   finishedAt: string | null

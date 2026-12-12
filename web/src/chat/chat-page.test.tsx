@@ -161,10 +161,13 @@ describe("ChatPage", () => {
       kind: "investigate",
       state: "running",
       status: "running",
+      started_at: new Date(Date.now() - 60_000).toISOString(),
       finished_at: null,
       steps: [
-        fixture(componentSchemas.AgentStep, {}),
-        fixture(componentSchemas.AgentStep, {}),
+        fixture(componentSchemas.AgentStep, { message: "Listed 37 metrics" }),
+        fixture(componentSchemas.AgentStep, {
+          message: "Reading cart traces from 13:30 to 14:00",
+        }),
       ],
       usage: fixture(componentSchemas.AgentUsage, { call_limit: 12 }),
     })
@@ -189,9 +192,12 @@ describe("ChatPage", () => {
     })
     await waitFor(() =>
       expect(card.closest("article")).toHaveTextContent(
-        "Investigation · step 2 of about 12"
+        "Investigation · step 2 of about 12 · Started 1 min ago"
       )
     )
+    expect(
+      screen.getByText("Reading cart traces from 13:30 to 14:00")
+    ).toBeVisible()
   })
 
   it("applies a proposal from its digest", async () => {
@@ -274,6 +280,35 @@ describe("ChatPage", () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe("/chats/c1/t/m2")
     )
+  })
+
+  it("does not offer a thread for an answer that is already in one", async () => {
+    serve(
+      [
+        chatMessage({
+          id: "m2",
+          kind: "run",
+          body: "The deploy raised latency.",
+          run: { id: "r1", kind: "ask", state: "succeeded" },
+          thread: {
+            replies: 1,
+            last_reply_at: null,
+            resolved_at: null,
+            digest: null,
+          },
+        }),
+      ],
+      {
+        "GET /observe/r1": { request: request({ finding: answer() }) },
+      }
+    )
+    await renderSignedIn(<ChatPage chatId="c1" />)
+    expect(
+      await screen.findByRole("button", { name: "Save as observation" })
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: "Continue in a thread" })
+    ).toBeNull()
   })
 
   it("saves an inline answer as an observation", async () => {
@@ -400,6 +435,76 @@ describe("ChatPage", () => {
     )
   })
 
+  it("shows a reaction at once and sends a second one while the first is in flight", async () => {
+    const rocket = encodeURIComponent("🚀")
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const api = serve([chatMessage()], {
+      [`PUT /messages/m1/reactions/${thumbs}`]: async () => {
+        await held
+        return {
+          message_id: "m1",
+          reactions: [
+            {
+              emoji: "👍",
+              count: 1,
+              mine: true,
+              actors: [{ kind: "person", id: "u1", name: "Ada" }],
+            },
+          ],
+        }
+      },
+      [`PUT /messages/m1/reactions/${rocket}`]: {
+        message_id: "m1",
+        reactions: [],
+      },
+    })
+    const { user } = await renderSignedIn(<ChatPage chatId="c1" />)
+    await user.click(await screen.findByRole("button", { name: "React" }))
+    await user.click(
+      await screen.findByRole("button", { name: "React with 👍" })
+    )
+    expect(
+      await screen.findByRole("button", { name: "1 reacted 👍, Ada" })
+    ).toHaveAttribute("aria-pressed", "true")
+    await user.click(screen.getByRole("button", { name: "Add a reaction" }))
+    await user.click(
+      await screen.findByRole("button", { name: "React with 🚀" })
+    )
+    expect(
+      await screen.findByRole("button", { name: "1 reacted 🚀, Ada" })
+    ).toBeVisible()
+    await waitFor(() =>
+      expect(api.sent("PUT", `/messages/m1/reactions/${rocket}`)).toHaveLength(
+        1
+      )
+    )
+    release()
+  })
+
+  it("takes a reaction back when it cannot be saved", async () => {
+    const api = serve([chatMessage()], {
+      [`PUT /messages/m1/reactions/${thumbs}`]: problem(500, "internal"),
+    })
+    const { user } = await renderSignedIn(<ChatPage chatId="c1" />)
+    await user.click(await screen.findByRole("button", { name: "React" }))
+    await user.click(
+      await screen.findByRole("button", { name: "React with 👍" })
+    )
+    await waitFor(() =>
+      expect(api.sent("PUT", `/messages/m1/reactions/${thumbs}`)).toHaveLength(
+        1
+      )
+    )
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "1 reacted 👍, Ada" })
+      ).toBeNull()
+    )
+  })
+
   it("reacts with the check mark from the picker", async () => {
     const api = serve([chatMessage()], {
       [`PUT /messages/m1/reactions/${check}`]: {
@@ -415,6 +520,34 @@ describe("ChatPage", () => {
     await waitFor(() =>
       expect(api.sent("PUT", `/messages/m1/reactions/${check}`)).toHaveLength(1)
     )
+  })
+
+  it("counts the evidence of the running answer in the header", async () => {
+    const running = request({
+      id: "r3",
+      kind: "investigate",
+      state: "running",
+      status: "running",
+      finished_at: null,
+      steps: [
+        fixture(componentSchemas.AgentStep, {
+          query: fixture(componentSchemas.AgentStepQuery, {}),
+        }),
+        fixture(componentSchemas.AgentStep, {
+          query: fixture(componentSchemas.AgentStepQuery, {}),
+        }),
+      ],
+    })
+    serve([chatMessage()], {
+      "GET /chats/c1": fixture(componentSchemas.ChatDetail, {
+        turns: [running],
+      }),
+      "GET /observe/r3": { request: running },
+    })
+    await renderSignedIn(<ChatPage chatId="c1" />)
+    expect(
+      await screen.findByRole("button", { name: "Evidence 2" })
+    ).toBeVisible()
   })
 
   it("shows no composer in a read-only chat", async () => {

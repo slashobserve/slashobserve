@@ -19,6 +19,7 @@ import { observeRequestQuery } from "@/observe/queries"
 import { mergeProblems } from "@/proposals/merge-problem"
 import { proposalQuery, useMergeProposal } from "@/proposals/queries"
 import { problemText } from "@/api/errors"
+import { stepText } from "@/observe/request-model"
 import { useNow } from "@/components/relative-time"
 
 import type { ChatMessage } from "./chat-messages"
@@ -29,6 +30,7 @@ import {
   outcomeWord,
   repliesText,
   runKindWord,
+  startedText,
   stepLine,
   type DigestMood,
 } from "./message-model"
@@ -137,13 +139,15 @@ export function ThreadDigestCard({
     request === undefined
       ? null
       : durationText(request.started_at, request.finished_at)
-  const live =
-    mood === "working" && request !== undefined
-      ? stepLine(request.steps.length, request.usage?.call_limit)
-      : null
+  const working = mood === "working" && request !== undefined
+  const live = working
+    ? stepLine(request.steps.length, request.usage?.call_limit)
+    : null
+  const lastStep = working ? request.steps.at(-1) : undefined
   const head = [
     kind,
     live ?? outcome,
+    working ? startedText(request.started_at, now) : null,
     thread.resolved_at === null ? null : "Resolved",
     took,
   ].filter((part) => part !== null)
@@ -173,6 +177,11 @@ export function ThreadDigestCard({
       >
         {title}
       </Link>
+      {lastStep === undefined ? null : (
+        <span className="truncate text-xs text-muted-foreground">
+          {stepText(lastStep)}
+        </span>
+      )}
       <span className="flex items-center gap-2 text-xs text-muted-foreground">
         {participants.length === 0 ? null : (
           <span aria-hidden="true" className="inline-flex pl-1">

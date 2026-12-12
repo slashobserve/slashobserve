@@ -58,6 +58,42 @@ describe("ThreadPage", () => {
     ).toHaveAttribute("href", "/chats/c1")
   })
 
+  it("reacts to a reply", async () => {
+    const thumbs = encodeURIComponent("👍")
+    const api = fakeApi({
+      "GET /chats/c1/messages": chatMessages([rooted()]),
+      "GET /threads/m1/messages": fixture(componentSchemas.ThreadPage, {
+        threads: [],
+        messages: [reply()],
+        next_cursor: null,
+        can_comment: false,
+      }),
+      [`PUT /messages/m2/reactions/${thumbs}`]: {
+        message_id: "m2",
+        reactions: [
+          {
+            emoji: "👍",
+            count: 1,
+            mine: true,
+            actors: [{ kind: "person", id: "u1", name: "Ada" }],
+          },
+        ],
+      },
+    })
+    const { user } = await renderSignedIn(
+      <ThreadPage chatId="c1" threadId="m1" />
+    )
+    await screen.findByText("It started with the deploy")
+    await user.click(screen.getByRole("button", { name: "Add a reaction" }))
+    await user.click(
+      await screen.findByRole("button", { name: "React with 👍" })
+    )
+    expect(
+      await screen.findByRole("button", { name: "1 reacted 👍, Ada" })
+    ).toHaveAttribute("aria-pressed", "true")
+    expect(api.sent("PUT", `/messages/m2/reactions/${thumbs}`)).toHaveLength(1)
+  })
+
   it("still shows the root of a private thread that cannot be read as replies", async () => {
     fakeApi({
       "GET /chats/c1/messages": chatMessages([rooted()]),

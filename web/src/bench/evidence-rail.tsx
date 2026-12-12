@@ -824,6 +824,7 @@ export function EvidenceRail({
               >
                 <PanelRightIcon aria-hidden="true" />
                 Evidence
+                {run === null ? null : <Count value={run.evidence} />}
               </Button>
             </TopRowActions>
           ) : null}

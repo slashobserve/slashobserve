@@ -5,6 +5,7 @@ import { ArrowLeftIcon } from "lucide-react"
 import { api } from "@/api/client"
 import { ApiError, loadProblemText, unwrap } from "@/api/errors"
 import { chatKeys } from "@/api/keys"
+import { MessageReactions } from "@/comments/message-reactions"
 import { MessageText } from "@/comments/message-text"
 import { AuthorMark } from "@/components/author-mark"
 import { BylineName } from "@/components/byline-name"
@@ -91,7 +92,7 @@ export function ThreadPage({
       <ChatMessageRow chatId={chatId} message={root} highlighted={false} />
       {runId !== null && runId !== rootRunId ? (
         <div className="ml-[38px]">
-          <InlineAnswer runId={runId} body="" onContinue={() => undefined} />
+          <InlineAnswer runId={runId} body="" onContinue={null} />
         </div>
       ) : null}
       {repliesFailed ? (
@@ -127,6 +128,11 @@ export function ThreadPage({
               message={message}
               people={[]}
               target={null}
+              queryKey={queryKey}
+            />
+            <MessageReactions
+              messageId={message.id}
+              reactions={message.reactions}
               queryKey={queryKey}
             />
           </div>
