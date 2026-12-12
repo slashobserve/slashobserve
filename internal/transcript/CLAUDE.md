@@ -36,6 +36,7 @@
 - A run reads the siblings of its subject's shared chat, found by `GetSiblingChat`; a subject with no shared chat has none.
 - Home has no shared chat, so a private Home chat sees no other chat (`TestAPrivateHomeChatSeesNoOtherChat`).
 - A dashboard, observation or proposal gives the open threads of its Discussion: top-level messages not resolved that have a reply or a digest, at most 10, never the run's own thread (`TestADashboardRunSeesTheOpenThreadsOfItsDiscussion`, `TestADashboardRunSeesOnlyItsOwnDashboardsDiscussion`).
+- A run that picks a saved agent (`Source.Picked`, from `Input.AgentID`) reads that agent's definition but keeps the chat's bookmark and no folder scope, as an Observer run does, so it never moves the agent's own bookmark (`TestBuildGivesAPickedSavedAgentItsDefinitionAndTheChatsBookmarkNotTheAgents`).
 - A saved agent gives its last 5 wakes, then up to 5 earlier wakes of the same trigger through `agent_trigger_firings.message_id`, skipping refused wakes and repeating none (`TestASavedAgentRunSeesItsLastFiveWakesAndEarlierWakesOfItsTrigger`, `TestTheEarlierWakesOfATriggerKeepTiesSkipRefusalsAndRepeatNoWake`).
 - A thread already in layer 5 is dropped from the siblings (`place` in `build.go`).
 - A root with no digest of its own reads as its text cut to `digest.MaxText`.

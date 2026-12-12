@@ -27,7 +27,7 @@ const (
 	DeliveryNoRun         = "no_run"
 )
 
-var errAgentNotSupported = &InvalidInputError{Code: CodeAgentNotSupported, Message: "this agent cannot answer a message here yet"}
+var errAgentNotSupported = &InvalidInputError{Code: CodeAgentNotSupported, Message: "a saved agent cannot answer a message in a shared chat yet"}
 
 type PostInput struct {
 	ChatID    pgtype.UUID
@@ -276,9 +276,6 @@ func (a *Asks) privateResponder(ctx context.Context, by auth.Principal, chat dbs
 				return nil, errResponderNotAllowed
 			}
 		}
-	}
-	if agent != nil && agent.Kind == AgentKindSaved {
-		return nil, errAgentNotSupported
 	}
 	return agent, nil
 }

@@ -52,6 +52,7 @@ type Source struct {
 	ThreadID       pgtype.UUID
 	MessageID      pgtype.UUID
 	AgentID        pgtype.UUID
+	Picked         bool
 	TriggerID      pgtype.UUID
 	CreatedAt      time.Time
 	ObservationID  string
@@ -66,7 +67,7 @@ type Source struct {
 func SourceOf(run revisions.Run, req revisions.Request, writeFolders []pgtype.UUID, access datasource.Access) (Source, error) {
 	s := Source{
 		RunID: uuidText(run.ID), Kind: run.RunKind, Intent: run.Intent, Finish: finishOf(req),
-		ConversationID: run.ConversationID, ThreadID: run.ThreadID, MessageID: run.MessageID, AgentID: run.AgentID,
+		ConversationID: run.ConversationID, ThreadID: run.ThreadID, MessageID: run.MessageID, AgentID: run.AgentID, Picked: run.Input.AgentID.Valid,
 		CreatedAt: run.CreatedAt.Time, ObservationID: req.ObservationID, ThreadAsk: req.ThreadAsk, ContinueNote: req.ContinueNote,
 		Requester: req.RequestedBy, WriteFolders: writeFolders, Access: access,
 	}
@@ -116,6 +117,9 @@ func (b *Builder) Build(ctx context.Context, q Reads, src Source) (RunInput, err
 	own, err := b.definition(ctx, q, src, levels, reader, &in)
 	if err != nil {
 		return RunInput{}, err
+	}
+	if src.Picked {
+		own = KindObserver
 	}
 	cause, err := ReadCause(ctx, q, CauseRequest{MessageID: src.MessageID, ObservationID: src.ObservationID, ThreadAsk: src.ThreadAsk, ContinueNote: src.ContinueNote})
 	if err != nil {

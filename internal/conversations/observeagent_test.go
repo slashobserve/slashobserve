@@ -54,7 +54,7 @@ func TestAnAgentPickOnANewObserveRequestAssignsItAndMakesItTheNewChatsResponder(
 	}
 
 	wantError(t, post(`{"prompt":"hi","agent":{"kind":"mcp","id":"`+other.String()+`"}}`), http.StatusUnprocessableEntity, "invalid_responder", "")
-	wantError(t, post(`{"prompt":"hi","agent":{"kind":"saved","id":"`+saved.String()+`"}}`), http.StatusUnprocessableEntity, "agent_not_supported", "")
+	wantError(t, post(`{"prompt":"hi","agent":{"kind":"saved","id":"`+saved.String()+`"}}`), http.StatusServiceUnavailable, "agent_unavailable", "")
 	wantError(t, post(`{"prompt":"hi","agent":{"kind":"mcp","id":"nope"}}`), http.StatusUnprocessableEntity, "invalid_responder", "")
 	wantError(t, post(`{"prompt":"hi","kind":"revise","dashboard_id":"`+w.dashboard(t, ed, w.general, "Checkout").String()+`","agent":{"kind":"mcp","id":"`+connected.String()+`"}}`), http.StatusBadRequest, "invalid_request", "")
 	wantError(t, post(`{"prompt":"hi"}`), http.StatusServiceUnavailable, "agent_unavailable", "")

@@ -174,6 +174,9 @@ func agentOfRun(ctx context.Context, q *dbsqlc.Queries, assignee Assignee, input
 		}
 		return id, nil
 	}
+	if input.AgentID.Valid {
+		return input.AgentID, nil
+	}
 	if assignee.builtin() {
 		return pgtype.UUID{}, nil
 	}
@@ -222,7 +225,7 @@ func requestInput(ctx context.Context, prompt string) Input {
 	originKind, originClient := origin.From(ctx).Columns()
 	return Input{
 		Prompt: prompt, Origin: originKind, OriginClient: originClient,
-		TimeZone: timeZoneColumn(ctx), AsOf: asOfColumn(ctx), Scope: scopeColumn(ctx), Context: contextColumn(ctx),
+		TimeZone: timeZoneColumn(ctx), AsOf: asOfColumn(ctx), Scope: scopeColumn(ctx), Context: contextColumn(ctx), AgentID: pickedAgentOf(ctx),
 	}
 }
 

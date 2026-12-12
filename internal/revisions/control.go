@@ -606,6 +606,7 @@ func (s *Service) againScope(ctx context.Context, by auth.Principal, row Run) (c
 	ctx = WithAsOf(ctx, row.Input.AsOf.Time)
 	ctx = WithBuildNew(ctx, row.Input.BuildNew)
 	ctx = withRerunOf(ctx, row.RerunOf)
+	ctx = WithPickedAgent(ctx, row.Input.AgentID)
 	ctx = withChoice(ctx, catalogue.Choice{Model: row.Model.String, Effort: row.Effort.String}, nil)
 	refs, _, err := s.checkContext(withRowSubject(ctx, row), by, decodeContext(row.Input.Context), true)
 	if err != nil {

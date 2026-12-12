@@ -202,14 +202,14 @@ func (s *Service) ChooseResponder(ctx context.Context, by auth.Principal, pick r
 }
 
 func (s *Service) responderRun(ctx context.Context, by auth.Principal, agent dbsqlc.GetResponderAgentRow) (context.Context, revisions.ChosenAgent, error) {
-	if agent.Kind == AgentKindSaved {
-		return ctx, revisions.ChosenAgent{}, &revisions.AgentRefusal{Code: errAgentNotSupported.Code, Message: errAgentNotSupported.Message}
-	}
 	assignee, err := s.assigneeOf(ctx, &agent)
 	if err != nil {
 		return ctx, revisions.ChosenAgent{}, err
 	}
 	chosen := revisions.ChosenAgent{Kind: agent.Kind, ID: agent.ID, Name: agent.Name, Assignee: assignee}
+	if agent.Kind == AgentKindSaved {
+		ctx = revisions.WithPickedAgent(ctx, agent.ID)
+	}
 	if agent.Kind != AgentKindA2A {
 		return ctx, chosen, nil
 	}

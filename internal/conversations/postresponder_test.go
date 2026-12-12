@@ -111,7 +111,10 @@ func TestAnAgentPickWinsOverTheChatsResponderAndAnObserverResponderWithTheAgentO
 		t.Errorf("an Observer responder with the agent off = %+v", byResponder)
 	}
 
-	wantCode(t, w, "ed", "/api/v1/chats/"+chat+"/messages", `{"body":"hi","agent":{"kind":"saved","id":"`+saved.String()+`"}}`, http.StatusUnprocessableEntity, "agent_not_supported")
+	noRun := w.postTo(t, "ed", chat, `{"body":"hi","agent":{"kind":"saved","id":"`+saved.String()+`"}}`, http.StatusCreated)
+	if noRun.delivery() != "no_run" || noRun.Run != nil || noRun.Agent == nil || noRun.Agent.Kind != "saved" || noRun.Agent.ID != saved.String() {
+		t.Errorf("a saved agent's pick with the agent off = %+v", noRun)
+	}
 	wantCode(t, w, "ed", "/api/v1/chats/"+chat+"/messages", `{"body":"hi","agent":{"kind":"mcp","id":"0190a5c0-0000-7000-8000-0000000000e3"}}`, http.StatusUnprocessableEntity, "invalid_responder")
 	wantCode(t, w, "ed", "/api/v1/chats/"+chat+"/messages", `{"body":"hi","agent":{"kind":"mcp","id":"nope"}}`, http.StatusUnprocessableEntity, "invalid_responder")
 
