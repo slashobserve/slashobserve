@@ -107,6 +107,11 @@ func (s *Service) mentionableA2A(ctx context.Context, q *dbsqlc.Queries, by auth
 	if err != nil {
 		return "", fmt.Errorf("read the mentioned A2A agent: %w", err)
 	}
+	if _, err := q.LockMentionedA2AAgent(ctx, m.A2AAgentID); errors.Is(err, pgx.ErrNoRows) {
+		return "", errInvalidMention
+	} else if err != nil {
+		return "", fmt.Errorf("lock the mentioned A2A agent: %w", err)
+	}
 	return row.Name, nil
 }
 

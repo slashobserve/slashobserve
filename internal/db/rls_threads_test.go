@@ -150,7 +150,7 @@ func TestThreadsOfTwoWorkspacesStayApart(t *testing.T) {
 	}
 
 	mention := func(ctx context.Context, message pgtype.UUID) error {
-		return q.InsertMention(ctx, dbsqlc.InsertMentionParams{MessageID: message, UserID: w.user, Name: "Ada"})
+		return mentionIn(ctx, w.d, message, "Ada", w.user, pgtype.UUID{}, pgtype.UUID{})
 	}
 	refused("a mention of workspace A on workspace B's message", mention(w.a, messageB.ID))
 	if err := mention(w.b, messageB.ID); err != nil {
@@ -159,7 +159,7 @@ func TestThreadsOfTwoWorkspacesStayApart(t *testing.T) {
 	accountA := pgUUID(t, rawScalar[string](t, raw, `INSERT INTO service_accounts (name, workspace_id) VALUES ('a-bot', $1) RETURNING id::text`, w.aID))
 	accountB := pgUUID(t, rawScalar[string](t, raw, `INSERT INTO service_accounts (name, workspace_id) VALUES ('b-bot', $1) RETURNING id::text`, w.bID))
 	agentMention := func(ctx context.Context, message, account pgtype.UUID) error {
-		return q.InsertMention(ctx, dbsqlc.InsertMentionParams{MessageID: message, AgentServiceAccountID: account, Name: "bot"})
+		return mentionIn(ctx, w.d, message, "bot", pgtype.UUID{}, pgtype.UUID{}, account)
 	}
 	refused("a mention of workspace A naming workspace B's service account", agentMention(w.a, messageA.ID, accountB))
 	if err := agentMention(w.a, messageA.ID, accountA); err != nil {
@@ -384,7 +384,7 @@ func TestTakingTheThreadsMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := q.InsertMention(w.b, dbsqlc.InsertMentionParams{MessageID: messageB.ID, UserID: w.user, Name: "Ada"}); err != nil {
+	if err := mentionIn(w.b, w.d, messageB.ID, "Ada", w.user, pgtype.UUID{}, pgtype.UUID{}); err != nil {
 		t.Fatal(err)
 	}
 	raw.Exec(t, `INSERT INTO thread_reads (workspace_id, user_id, thread_id, read_at) VALUES ($1, $2, $3, now())`, w.bID, w.user, threadB.ID)
@@ -416,4 +416,9 @@ func TestTakingTheThreadsMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *test
 	for _, problem := range isolationProblemsExcept(t, raw, []string{"access_requests", "activity", "audit_events", "inbox_cursors", "inbox_item_states", "oauth_codes", "oauth_grants", "oauth_requests", "oauth_tokens", "thread_mentions", "thread_messages", "thread_reads", "threads", "user_invites"}) {
 		t.Errorf("after the way back: %s", problem)
 	}
+}
+
+func mentionIn(ctx context.Context, d *db.DB, message pgtype.UUID, name string, user, grant, account pgtype.UUID) error {
+	_, err := db.ScopedPool(d).Exec(ctx, `INSERT INTO thread_mentions (message_id, user_id, agent_grant_id, agent_service_account_id, name) VALUES ($1, $2, $3, $4, $5)`, message, user, grant, account, name)
+	return err
 }
